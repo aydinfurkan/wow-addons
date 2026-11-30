@@ -16,11 +16,10 @@ local DEFAULTS = {
     enabled = true,
     faction = "Horde",      -- faction to warn about
     sound = true,
-    chat = true,            -- print a chat line for each new player
+    chat = false,           -- print a chat line for each new player (/hs chat)
     soundCooldown = 10,     -- seconds between sounds
     memory = 60,            -- seconds before the same player triggers a sound again
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
-    hideWhenEmpty = false,  -- hide the bar when nobody is near
     locked = false,         -- bar can't be dragged
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
@@ -128,7 +127,7 @@ end
 -- Counter bar
 ----------------------------------------------------------------------
 local bar = CreateFrame("Button", "HordeSenseBar", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-bar:SetSize(180, 24)
+bar:SetSize(70, 26)
 bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
 bar:SetFrameStrata("MEDIUM")
 bar:SetClampedToScreen(true)
@@ -149,11 +148,13 @@ local icon = bar:CreateTexture(nil, "OVERLAY")
 icon:SetSize(18, 18)
 icon:SetPoint("LEFT", 4, 0)
 
-local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+local label = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-label:SetPoint("RIGHT", -6, 0)
 label:SetJustifyH("LEFT")
-label:SetWordWrap(false)
+
+local guildLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+guildLabel:SetPoint("LEFT", label, "RIGHT", 4, -1)
+guildLabel:SetTextColor(1, 0.67, 0.2)
 
 local function SaveBarPosition()
     local point, _, relPoint, x, y = bar:GetPoint(1)
@@ -193,42 +194,30 @@ bar:SetScript("OnEnter", function(self)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Within nameplate range, or targeted by you or your group. The game doesn't let addons see where they are.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+-- Simple on purpose: a banner and a number. Red when Horde are near, grey
+-- when not, a small orange "+N" for guild sightings. Names are in the
+-- tooltip.
 local function UpdateBar()
     if not db or not db.enabled then bar:Hide() return end
-    local list = NearbyList()
-    local n = #list
-    local far = RemoteNames()
-    if n == 0 and far == 0 and db.hideWhenEmpty then bar:Hide() return end
     bar:Show()
+    local n, far = #NearbyList(), RemoteNames()
     icon:SetTexture(db.faction == "Alliance" and "Interface\\Icons\\INV_BannerPVP_02" or "Interface\\Icons\\INV_BannerPVP_01")
-
-    local live = 0
-    for _, p in ipairs(list) do if p.live then live = live + 1 end end
-
-    local farText = far > 0 and ("  |cffffaa33+%d spotted by guild|r"):format(far) or ""
-    if n == 0 and far > 0 then
-        bg:SetColorTexture(0.35, 0.2, 0.02, 0.85)
-        icon:SetDesaturated(false)
-        label:SetText(("|cffffaa33%d %s spotted by guild|r"):format(far, db.faction))
-    elseif n == 0 then
-        bg:SetColorTexture(0.1, 0.1, 0.1, 0.75)
-        icon:SetDesaturated(true)
-        label:SetText(("|cff999999No %s near|r"):format(db.faction))
+    icon:SetDesaturated(n == 0)
+    if n > 0 then
+        bg:SetColorTexture(0.6, 0.05, 0.05, 0.85)
+        label:SetTextColor(1, 1, 1)
     else
-        local pulse = live > 0 and (0.55 + 0.2 * math.sin(GetTime() * 5)) or 0.4
-        bg:SetColorTexture(pulse, 0.05, 0.05, 0.85)
-        icon:SetDesaturated(false)
-        local names = {}
-        for i = 1, math.min(3, n) do names[i] = list[i].name end
-        local more = n > 3 and (" +" .. (n - 3)) or ""
-        label:SetText(("|cffffffff%d %s:|r %s%s%s"):format(n, db.faction, table.concat(names, ", "), more, farText))
+        bg:SetColorTexture(0.1, 0.1, 0.1, 0.7)
+        label:SetTextColor(0.6, 0.6, 0.6)
     end
+    label:SetText(n)
+    guildLabel:SetText(far > 0 and ("+" .. far) or "")
+    bar:SetWidth(36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8)
 end
 
 local acc = 0
@@ -327,6 +316,10 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
             if HordeSenseDB[k] == nil then HordeSenseDB[k] = v end
         end
         db = HordeSenseDB
+        if not db.simpleUI then   -- one-time switch to the simpler defaults
+            db.chat = false
+            db.simpleUI = true
+        end
         RestoreBarPosition()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         EnsureNameplates()
@@ -555,7 +548,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("A bar that counts enemy-faction players near you (within nameplate range, or targeted by you or your group) and a sound when a new one shows up. Drag the bar to move it.")
+subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it.")
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -572,19 +565,11 @@ end
 
 AddCheck("enabled", "Enable HordeSense", -16, function(v) db.enabled = v end)
 AddCheck("sound", "Play a sound", -46, function(v) db.sound = v end)
-AddCheck("chat", "Print a chat line for each new player", -76, function(v) db.chat = v end)
-AddCheck("alliance", "Count Alliance players instead of Horde", -106, function(v)
-    db.faction = v and "Alliance" or "Horde"
-    wipe(seen)
+AddCheck("share", "Share sightings with my guild and group", -76, function(v)
+    db.share = v
+    db.showShared = v
 end)
-AddCheck("hideWhenEmpty", "Hide the bar when nobody is near", -136, function(v) db.hideWhenEmpty = v end)
-AddCheck("locked", "Lock the bar in place", -166, function(v) db.locked = v end)
-AddCheck("autoNameplates", "Keep enemy nameplates on (needed to see players)", -196, function(v)
-    db.autoNameplates = v
-    EnsureNameplates()
-end)
-AddCheck("share", "Share my sightings with my guild and group", -226, function(v) db.share = v end)
-AddCheck("showShared", "Show sightings from guild and group members (orange minimap markers)", -256, function(v) db.showShared = v end)
+AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
 
 local function Button(text, width, anchor, x, y, onClick)
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -596,25 +581,19 @@ local function Button(text, width, anchor, x, y, onClick)
     return b
 end
 
-local testButton = Button("Test alert", 140, subtitle, 0, -296, function() RunTest() end)
-local resetButton = Button("Reset bar position", 170, testButton, 0, -10, function()
+local testButton = Button("Test alert", 140, subtitle, 0, -146, function() RunTest() end)
+Button("Reset position", 140, testButton, 0, -10, function()
     db.barPoint = nil
     bar:ClearAllPoints()
     bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
 end)
-Button("Print debug info", 170, resetButton, 0, -10, function() RunDebug() end)
 
 panel:SetScript("OnShow", function()
     if not db then return end
     checks.enabled:SetChecked(db.enabled)
     checks.sound:SetChecked(db.sound)
-    checks.chat:SetChecked(db.chat)
-    checks.alliance:SetChecked(db.faction == "Alliance")
-    checks.hideWhenEmpty:SetChecked(db.hideWhenEmpty)
-    checks.locked:SetChecked(db.locked)
-    checks.autoNameplates:SetChecked(db.autoNameplates)
     checks.share:SetChecked(db.share)
-    checks.showShared:SetChecked(db.showShared)
+    checks.locked:SetChecked(db.locked)
 end)
 
 local settingsCategory
@@ -644,6 +623,9 @@ SlashCmdList.HORDESENSE = function(msg)
     if cmd == "on" or cmd == "off" then
         db.enabled = (cmd == "on")
         Print(db.enabled and "enabled" or "disabled")
+    elseif cmd == "chat" then
+        db.chat = not db.chat
+        Print("chat lines " .. (db.chat and "on" or "off"))
     elseif cmd == "sound" then
         db.sound = not db.sound
         Print("sound " .. (db.sound and "on" or "off"))
@@ -658,7 +640,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else
-        Print("/hs on | off | sound | test | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | config | debug | faction horde or alliance")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
     end

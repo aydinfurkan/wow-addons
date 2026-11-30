@@ -2,13 +2,13 @@
 
 ![HordeSense logo](media/logo.png)
 
-A World of Warcraft addon for WoW Forever (and other Classic-era clients) that tells you when Horde players are near you. It plays a raid-warning sound when a new one shows up and keeps a small counter bar under your minimap: how many Horde players are near and who.
+A World of Warcraft addon for WoW Forever (and other Classic-era clients) that tells you when Horde players are near you. It plays a raid-warning sound when a new one shows up and keeps a small counter under your minimap: a Horde banner and the number of Horde players near you (hover it for their names).
 
 ## What it can and can't do
 
 Blizzard does not let addons see where enemy players are, and WoW Forever's client also blocks addons from measuring where an enemy nameplate sits on screen. So no addon can put an enemy on the minimap there. What an addon *can* see is which enemy nameplates the game has loaded. That covers everyone within nameplate range (up to about 41 yards, even behind you). HordeSense counts those players.
 
-- The bar turns red and pulses while Horde players are near, and lists up to three names (hover it for the full list).
+- The counter turns red while Horde players are near and grey when nobody is. Hover it for names.
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
@@ -16,20 +16,21 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 
 Addons are allowed to read *your own* map position. So every guild or group member running HordeSense sends the Horde players their nameplates see, together with where they are standing. Everyone else gets:
 
-- "+N spotted by guild" on the bar (hover for who saw whom),
+- a small orange "+N" next to the counter (hover for who saw whom),
 - an orange marker on the minimap at the spotter's position, which is within about 40 yards of the Horde player. Markers past the minimap's edge sit on the rim.
 
 Sightings expire after 10 seconds. Both sending and showing can be turned off in the settings.
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or type `/hs config`, or right-click the bar) to turn the addon, its sound or its chat lines on and off, count Alliance instead of Horde, hide the bar when nobody is near, lock or reset the bar, and fire a test alert. Drag the bar to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, reset its position, or fire a test alert. Drag the counter to move it.
 
 ## Commands
 
 - `/hs` shows status and help
 - `/hs on` / `/hs off`
 - `/hs sound` toggles the sound
+- `/hs chat` toggles a chat line for each new player
 - `/hs config` opens the settings panel
 - `/hs test` shows a fake alert so you can see how it looks
 - `/hs faction alliance` (or `horde`) changes which faction to warn about

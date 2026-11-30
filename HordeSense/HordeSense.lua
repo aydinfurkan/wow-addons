@@ -297,7 +297,7 @@ local function ClickReport(self, button, down)
 end
 
 local function MakeRow(r)
-    if r.HookScript then r:HookScript("PostClick", ClickReport) end
+    if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
     r.bg:SetColorTexture(0, 0, 0, 0.85)

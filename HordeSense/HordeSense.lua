@@ -5,10 +5,10 @@
 --   * detects enemies through nameplates and your target/mouseover
 --     (the combat log is off-limits to addons on 12.x-based clients),
 --   * plays a sound and prints the player's name,
---   * for enemies whose nameplate is on screen, draws a red dot on the
---     minimap in their estimated direction (taken from where the nameplate
---     sits on screen). Distance is not available, so the dot shows the
---     direction only.
+--   * draws a red dot on the minimap for every enemy whose nameplate is
+--     loaded. Where the client allows measuring nameplates on screen, the
+--     dot points in their estimated direction; on WoW Forever it doesn't,
+--     so dots sit on a ring around you and mean "near", not "there".
 
 local ADDON = ...
 local HS = CreateFrame("Frame", "HordeSenseFrame")
@@ -87,6 +87,15 @@ local function GetDot(i)
         end
         Round(d:CreateTexture(nil, "ARTWORK", nil, 1), 0, 0, 0, 0)
         Round(d:CreateTexture(nil, "ARTWORK", nil, 2), 2, 1, 0.1, 0.1)
+        d:EnableMouse(true)
+        d:SetScript("OnEnter", function(self)
+            if not self.who then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:AddLine(self.who, 1, 0.3, 0.3)
+            GameTooltip:AddLine(self.hint or "", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        d:SetScript("OnLeave", function() GameTooltip:Hide() end)
         dots[i] = d
     end
     return d
@@ -98,10 +107,16 @@ end
 
 -- Estimated bearing of a nameplate, relative to where the camera looks.
 -- Positive = to the right. Returns nil if the plate is not on screen.
+-- WoW Forever's client refuses to let addons measure where an enemy
+-- nameplate sits on screen ("Can't measure restricted regions"). The first
+-- time that happens we stop asking, and dots switch to "nearby" mode.
+local positionsBlocked = false
 local function NameplateBearing(unit)
+    if positionsBlocked then return nil end
     local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit(unit)
     if not plate or not plate:IsVisible() then return nil end
-    local x = plate:GetCenter()
+    local ok, x = pcall(plate.GetCenter, plate)
+    if not ok then positionsBlocked = true return nil end
     if not Usable(x) then return nil end
     x = x * plate:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local half = UIParent:GetWidth() / 2
@@ -137,38 +152,67 @@ local function PlaceDot(dot, worldAngle, rel, alpha)
 end
 
 local elapsedAcc = 0
+-- Each player gets a fixed slot on a small ring around your arrow, so
+-- their dot doesn't jump around while they stay near.
+local slots, nextSlot = {}, 0
+local function SlotAngle(guid)
+    if not slots[guid] then
+        slots[guid] = nextSlot
+        nextSlot = nextSlot + 1
+    end
+    -- golden-angle spacing keeps any number of dots apart
+    return slots[guid] * 2.39996
+end
+
 local function UpdateDots()
     if not db or not db.enabled then HideDots(1) return end
 
     local now = GetTime()
     local n = 0
     for guid, e in pairs(seen) do
-        local rel
+        local rel, live
         if e.fake then
-            rel = e.fake
+            rel, live = e.fake, true
         elseif e.unit then
             local plateGUID = Safe("nameplate guid", UnitGUID, e.unit)
             if Usable(plateGUID) and plateGUID == guid then
+                live = true
                 rel = Safe("nameplate position", NameplateBearing, e.unit)
                 e.last = now
             else
                 e.unit = nil
             end
         end
+        local dot
         if rel then
-            -- live direction: remember it as a compass direction
+            -- direction known: point the dot that way
             local facing = Facing()
             e.angle = facing and (rel - facing) or nil
             e.seenAt = now
             n = n + 1
-            if not PlaceDot(GetDot(n), e.angle, rel, 1) then n = n - 1 end
-        elseif e.angle and e.seenAt and now - e.seenAt <= db.markerSeconds then
-            -- nameplate went off screen (behind you): keep the last
-            -- direction, fading out
-            local fade = 1 - (now - e.seenAt) / db.markerSeconds
+            dot = GetDot(n)
+            if PlaceDot(dot, e.angle, rel, 1) then
+                dot.hint = "Direction estimated from their nameplate."
+            else
+                n = n - 1
+                dot = nil
+            end
+        elseif live or (now - (e.last or 0) <= db.markerSeconds) then
+            -- direction unknown (the game hides nameplate positions): show
+            -- the player as "near you" on a small ring around your arrow
+            local fade = live and 1 or (0.35 + 0.5 * (1 - (now - e.last) / db.markerSeconds))
             n = n + 1
-            if not PlaceDot(GetDot(n), e.angle, nil, 0.35 + 0.5 * fade) then n = n - 1 end
+            dot = GetDot(n)
+            local a = SlotAngle(guid)
+            local r = Minimap:GetWidth() / 2 * 0.28
+            dot:ClearAllPoints()
+            dot:SetPoint("CENTER", Minimap, "CENTER", math.sin(a) * r, math.cos(a) * r)
+            dot:SetAlpha(fade)
+            dot:Show()
+            dot.hint = live and "Within nameplate range (about 40 yards). The game doesn't let addons see which direction."
+                or "Was near you a moment ago."
         end
+        if dot then dot.who = e.name or "?" end
     end
     HideDots(n + 1)
 end

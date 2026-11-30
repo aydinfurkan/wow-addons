@@ -6,16 +6,13 @@ A World of Warcraft addon (built for WoW Forever / Classic-era clients) that war
 
 ## What it can and can't do
 
-Blizzard does not let addons read the map position of enemy players, so no addon can place an exact dot for a Horde player at their real spot on the minimap. HordeSense gets as close as the game allows:
+Blizzard does not let addons read where enemy players are, and on WoW Forever's client it also blocks addons from measuring where an enemy nameplate sits on screen. So HordeSense can tell you *who* is near, but not *where*:
 
-| Source | Range | What you get |
-| --- | --- | --- |
-| Enemy nameplates | nameplate range (up to 41 yards) | sound and a red dot in their estimated direction |
-| Target / mouseover | wherever you click or hover | sound (plus a dot if their nameplate is showing) |
+- Every Horde player whose nameplate the game has loaded (up to about 41 yards, even behind you) gets a red dot on a small ring around your arrow. Hover a dot to see their name.
+- A dot stays for 8 seconds after the player leaves nameplate range, fading out.
+- The dot's place on the ring is not their direction. On clients that allow measuring nameplates, HordeSense points the dot in their estimated direction instead.
 
-The combat log is not available to addons on WoW Forever's client, so it isn't used.
-
-The direction dot is worked out from where the nameplate sits on your screen, so it is an estimate, and it assumes your camera is behind your character. Distance is not available, so the dot sits at a fixed distance from the centre. When a Horde player's nameplate leaves the screen (they're behind you), their dot stays at the last known direction and fades out over 8 seconds.
+HordeSense keeps enemy nameplates switched on (at their longest range), since nameplates are how it sees players.
 
 ## Settings
 

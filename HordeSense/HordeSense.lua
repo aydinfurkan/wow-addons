@@ -34,6 +34,7 @@ local DEFAULTS = {
 
 local db
 local shakeOn = false
+local labelFont
 local flashAt, popAt, lastAlive = -10, -10, 0
 local animRows = {}  -- every list row, for the fade-in and low-health pulse
 local threatR, threatG, threatB  -- colour of the number while Horde are near
@@ -429,6 +430,11 @@ local BACKGROUNDS = {
 local listBack = CreateFrame("Frame", nil, bar, BackdropTemplateMixin and "BackdropTemplate" or nil)
 listBack:SetFrameStrata("LOW")
 listBack:Hide()
+local flashGlow = listBack:CreateTexture(nil, "ARTWORK")
+flashGlow:SetPoint("TOPLEFT", 3, -3)
+flashGlow:SetPoint("BOTTOMRIGHT", -3, 3)
+flashGlow:SetColorTexture(1, 0.12, 0.08, 1)
+flashGlow:SetAlpha(0)
 local function ApplyBackground()
     if not listBack.SetBackdrop then return end
     local b = BACKGROUNDS[db and db.background or "dark"]
@@ -736,42 +742,64 @@ local breathing, flashing, popping = false, false, false
 HS:SetScript("OnUpdate", function(_, elapsed)
     local now = GetTime()
     -- new player: the panel edge flashes red for a moment
-    if now - flashAt < 0.6 and listBack:IsShown() and listBack.SetBackdropBorderColor then
-        local k = math.abs(math.sin((now - flashAt) * math.pi / 0.3))
-        listBack:SetBackdropBorderColor(0.22 + 0.78 * k, 0.2, 0.2, 1)
+    -- three bright red flashes over 1.2 seconds
+    if now - flashAt < 1.2 and listBack:IsShown() then
+        local k = math.abs(math.sin((now - flashAt) * math.pi / 0.4))
+        if listBack.SetBackdropBorderColor then listBack:SetBackdropBorderColor(0.3 + 0.7 * k, 0.15, 0.1, 1) end
+        flashGlow:SetAlpha(0.55 * k)
         flashing = true
     elseif flashing then
         flashing = false
+        flashGlow:SetAlpha(0)
         if listBack.SetBackdropBorderColor then listBack:SetBackdropBorderColor(0.22, 0.2, 0.22, 1) end
     end
     -- the number pops when the count goes up
-    if label.SetTextScale then
-        local t = now - popAt
-        if t < 0.3 then
-            pcall(label.SetTextScale, label, 1 + 0.35 * (1 - t / 0.3))
-            popping = true
-        elseif popping then
-            popping = false
-            pcall(label.SetTextScale, label, 1)
+    -- (done with the font size, which every client supports)
+    local t = now - popAt
+    if t < 0.5 then
+        if not labelFont then labelFont = { label:GetFont() } end
+        local f = labelFont
+        if f[1] then
+            -- grow fast to 1.9x, then bounce back down
+            local k = t < 0.12 and (t / 0.12) or (1 - (t - 0.12) / 0.38)
+            pcall(label.SetFont, label, f[1], math.floor(f[2] * (1 + 0.9 * k) + 0.5), f[3])
         end
+        popping = true
+    elseif popping then
+        popping = false
+        if labelFont and labelFont[1] then pcall(label.SetFont, label, labelFont[1], labelFont[2], labelFont[3]) end
     end
     -- rows fade in, and low-health rows pulse
-    local pulse = 0.55 + 0.45 * math.sin(now * 10)
+    local pulse = 0.5 + 0.5 * math.sin(now * 12)
     for _, r in ipairs(animRows) do
         if r:IsShown() then
             if r.fadeAt and not r:IsProtected() then
-                local a = (now - r.fadeAt) / 0.25
-                if a < 1 then r:SetAlpha(a) else r:SetAlpha(1) r.fadeAt = nil end
+                -- fade in over half a second while sliding in from the left
+                local a = (now - r.fadeAt) / 0.5
+                if a < 1 then
+                    r:SetAlpha(a)
+                    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5 - 25 * (1 - a), 0)
+                else
+                    r:SetAlpha(1)
+                    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5, 0)
+                    r.fadeAt = nil
+                end
             end
-            r.fill:SetAlpha(r.lowPulse and pulse or 1)
+            if r.lowPulse then
+                r.fill:SetAlpha(0.1 + 0.9 * pulse)
+                r.bg:SetColorTexture(1, 0.1, 0.05, 0.35 * pulse)
+            else
+                r.fill:SetAlpha(1)
+                r.bg:SetColorTexture(1, 1, 1, 0.05)
+            end
         end
     end
     -- breathing: the panel slowly fades toward the number's colour and back
     if db and db.breathe and threatR and listBack:IsShown() and listBack.SetBackdropColor then
         local b = BACKGROUNDS[db.background or "dark"]
         if b then
-            local t = 0.5 + 0.5 * math.sin(GetTime() * 2 * math.pi / 2.5)
-            local k = 0.45 * t
+            local t = 0.5 + 0.5 * math.sin(GetTime() * 2 * math.pi / 2)
+            local k = 0.75 * t
             listBack:SetBackdropColor(b[2] + (threatR - b[2]) * k, b[3] + (threatG - b[3]) * k,
                 b[4] + (threatB - b[4]) * k, b[5])
             breathing = true
@@ -785,7 +813,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     if shakeOn and (GetTime() % 5) < 1 then
         if shakeT > 0.03 then
             shakeT = 0
-            label:SetPoint("LEFT", bar, "LEFT", labelX + math.random(-2, 2), math.random(-2, 2))
+            label:SetPoint("LEFT", bar, "LEFT", labelX + math.random(-4, 4), math.random(-3, 3))
         end
     elseif shakeT > 0.03 then
         shakeT = 0

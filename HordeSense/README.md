@@ -32,5 +32,5 @@ Copy the `HordeSense` folder into `World of Warcraft/_classic_era_/Interface/Add
 
 Pushing a tag such as `v1.0.0` runs the GitHub Action in `.github/workflows/release.yml`, which packages the addon and uploads it to CurseForge. It needs:
 
-1. The CurseForge project ID in `HordeSense.toc` (`## X-Curse-Project-ID`).
+1. The CurseForge project ID in `HordeSense.toc` (`## X-Curse-Project-ID`, currently 1842025).
 2. A CurseForge API token saved as the `CF_API_KEY` repository secret (never commit it).

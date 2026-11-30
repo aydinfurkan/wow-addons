@@ -4,7 +4,7 @@
 ## Author: aydinfurkan
 ## Version: @project-version@
 ## SavedVariables: HordeSenseDB
-## X-Curse-Project-ID: 0
+## X-Curse-Project-ID: 1842025
 ## X-License: MIT
 
 HordeSense.lua

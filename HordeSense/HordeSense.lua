@@ -4,7 +4,7 @@
 -- (UnitPosition returns nil for anyone outside your group). So HordeSense:
 --   * detects enemies through nameplates and your target/mouseover
 --     (the combat log is off-limits to addons on 12.x-based clients),
---   * plays a sound and pulses a red circle over the whole minimap,
+--   * plays a sound and prints the player's name,
 --   * for enemies whose nameplate is on screen, draws a red dot on the
 --     minimap in their estimated direction (taken from where the nameplate
 --     sits on screen). Distance is not available, so the dot shows the
@@ -19,7 +19,8 @@ local DEFAULTS = {
     sound = true,
     soundCooldown = 10,     -- seconds between sounds
     memory = 60,            -- seconds before the same player triggers a sound again
-    markerSeconds = 8,      -- how long the red minimap circle stays after last sighting
+    markerSeconds = 8,      -- how long a dot stays after the nameplate leaves the screen
+    autoNameplates = true,  -- keep enemy nameplates on so dots can be placed
 }
 
 local db
@@ -49,19 +50,13 @@ local overlay = CreateFrame("Frame", nil, Minimap)
 overlay:SetAllPoints(Minimap)
 overlay:SetFrameLevel(Minimap:GetFrameLevel() + 5)
 
-local glow = overlay:CreateTexture(nil, "OVERLAY")
-glow:SetTexture(CIRCLE)
-glow:SetVertexColor(1, 0, 0)
-glow:SetAllPoints(overlay)
-glow:SetAlpha(0)
-
 local function GetDot(i)
     local d = dots[i]
     if not d then
         d = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
         d:SetTexture(CIRCLE)
         d:SetVertexColor(1, 0.1, 0.1)
-        d:SetSize(14, 14)
+        d:SetSize(12, 12)
         dots[i] = d
     end
     return d
@@ -72,7 +67,7 @@ local function HideDots(from)
 end
 
 -- Estimated bearing of a nameplate, relative to where the camera looks.
--- Positive = to the right. Returns nil if the plate is not visible.
+-- Positive = to the right. Returns nil if the plate is not on screen.
 local function NameplateBearing(unit)
     local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit(unit)
     if not plate or not plate:IsVisible() then return nil end
@@ -85,58 +80,82 @@ local function NameplateBearing(unit)
     return math.atan(offset * math.tan(fov / 2))
 end
 
-local function PlaceDot(dot, rel)
-    -- rel: bearing relative to facing, positive = right/clockwise
-    local angle -- angle on the minimap, 0 = up, positive = clockwise
+local function Facing()
+    local f = GetPlayerFacing and GetPlayerFacing()
+    if Usable(f) then return f end
+end
+
+-- Put a dot on the minimap. worldAngle: direction from you, clockwise from
+-- north. rel: direction relative to where you face (used if facing is unknown).
+local function PlaceDot(dot, worldAngle, rel, alpha)
+    local facing = Facing()
+    local angle -- on the minimap: 0 = up, positive = clockwise
     if GetCVar("rotateMinimap") == "1" then
-        angle = rel
+        if facing and worldAngle then angle = worldAngle + facing else angle = rel end
     else
-        local facing = GetPlayerFacing and GetPlayerFacing()
-        if not Usable(facing) then return false end
-        -- WoW facing: radians counter-clockwise from north
-        angle = rel - facing
+        angle = worldAngle
     end
+    if not angle then return false end
     local r = Minimap:GetWidth() / 2 * 0.55
     dot:ClearAllPoints()
     dot:SetPoint("CENTER", Minimap, "CENTER", math.sin(angle) * r, math.cos(angle) * r)
+    dot:SetAlpha(alpha or 1)
     dot:Show()
     return true
 end
 
-local elapsedAcc, pulse = 0, 0
+local elapsedAcc = 0
 overlay:SetScript("OnUpdate", function(_, elapsed)
     elapsedAcc = elapsedAcc + elapsed
-    pulse = pulse + elapsed
     if elapsedAcc < 0.05 then return end
     elapsedAcc = 0
+    if not db or not db.enabled then HideDots(1) return end
 
     local now = GetTime()
-    local active, n = false, 0
+    local n = 0
     for guid, e in pairs(seen) do
-        if now - e.last <= db.markerSeconds or e.unit then
-            active = true
-            local plateGUID = e.unit and UnitGUID(e.unit)
+        local rel
+        if e.fake then
+            rel = e.fake
+        elseif e.unit then
+            local plateGUID = UnitGUID(e.unit)
             if Usable(plateGUID) and plateGUID == guid then
-                local rel = NameplateBearing(e.unit)
-                if rel then
-                    n = n + 1
-                    if not PlaceDot(GetDot(n), rel) then n = n - 1 end
-                end
+                rel = NameplateBearing(e.unit)
                 e.last = now
-            elseif e.fake then
-                n = n + 1
-                if not PlaceDot(GetDot(n), e.fake) then n = n - 1 end
+            else
+                e.unit = nil
             end
+        end
+        if rel then
+            -- live direction: remember it as a compass direction
+            local facing = Facing()
+            e.angle = facing and (rel - facing) or nil
+            e.seenAt = now
+            n = n + 1
+            if not PlaceDot(GetDot(n), e.angle, rel, 1) then n = n - 1 end
+        elseif e.angle and e.seenAt and now - e.seenAt <= db.markerSeconds then
+            -- nameplate went off screen (behind you): keep the last
+            -- direction, fading out
+            local fade = 1 - (now - e.seenAt) / db.markerSeconds
+            n = n + 1
+            if not PlaceDot(GetDot(n), e.angle, nil, 0.35 + 0.5 * fade) then n = n - 1 end
         end
     end
     HideDots(n + 1)
-
-    if active and db.enabled then
-        glow:SetAlpha(0.18 + 0.14 * math.sin(pulse * 6))
-    else
-        glow:SetAlpha(0)
-    end
 end)
+
+-- Enemy nameplates are what give HordeSense a direction, so keep them on
+-- (and at their longest range). CVars can only be changed out of combat.
+local function EnsureNameplates()
+    if not db or not db.autoNameplates or InCombatLockdown() then return end
+    if GetCVar("nameplateShowEnemies") ~= "1" then
+        SetCVar("nameplateShowEnemies", "1")
+    end
+    local dist = tonumber(GetCVar("nameplateMaxDistance") or "")
+    if dist and dist < 41 then
+        SetCVar("nameplateMaxDistance", "41")
+    end
+end
 
 ----------------------------------------------------------------------
 -- Detection
@@ -179,9 +198,8 @@ HS:SetScript("OnEvent", function(_, event, arg1)
             if HordeSenseDB[k] == nil then HordeSenseDB[k] = v end
         end
         db = HordeSenseDB
-        if GetCVar("nameplateShowEnemies") ~= "1" then
-            Print("Enemy nameplates are off. Turn them on (V key) so HordeSense can show directions.")
-        end
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        EnsureNameplates()
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         CheckUnit(arg1, true)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
@@ -196,6 +214,8 @@ HS:SetScript("OnEvent", function(_, event, arg1)
 end)
 
 HS:RegisterEvent("ADDON_LOADED")
+HS:RegisterEvent("PLAYER_ENTERING_WORLD")
+HS:RegisterEvent("PLAYER_REGEN_ENABLED")
 HS:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 HS:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 HS:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -226,7 +246,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("Red minimap marker and a sound when an enemy-faction player is near. Turn on enemy nameplates (V) so it can show their direction.")
+subtitle:SetText("A red dot on the minimap and a sound for every enemy-faction player near you. Dots come from enemy nameplates, so keep those on.")
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -247,10 +267,14 @@ AddCheck("alliance", "Warn about Alliance players instead of Horde", -76, functi
     db.faction = v and "Alliance" or "Horde"
     wipe(seen)
 end)
+AddCheck("autoNameplates", "Keep enemy nameplates on (needed for the red dots)", -106, function(v)
+    db.autoNameplates = v
+    EnsureNameplates()
+end)
 
 local testButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 testButton:SetSize(140, 24)
-testButton:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -116)
+testButton:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -146)
 testButton:SetText("Test alert")
 testButton:SetScript("OnClick", function() RunTest() end)
 
@@ -259,6 +283,7 @@ panel:SetScript("OnShow", function()
     checks.enabled:SetChecked(db.enabled)
     checks.sound:SetChecked(db.sound)
     checks.alliance:SetChecked(db.faction == "Alliance")
+    checks.autoNameplates:SetChecked(db.autoNameplates)
 end)
 
 local settingsCategory

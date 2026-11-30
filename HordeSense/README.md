@@ -2,7 +2,7 @@
 
 ![HordeSense logo](media/logo.png)
 
-A World of Warcraft addon (built for WoW Forever / Classic-era clients) that warns you when a Horde player is near you: it plays a raid-warning sound, pulses a red circle over your minimap, and puts a red dot on the minimap in the direction of each Horde player whose nameplate you can see.
+A World of Warcraft addon (built for WoW Forever / Classic-era clients) that warns you when a Horde player is near you: it plays a raid-warning sound and puts a red dot on the minimap in the direction of every Horde player whose nameplate the game shows you. HordeSense keeps enemy nameplates switched on (at their longest range) so you don't have to target anyone.
 
 ## What it can and can't do
 
@@ -10,12 +10,12 @@ Blizzard does not let addons read the map position of enemy players, so no addon
 
 | Source | Range | What you get |
 | --- | --- | --- |
-| Enemy nameplates | nameplate range (about 20 to 41 yards) | sound, red minimap pulse, red dot in their estimated direction |
-| Target / mouseover | wherever you click or hover | sound and red minimap pulse |
+| Enemy nameplates | nameplate range (up to 41 yards) | sound and a red dot in their estimated direction |
+| Target / mouseover | wherever you click or hover | sound (plus a dot if their nameplate is showing) |
 
 The combat log is not available to addons on WoW Forever's client, so it isn't used.
 
-The direction dot is worked out from where the nameplate sits on your screen, so it is an estimate, and it assumes your camera is behind your character. Distance is not available, so the dot sits at a fixed distance from the centre. Turn enemy nameplates on (default key `V`) for directions to work.
+The direction dot is worked out from where the nameplate sits on your screen, so it is an estimate, and it assumes your camera is behind your character. Distance is not available, so the dot sits at a fixed distance from the centre. When a Horde player's nameplate leaves the screen (they're behind you), their dot stays at the last known direction and fades out over 8 seconds.
 
 ## Settings
 

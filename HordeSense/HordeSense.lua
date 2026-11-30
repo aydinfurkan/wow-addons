@@ -115,8 +115,20 @@ local function RemoteList()
     return list
 end
 
+-- Names I can already see myself: they're in my own count, so they
+-- don't go in the guild "+N" (or get a guild marker).
+local function MyNames()
+    local mine = {}
+    for _, e in pairs(seen) do
+        if e.unit or e.fake or (e.lastTarget and GetTime() - e.lastTarget <= 0.5) then
+            if e.name then mine[e.name] = true end
+        end
+    end
+    return mine
+end
+
 local function RemoteNames()
-    local count, seenName = 0, {}
+    local count, seenName = 0, MyNames()
     for _, r in ipairs(RemoteList()) do
         for _, n in ipairs(r.names) do
             if not seenName[n] then seenName[n] = true count = count + 1 end
@@ -595,8 +607,11 @@ local function UpdateMarkers()
                 f = Usable(v) and v or 0
             end
             local cf, sf = math.cos(f), math.sin(f)
+            local mine = MyNames()
             for _, r in ipairs(RemoteList()) do
-                if r.map == map then
+                local unseen = false
+                for _, n in ipairs(r.names) do if not mine[n] then unseen = true end end
+                if r.map == map and unseen then
                     local east = (r.x - px) * yd[1]
                     local north = -(r.y - py) * yd[2]
                     local x, y = east, north

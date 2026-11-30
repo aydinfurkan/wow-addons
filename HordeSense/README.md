@@ -10,7 +10,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 
 - The counter turns red while Horde players are near and green when nobody is. Hover it for names. Pick its height (20 to 56 px) in the settings.
 - Box type (in settings): **Count only**, **Count and levels** (like 15, 20 (2), 30, 32 in the game's level colours) or **Levels, classes, targets** (a roster by level and class).
-- With the Levels, classes, targets box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them; click those rows to target them, in or out of combat. The game locks the order of clickable rows in combat, so it updates once combat ends.
+- With the Levels, classes, targets box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them; click any row to target that player. The game only lets addons set up click-to-target out of combat, so in combat each row keeps its player and players who appear mid-fight get a plain row until combat ends.
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 

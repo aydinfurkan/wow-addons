@@ -385,41 +385,122 @@ local function LayoutLevels(list)
     return used - 4 + 12, y + rowH + 10
 end
 
--- Type 3 (design 5C): the target rows sit on top (clickable, see below);
--- here go the rest of the nearby players, one health bar row each.
-local rows = {}
+-- Type 3 (design 5C): the target rows sit on top (see below); here go
+-- the rest of the nearby players, one health bar row each.
+--
+-- These rows are clickable too: each is a secure button that runs
+-- "/targetexact <name>". The game only lets addons set that up out of
+-- combat, so in combat each row keeps the player it had when combat
+-- started. Players who show up during combat get a plain (not clickable)
+-- row below until combat ends.
+local ROSTER_MAX = 10
+local rosterFrame = CreateFrame("Frame", "HordeSenseRoster", UIParent)
+rosterFrame:SetSize(ROW_W, ROSTER_MAX * 20)
+rosterFrame:SetPoint("TOP", UIParent, "CENTER", 0, -300)
+local clickRows = {}
+for i = 1, ROSTER_MAX do
+    local r = CreateFrame("Button", "HordeSenseRow" .. i, rosterFrame, "SecureActionButtonTemplate")
+    r:SetSize(ROW_W, 18)
+    r:SetPoint("TOP", rosterFrame, "TOP", 0, -(i - 1) * 20)
+    r:RegisterForClicks("AnyUp", "AnyDown")
+    r:SetAttribute("type", "macro")
+    MakeRow(r)
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    r:Hide()
+    clickRows[i] = r
+end
+
+local rows = {}   -- plain rows for players seen during combat
+local clickShown = 0
 local function LayoutRoster(list)
-    local n = 0
     local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
     table.sort(list, function(a, b) return Lv(a) > Lv(b) end)
+    local rest = {}
     for _, p in ipairs(list) do
-        local targeted = (p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]
-        if not targeted then
-            n = n + 1
-            local r = rows[n]
-            if not r then
-                r = CreateFrame("Frame", nil, detail)
-                r:SetSize(ROW_W, 18)
-                MakeRow(r)
-                rows[n] = r
+        if not ((p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]) then rest[#rest + 1] = p end
+    end
+    local function Style(r, p)
+        local d = p.details or {}
+        StyleRow(r, 0, d.level, p.name, d.color, Usable(d.class) and d.class or nil, HealthPct(p.unit), true)
+    end
+
+    local extra = {}
+    if not InCombatLockdown() then
+        -- Out of combat: give each clickable row a player.
+        local cx, bottom = bar:GetCenter(), bar:GetBottom()
+        if cx and bottom then
+            rosterFrame:ClearAllPoints()
+            rosterFrame:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, bottom - 3 - partyRowsShown * 20)
+        end
+        clickShown = 0
+        for i, r in ipairs(clickRows) do
+            local p = rest[i]
+            if p and p.name and p.name ~= "?" then
+                clickShown = i
+                if r.assigned ~= p.name then
+                    r.assigned = p.name
+                    r:SetAttribute("macrotext", "/targetexact " .. p.name)
+                end
+                Style(r, p)
+                r:SetAlpha(1)
+                r:Show()
+            else
+                r.assigned = nil
+                r:Hide()
             end
-            local d = p.details or {}
-            StyleRow(r, 0, d.level, p.name, d.color, Usable(d.class) and d.class or nil,
-                HealthPct(p.unit), true)
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -(n - 1) * 20)
-            r:Show()
+        end
+        for i = clickShown + 1, #rest do extra[#extra + 1] = rest[i] end
+    else
+        -- In combat: rows keep their player; fade the ones who left.
+        local byName, used = {}, {}
+        for _, p in ipairs(rest) do byName[p.name] = p end
+        for i = 1, clickShown do
+            local r = clickRows[i]
+            local p = r.assigned and byName[r.assigned]
+            if p then
+                used[p.name] = true
+                Style(r, p)
+                r:SetAlpha(1)
+            else
+                r:SetAlpha(r.assigned and targetedNames[r.assigned] and 0 or 0.3)
+            end
+        end
+        for _, p in ipairs(rest) do
+            if not used[p.name] then extra[#extra + 1] = p end
         end
     end
-    for i = n + 1, #rows do rows[i]:Hide() end
-    return ROW_W, math.max(1, n * 20 - 2), n
+
+    -- plain rows go below the clickable ones
+    for n, p in ipairs(extra) do
+        local r = rows[n]
+        if not r then
+            r = CreateFrame("Frame", nil, detail)
+            r:SetSize(ROW_W, 18)
+            MakeRow(r)
+            rows[n] = r
+        end
+        Style(r, p)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -(clickShown + n - 1) * 20)
+        r:Show()
+    end
+    for i = #extra + 1, #rows do rows[i]:Hide() end
+    return ROW_W, math.max(1, (clickShown + #extra) * 20 - 2), #extra
+end
+
+local function HideClickRows()
+    if InCombatLockdown() then return end
+    for _, r in ipairs(clickRows) do r.assigned = nil r:Hide() end
+    clickShown = 0
 end
 
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
 -- levels and classes, plus the clickable target rows. Red when Horde are
 -- near, green when not, a small orange "+N" for guild sightings.
 local function UpdateBar()
-    if not db or not db.enabled then bar:Hide() return end
+    if not db or not db.enabled then bar:Hide() HideClickRows() return end
     bar:Show()
     local list = NearbyList()
     local n, far = #list, RemoteNames()
@@ -438,7 +519,10 @@ local function UpdateBar()
     local barW = 36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
     for i = 1, #items do items[i]:Hide() end
-    if kind ~= 3 then for i = 1, #rows do rows[i]:Hide() end end
+    if kind ~= 3 or n == 0 then
+        for i = 1, #rows do rows[i]:Hide() end
+        HideClickRows()
+    end
     if kind > 1 and n > 0 then
         local w, h, count
         if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
@@ -474,6 +558,7 @@ local function ApplyScale()
     if InCombatLockdown() then return end
     bar:SetScale(db.scale)
     if partyFrame then partyFrame:SetScale(db.scale) end
+    rosterFrame:SetScale(db.scale)
     if PlacePartyFrame then PlacePartyFrame() end
 end
 

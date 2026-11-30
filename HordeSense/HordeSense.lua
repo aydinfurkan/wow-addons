@@ -17,7 +17,7 @@ local DEFAULTS = {
     faction = "Horde",      -- faction to warn about
     sound = true,
     chat = false,           -- print a chat line for each new player (/hs chat)
-    soundCooldown = 10,     -- seconds between sounds
+    soundCooldown = 0,      -- (no longer used: every new player gets a sound)
     memory = 60,            -- seconds before the same player triggers a sound again
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
     locked = false,         -- bar can't be dragged
@@ -1067,6 +1067,15 @@ end
 ----------------------------------------------------------------------
 -- Detection
 ----------------------------------------------------------------------
+local pendingSounds, SOUND_GAP = 0, 0.45
+C_Timer.NewTicker(0.05, function()
+    if pendingSounds > 0 and GetTime() - lastSound >= SOUND_GAP then
+        pendingSounds = pendingSounds - 1
+        lastSound = GetTime()
+        PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
+    end
+end)
+
 local function Alert(guid, name, unit)
     if not db.enabled or not guid then return end
     local now = GetTime()
@@ -1082,10 +1091,9 @@ local function Alert(guid, name, unit)
 
     if isNew then
         flashAt = now
-        if db.sound and now - lastSound >= db.soundCooldown then
-            lastSound = now
-            PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
-        end
+        -- one sound per new player; a group gives one sound each, played
+        -- in a row so they don't overlap into one
+        if db.sound then pendingSounds = math.min(pendingSounds + 1, 10) end
         if db.chat then
             Print(("%s player nearby: |cffff5555%s|r"):format(db.faction, e.name or "?"))
         end
@@ -1374,6 +1382,7 @@ RunTest = function()
     local guid = "HordeSense-Test-" .. math.random(1e6)
     lastSound = 0
     Alert(guid, "Test Orc")
+    if db.sound then pendingSounds = math.min(pendingSounds + 4, 10) end -- one sound per fake player
     -- Five fake players, so every box type has something to show.
     local fakes = {
         { "Test Orc", 32, "Orc", "Rogue", "ROGUE" },

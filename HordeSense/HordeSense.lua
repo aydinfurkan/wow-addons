@@ -25,13 +25,16 @@ local DEFAULTS = {
     partyTargets = true,    -- clickable buttons for party members' targets
     icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
     background = "dark",    -- list background: none, dark, tooltip, stone, marble
-    boxType = 1,            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
+    boxType = 1,
+    shake = true,           -- shake the number at +10 enemies
+    breathe = false,        -- background slowly pulses in the threat colour            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
 }
 
 local db
 local shakeOn = false
+local threatR, threatG, threatB  -- colour of the number while Horde are near
 local labelX = 28  -- where the number starts inside the counter
 local ThreatColor
 local RunTest, OpenSettings, RunDebug
@@ -636,9 +639,12 @@ local function UpdateBar()
     if n > 0 then
         local r, g, b
         r, g, b, shakeOn = ThreatColor(list)
+        shakeOn = shakeOn and db.shake
+        threatR, threatG, threatB = r, g, b
         label:SetTextColor(r, g, b)
     else
         shakeOn = false
+        threatR = nil
         label:SetTextColor(0.48, 0.88, 0.56)
     end
     -- the chosen box type keeps its look, even at 0
@@ -698,7 +704,22 @@ end
 
 local shakeT = 0
 local acc = 0
+local breathing = false
 HS:SetScript("OnUpdate", function(_, elapsed)
+    -- breathing: the panel slowly fades toward the number's colour and back
+    if db and db.breathe and threatR and listBack:IsShown() and listBack.SetBackdropColor then
+        local b = BACKGROUNDS[db.background or "dark"]
+        if b then
+            local t = 0.5 + 0.5 * math.sin(GetTime() * 2 * math.pi / 2.5)
+            local k = 0.45 * t
+            listBack:SetBackdropColor(b[2] + (threatR - b[2]) * k, b[3] + (threatG - b[3]) * k,
+                b[4] + (threatB - b[4]) * k, b[5])
+            breathing = true
+        end
+    elseif breathing then
+        breathing = false
+        ApplyBackground()
+    end
     -- shake the number for 1 second out of every 5 at +10
     shakeT = shakeT + elapsed
     if shakeOn and (GetTime() % 5) < 1 then
@@ -1393,9 +1414,12 @@ Dropdown("Background", -294, BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -336, function() RunTest() end)
+AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -326, function(v) db.shake = v end)
+AddCheck("breathe", "Breathing background in the number's colour", -352, function(v) db.breathe = v end)
 
-Button("Reset position", 140, subtitle, 150, -336, function()
+local testButton = Button("Test alert", 140, subtitle, 0, -392, function() RunTest() end)
+
+Button("Reset position", 140, subtitle, 150, -392, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1
@@ -1411,6 +1435,8 @@ panel:SetScript("OnShow", function()
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
+    checks.shake:SetChecked(db.shake)
+    checks.breathe:SetChecked(db.breathe)
     for _, f in ipairs(refreshers) do f() end
 end)
 

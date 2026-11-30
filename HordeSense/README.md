@@ -11,6 +11,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - The counter turns red while Horde players are near and green when nobody is. Hover it for names. Pick its height (20 to 56 px) in the settings.
 - Background (in settings): Dark, Tooltip, Stone, Marble or None behind the list. Box corners are rounded.
 - Box type (in settings): **Count only** or **Full list** (one row per player with class icon, level and health).
+- Options: shake the number at +10 (on by default) and a breathing background that pulses in the number's colour (off by default).
 - The number's colour shows the toughest nearby enemy compared to your level: blue if all are grey, green if low, yellow from -3 to +2, orange +3/+4, red +5 to +9, and red with a shake every 5 seconds at +10 or unknown level.
 - With the Full list box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them (hover for who). The rows can't be clicked to target: WoW Forever blocks addons from targeting enemy players.
 - A player drops off the bar as soon as their nameplate goes away.

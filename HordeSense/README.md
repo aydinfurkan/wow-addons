@@ -2,21 +2,19 @@
 
 ![HordeSense logo](media/logo.png)
 
-A World of Warcraft addon (built for WoW Forever / Classic-era clients) that warns you when a Horde player is near you: it plays a raid-warning sound and puts a red dot on the minimap in the direction of every Horde player whose nameplate the game shows you. HordeSense keeps enemy nameplates switched on (at their longest range) so you don't have to target anyone.
+A World of Warcraft addon for WoW Forever (and other Classic-era clients) that tells you when Horde players are near you. It plays a raid-warning sound when a new one shows up and keeps a small counter bar under your minimap: how many Horde players are near and who.
 
 ## What it can and can't do
 
-Blizzard does not let addons read where enemy players are, and on WoW Forever's client it also blocks addons from measuring where an enemy nameplate sits on screen. So HordeSense can tell you *who* is near, but not *where*:
+Blizzard does not let addons see where enemy players are, and WoW Forever's client also blocks addons from measuring where an enemy nameplate sits on screen. So no addon can put an enemy on the minimap there. What an addon *can* see is which enemy nameplates the game has loaded. That covers everyone within nameplate range (up to about 41 yards, even behind you). HordeSense counts those players.
 
-- Every Horde player whose nameplate the game has loaded (up to about 41 yards, even behind you) gets a red dot on a small ring around your arrow. Hover a dot to see their name.
-- A dot stays for 8 seconds after the player leaves nameplate range, fading out.
-- The dot's place on the ring is not their direction. On clients that allow measuring nameplates, HordeSense points the dot in their estimated direction instead.
-
-HordeSense keeps enemy nameplates switched on (at their longest range), since nameplates are how it sees players.
+- The bar turns red and pulses while Horde players are near, and lists up to three names (hover it for the full list).
+- A player stays counted for 8 seconds after their nameplate goes away.
+- HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or type `/hs config`) to turn the addon or its sound on and off, switch between warning about Horde or Alliance players, and fire a test alert.
+Open Options > AddOns > HordeSense (or type `/hs config`, or right-click the bar) to turn the addon, its sound or its chat lines on and off, count Alliance instead of Horde, hide the bar when nobody is near, lock or reset the bar, and fire a test alert. Drag the bar to move it.
 
 ## Commands
 

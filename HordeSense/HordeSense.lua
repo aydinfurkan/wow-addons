@@ -1073,7 +1073,8 @@ C_Timer.NewTicker(0.05, function()
     if pendingSounds > 0 and GetTime() - lastSound >= SOUND_GAP then
         pendingSounds = pendingSounds - 1
         lastSound = GetTime()
-        PlaySound(db and db.soundId or 8959, "Master")
+        local id = db and db.soundId or 8959
+        if id ~= 0 then PlaySound(id, "Master") end
     end
 end)
 
@@ -1529,11 +1530,11 @@ end
 -- Alert sounds (game sound kits that exist on classic-era clients)
 local SOUNDS = {
     { 8959, "Raid warning" }, { 8960, "Ready check" }, { 8459, "PvP queue pop" },
-    { 3081, "Whisper" }, { 3175, "Map ping" }, { 6674, "Bell toll" },
+    { 3081, "Whisper" }, { 3175, "Map ping" }, { 6674, "Bell toll" }, { 0, "None" },
 }
 Dropdown("Alert sound", -164, SOUNDS,
     function() return db and (db.soundId or 8959) end,
-    function(v) if db then db.soundId = v; PlaySound(v, "Master") end end)
+    function(v) if db then db.soundId = v; if v ~= 0 then PlaySound(v, "Master") end end end)
 
 local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
 Dropdown("Box type", -232, BOX_TYPES,

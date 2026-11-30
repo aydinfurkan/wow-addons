@@ -1750,12 +1750,21 @@ end
 ----------------------------------------------------------------------
 -- Settings panel (Options > AddOns > HordeSense)
 ----------------------------------------------------------------------
-local panel = CreateFrame("Frame")
-panel.name = "HordeSense"
-panel:Hide()
+-- The page the game shows (Options > AddOns > HordeSense). Everything sits
+-- on a scrolling child, so the page works at any window size.
+local page = CreateFrame("Frame")
+page.name = "HordeSense"
+page:Hide()
+
+local scroll = CreateFrame("ScrollFrame", "HordeSenseOptionsScroll", page, "UIPanelScrollFrameTemplate")
+scroll:SetPoint("TOPLEFT", 0, -4)
+scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+local panel = CreateFrame("Frame", nil, scroll)
+panel:SetSize(600, 800)
+scroll:SetScrollChild(panel)
 
 local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-title:SetPoint("TOPLEFT", 16, -16)
+title:SetPoint("TOPLEFT", 16, -12)
 title:SetText("HordeSense")
 
 local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -1764,46 +1773,34 @@ subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
 subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for details, drag it to move it, right-click it to open this page.")
 
-local function Header(text, y)
+-- Layout cursor: each Header/AddCheck/Dropdown goes below the last one.
+local Y = -14
+local function Header(text)
+    if Y < -14 then Y = Y - 14 end
     local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, y)
+    h:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, Y)
     h:SetText(text)
     local line = panel:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(1, 0.82, 0, 0.25)
     line:SetHeight(1)
     line:SetPoint("LEFT", h, "RIGHT", 8, 0)
     line:SetWidth(420)
+    Y = Y - 16
 end
-Header("General", -14)
-Header("Appearance", -236)
 
 local checks = {}
-local function AddCheck(key, label, y, onChange)
+local function AddCheck(key, label, onChange)
     local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, y)
+    cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, Y)
     local text = cb.Text or cb.text
     if text then text:SetText(label) end
     cb:SetScript("OnClick", function(self)
         onChange(self:GetChecked() and true or false)
     end)
     checks[key] = cb
+    Y = Y - 26
     return cb
 end
-
-AddCheck("enabled", "Enable HordeSense", -28, function(v) db.enabled = v ApplyPartyDrivers() end)
-AddCheck("sound", "Play a sound when a new Horde player shows up", -54, function(v) db.sound = v end)
-AddCheck("share", "Share sightings with my guild and group", -80, function(v)
-    db.share = v
-    db.showShared = v
-end)
-AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
-AddCheck("partyTargets", "Show who my group is targeting (Full list box)", -132, function(v)
-    db.partyTargets = v
-    ApplyPartyDrivers()
-end)
-AddCheck("plateCount", "Show how many of us target an enemy beside its nameplate", -158, function(v)
-    db.plateCount = v
-end)
 
 local function Button(text, width, anchor, x, y, onClick)
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -1818,7 +1815,9 @@ end
 -- Dropdowns: the game's modern dropdown, or a click-to-cycle button on
 -- clients without it (the same way Herbsense does it).
 local refreshers = {}
-local function Dropdown(text, y, choices, get, set)
+local function Dropdown(text, choices, get, set)
+    local y = Y - 6
+    Y = Y - 32
     local lbl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     lbl:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 2, y)
     lbl:SetText(text)
@@ -1869,16 +1868,48 @@ local SOUNDS = {
     { 8959, "Raid warning" }, { 8960, "Ready check" }, { 8459, "PvP queue pop" },
     { 3081, "Whisper" }, { 3175, "Map ping" }, { 6674, "Bell toll" }, { 0, "None" },
 }
-Dropdown("Alert sound", -190, SOUNDS,
+local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
+local ICON_CHOICES = {
+    { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
+    { "eye", "Eye" }, { "swords", "Crossed swords" }, { "none", "None" },
+}
+local BG_CHOICES = {
+    { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
+    { "marble", "Marble" }, { "none", "None" },
+}
+
+-- General
+Header("General")
+AddCheck("enabled", "Enable HordeSense", function(v) db.enabled = v ApplyPartyDrivers() end)
+AddCheck("locked", "Lock the counter in place", function(v) db.locked = v end)
+
+-- Alerts
+Header("Alert")
+AddCheck("sound", "Play a sound when a new Horde player shows up", function(v) db.sound = v end)
+Dropdown("Alert sound", SOUNDS,
     function() return db and (db.soundId or 8959) end,
     function(v) if db then db.soundId = v; if v ~= 0 then PlaySound(v, "Master") end end end)
 
-local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
-Dropdown("Box type", -258, BOX_TYPES,
+-- Group and targets
+Header("Group and targets")
+AddCheck("partyTargets", "Show who my group is targeting (Full list box)", function(v)
+    db.partyTargets = v
+    ApplyPartyDrivers()
+end)
+AddCheck("plateCount", "Show how many of us target an enemy beside its nameplate", function(v)
+    db.plateCount = v
+end)
+AddCheck("share", "Share sightings with my guild and group", function(v)
+    db.share = v
+    db.showShared = v
+end)
+
+-- Appearance
+Header("Appearance")
+Dropdown("Box type", BOX_TYPES,
     function() return db and ((db.boxType == 1) and 1 or 3) end,
     function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
-
-Dropdown("Counter size", -290, SIZES,
+Dropdown("Counter size", SIZES,
     function()
         if not db then return nil end
         local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
@@ -1890,33 +1921,26 @@ Dropdown("Counter size", -290, SIZES,
     end,
     function(px) if db then SetSize(px / BAR_HEIGHT) end end)
 
-local ICON_CHOICES = {
-    { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
-    { "eye", "Eye" }, { "swords", "Crossed swords" }, { "none", "None" },
-}
-Dropdown("Counter icon", -322, ICON_CHOICES,
+Dropdown("Counter icon", ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
-
-local BG_CHOICES = {
-    { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
-    { "marble", "Marble" }, { "none", "None" },
-}
-Dropdown("Background", -354, BG_CHOICES,
+Dropdown("Background", BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-Header("Animations", -390)
-AddCheck("flash", "Flash the panel red when a new Horde player shows up", -406, function(v) db.flash = v end)
-AddCheck("pop", "Pop the number when the count goes up", -432, function(v) db.pop = v end)
-AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -458, function(v) db.fadeIn = v end)
-AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -484, function(v) db.lowPulse = v end)
-AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -510, function(v) db.shake = v end)
-AddCheck("breathe", "Breathing background in the number's colour", -536, function(v) db.breathe = v end)
+-- Animations
+Header("Animations")
+AddCheck("flash", "Flash the panel red when a new Horde player shows up", function(v) db.flash = v end)
+AddCheck("pop", "Pop the number when the count goes up", function(v) db.pop = v end)
+AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", function(v) db.fadeIn = v end)
+AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", function(v) db.lowPulse = v end)
+AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", function(v) db.shake = v end)
+AddCheck("breathe", "Breathing background in the number's colour", function(v) db.breathe = v end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -576, function() RunTest() end)
+Y = Y - 14
+local testButton = Button("Test alert", 140, subtitle, 0, Y, function() RunTest() end)
 
-Button("Reset position", 140, subtitle, 150, -576, function()
+Button("Reset position", 140, subtitle, 150, Y, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1
@@ -1924,8 +1948,10 @@ Button("Reset position", 140, subtitle, 150, -576, function()
     bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
     ApplyScale()
 end)
+-- tall enough for everything, so the scroll bar reaches the buttons
+panel:SetHeight(-Y + 120)
 
-panel:SetScript("OnShow", function()
+page:SetScript("OnShow", function()
     if not db then return end
     checks.enabled:SetChecked(db.enabled)
     checks.sound:SetChecked(db.sound)
@@ -1951,18 +1977,18 @@ end)
 
 local settingsCategory
 if Settings and Settings.RegisterCanvasLayoutCategory then
-    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, "HordeSense")
+    settingsCategory = Settings.RegisterCanvasLayoutCategory(page, "HordeSense")
     Settings.RegisterAddOnCategory(settingsCategory)
 elseif InterfaceOptions_AddCategory then
-    InterfaceOptions_AddCategory(panel)
+    InterfaceOptions_AddCategory(page)
 end
 
 OpenSettings = function()
     if settingsCategory and Settings.OpenToCategory then
         Settings.OpenToCategory(settingsCategory:GetID())
     elseif InterfaceOptionsFrame_OpenToCategory then
-        InterfaceOptionsFrame_OpenToCategory(panel)
-        InterfaceOptionsFrame_OpenToCategory(panel)
+        InterfaceOptionsFrame_OpenToCategory(page)
+        InterfaceOptionsFrame_OpenToCategory(page)
     end
 end
 

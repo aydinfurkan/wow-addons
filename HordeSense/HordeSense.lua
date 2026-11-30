@@ -440,7 +440,10 @@ end
 -- game only lets addons set that up out of combat, so in combat each row
 -- keeps its nameplate. Players who show up during combat, or who have no
 -- nameplate, get a plain (not clickable) row below.
-local ROSTER_MAX = 10
+-- WoW Forever turned out to block addons from targeting enemy players
+-- (by name, nameplate or party target, even from a typed /target), so no
+-- clickable rows are made: every row is information only.
+local ROSTER_MAX = 0
 local rosterFrame = CreateFrame("Frame", "HordeSenseRoster", UIParent)
 rosterFrame:SetSize(ROW_W, ROSTER_MAX * 20)
 rosterFrame:SetPoint("TOP", UIParent, "CENTER", 0, -300)
@@ -671,7 +674,8 @@ for i = 1, 5 do
     b:SetSize(180, 18)
     b:SetPoint("TOP", partyFrame, "TOP", 0, -(i - 1) * 20)
     b:RegisterForClicks("AnyUp", "AnyDown")
-    b:SetAttribute("type", "target")
+    -- no "type": WoW Forever blocks addon targeting of enemy players, so
+    -- the row is information only (the unit is kept for the click report)
     b:SetAttribute("unit", unit)
     MakeRow(b)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -681,7 +685,6 @@ for i = 1, 5 do
         if not self.who then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Targeted by: " .. table.concat(self.who, ", "), 1, 0.82, 0)
-        GameTooltip:AddLine("Click to target", 0.5, 0.8, 1)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

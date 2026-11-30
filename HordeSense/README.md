@@ -9,6 +9,7 @@ A World of Warcraft addon for WoW Forever (and other Classic-era clients) that t
 Blizzard does not let addons see where enemy players are, and WoW Forever's client also blocks addons from measuring where an enemy nameplate sits on screen. So no addon can put an enemy on the minimap there. What an addon *can* see is which enemy nameplates the game has loaded. That covers everyone within nameplate range (up to about 41 yards, even behind you). HordeSense counts those players.
 
 - The counter turns red while Horde players are near and green when nobody is. Hover it for names. Pick its height (20 to 56 px) in the settings.
+- Background (in settings): Dark, Tooltip, Stone, Marble or None behind the list. Box corners are rounded.
 - Box type (in settings): **Count only**, **Count and levels** (like 15, 20 (2), 30, 32 in the game's level colours) or **Levels, classes, targets** (a roster by level and class).
 - With the Levels, classes, targets box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them; click a row to target that player (through their nameplate, since WoW Forever blocks targeting enemies by name). The game only lets addons set up click-to-target out of combat, so in combat each row keeps its nameplate, and players who appear mid-fight or have no nameplate get a plain row.
 - A player drops off the bar as soon as their nameplate goes away.

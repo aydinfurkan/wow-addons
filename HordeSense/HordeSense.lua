@@ -24,6 +24,7 @@ local DEFAULTS = {
     scale = 1,              -- counter size (mouse wheel over it)
     partyTargets = true,    -- clickable buttons for party members' targets
     icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
+    background = "dark",    -- list background: none, dark, tooltip, stone, marble
     boxType = 1,            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
@@ -153,13 +154,25 @@ bar:EnableMouse(true)
 bar:RegisterForDrag("LeftButton")
 bar:RegisterForClicks("RightButtonUp")
 
-local bg = bar:CreateTexture(nil, "BACKGROUND")
-bg:SetAllPoints()
-local edge = bar:CreateTexture(nil, "BORDER")
-edge:SetPoint("TOPLEFT", -1, 1)
-edge:SetPoint("BOTTOMRIGHT", 1, -1)
-edge:SetColorTexture(0, 0, 0, 0.9)
-bg:SetDrawLayer("ARTWORK")
+-- Rounded corners come from the tooltip border; without backdrop support
+-- (very old clients) fall back to a plain square.
+local ROUND = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+local bg
+if bar.SetBackdrop then
+    bar:SetBackdrop(ROUND)
+    bar:SetBackdropBorderColor(0.35, 0.3, 0.3, 1)
+else
+    bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+end
+local function SetBarColor(r, g, b, a)
+    if bg then bg:SetColorTexture(r, g, b, a) else bar:SetBackdropColor(r, g, b, a) end
+end
 
 local icon = bar:CreateTexture(nil, "OVERLAY")
 icon:SetSize(18, 18)
@@ -322,7 +335,8 @@ local function StyleRow(r, count, level, name, color, class, pct, enemy)
     if enemy then
         r.fill:SetColorTexture(0.63, 0.09, 0.09, pct and 0.95 or 0.45)
     else
-        r.fill:SetColorTexture(0.12, 0.54, 0.12, pct and 0.95 or 0.45)
+        -- pets, mobs and other non-Horde targets: light grey
+        r.fill:SetColorTexture(0.55, 0.55, 0.55, pct and 0.9 or 0.4)
     end
 end
 
@@ -344,6 +358,27 @@ detailEdge:SetPoint("TOPLEFT", -1, 1)
 detailEdge:SetPoint("BOTTOMRIGHT", 1, -1)
 detailEdge:SetColorTexture(0.3, 0.3, 0.3, 0.9)
 detail:Hide()
+
+-- Rounded panel behind the list (box types 2 and 3). Its look is the
+-- "Background" setting.
+local BACKGROUNDS = {
+    dark = { "Interface\\Buttons\\WHITE8X8", 0.03, 0.02, 0.02, 0.85 },
+    tooltip = { "Interface\\Tooltips\\UI-Tooltip-Background", 0.1, 0.1, 0.12, 0.95 },
+    stone = { "Interface\\FrameGeneral\\UI-Background-Rock", 1, 1, 1, 1 },
+    marble = { "Interface\\FrameGeneral\\UI-Background-Marble", 1, 1, 1, 1 },
+}
+local listBack = CreateFrame("Frame", nil, bar, BackdropTemplateMixin and "BackdropTemplate" or nil)
+listBack:SetFrameStrata("LOW")
+listBack:Hide()
+local function ApplyBackground()
+    if not listBack.SetBackdrop then return end
+    local b = BACKGROUNDS[db and db.background or "dark"]
+    if not b then listBack:SetBackdrop(nil) return end
+    listBack:SetBackdrop({ bgFile = b[1], edgeFile = ROUND.edgeFile, edgeSize = 12, tile = b[1] ~= ROUND.bgFile,
+        tileSize = 64, insets = ROUND.insets })
+    listBack:SetBackdropColor(b[2], b[3], b[4], b[5])
+    listBack:SetBackdropBorderColor(0.35, 0.3, 0.3, 1)
+end
 
 local items = {}
 local function Item(i)
@@ -525,13 +560,14 @@ local function UpdateBar()
     icon:SetTexture(IconPath())
     icon:SetDesaturated(n == 0)
     if n > 0 then
-        bg:SetColorTexture(0.6, 0.05, 0.05, 0.85)
+        SetBarColor(0.6, 0.05, 0.05, 0.9)
         label:SetTextColor(1, 1, 1)
     else
-        bg:SetColorTexture(0.05, 0.35, 0.08, 0.8)
+        SetBarColor(0.05, 0.35, 0.08, 0.85)
         label:SetTextColor(0.75, 1, 0.75)
     end
-    label:SetText((kind > 1 and n > 0) and (n .. " " .. db.faction) or n)
+    -- the chosen box type keeps its look, even at 0
+    label:SetText(kind > 1 and (n .. " " .. db.faction) or n)
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
     local barW = 36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
@@ -540,21 +576,32 @@ local function UpdateBar()
         for i = 1, #rows do rows[i]:Hide() end
         HideClickRows()
     end
+    if kind == 3 then barW = math.max(barW, ROW_W + 8) end
+    local listH = 0
     if kind > 1 and n > 0 then
         local w, h, count
         if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
         w = math.max(w, barW)
         barW = w
-        detail:SetSize(w, h)
+        detail:SetSize(kind == 3 and ROW_W or w, h)
         detail:ClearAllPoints()
         local below = (kind == 3) and partyRowsShown * 20 or 0
         detail:SetPoint("TOP", bar, "BOTTOM", 0, -3 - below)
-        -- box 3 rows carry their own background
-        detailBg:SetShown(kind == 2)
-        detailEdge:SetShown(kind == 2)
+        detailBg:Hide()
+        detailEdge:Hide()
         detail:SetShown(kind == 2 or (count or 0) > 0)
+        listH = below + h
     else
         detail:Hide()
+    end
+    if kind == 3 and listH == 0 and partyRowsShown > 0 then listH = partyRowsShown * 20 - 2 end
+    if listH > 0 and db.background ~= "none" then
+        listBack:ClearAllPoints()
+        listBack:SetPoint("TOP", bar, "BOTTOM", 0, 2)
+        listBack:SetSize(barW, listH + 9)
+        listBack:Show()
+    else
+        listBack:Hide()
     end
     bar:SetWidth(barW)
 end
@@ -858,6 +905,7 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         end
         RestoreBarPosition()
         ApplyScale()
+        ApplyBackground()
         ApplyPartyDrivers()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         EnsureNameplates()
@@ -1221,7 +1269,15 @@ Dropdown("Counter icon", -250, ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -286, function() RunTest() end)
+local BG_CHOICES = {
+    { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
+    { "marble", "Marble" }, { "none", "None" },
+}
+Dropdown("Background", -284, BG_CHOICES,
+    function() return db and (db.background or "dark") end,
+    function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
+
+local testButton = Button("Test alert", 140, subtitle, 0, -320, function() RunTest() end)
 
 Button("Reset position", 140, testButton, 0, -10, function()
     if InCombatLockdown() then return end

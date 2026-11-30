@@ -2,8 +2,8 @@
 --
 -- Blizzard does not give addons the map position of hostile players
 -- (UnitPosition returns nil for anyone outside your group). So HordeSense:
---   * detects enemies through nameplates, your target/mouseover and the
---     combat log (roughly 40-50 yards around you),
+--   * detects enemies through nameplates and your target/mouseover
+--     (the combat log is off-limits to addons on 12.x-based clients),
 --   * plays a sound and pulses a red circle over the whole minimap,
 --   * for enemies whose nameplate is on screen, draws a red dot on the
 --     minimap in their estimated direction (taken from where the nameplate
@@ -22,26 +22,19 @@ local DEFAULTS = {
     markerSeconds = 8,      -- how long the red minimap circle stays after last sighting
 }
 
-local HORDE_RACES = {
-    Orc = true, Scourge = true, Undead = true, Tauren = true, Troll = true,
-    BloodElf = true, Goblin = true, Nightborne = true, HighmountainTauren = true,
-    MagharOrc = true, ZandalariTroll = true, Vulpera = true,
-}
-local ALLIANCE_RACES = {
-    Human = true, Dwarf = true, NightElf = true, Gnome = true, Draenei = true,
-    Worgen = true, VoidElf = true, LightforgedDraenei = true,
-    DarkIronDwarf = true, KulTiranHuman = true, Mechagnome = true,
-}
-
-local COMBATLOG_HOSTILE_PLAYER = bit.bor(
-    COMBATLOG_OBJECT_TYPE_PLAYER or 0x400,
-    COMBATLOG_OBJECT_REACTION_HOSTILE or 0x40
-)
-
 local db
+local RunTest, OpenSettings
 local seen = {}         -- guid -> { name = , last = , unit = nameplate unit or nil }
 local lastSound = 0
 local dots = {}         -- pool of minimap dot textures
+
+-- Newer clients can hand addons "secret" values that cannot be compared or
+-- used as table keys. Treat those as unknown.
+local function Usable(v)
+    if v == nil then return false end
+    if issecretvalue and issecretvalue(v) then return false end
+    return true
+end
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cffff3333HordeSense|r: " .. msg)
@@ -84,7 +77,7 @@ local function NameplateBearing(unit)
     local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit(unit)
     if not plate or not plate:IsVisible() then return nil end
     local x = plate:GetCenter()
-    if not x then return nil end
+    if not Usable(x) then return nil end
     x = x * plate:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local half = UIParent:GetWidth() / 2
     local fov = math.rad(tonumber(GetCVar("cameraFov") or "") or 90)
@@ -99,7 +92,7 @@ local function PlaceDot(dot, rel)
         angle = rel
     else
         local facing = GetPlayerFacing and GetPlayerFacing()
-        if not facing then return false end
+        if not Usable(facing) then return false end
         -- WoW facing: radians counter-clockwise from north
         angle = rel - facing
     end
@@ -122,7 +115,8 @@ overlay:SetScript("OnUpdate", function(_, elapsed)
     for guid, e in pairs(seen) do
         if now - e.last <= db.markerSeconds or e.unit then
             active = true
-            if e.unit and UnitGUID(e.unit) == guid then
+            local plateGUID = e.unit and UnitGUID(e.unit)
+            if Usable(plateGUID) and plateGUID == guid then
                 local rel = NameplateBearing(e.unit)
                 if rel then
                     n = n + 1
@@ -171,23 +165,10 @@ end
 
 local function CheckUnit(unit, isPlate)
     if not UnitExists(unit) or not UnitIsPlayer(unit) then return end
-    if UnitFactionGroup(unit) ~= db.faction then return end
-    Alert(UnitGUID(unit), UnitName(unit), isPlate and unit or nil)
-end
-
-local function RaceFaction(guid)
-    if not GetPlayerInfoByGUID then return nil end
-    local _, _, _, race = GetPlayerInfoByGUID(guid)
-    if not race then return nil end
-    if HORDE_RACES[race] then return "Horde" end
-    if ALLIANCE_RACES[race] then return "Alliance" end
-end
-
-local function CheckCombatLogUnit(guid, name, flags)
-    if not guid or not flags then return end
-    if bit.band(flags, COMBATLOG_HOSTILE_PLAYER) ~= COMBATLOG_HOSTILE_PLAYER then return end
-    if RaceFaction(guid) ~= db.faction then return end
-    Alert(guid, name and name:match("^[^-]+") or name)
+    local faction, guid, name = UnitFactionGroup(unit), UnitGUID(unit), UnitName(unit)
+    if not Usable(faction) or not Usable(guid) then return end
+    if faction ~= db.faction then return end
+    Alert(guid, Usable(name) and name or "?", isPlate and unit or nil)
 end
 
 HS:SetScript("OnEvent", function(_, event, arg1)
@@ -211,10 +192,6 @@ HS:SetScript("OnEvent", function(_, event, arg1)
         CheckUnit("target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         CheckUnit("mouseover")
-    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        local _, _, _, sGUID, sName, sFlags, _, dGUID, dName, dFlags = CombatLogGetCurrentEventInfo()
-        CheckCombatLogUnit(sGUID, sName, sFlags)
-        CheckCombatLogUnit(dGUID, dName, dFlags)
     end
 end)
 
@@ -223,7 +200,83 @@ HS:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 HS:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 HS:RegisterEvent("PLAYER_TARGET_CHANGED")
 HS:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
-HS:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+
+----------------------------------------------------------------------
+-- Settings panel (Options > AddOns > HordeSense)
+----------------------------------------------------------------------
+RunTest = function()
+    local guid = "HordeSense-Test-" .. math.random(1e6)
+    lastSound = 0
+    Alert(guid, "Test Orc")
+    if seen[guid] then
+        seen[guid].fake = math.rad(math.random(-40, 40))
+        C_Timer.After(db.markerSeconds, function() seen[guid] = nil end)
+    end
+end
+
+local panel = CreateFrame("Frame")
+panel.name = "HordeSense"
+panel:Hide()
+
+local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+title:SetPoint("TOPLEFT", 16, -16)
+title:SetText("HordeSense")
+
+local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+subtitle:SetWidth(560)
+subtitle:SetJustifyH("LEFT")
+subtitle:SetText("Red minimap marker and a sound when an enemy-faction player is near. Turn on enemy nameplates (V) so it can show their direction.")
+
+local checks = {}
+local function AddCheck(key, label, y, onChange)
+    local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, y)
+    local text = cb.Text or cb.text
+    if text then text:SetText(label) end
+    cb:SetScript("OnClick", function(self)
+        onChange(self:GetChecked() and true or false)
+    end)
+    checks[key] = cb
+    return cb
+end
+
+AddCheck("enabled", "Enable HordeSense", -16, function(v) db.enabled = v end)
+AddCheck("sound", "Play a sound", -46, function(v) db.sound = v end)
+AddCheck("alliance", "Warn about Alliance players instead of Horde", -76, function(v)
+    db.faction = v and "Alliance" or "Horde"
+    wipe(seen)
+end)
+
+local testButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+testButton:SetSize(140, 24)
+testButton:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -116)
+testButton:SetText("Test alert")
+testButton:SetScript("OnClick", function() RunTest() end)
+
+panel:SetScript("OnShow", function()
+    if not db then return end
+    checks.enabled:SetChecked(db.enabled)
+    checks.sound:SetChecked(db.sound)
+    checks.alliance:SetChecked(db.faction == "Alliance")
+end)
+
+local settingsCategory
+if Settings and Settings.RegisterCanvasLayoutCategory then
+    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, "HordeSense")
+    Settings.RegisterAddOnCategory(settingsCategory)
+elseif InterfaceOptions_AddCategory then
+    InterfaceOptions_AddCategory(panel)
+end
+
+OpenSettings = function()
+    if settingsCategory and Settings.OpenToCategory then
+        Settings.OpenToCategory(settingsCategory:GetID())
+    elseif InterfaceOptionsFrame_OpenToCategory then
+        InterfaceOptionsFrame_OpenToCategory(panel)
+        InterfaceOptionsFrame_OpenToCategory(panel)
+    end
+end
 
 ----------------------------------------------------------------------
 -- Slash commands
@@ -243,13 +296,11 @@ SlashCmdList.HORDESENSE = function(msg)
         wipe(seen)
         Print("now warning about " .. db.faction .. " players")
     elseif cmd == "test" then
-        local guid = "HordeSense-Test-" .. math.random(1e6)
-        lastSound = 0
-        Alert(guid, "Test Orc")
-        seen[guid].fake = math.rad(math.random(-40, 40))
-        C_Timer.After(db.markerSeconds, function() seen[guid] = nil end)
+        RunTest()
+    elseif cmd == "config" or cmd == "options" then
+        OpenSettings()
     else
-        Print("/hs on | off | sound | test | faction horde|alliance")
+        Print("/hs on | off | sound | test | config | faction horde|alliance")
         Print(("status: %s, sound %s, watching %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
     end

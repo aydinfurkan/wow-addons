@@ -11,16 +11,22 @@ Blizzard does not let addons read the map position of enemy players, so no addon
 | Source | Range | What you get |
 | --- | --- | --- |
 | Enemy nameplates | nameplate range (about 20 to 41 yards) | sound, red minimap pulse, red dot in their estimated direction |
-| Combat log | about 50 yards | sound and red minimap pulse (no direction) |
 | Target / mouseover | wherever you click or hover | sound and red minimap pulse |
 
+The combat log is not available to addons on WoW Forever's client, so it isn't used.
+
 The direction dot is worked out from where the nameplate sits on your screen, so it is an estimate, and it assumes your camera is behind your character. Distance is not available, so the dot sits at a fixed distance from the centre. Turn enemy nameplates on (default key `V`) for directions to work.
+
+## Settings
+
+Open Options > AddOns > HordeSense (or type `/hs config`) to turn the addon or its sound on and off, switch between warning about Horde or Alliance players, and fire a test alert.
 
 ## Commands
 
 - `/hs` shows status and help
 - `/hs on` / `/hs off`
 - `/hs sound` toggles the sound
+- `/hs config` opens the settings panel
 - `/hs test` shows a fake alert so you can see how it looks
 - `/hs faction alliance` (or `horde`) changes which faction to warn about
 

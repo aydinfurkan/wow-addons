@@ -255,6 +255,7 @@ local ICONS = {
     swords = "Interface\\Icons\\Ability_DualWield",
 }
 local function IconPath()
+    if db.icon == "none" then return nil end
     if db.icon == "banner" or not ICONS[db.icon] then
         return db.faction == "Alliance" and "Interface\\Icons\\INV_BannerPVP_02" or "Interface\\Icons\\INV_BannerPVP_01"
     end
@@ -560,8 +561,11 @@ local function UpdateBar()
     local list = NearbyList()
     local n, far = #list, RemoteNames()
     local kind = db.boxType or 1
-    icon:SetTexture(IconPath())
+    local path = IconPath()
+    icon:SetTexture(path)
     icon:SetDesaturated(n == 0)
+    icon:SetWidth(path and 18 or 0.1)
+    icon:SetAlpha(path and 1 or 0)
     if n > 0 then
         SetBarColor(0.6, 0.05, 0.05, 0.9)
         label:SetTextColor(1, 1, 1)
@@ -572,7 +576,7 @@ local function UpdateBar()
     -- the chosen box type keeps its look, even at 0
     label:SetText(kind > 1 and (n .. " " .. db.faction) or n)
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
-    local barW = 36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
+    local barW = (path and 36 or 18) + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
     for i = 1, #items do items[i]:Hide() end
     if kind ~= 3 or n == 0 then
@@ -1161,7 +1165,20 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it.")
+subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for details, drag it to move it, right-click it to open this page.")
+
+local function Header(text, y)
+    local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, y)
+    h:SetText(text)
+    local line = panel:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 0.82, 0, 0.25)
+    line:SetHeight(1)
+    line:SetPoint("LEFT", h, "RIGHT", 8, 0)
+    line:SetWidth(420)
+end
+Header("General", -14)
+Header("Appearance", -176)
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -1176,14 +1193,14 @@ local function AddCheck(key, label, y, onChange)
     return cb
 end
 
-AddCheck("enabled", "Enable HordeSense", -16, function(v) db.enabled = v ApplyPartyDrivers() end)
-AddCheck("sound", "Play a sound", -46, function(v) db.sound = v end)
-AddCheck("share", "Share sightings with my guild and group", -76, function(v)
+AddCheck("enabled", "Enable HordeSense", -28, function(v) db.enabled = v ApplyPartyDrivers() end)
+AddCheck("sound", "Play a sound when a new Horde player shows up", -54, function(v) db.sound = v end)
+AddCheck("share", "Share sightings with my guild and group", -80, function(v)
     db.share = v
     db.showShared = v
 end)
 AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
-AddCheck("partyTargets", "Show target rows (with the Levels, classes, targets box)", -136, function(v)
+AddCheck("partyTargets", "Show who my group is targeting (Levels, classes, targets box)", -132, function(v)
     db.partyTargets = v
     ApplyPartyDrivers()
 end)
@@ -1248,11 +1265,11 @@ for _, px in ipairs({ 20, 24, 26, 30, 34, 40, 48, 56 }) do
     SIZES[#SIZES + 1] = { px, px .. " px" }
 end
 local BOX_TYPES = { { 1, "Count only" }, { 2, "Count and levels" }, { 3, "Levels, classes, targets" } }
-Dropdown("Box type", -182, BOX_TYPES,
+Dropdown("Box type", -198, BOX_TYPES,
     function() return db and (db.boxType or 1) end,
     function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
 
-Dropdown("Counter size", -216, SIZES,
+Dropdown("Counter size", -230, SIZES,
     function()
         if not db then return nil end
         local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
@@ -1266,9 +1283,9 @@ Dropdown("Counter size", -216, SIZES,
 
 local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
-    { "eye", "Eye" }, { "swords", "Crossed swords" },
+    { "eye", "Eye" }, { "swords", "Crossed swords" }, { "none", "None" },
 }
-Dropdown("Counter icon", -250, ICON_CHOICES,
+Dropdown("Counter icon", -262, ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
 
@@ -1276,13 +1293,13 @@ local BG_CHOICES = {
     { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
     { "marble", "Marble" }, { "none", "None" },
 }
-Dropdown("Background", -284, BG_CHOICES,
+Dropdown("Background", -294, BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -320, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -336, function() RunTest() end)
 
-Button("Reset position", 140, testButton, 0, -10, function()
+Button("Reset position", 140, subtitle, 150, -336, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1

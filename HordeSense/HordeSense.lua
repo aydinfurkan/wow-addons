@@ -777,15 +777,22 @@ local function Dropdown(text, y, choices, get, set)
         for _, c in ipairs(choices) do if c[1] == v then return c[2] end end
         return choices[1][2]
     end
+    local ShowText = function() end
     local okDD, dd = pcall(CreateFrame, "DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
     if okDD and dd and dd.SetupMenu and pcall(dd.SetupMenu, dd, function(_, root)
             for _, c in ipairs(choices) do
-                root:CreateRadio(c[2], function(v) return get() == v end, function(v) set(v) end, c[1])
+                root:CreateRadio(c[2], function(v) return get() == v end, function(v) set(v); ShowText() end, c[1])
             end
         end) then
         dd:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 120, y + 4)
         dd:SetWidth(170)
-        refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
+        ShowText = function()
+            if dd.GenerateMenu then pcall(dd.GenerateMenu, dd) end
+            local name = NameOf(get())
+            if dd.OverrideText then pcall(dd.OverrideText, dd, name)
+            elseif dd.SetText then pcall(dd.SetText, dd, name) end
+        end
+        refreshers[#refreshers + 1] = ShowText
         return
     end
     if okDD and dd then dd:Hide() end
@@ -837,6 +844,13 @@ panel:SetScript("OnShow", function()
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
     for _, f in ipairs(refreshers) do f() end
+end)
+
+-- Fill in the dropdowns' current choice once saved settings are loaded.
+local refreshAtLogin = CreateFrame("Frame")
+refreshAtLogin:RegisterEvent("PLAYER_LOGIN")
+refreshAtLogin:SetScript("OnEvent", function()
+    for _, f in ipairs(refreshers) do pcall(f) end
 end)
 
 local settingsCategory

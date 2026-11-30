@@ -357,7 +357,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else
-        Print("/hs on | off | sound | test | config | debug | faction horde|alliance")
+        Print("/hs on | off | sound | test | config | debug | faction horde or alliance")
         Print(("status: %s, sound %s, watching %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
     end

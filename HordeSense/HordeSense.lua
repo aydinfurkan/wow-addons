@@ -805,18 +805,18 @@ end
 local SIZES = { { 0.8, "Small" }, { 1, "Normal" }, { 1.3, "Large" }, { 1.7, "Extra large" } }
 Dropdown("Counter size", -182, SIZES,
     function()
-        for _, c in ipairs(SIZES) do if math.abs(c[1] - (db.scale or 1)) < 0.01 then return c[1] end end
+        for _, c in ipairs(SIZES) do if db and math.abs(c[1] - (db.scale or 1)) < 0.01 then return c[1] end end
         return 1
     end,
-    function(v) SetSize(v) end)
+    function(v) if db then SetSize(v) end end)
 
 local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
     { "eye", "Eye" }, { "swords", "Crossed swords" },
 }
 Dropdown("Counter icon", -216, ICON_CHOICES,
-    function() return db.icon end,
-    function(v) db.icon = v end)
+    function() return db and db.icon end,
+    function(v) if db then db.icon = v; UpdateBar() end end)
 
 local testButton = Button("Test alert", 140, subtitle, 0, -252, function() RunTest() end)
 

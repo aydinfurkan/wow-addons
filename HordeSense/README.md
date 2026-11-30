@@ -1,5 +1,7 @@
 # HordeSense
 
+![HordeSense logo](media/logo.png)
+
 A World of Warcraft addon (built for WoW Forever / Classic-era clients) that warns you when a Horde player is near you: it plays a raid-warning sound, pulses a red circle over your minimap, and puts a red dot on the minimap in the direction of each Horde player whose nameplate you can see.
 
 ## What it can and can't do

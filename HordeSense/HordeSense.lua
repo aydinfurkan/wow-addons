@@ -24,7 +24,7 @@ local DEFAULTS = {
 }
 
 local db
-local RunTest, OpenSettings
+local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name = , last = , unit = nameplate unit or nil }
 local lastSound = 0
 local dots = {}         -- pool of minimap dot textures
@@ -282,6 +282,39 @@ RunTest = function()
     end
 end
 
+RunDebug = function()
+    Safe("debug", function()
+    local facing = GetPlayerFacing and GetPlayerFacing()
+    local count, onScreen = 0, 0
+    for _, e in pairs(seen) do
+        count = count + 1
+        if e.unit and NameplateBearing(e.unit) then onScreen = onScreen + 1 end
+    end
+    local shown = 0
+    for _, d in ipairs(dots) do if d:IsShown() then shown = shown + 1 end end
+    Print(("facing=%s rotateMinimap=%s nameplateShowEnemies=%s nameplateMaxDistance=%s"):format(
+        Usable(facing) and ("%.2f"):format(facing) or "unavailable",
+        tostring(GetCVar("rotateMinimap")), tostring(GetCVar("nameplateShowEnemies")),
+        tostring(GetCVar("nameplateMaxDistance"))))
+    local plates = 0
+    for i = 1, 40 do if UnitExists("nameplate" .. i) then plates = plates + 1 end end
+    local tf, tg = UnitFactionGroup("target"), UnitGUID("target")
+    local tplate
+    for i = 1, 40 do
+        local g = UnitGUID("nameplate" .. i)
+        if Usable(g) and Usable(tg) and g == tg then tplate = "nameplate" .. i end
+    end
+    Print(("nameplates=%d target: player=%s faction=%s guid=%s plate=%s bearing=%s"):format(
+        plates, tostring(UnitIsPlayer("target")),
+        tf == nil and "none" or (Usable(tf) and tf or "secret"),
+        tg == nil and "none" or (Usable(tg) and "ok" or "secret"),
+        tostring(tplate), tplate and tostring(NameplateBearing(tplate)) or "-"))
+    Print(("tracked=%d onScreen=%d dotsShown=%d overlayShown=%s minimap=%dx%d"):format(
+        count, onScreen, shown, tostring(overlay:IsVisible()),
+        Minimap:GetWidth() or 0, Minimap:GetHeight() or 0))
+    end)
+end
+
 local panel = CreateFrame("Frame")
 panel.name = "HordeSense"
 panel:Hide()
@@ -325,6 +358,12 @@ testButton:SetSize(140, 24)
 testButton:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -146)
 testButton:SetText("Test alert")
 testButton:SetScript("OnClick", function() RunTest() end)
+
+local debugButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+debugButton:SetSize(160, 24)
+debugButton:SetPoint("LEFT", testButton, "RIGHT", 12, 0)
+debugButton:SetText("Print debug info")
+debugButton:SetScript("OnClick", function() RunDebug() end)
 
 panel:SetScript("OnShow", function()
     if not db then return end
@@ -371,36 +410,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "test" then
         RunTest()
     elseif cmd == "debug" then
-        Safe("debug", function()
-        local facing = GetPlayerFacing and GetPlayerFacing()
-        local count, onScreen = 0, 0
-        for _, e in pairs(seen) do
-            count = count + 1
-            if e.unit and NameplateBearing(e.unit) then onScreen = onScreen + 1 end
-        end
-        local shown = 0
-        for _, d in ipairs(dots) do if d:IsShown() then shown = shown + 1 end end
-        Print(("facing=%s rotateMinimap=%s nameplateShowEnemies=%s nameplateMaxDistance=%s"):format(
-            Usable(facing) and ("%.2f"):format(facing) or "unavailable",
-            tostring(GetCVar("rotateMinimap")), tostring(GetCVar("nameplateShowEnemies")),
-            tostring(GetCVar("nameplateMaxDistance"))))
-        local plates = 0
-        for i = 1, 40 do if UnitExists("nameplate" .. i) then plates = plates + 1 end end
-        local tf, tg = UnitFactionGroup("target"), UnitGUID("target")
-        local tplate
-        for i = 1, 40 do
-            local g = UnitGUID("nameplate" .. i)
-            if Usable(g) and Usable(tg) and g == tg then tplate = "nameplate" .. i end
-        end
-        Print(("nameplates=%d target: player=%s faction=%s guid=%s plate=%s bearing=%s"):format(
-            plates, tostring(UnitIsPlayer("target")),
-            tf == nil and "none" or (Usable(tf) and tf or "secret"),
-            tg == nil and "none" or (Usable(tg) and "ok" or "secret"),
-            tostring(tplate), tplate and tostring(NameplateBearing(tplate)) or "-"))
-        Print(("tracked=%d onScreen=%d dotsShown=%d overlayShown=%s minimap=%dx%d"):format(
-            count, onScreen, shown, tostring(overlay:IsVisible()),
-            Minimap:GetWidth() or 0, Minimap:GetHeight() or 0))
-        end)
+        RunDebug()
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else

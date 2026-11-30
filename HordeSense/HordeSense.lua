@@ -24,6 +24,7 @@ local DEFAULTS = {
     scale = 1,              -- counter size (mouse wheel over it)
     partyTargets = true,    -- clickable buttons for party members' targets
     icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
+    boxType = 1,            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
 }
@@ -246,13 +247,138 @@ local function IconPath()
     return ICONS[db.icon]
 end
 
--- Simple on purpose: an icon and a number. Red when Horde are near, green
--- when not, a small orange "+N" for guild sightings. Names are in the
--- tooltip.
+-- Level colours like the game uses (grey, green, yellow, orange, red
+-- compared to your own level).
+local function Hex(r, g, b)
+    return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+local function LevelHex(level)
+    if not Usable(level) or level <= 0 then return Hex(1, 0.1, 0.1) end
+    local f = GetCreatureDifficultyColor or GetQuestDifficultyColor
+    local ok, c = pcall(f or error, level)
+    if ok and c then return Hex(c.r, c.g, c.b) end
+    return Hex(1, 1, 1)
+end
+local function LevelText(level)
+    return (Usable(level) and level > 0) and tostring(level) or "??"
+end
+
+-- Rows under the counter for box types 2 and 3. They sit below the
+-- target rows (type 3), which the game doesn't let us move in combat.
+local partyRowsShown = 0
+local detail = CreateFrame("Frame", nil, bar)
+detail:SetPoint("TOP", bar, "BOTTOM", 0, -3)
+local detailBg = detail:CreateTexture(nil, "BACKGROUND")
+detailBg:SetAllPoints()
+detailBg:SetColorTexture(0.03, 0.02, 0.02, 0.86)
+local detailEdge = detail:CreateTexture(nil, "BACKGROUND", nil, -1)
+detailEdge:SetPoint("TOPLEFT", -1, 1)
+detailEdge:SetPoint("BOTTOMRIGHT", 1, -1)
+detailEdge:SetColorTexture(0.3, 0.3, 0.3, 0.9)
+detail:Hide()
+
+local items = {}
+local function Item(i)
+    local it = items[i]
+    if not it then
+        it = CreateFrame("Frame", nil, detail)
+        it.bg = it:CreateTexture(nil, "ARTWORK")
+        it.bg:SetAllPoints()
+        it.sq = it:CreateTexture(nil, "OVERLAY")
+        it.sq:SetSize(9, 9)
+        it.sq:SetPoint("LEFT", 0, 0)
+        it.fs = it:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        it.fs:SetJustifyH("LEFT")
+        it.fs:SetWordWrap(false)
+        items[i] = it
+    end
+    it:Show()
+    return it
+end
+
+-- Type 2: one chip per level, lowest first, like 15, 20 (2), 30, 32.
+local function LayoutLevels(list)
+    local counts, levels = {}, {}
+    for _, p in ipairs(list) do
+        local l = p.details and Usable(p.details.level) and p.details.level or 0
+        if not counts[l] then counts[l] = 0 levels[#levels + 1] = l end
+        counts[l] = counts[l] + 1
+    end
+    table.sort(levels, function(a, b)
+        if a <= 0 then return false elseif b <= 0 then return true end
+        return a < b
+    end)
+    local x, y, maxW, rowH, used = 0, 0, 170, 16, 0
+    for i, l in ipairs(levels) do
+        local it = Item(i)
+        it.sq:Hide()
+        it.bg:Show()
+        it.bg:SetColorTexture(0, 0, 0, 1)
+        it.fs:ClearAllPoints()
+        it.fs:SetPoint("CENTER", 0, 0)
+        it.fs:SetText(LevelHex(l) .. LevelText(l) .. "|r" .. (counts[l] > 1 and ("|cffdddddd (" .. counts[l] .. ")|r") or ""))
+        local w = it.fs:GetStringWidth() + 10
+        if x > 0 and x + w > maxW then x = 0 y = y + rowH + 3 end
+        it:SetSize(w, rowH)
+        it:ClearAllPoints()
+        it:SetPoint("TOPLEFT", detail, "TOPLEFT", 6 + x, -5 - y)
+        x = x + w + 4
+        if x > used then used = x end
+        items.n = i
+    end
+    return used - 4 + 12, y + rowH + 10
+end
+
+-- Type 3: one line per level and class, highest level first.
+local function LayoutRoster(list)
+    local groups, order = {}, {}
+    for _, p in ipairs(list) do
+        local d = p.details or {}
+        local l = Usable(d.level) and d.level or 0
+        local cls = Usable(d.class) and d.class or p.name
+        local key = l .. "|" .. cls
+        if not groups[key] then
+            groups[key] = { level = l, class = cls, color = d.color, n = 0 }
+            order[#order + 1] = groups[key]
+        end
+        groups[key].n = groups[key].n + 1
+    end
+    table.sort(order, function(a, b)
+        local la, lb = a.level > 0 and a.level or 999, b.level > 0 and b.level or 999
+        if la ~= lb then return la > lb end
+        return a.class < b.class
+    end)
+    local w, rowH = 0, 14
+    for i, g in ipairs(order) do
+        local it = Item(i)
+        it.bg:Hide()
+        local c = g.color
+        it.sq:Show()
+        it.sq:SetColorTexture(c and c.r or 0.8, c and c.g or 0.8, c and c.b or 0.8, 1)
+        it.fs:ClearAllPoints()
+        it.fs:SetPoint("LEFT", it.sq, "RIGHT", 5, 0)
+        it.fs:SetText(LevelHex(g.level) .. LevelText(g.level) .. "|r  " ..
+            (c and Hex(c.r, c.g, c.b) or "|cffcccccc") .. g.class .. "|r" ..
+            (g.n > 1 and ("|cffdddddd (" .. g.n .. ")|r") or ""))
+        local iw = 14 + it.fs:GetStringWidth()
+        it:SetSize(iw, rowH)
+        it:ClearAllPoints()
+        it:SetPoint("TOPLEFT", detail, "TOPLEFT", 7, -5 - (i - 1) * (rowH + 2))
+        if iw > w then w = iw end
+        items.n = i
+    end
+    return w + 14, #order * (rowH + 2) + 8
+end
+
+-- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
+-- levels and classes, plus the clickable target rows. Red when Horde are
+-- near, green when not, a small orange "+N" for guild sightings.
 local function UpdateBar()
     if not db or not db.enabled then bar:Hide() return end
     bar:Show()
-    local n, far = #NearbyList(), RemoteNames()
+    local list = NearbyList()
+    local n, far = #list, RemoteNames()
+    local kind = db.boxType or 1
     icon:SetTexture(IconPath())
     icon:SetDesaturated(n == 0)
     if n > 0 then
@@ -262,9 +388,25 @@ local function UpdateBar()
         bg:SetColorTexture(0.05, 0.35, 0.08, 0.8)
         label:SetTextColor(0.75, 1, 0.75)
     end
-    label:SetText(n)
+    label:SetText((kind > 1 and n > 0) and (n .. " " .. db.faction) or n)
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
-    bar:SetWidth(36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8)
+    local barW = 36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
+
+    for i = 1, #items do items[i]:Hide() end
+    if kind > 1 and n > 0 then
+        local w, h
+        if kind == 2 then w, h = LayoutLevels(list) else w, h = LayoutRoster(list) end
+        w = math.max(w, barW)
+        barW = w
+        detail:SetSize(w, h)
+        detail:ClearAllPoints()
+        local below = (kind == 3) and partyRowsShown * 20 or 0
+        detail:SetPoint("TOP", bar, "BOTTOM", 0, -3 - below)
+        detail:Show()
+    else
+        detail:Hide()
+    end
+    bar:SetWidth(barW)
 end
 
 local acc = 0
@@ -299,7 +441,7 @@ end
 -- one only while that party member has a hostile target.
 ----------------------------------------------------------------------
 partyFrame = CreateFrame("Frame", "HordeSensePartyTargets", UIParent)
-partyFrame:SetSize(150, 5 * 20)
+partyFrame:SetSize(180, 5 * 20)
 partyFrame:SetPoint("TOP", UIParent, "CENTER", 0, -200)
 
 -- The buttons are protected, so they are positioned against the screen
@@ -318,25 +460,36 @@ local partyButtons = {}
 for i = 1, 5 do
     local unit = i == 1 and "target" or ("party" .. (i - 1) .. "target")
     local b = CreateFrame("Button", "HordeSensePartyTarget" .. i, partyFrame, "SecureActionButtonTemplate")
-    b:SetSize(150, 18)
+    b:SetSize(180, 18)
     b:SetPoint("TOP", partyFrame, "TOP", 0, -(i - 1) * 20)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "target")
     b:SetAttribute("unit", unit)
     local tex = b:CreateTexture(nil, "BACKGROUND")
     tex:SetAllPoints()
-    tex:SetColorTexture(0.15, 0.15, 0.15, 0.85)
+    tex:SetColorTexture(0, 0, 0, 0.85)
     b.bg = tex
+    -- health bar fill (the row is the target's health bar)
+    local fill = b:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT")
+    fill:SetPoint("BOTTOMLEFT")
+    fill:SetWidth(180)
+    b.fill = fill
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.15)
     local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local rfs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rfs:SetPoint("RIGHT", -5, 0)
+    rfs:SetJustifyH("RIGHT")
+    b.right = rfs
     fs:SetPoint("LEFT", 5, 0)
-    fs:SetPoint("RIGHT", -5, 0)
+    fs:SetPoint("RIGHT", rfs, "LEFT", -4, 0)
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
     b.text = fs
     b.unit, b.member = unit, i == 1 and "player" or ("party" .. (i - 1))
+    b.index, b.slot = i, i
     b:Hide()
     partyButtons[i] = b
 end
@@ -344,7 +497,7 @@ end
 local function ApplyPartyDrivers()
     if InCombatLockdown() or not RegisterStateDriver then return end
     for i, b in ipairs(partyButtons) do
-        if db.enabled and db.partyTargets then
+        if db.enabled and db.partyTargets and db.boxType == 3 then
             RegisterStateDriver(b, "visibility", ("[@%s,exists,harm,nodead] show; hide"):format(b.unit))
         else
             UnregisterStateDriver(b, "visibility")
@@ -353,23 +506,89 @@ local function ApplyPartyDrivers()
     end
 end
 
--- Label and colour can change any time (they are not protected).
+-- Label and colour can change any time (they are not protected). Order
+-- can only change out of combat: the enemy most of the group is targeting
+-- goes on top. In combat the order stays as it was.
+local function SameUnit(a, b)
+    local ok, same = pcall(UnitIsUnit, a, b)
+    return ok and Usable(same) and same
+end
+
 local function UpdatePartyButtons()
+    local first = {}
+    local shown = {}
     for _, b in ipairs(partyButtons) do
-        if b:IsShown() then
-            local name, member = UnitName(b.unit), UnitName(b.member)
-            local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
-            local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
-            if b.member == "player" then member = "you" end
-            b.text:SetText(("%s  |cff999999(%s)|r"):format(
-                Usable(name) and name or "?", Usable(member) and member or "party"))
-            if enemy then
-                b.bg:SetColorTexture(0.6, 0.05, 0.05, 0.9)
-            else
-                b.bg:SetColorTexture(0.15, 0.15, 0.15, 0.85)
+        if b:IsShown() then shown[#shown + 1] = b end
+    end
+    for _, b in ipairs(shown) do
+        b.count, b.who = 0, {}
+        for _, o in ipairs(shown) do
+            if SameUnit(b.unit, o.unit) then
+                b.count = b.count + 1
+                local m = o.member == "player" and "you" or UnitName(o.member)
+                b.who[#b.who + 1] = Usable(m) and m or "party"
+                first[b] = first[b] or o
             end
         end
     end
+    for _, b in ipairs(shown) do
+        local name, level = UnitName(b.unit), UnitLevel(b.unit)
+        local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
+        local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
+        local _, classTag = UnitClass(b.unit)
+        local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
+        b.text:SetText(("%s%s|r %s%s|r%s"):format(
+            LevelHex(level), LevelText(level),
+            c and Hex(c.r, c.g, c.b) or "|cffffffff", Usable(name) and name or "?",
+            b.count > 1 and ("|cffffd100 x" .. b.count .. "|r") or ""))
+        local okH, hp = pcall(UnitHealth, b.unit)
+        local okM, hpMax = pcall(UnitHealthMax, b.unit)
+        if not okH or not okM then hp, hpMax = nil, nil end
+        local pct
+        if Usable(hp) and Usable(hpMax) and hpMax > 0 then
+            pct = math.max(0, math.min(1, hp / hpMax))
+        end
+        b.fill:SetWidth(math.max(1, 180 * (pct or 1)))
+        if enemy then
+            b.fill:SetColorTexture(0.63, 0.09, 0.09, 0.95)
+        else
+            b.fill:SetColorTexture(0.12, 0.54, 0.12, 0.95)
+        end
+        b.right:SetText(("|cffdddddd%s%s|r"):format(
+            pct and (math.floor(pct * 100 + 0.5) .. "% · ") or "", table.concat(b.who, ", ")))
+        b:SetAlpha(first[b] == b and 1 or 0.55)
+    end
+
+    if not InCombatLockdown() then
+        -- Most-targeted first, duplicates right after their first row,
+        -- then hidden buttons, so every button keeps its own slot.
+        local order = {}
+        for _, b in ipairs(shown) do order[#order + 1] = b end
+        table.sort(order, function(a, b)
+            local fa, fb = first[a] or a, first[b] or b
+            if fa ~= fb then
+                if fa.count ~= fb.count then return fa.count > fb.count end
+                return fa.index < fb.index
+            end
+            return a.index < b.index
+        end)
+        for _, b in ipairs(partyButtons) do
+            if not b:IsShown() then order[#order + 1] = b end
+        end
+        for slot, b in ipairs(order) do
+            if b.slot ~= slot then
+                b.slot = slot
+                b:ClearAllPoints()
+                b:SetPoint("TOP", partyFrame, "TOP", 0, -(slot - 1) * 20)
+            end
+        end
+    end
+
+    local deepest = 0
+    for _, b in ipairs(shown) do
+        if (b.slot or b.index) > deepest then deepest = b.slot or b.index end
+    end
+    partyRowsShown = deepest
 end
 C_Timer.NewTicker(0.2, function() if db then Safe("party targets", UpdatePartyButtons) end end)
 
@@ -698,11 +917,21 @@ RunTest = function()
     local guid = "HordeSense-Test-" .. math.random(1e6)
     lastSound = 0
     Alert(guid, "Test Orc")
-    if seen[guid] then
-        seen[guid].fake = true
-        seen[guid].details = { full = "Test Orc Bloodfang", level = 60, race = "Orc", class = "Warrior",
-            guild = "Test Guild", color = RAID_CLASS_COLORS and RAID_CLASS_COLORS.WARRIOR }
-        C_Timer.After(5, function() seen[guid] = nil end)
+    -- Five fake players, so every box type has something to show.
+    local fakes = {
+        { "Test Orc", 32, "Orc", "Rogue", "ROGUE" },
+        { "Test Troll", 30, "Troll", "Warrior", "WARRIOR" },
+        { "Test Undead", 20, "Undead", "Mage", "MAGE" },
+        { "Test Undead Two", 20, "Undead", "Mage", "MAGE" },
+        { "Test Tauren", 15, "Tauren", "Priest", "PRIEST" },
+    }
+    seen[guid] = nil
+    for i, f in ipairs(fakes) do
+        local g = guid .. "-" .. i
+        seen[g] = { name = f[1], last = GetTime(), fake = true, details = {
+            full = f[1] .. " Bloodfang", level = f[2], race = f[3], class = f[4],
+            guild = "Test Guild", color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[f[5]] } }
+        C_Timer.After(8, function() seen[g] = nil end)
     end
 end
 
@@ -753,7 +982,7 @@ AddCheck("share", "Share sightings with my guild and group", -76, function(v)
     db.showShared = v
 end)
 AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
-AddCheck("partyTargets", "Show my target and my party's targets", -136, function(v)
+AddCheck("partyTargets", "Show target rows (with the Levels, classes, targets box)", -136, function(v)
     db.partyTargets = v
     ApplyPartyDrivers()
 end)
@@ -817,7 +1046,12 @@ local SIZES = {}
 for _, px in ipairs({ 20, 24, 26, 30, 34, 40, 48, 56 }) do
     SIZES[#SIZES + 1] = { px, px .. " px" }
 end
-Dropdown("Counter size", -182, SIZES,
+local BOX_TYPES = { { 1, "Count only" }, { 2, "Count and levels" }, { 3, "Levels, classes, targets" } }
+Dropdown("Box type", -182, BOX_TYPES,
+    function() return db and (db.boxType or 1) end,
+    function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
+
+Dropdown("Counter size", -216, SIZES,
     function()
         if not db then return nil end
         local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
@@ -833,11 +1067,11 @@ local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
     { "eye", "Eye" }, { "swords", "Crossed swords" },
 }
-Dropdown("Counter icon", -216, ICON_CHOICES,
+Dropdown("Counter icon", -250, ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -252, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -286, function() RunTest() end)
 
 Button("Reset position", 140, testButton, 0, -10, function()
     if InCombatLockdown() then return end

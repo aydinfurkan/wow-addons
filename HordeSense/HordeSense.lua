@@ -162,17 +162,12 @@ local ROUND = {
     edgeSize = 12,
     insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
-local bg
-if bar.SetBackdrop then
-    bar:SetBackdrop(ROUND)
-    bar:SetBackdropBorderColor(0.35, 0.3, 0.3, 1)
-else
-    bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-end
-local function SetBarColor(r, g, b, a)
-    if bg then bg:SetColorTexture(r, g, b, a) else bar:SetBackdropColor(r, g, b, a) end
-end
+-- Design 7B: the counter sits on a dark panel (the "Background" setting)
+-- with a thin red line on top, green when nobody is near.
+local topLine = bar:CreateTexture(nil, "OVERLAY")
+topLine:SetHeight(2)
+topLine:SetPoint("TOPLEFT", 4, -3)
+topLine:SetPoint("TOPRIGHT", -4, -3)
 
 local icon = bar:CreateTexture(nil, "OVERLAY")
 icon:SetSize(18, 18)
@@ -182,8 +177,12 @@ local label = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
 label:SetJustifyH("LEFT")
 
+local subLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+subLabel:SetPoint("LEFT", label, "RIGHT", 6, -1)
+subLabel:SetTextColor(0.67, 0.67, 0.67)
+
 local guildLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-guildLabel:SetPoint("LEFT", label, "RIGHT", 4, -1)
+guildLabel:SetPoint("LEFT", subLabel, "RIGHT", 4, 0)
 guildLabel:SetTextColor(1, 0.67, 0.2)
 
 -- Keep the counter anchored by its top centre, so it grows evenly and the
@@ -297,47 +296,81 @@ local function ClickReport(self, button, down)
         unit and Val(UnitExists(unit)) or "-", unit and Val(UnitName(unit)) or "-", Val(tname)))
 end
 
+local function Gradient(tex, r1, g1, b1, a1, r2, g2, b2, a2)
+    tex:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and tex.SetGradient and pcall(tex.SetGradient, tex, "HORIZONTAL",
+        CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2)) then return end
+    if tex.SetGradientAlpha and pcall(tex.SetGradientAlpha, tex, "HORIZONTAL", r1, g1, b1, a1, r2, g2, b2, a2) then return end
+    tex:SetColorTexture(r1, g1, b1, a1)
+end
+
+local CIRCLE_MASK = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local function Round(owner, tex)
+    if not owner.CreateMaskTexture or not tex.AddMaskTexture then return end
+    pcall(function()
+        local m = owner:CreateMaskTexture()
+        m:SetTexture(CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:SetAllPoints(tex)
+        tex:AddMaskTexture(m)
+    end)
+end
+
+local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+
+-- One row (design 7B): class icon, name in class colour, a red badge with
+-- how many of your group target them, the level on the right, and the row
+-- itself is a soft health bar.
 local function MakeRow(r)
     if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
-    r.bg:SetColorTexture(0, 0, 0, 0.85)
+    r.bg:SetColorTexture(1, 1, 1, 0.05)
     r.fill = r:CreateTexture(nil, "ARTWORK")
     r.fill:SetPoint("TOPLEFT")
     r.fill:SetPoint("BOTTOMLEFT")
     r.fill:SetWidth(ROW_W)
-    r.badge = r:CreateTexture(nil, "OVERLAY")
-    r.badge:SetSize(14, 14)
-    r.badge:SetPoint("LEFT", 3, 0)
-    r.badgeText = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.badgeText:SetPoint("CENTER", r.badge, "CENTER", 0, 0)
-    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.right:SetPoint("RIGHT", -5, 0)
-    r.right:SetJustifyH("RIGHT")
+    r.cls = r:CreateTexture(nil, "OVERLAY")
+    r.cls:SetSize(15, 15)
+    r.cls:SetPoint("LEFT", 3, 0)
+    Round(r, r.cls)
     r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.text:SetPoint("LEFT", r.badge, "RIGHT", 5, 0)
-    r.text:SetPoint("RIGHT", r.right, "LEFT", -4, 0)
+    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5, 0)
     r.text:SetJustifyH("LEFT")
     r.text:SetWordWrap(false)
+    r.badge = r:CreateTexture(nil, "OVERLAY")
+    r.badge:SetSize(14, 14)
+    r.badge:SetPoint("LEFT", r.text, "RIGHT", 4, 0)
+    r.badge:SetColorTexture(0.88, 0.21, 0.17, 1)
+    Round(r, r.badge)
+    r.badgeText = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.badgeText:SetPoint("CENTER", r.badge, "CENTER", 0, 0)
+    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    r.right:SetPoint("RIGHT", -6, 0)
+    r.right:SetJustifyH("RIGHT")
 end
 
-local function StyleRow(r, count, level, name, color, class, pct, enemy)
-    if count > 0 then
-        r.badge:SetColorTexture(0.78, 0.16, 0.12, 1)
-        r.badgeText:SetText(count)
+local function StyleRow(r, count, level, name, color, classTag, pct, enemy)
+    local coords = Usable(classTag) and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classTag]
+    if coords then
+        r.cls:SetTexture(CLASS_ICONS)
+        r.cls:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+        r.cls:SetAlpha(1)
     else
-        r.badge:SetColorTexture(0.2, 0.2, 0.2, 0.9)
-        r.badgeText:SetText("")
+        r.cls:SetAlpha(0)
     end
     local hex = color and Hex(color.r, color.g, color.b) or "|cffffffff"
-    r.text:SetText(LevelHex(level) .. LevelText(level) .. "|r " .. hex .. (name or "?") .. "|r")
-    r.right:SetText(class and (hex .. class .. "|r") or "")
+    r.text:SetWidth(0)
+    r.text:SetText(hex .. (name or "?") .. "|r")
+    r.text:SetWidth(math.min(r.text:GetStringWidth() + 1, ROW_W - 64))
+    r.badge:SetShown(count > 0)
+    r.badgeText:SetText(count > 0 and count or "")
+    r.right:SetText(LevelHex(level) .. LevelText(level) .. "|r")
     r.fill:SetWidth(math.max(1, ROW_W * (pct or 1)))
     if enemy then
-        r.fill:SetColorTexture(0.63, 0.09, 0.09, pct and 0.95 or 0.45)
+        Gradient(r.fill, 0.70, 0.13, 0.10, pct and 0.6 or 0.25, 1, 0.35, 0.24, pct and 0.25 or 0.1)
     else
         -- pets, mobs and other non-Horde targets: light grey
-        r.fill:SetColorTexture(0.55, 0.55, 0.55, pct and 0.9 or 0.4)
+        Gradient(r.fill, 0.6, 0.6, 0.6, pct and 0.45 or 0.2, 0.8, 0.8, 0.8, pct and 0.2 or 0.08)
     end
 end
 
@@ -363,7 +396,7 @@ detail:Hide()
 -- Rounded panel behind the list (box types 2 and 3). Its look is the
 -- "Background" setting.
 local BACKGROUNDS = {
-    dark = { "Interface\\Buttons\\WHITE8X8", 0.03, 0.02, 0.02, 0.85 },
+    dark = { "Interface\\Buttons\\WHITE8X8", 0.07, 0.06, 0.07, 0.94 },
     tooltip = { "Interface\\Tooltips\\UI-Tooltip-Background", 0.1, 0.1, 0.12, 0.95 },
     stone = { "Interface\\FrameGeneral\\UI-Background-Rock", 1, 1, 1, 1 },
     marble = { "Interface\\FrameGeneral\\UI-Background-Marble", 1, 1, 1, 1 },
@@ -378,7 +411,7 @@ local function ApplyBackground()
     listBack:SetBackdrop({ bgFile = b[1], edgeFile = ROUND.edgeFile, edgeSize = 12, tile = b[1] ~= ROUND.bgFile,
         tileSize = 64, insets = ROUND.insets })
     listBack:SetBackdropColor(b[2], b[3], b[4], b[5])
-    listBack:SetBackdropBorderColor(0.35, 0.3, 0.3, 1)
+    listBack:SetBackdropBorderColor(0.22, 0.2, 0.22, 1)
 end
 
 local items = {}
@@ -474,7 +507,7 @@ local function LayoutRoster(list)
     end
     local function Style(r, p)
         local d = p.details or {}
-        StyleRow(r, 0, d.level, p.name, d.color, Usable(d.class) and d.class or nil, HealthPct(p.unit), true)
+        StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true)
     end
 
     local extra = {}
@@ -567,23 +600,26 @@ local function UpdateBar()
     icon:SetWidth(path and 18 or 0.1)
     icon:SetAlpha(path and 1 or 0)
     if n > 0 then
-        SetBarColor(0.6, 0.05, 0.05, 0.9)
+        topLine:SetColorTexture(0.88, 0.21, 0.17, 1)
         label:SetTextColor(1, 1, 1)
     else
-        SetBarColor(0.05, 0.35, 0.08, 0.85)
-        label:SetTextColor(0.75, 1, 0.75)
+        topLine:SetColorTexture(0.25, 0.75, 0.35, 1)
+        label:SetTextColor(0.48, 0.88, 0.56)
     end
     -- the chosen box type keeps its look, even at 0
-    label:SetText(kind > 1 and (n .. " " .. db.faction) or n)
+    label:SetText(n)
+    subLabel:SetText(kind > 1 and (db.faction:upper() .. " NEARBY") or "")
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
-    local barW = (path and 36 or 18) + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
+    local barW = (path and 36 or 18) + label:GetStringWidth()
+        + (kind > 1 and (subLabel:GetStringWidth() + 6) or 0)
+        + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
     for i = 1, #items do items[i]:Hide() end
     if kind ~= 3 or n == 0 then
         for i = 1, #rows do rows[i]:Hide() end
         HideClickRows()
     end
-    if kind == 3 then barW = math.max(barW, ROW_W + 8) end
+    if kind == 3 then barW = math.max(barW, ROW_W + 12) end
     local listH = 0
     if kind > 1 and n > 0 then
         local w, h, count
@@ -602,10 +638,11 @@ local function UpdateBar()
         detail:Hide()
     end
     if kind == 3 and listH == 0 and partyRowsShown > 0 then listH = partyRowsShown * 20 - 2 end
-    if listH > 0 and db.background ~= "none" then
+    -- one panel behind the counter and its list
+    if db.background ~= "none" then
         listBack:ClearAllPoints()
-        listBack:SetPoint("TOP", bar, "BOTTOM", 0, 2)
-        listBack:SetSize(barW, listH + 9)
+        listBack:SetPoint("TOP", bar, "TOP", 0, 0)
+        listBack:SetSize(barW, bar:GetHeight() + (listH > 0 and (listH + 8) or 0))
         listBack:Show()
     else
         listBack:Hide()
@@ -744,7 +781,7 @@ local function UpdatePartyButtons()
         local class, classTag = UnitClass(b.unit)
         local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
         StyleRow(b, b.count, level, Usable(name) and name or "?", c,
-            (isPlayer and Usable(class)) and class or nil, HealthPct(b.unit), enemy)
+            (isPlayer and Usable(classTag)) and classTag or nil, HealthPct(b.unit), enemy)
         -- the same enemy targeted twice shows once, with a count of 2
         b:SetAlpha(first[b] == b and 1 or 0)
         local g = UnitGUID(b.unit)
@@ -868,6 +905,7 @@ local function CheckUnit(unit, isPlate)
             e.details = {
                 full = full, level = level, race = race, class = class, guild = guild,
                 color = classTag and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag],
+                classTag = classTag,
             }
         end
     end
@@ -1135,7 +1173,7 @@ RunTest = function()
         local g = guid .. "-" .. i
         seen[g] = { name = f[1], last = GetTime(), fake = true, details = {
             full = f[1] .. " Bloodfang", level = f[2], race = f[3], class = f[4],
-            guild = "Test Guild", color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[f[5]] } }
+            guild = "Test Guild", color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[f[5]], classTag = f[5] } }
         C_Timer.After(8, function() seen[g] = nil end)
     end
 end

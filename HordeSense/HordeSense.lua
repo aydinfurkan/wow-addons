@@ -345,6 +345,7 @@ local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASS
 -- itself is a soft health bar.
 local function MakeRow(r)
     animRows[#animRows + 1] = r
+    r.fadeAt, r.fadeOutAt, r.lowPulse = false, false, false
     if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
@@ -536,6 +537,10 @@ end
 
 local rows = {}   -- plain rows for players seen during combat
 local clickShown = 0
+-- Players who just left keep their row for a moment while it fades out.
+local shownBefore, leaving = {}, {}
+local FADE_OUT = 0.5
+
 local function LayoutRoster(list)
     local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
     table.sort(list, function(a, b)
@@ -546,8 +551,34 @@ local function LayoutRoster(list)
     for _, p in ipairs(list) do
         if not ((p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]) then rest[#rest + 1] = p end
     end
+    local now, present = GetTime(), {}
+    for _, p in ipairs(rest) do present[p.name] = true end
+    if db.fadeIn then
+        for name, old in pairs(shownBefore) do
+            if not present[name] and not leaving[name] then leaving[name] = { p = old.p, i = old.i, t = now } end
+        end
+    end
+    shownBefore = {}
+    for i, p in ipairs(rest) do shownBefore[p.name] = { p = p, i = i } end
+    for name, l in pairs(leaving) do
+        if present[name] or now - l.t > FADE_OUT then
+            leaving[name] = nil
+        else
+            local q = {}
+            for k, v in pairs(l.p) do q[k] = v end
+            q.unit, q.leavingAt = nil, l.t
+            table.insert(rest, math.min(l.i, #rest + 1), q)
+        end
+    end
+
     local function Style(r, p)
         local d = p.details or {}
+        if p.leavingAt then
+            r.fadeOutAt = p.leavingAt
+        elseif r.fadeOutAt then
+            r.fadeOutAt = false
+            r:SetAlpha(1)
+        end
         if r.who ~= p.name then r.who = p.name r.fadeAt = GetTime() end
         StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true, p.dead)
     end
@@ -698,13 +729,13 @@ local function UpdateBar()
 
     for i = 1, #items do items[i]:Hide() end
     -- (the old "count and levels" chips are no longer used)
-    if kind ~= 3 or total == 0 then
+    if kind ~= 3 or (total == 0 and not next(leaving)) then
         for i = 1, #rows do rows[i]:Hide() end
         HideClickRows()
     end
     if kind == 3 then barW = math.max(barW, ROW_W + 12) end
     local listH = 0
-    if kind > 1 and total > 0 then
+    if kind > 1 and (total > 0 or next(leaving)) then
         local w, h, count
         if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
         w = math.max(w, barW)
@@ -780,8 +811,10 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     local pulse = 0.5 + 0.5 * math.sin(now * 12)
     for _, r in ipairs(animRows) do
         if r:IsShown() then
-            if r.fadeAt and not (db and db.fadeIn) then r.fadeAt = nil r:SetAlpha(1) end
-            if r.fadeAt and not r:IsProtected() then
+            if r.fadeAt and not (db and db.fadeIn) then r.fadeAt = false r:SetAlpha(1) end
+            if r.fadeOutAt then
+                r:SetAlpha(math.max(0, 1 - (now - r.fadeOutAt) / FADE_OUT))
+            elseif r.fadeAt and not r:IsProtected() then
                 -- fade in over half a second while sliding in from the left
                 local a = (now - r.fadeAt) / 0.5
                 if a < 1 then
@@ -790,7 +823,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
                 else
                     r:SetAlpha(1)
                     r.text:SetPoint("LEFT", r.cls, "RIGHT", 5, 0)
-                    r.fadeAt = nil
+                    r.fadeAt = false
                 end
             end
             if r.lowPulse and db and db.lowPulse then
@@ -1514,7 +1547,7 @@ Dropdown("Background", -294, BG_CHOICES,
 Header("Animations", -330)
 AddCheck("flash", "Flash the panel red when a new Horde player shows up", -346, function(v) db.flash = v end)
 AddCheck("pop", "Pop the number when the count goes up", -372, function(v) db.pop = v end)
-AddCheck("fadeIn", "Slide and fade in new rows", -398, function(v) db.fadeIn = v end)
+AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -398, function(v) db.fadeIn = v end)
 AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -424, function(v) db.lowPulse = v end)
 AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -450, function(v) db.shake = v end)
 AddCheck("breathe", "Breathing background in the number's colour", -476, function(v) db.breathe = v end)

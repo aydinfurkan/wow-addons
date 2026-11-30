@@ -388,11 +388,11 @@ end
 -- Type 3 (design 5C): the target rows sit on top (see below); here go
 -- the rest of the nearby players, one health bar row each.
 --
--- These rows are clickable too: each is a secure button that runs
--- "/targetexact <name>". The game only lets addons set that up out of
--- combat, so in combat each row keeps the player it had when combat
--- started. Players who show up during combat get a plain (not clickable)
--- row below until combat ends.
+-- These rows are clickable too: each is a secure button that targets the
+-- player's nameplate (WoW Forever blocks targeting enemies by name). The
+-- game only lets addons set that up out of combat, so in combat each row
+-- keeps its nameplate. Players who show up during combat, or who have no
+-- nameplate, get a plain (not clickable) row below.
 local ROSTER_MAX = 10
 local rosterFrame = CreateFrame("Frame", "HordeSenseRoster", UIParent)
 rosterFrame:SetSize(ROW_W, ROSTER_MAX * 20)
@@ -403,7 +403,7 @@ for i = 1, ROSTER_MAX do
     r:SetSize(ROW_W, 18)
     r:SetPoint("TOP", rosterFrame, "TOP", 0, -(i - 1) * 20)
     r:RegisterForClicks("AnyUp", "AnyDown")
-    r:SetAttribute("type", "macro")
+    r:SetAttribute("type", "target")
     MakeRow(r)
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -435,13 +435,17 @@ local function LayoutRoster(list)
             rosterFrame:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, bottom - 3 - partyRowsShown * 20)
         end
         clickShown = 0
+        local withPlate = {}
+        for _, p in ipairs(rest) do
+            if p.unit then withPlate[#withPlate + 1] = p else extra[#extra + 1] = p end
+        end
         for i, r in ipairs(clickRows) do
-            local p = rest[i]
-            if p and p.name and p.name ~= "?" then
+            local p = withPlate[i]
+            if p then
                 clickShown = i
-                if r.assigned ~= p.name then
-                    r.assigned = p.name
-                    r:SetAttribute("macrotext", "/targetexact " .. p.name)
+                if r.assigned ~= p.unit then
+                    r.assigned = p.unit
+                    r:SetAttribute("unit", p.unit)
                 end
                 Style(r, p)
                 r:SetAlpha(1)
@@ -451,24 +455,25 @@ local function LayoutRoster(list)
                 r:Hide()
             end
         end
-        for i = clickShown + 1, #rest do extra[#extra + 1] = rest[i] end
+        for i = ROSTER_MAX + 1, #withPlate do extra[#extra + 1] = withPlate[i] end
     else
-        -- In combat: rows keep their player; fade the ones who left.
-        local byName, used = {}, {}
-        for _, p in ipairs(rest) do byName[p.name] = p end
+        -- In combat: each row keeps its nameplate and shows whoever is on
+        -- it now (that is who a click targets); faded if nobody is.
+        local byUnit, used = {}, {}
+        for _, p in ipairs(rest) do if p.unit then byUnit[p.unit] = p end end
         for i = 1, clickShown do
             local r = clickRows[i]
-            local p = r.assigned and byName[r.assigned]
+            local p = r.assigned and byUnit[r.assigned]
             if p then
-                used[p.name] = true
+                used[p] = true
                 Style(r, p)
                 r:SetAlpha(1)
             else
-                r:SetAlpha(r.assigned and targetedNames[r.assigned] and 0 or 0.3)
+                r:SetAlpha(0.3)
             end
         end
         for _, p in ipairs(rest) do
-            if not used[p.name] then extra[#extra + 1] = p end
+            if not used[p] then extra[#extra + 1] = p end
         end
     end
 

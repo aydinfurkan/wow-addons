@@ -53,10 +53,24 @@ overlay:SetFrameLevel(Minimap:GetFrameLevel() + 5)
 local function GetDot(i)
     local d = dots[i]
     if not d then
-        d = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
-        d:SetTexture(CIRCLE)
-        d:SetVertexColor(1, 0.1, 0.1)
+        -- A small frame per dot: a dark rim with a red centre, both cut to a
+        -- circle by a mask (the same way Herbsense draws its round pins).
+        d = CreateFrame("Frame", nil, overlay)
         d:SetSize(12, 12)
+        d:SetFrameLevel(overlay:GetFrameLevel() + 1)
+        local function Round(tex, inset, r, g, b)
+            tex:SetPoint("TOPLEFT", inset, -inset)
+            tex:SetPoint("BOTTOMRIGHT", -inset, inset)
+            tex:SetColorTexture(r, g, b, 1)
+            if d.CreateMaskTexture and tex.AddMaskTexture then
+                local mask = d:CreateMaskTexture()
+                mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                mask:SetAllPoints(tex)
+                tex:AddMaskTexture(mask)
+            end
+        end
+        Round(d:CreateTexture(nil, "ARTWORK", nil, 1), 0, 0, 0, 0)
+        Round(d:CreateTexture(nil, "ARTWORK", nil, 2), 2, 1, 0.1, 0.1)
         dots[i] = d
     end
     return d
@@ -93,7 +107,9 @@ local function PlaceDot(dot, worldAngle, rel, alpha)
     if GetCVar("rotateMinimap") == "1" then
         if facing and worldAngle then angle = worldAngle + facing else angle = rel end
     else
-        angle = worldAngle
+        -- if the game won't tell us which way you face, fall back to
+        -- "up = straight ahead"
+        angle = worldAngle or rel
     end
     if not angle then return false end
     local r = Minimap:GetWidth() / 2 * 0.55
@@ -322,10 +338,26 @@ SlashCmdList.HORDESENSE = function(msg)
         Print("now warning about " .. db.faction .. " players")
     elseif cmd == "test" then
         RunTest()
+    elseif cmd == "debug" then
+        local facing = GetPlayerFacing and GetPlayerFacing()
+        local count, onScreen = 0, 0
+        for _, e in pairs(seen) do
+            count = count + 1
+            if e.unit and NameplateBearing(e.unit) then onScreen = onScreen + 1 end
+        end
+        local shown = 0
+        for _, d in ipairs(dots) do if d:IsShown() then shown = shown + 1 end end
+        Print(("facing=%s rotateMinimap=%s nameplateShowEnemies=%s nameplateMaxDistance=%s"):format(
+            Usable(facing) and ("%.2f"):format(facing) or "unavailable",
+            tostring(GetCVar("rotateMinimap")), tostring(GetCVar("nameplateShowEnemies")),
+            tostring(GetCVar("nameplateMaxDistance"))))
+        Print(("tracked=%d onScreen=%d dotsShown=%d overlayShown=%s minimap=%dx%d"):format(
+            count, onScreen, shown, tostring(overlay:IsVisible()),
+            Minimap:GetWidth() or 0, Minimap:GetHeight() or 0))
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else
-        Print("/hs on | off | sound | test | config | faction horde|alliance")
+        Print("/hs on | off | sound | test | config | debug | faction horde|alliance")
         Print(("status: %s, sound %s, watching %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
     end

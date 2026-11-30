@@ -12,6 +12,15 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
+## Guild and group spotting
+
+Addons are allowed to read *your own* map position. So every guild or group member running HordeSense sends the Horde players their nameplates see, together with where they are standing. Everyone else gets:
+
+- "+N spotted by guild" on the bar (hover for who saw whom),
+- an orange marker on the minimap at the spotter's position, which is within about 40 yards of the Horde player. Markers past the minimap's edge sit on the rim.
+
+Sightings expire after 10 seconds. Both sending and showing can be turned off in the settings.
+
 ## Settings
 
 Open Options > AddOns > HordeSense (or type `/hs config`, or right-click the bar) to turn the addon, its sound or its chat lines on and off, count Alliance instead of Horde, hide the bar when nobody is near, lock or reset the bar, and fire a test alert. Drag the bar to move it.

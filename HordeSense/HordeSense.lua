@@ -22,6 +22,8 @@ local DEFAULTS = {
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
     hideWhenEmpty = false,  -- hide the bar when nobody is near
     locked = false,         -- bar can't be dragged
+    share = true,           -- send my sightings to guild/group HordeSense users
+    showShared = true,      -- show sightings from guild/group HordeSense users
 }
 
 local db
@@ -93,6 +95,36 @@ local function NearbyList()
 end
 
 ----------------------------------------------------------------------
+-- Sightings shared by guild/group members running HordeSense
+----------------------------------------------------------------------
+local remote = {}       -- sender -> { map, x, y, names = {...}, t }
+local REMOTE_TTL = 10   -- seconds a shared sighting stays
+
+local function RemoteList()
+    local now, list = GetTime(), {}
+    if not db or not db.showShared then return list end
+    for sender, r in pairs(remote) do
+        if now - r.t <= REMOTE_TTL then
+            list[#list + 1] = { sender = sender, map = r.map, x = r.x, y = r.y, names = r.names, t = r.t }
+        else
+            remote[sender] = nil
+        end
+    end
+    table.sort(list, function(a, b) return a.t > b.t end)
+    return list
+end
+
+local function RemoteNames()
+    local count, seenName = 0, {}
+    for _, r in ipairs(RemoteList()) do
+        for _, n in ipairs(r.names) do
+            if not seenName[n] then seenName[n] = true count = count + 1 end
+        end
+    end
+    return count
+end
+
+----------------------------------------------------------------------
 -- Counter bar
 ----------------------------------------------------------------------
 local bar = CreateFrame("Button", "HordeSenseBar", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -152,6 +184,14 @@ bar:SetScript("OnEnter", function(self)
     for _, p in ipairs(list) do
         GameTooltip:AddLine(p.name, 1, 1, 1)
     end
+    local shared = RemoteList()
+    if #shared > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Spotted by your guild/group:", 1, 0.6, 0.2)
+        for _, r in ipairs(shared) do
+            GameTooltip:AddLine(("%s  (seen by %s)"):format(table.concat(r.names, ", "), r.sender), 1, 0.85, 0.6, true)
+        end
+    end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Within nameplate range, or targeted by you or your group. The game doesn't let addons see where they are.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
@@ -163,14 +203,20 @@ local function UpdateBar()
     if not db or not db.enabled then bar:Hide() return end
     local list = NearbyList()
     local n = #list
-    if n == 0 and db.hideWhenEmpty then bar:Hide() return end
+    local far = RemoteNames()
+    if n == 0 and far == 0 and db.hideWhenEmpty then bar:Hide() return end
     bar:Show()
     icon:SetTexture(db.faction == "Alliance" and "Interface\\Icons\\INV_BannerPVP_02" or "Interface\\Icons\\INV_BannerPVP_01")
 
     local live = 0
     for _, p in ipairs(list) do if p.live then live = live + 1 end end
 
-    if n == 0 then
+    local farText = far > 0 and ("  |cffffaa33+%d spotted by guild|r"):format(far) or ""
+    if n == 0 and far > 0 then
+        bg:SetColorTexture(0.35, 0.2, 0.02, 0.85)
+        icon:SetDesaturated(false)
+        label:SetText(("|cffffaa33%d %s spotted by guild|r"):format(far, db.faction))
+    elseif n == 0 then
         bg:SetColorTexture(0.1, 0.1, 0.1, 0.75)
         icon:SetDesaturated(true)
         label:SetText(("|cff999999No %s near|r"):format(db.faction))
@@ -181,7 +227,7 @@ local function UpdateBar()
         local names = {}
         for i = 1, math.min(3, n) do names[i] = list[i].name end
         local more = n > 3 and (" +" .. (n - 3)) or ""
-        label:SetText(("|cffffffff%d %s:|r %s%s"):format(n, db.faction, table.concat(names, ", "), more))
+        label:SetText(("|cffffffff%d %s:|r %s%s%s"):format(n, db.faction, table.concat(names, ", "), more, farText))
     end
 end
 
@@ -273,7 +319,7 @@ local function ScanPlates()
 end
 C_Timer.NewTicker(0.25, ScanPlates)
 
-HS:SetScript("OnEvent", function(_, event, arg1)
+HS:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         HordeSenseDB = HordeSenseDB or {}
@@ -294,6 +340,8 @@ HS:SetScript("OnEvent", function(_, event, arg1)
         Safe("target", CheckUnit, "target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         Safe("mouseover", CheckUnit, "mouseover")
+    elseif event == "CHAT_MSG_ADDON" then
+        Safe("shared sighting", HS.OnAddonMessage, arg1, ...)
     end
 end)
 
@@ -304,6 +352,170 @@ HS:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 HS:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 HS:RegisterEvent("PLAYER_TARGET_CHANGED")
 HS:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+HS:RegisterEvent("CHAT_MSG_ADDON")
+
+----------------------------------------------------------------------
+-- Guild/group spotting
+-- Addons may read *your own* map position. So every HordeSense user sends
+-- "I see these Horde players, and I'm standing here" to their guild and
+-- group, and everyone else shows a marker at that spot.
+----------------------------------------------------------------------
+local PREFIX = "HordeSense"
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+end
+
+local function MyPosition()
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not Usable(map) then return end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return end
+    local x, y = pos:GetXY()
+    if not Usable(x) or not Usable(y) then return end
+    return map, x, y
+end
+
+local function Send(msg)
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    if not send then return end
+    if IsInGuild and IsInGuild() then send(PREFIX, msg, "GUILD") end
+    if IsInRaid and IsInRaid() then send(PREFIX, msg, "RAID")
+    elseif IsInGroup and IsInGroup() then send(PREFIX, msg, "PARTY") end
+end
+
+local lastSentNames, lastSentAt = "", 0
+local function Broadcast()
+    if not db or not db.enabled or not db.share then return end
+    local names = {}
+    for _, p in ipairs(NearbyList()) do
+        if p.live and p.name ~= "Test Orc" then names[#names + 1] = p.name end
+    end
+    local now = GetTime()
+    local joined = table.concat(names, ",")
+    if #names == 0 then
+        -- tell others once that the area is clear
+        if lastSentNames ~= "" then Send("1;" .. db.faction .. ";clear") lastSentNames = "" end
+        return
+    end
+    -- send when the list changes, and every 4 seconds while it holds
+    if joined == lastSentNames and now - lastSentAt < 4 then return end
+    local map, x, y = MyPosition()
+    if not map then return end
+    Send(("1;%s;%d;%.4f;%.4f;%s"):format(db.faction, map, x, y, joined:sub(1, 200)))
+    lastSentNames, lastSentAt = joined, now
+end
+C_Timer.NewTicker(1, function() Safe("share", Broadcast) end)
+
+function HS.OnAddonMessage(prefix, msg, channel, sender)
+    if prefix ~= PREFIX or not db then return end
+    local me = UnitName("player")
+    local short = sender and sender:match("^[^-]+") or sender
+    if not short or short == me then return end
+    local ver, faction, map, x, y, names = strsplit(";", msg)
+    if ver ~= "1" or faction ~= db.faction then return end
+    if map == "clear" then remote[short] = nil return end
+    map, x, y = tonumber(map), tonumber(x), tonumber(y)
+    if not (map and x and y and names) then return end
+    local list = { strsplit(",", names) }
+    remote[short] = { map = map, x = x, y = y, names = list, t = GetTime() }
+end
+
+-- Markers on the minimap for shared sightings (placed the way Herbsense
+-- places its herb pins: by map position, minimap zoom and rotation).
+local RADIUS_OUT = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
+local RADIUS_IN  = { [0] = 150, 120, 90, 60, 40, 25 }
+local CIRCLE = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local mapYards = {}
+local function MapYards(map)
+    if mapYards[map] == nil then
+        local ok, w, h = pcall(C_Map.GetMapWorldSize, map)
+        mapYards[map] = (ok and Usable(w) and Usable(h) and w > 0 and h > 0) and { w, h } or false
+    end
+    return mapYards[map] or nil
+end
+
+local markerLayer = CreateFrame("Frame", nil, Minimap)
+markerLayer:SetAllPoints()
+markerLayer:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
+local markers = {}
+local function Marker(i)
+    local m = markers[i]
+    if not m then
+        m = CreateFrame("Frame", nil, markerLayer)
+        m:SetSize(14, 14)
+        local function Round(tex, inset, r, g, b)
+            tex:SetPoint("TOPLEFT", inset, -inset)
+            tex:SetPoint("BOTTOMRIGHT", -inset, inset)
+            tex:SetColorTexture(r, g, b, 1)
+            local mask = m:CreateMaskTexture()
+            mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(tex)
+            tex:AddMaskTexture(mask)
+        end
+        Round(m:CreateTexture(nil, "ARTWORK", nil, 1), 0, 0, 0, 0)
+        Round(m:CreateTexture(nil, "ARTWORK", nil, 2), 2, 1, 0.45, 0.05)
+        m:EnableMouse(true)
+        m:SetScript("OnEnter", function(self)
+            if not self.info then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:AddLine(table.concat(self.info.names, ", "), 1, 0.4, 0.2)
+            GameTooltip:AddLine(("Seen by %s, %ds ago, within about 40 yards of here"):format(
+                self.info.sender, GetTime() - self.info.t), 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        m:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        markers[i] = m
+    end
+    return m
+end
+
+local function UpdateMarkers()
+    local shown = 0
+    if db and db.enabled and db.showShared and Minimap:IsVisible() then
+        local map, px, py = MyPosition()
+        local yd = map and MapYards(map)
+        if yd then
+            local zoom = Minimap:GetZoom() or 0
+            local radius = ((IsIndoors and IsIndoors()) and RADIUS_IN or RADIUS_OUT)[zoom] or 233.33
+            local half = (Minimap:GetWidth() or 140) / 2
+            local rotate = GetCVar("rotateMinimap") == "1"
+            local f = 0
+            if rotate and GetPlayerFacing then
+                local v = GetPlayerFacing()
+                f = Usable(v) and v or 0
+            end
+            local cf, sf = math.cos(f), math.sin(f)
+            for _, r in ipairs(RemoteList()) do
+                if r.map == map then
+                    local east = (r.x - px) * yd[1]
+                    local north = -(r.y - py) * yd[2]
+                    local x, y = east, north
+                    if rotate then x, y = east * cf + north * sf, -east * sf + north * cf end
+                    local d = math.sqrt(x * x + y * y)
+                    local edge = d > radius * 0.92
+                    if edge then x, y = x / d * radius * 0.92, y / d * radius * 0.92 end
+                    shown = shown + 1
+                    local m = Marker(shown)
+                    m.info = r
+                    m:ClearAllPoints()
+                    m:SetPoint("CENTER", Minimap, "CENTER", x / radius * half, y / radius * half)
+                    m:SetAlpha(edge and 0.6 or 1)
+                    m:Show()
+                end
+            end
+        end
+    end
+    for i = shown + 1, #markers do markers[i]:Hide() end
+end
+
+local markerAcc = 0
+markerLayer:SetScript("OnUpdate", function(_, elapsed)
+    markerAcc = markerAcc + elapsed
+    if markerAcc < 0.1 then return end
+    markerAcc = 0
+    Safe("shared markers", UpdateMarkers)
+end)
 
 ----------------------------------------------------------------------
 -- Test and debug
@@ -371,6 +583,8 @@ AddCheck("autoNameplates", "Keep enemy nameplates on (needed to see players)", -
     db.autoNameplates = v
     EnsureNameplates()
 end)
+AddCheck("share", "Share my sightings with my guild and group", -226, function(v) db.share = v end)
+AddCheck("showShared", "Show sightings from guild and group members (orange minimap markers)", -256, function(v) db.showShared = v end)
 
 local function Button(text, width, anchor, x, y, onClick)
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -382,7 +596,7 @@ local function Button(text, width, anchor, x, y, onClick)
     return b
 end
 
-local testButton = Button("Test alert", 140, subtitle, 0, -236, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -296, function() RunTest() end)
 local resetButton = Button("Reset bar position", 170, testButton, 0, -10, function()
     db.barPoint = nil
     bar:ClearAllPoints()
@@ -399,6 +613,8 @@ panel:SetScript("OnShow", function()
     checks.hideWhenEmpty:SetChecked(db.hideWhenEmpty)
     checks.locked:SetChecked(db.locked)
     checks.autoNameplates:SetChecked(db.autoNameplates)
+    checks.share:SetChecked(db.share)
+    checks.showShared:SetChecked(db.showShared)
 end)
 
 local settingsCategory

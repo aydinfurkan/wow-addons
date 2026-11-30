@@ -153,7 +153,7 @@ bar:SetScript("OnEnter", function(self)
         GameTooltip:AddLine(p.name, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(("Within nameplate range (%d yards), or targeted by you or your group. The game doesn't let addons see where they are."):format(NameplateRange()), 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Within nameplate range, or targeted by you or your group. The game doesn't let addons see where they are.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)

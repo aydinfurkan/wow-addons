@@ -811,13 +811,23 @@ local function Dropdown(text, y, choices, get, set)
     refreshers[#refreshers + 1] = function() b:SetText(NameOf(get())) end
 end
 
-local SIZES = { { 0.8, "Small" }, { 1, "Normal" }, { 1.3, "Large" }, { 1.7, "Extra large" } }
+-- Sizes are the counter's height in pixels (it is 26 px tall at scale 1).
+local BAR_HEIGHT = 26
+local SIZES = {}
+for _, px in ipairs({ 20, 24, 26, 30, 34, 40, 48, 56 }) do
+    SIZES[#SIZES + 1] = { px, px .. " px" }
+end
 Dropdown("Counter size", -182, SIZES,
     function()
-        for _, c in ipairs(SIZES) do if db and math.abs(c[1] - (db.scale or 1)) < 0.01 then return c[1] end end
-        return 1
+        if not db then return nil end
+        local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
+        for _, c in ipairs(SIZES) do
+            local d = math.abs(c[1] - cur)
+            if d < bestDiff then best, bestDiff = c[1], d end
+        end
+        return best
     end,
-    function(v) if db then SetSize(v) end end)
+    function(px) if db then SetSize(px / BAR_HEIGHT) end end)
 
 local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },

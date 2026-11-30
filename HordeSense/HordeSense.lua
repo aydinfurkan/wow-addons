@@ -299,7 +299,7 @@ end
 -- one only while that party member has a hostile target.
 ----------------------------------------------------------------------
 partyFrame = CreateFrame("Frame", "HordeSensePartyTargets", UIParent)
-partyFrame:SetSize(150, 4 * 20)
+partyFrame:SetSize(150, 5 * 20)
 partyFrame:SetPoint("TOP", UIParent, "CENTER", 0, -200)
 
 -- The buttons are protected, so they are positioned against the screen
@@ -314,8 +314,9 @@ PlacePartyFrame = function()
 end
 
 local partyButtons = {}
-for i = 1, 4 do
-    local unit = "party" .. i .. "target"
+-- Row 1 is your own target, rows 2-5 are party members' targets.
+for i = 1, 5 do
+    local unit = i == 1 and "target" or ("party" .. (i - 1) .. "target")
     local b = CreateFrame("Button", "HordeSensePartyTarget" .. i, partyFrame, "SecureActionButtonTemplate")
     b:SetSize(150, 18)
     b:SetPoint("TOP", partyFrame, "TOP", 0, -(i - 1) * 20)
@@ -335,7 +336,7 @@ for i = 1, 4 do
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
     b.text = fs
-    b.unit, b.member = unit, "party" .. i
+    b.unit, b.member = unit, i == 1 and "player" or ("party" .. (i - 1))
     b:Hide()
     partyButtons[i] = b
 end
@@ -359,6 +360,7 @@ local function UpdatePartyButtons()
             local name, member = UnitName(b.unit), UnitName(b.member)
             local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
             local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
+            if b.member == "player" then member = "you" end
             b.text:SetText(("%s  |cff999999(%s)|r"):format(
                 Usable(name) and name or "?", Usable(member) and member or "party"))
             if enemy then
@@ -751,7 +753,7 @@ AddCheck("share", "Share sightings with my guild and group", -76, function(v)
     db.showShared = v
 end)
 AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
-AddCheck("partyTargets", "Show my party's targets (click to target)", -136, function(v)
+AddCheck("partyTargets", "Show my target and my party's targets", -136, function(v)
     db.partyTargets = v
     ApplyPartyDrivers()
 end)

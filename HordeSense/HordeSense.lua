@@ -19,7 +19,6 @@ local DEFAULTS = {
     chat = true,            -- print a chat line for each new player
     soundCooldown = 10,     -- seconds between sounds
     memory = 60,            -- seconds before the same player triggers a sound again
-    linger = 8,             -- seconds a player stays counted after their nameplate goes away
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
     hideWhenEmpty = false,  -- hide the bar when nobody is near
     locked = false,         -- bar can't be dragged
@@ -29,6 +28,9 @@ local db
 local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name, last, unit (nameplate token or nil), fake }
 local lastSound = 0
+-- Players seen only through a target (no nameplate) are re-checked 4 times
+-- a second; this short grace keeps them from flickering between checks.
+local GRACE = 0.5
 
 -- Newer clients can hand addons "secret" values that cannot be compared or
 -- used as table keys. Treat those as unknown.
@@ -64,8 +66,8 @@ end
 ----------------------------------------------------------------------
 -- Who is near right now
 ----------------------------------------------------------------------
--- A player counts while their nameplate is loaded, and for db.linger
--- seconds after it goes away (or after you last targeted/hovered them).
+-- A player counts while their nameplate is loaded, or while you or your
+-- group are targeting them. They drop off as soon as that stops.
 local function NearbyList()
     local now, list = GetTime(), {}
     for guid, e in pairs(seen) do
@@ -79,7 +81,7 @@ local function NearbyList()
                 e.unit = nil
             end
         end
-        if live or e.fake or now - (e.last or 0) <= db.linger then
+        if live or e.fake or now - (e.lastTarget or 0) <= GRACE then
             list[#list + 1] = { name = e.name or "?", live = live or e.fake, last = e.last or 0 }
         end
     end
@@ -148,11 +150,7 @@ bar:SetScript("OnEnter", function(self)
     local list = NearbyList()
     GameTooltip:AddLine(("%s players near you: %d"):format(db.faction, #list), 1, 0.3, 0.3)
     for _, p in ipairs(list) do
-        if p.live then
-            GameTooltip:AddLine(p.name, 1, 1, 1)
-        else
-            GameTooltip:AddLine(p.name .. "  (just left)", 0.6, 0.6, 0.6)
-        end
+        GameTooltip:AddLine(p.name, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(("Within nameplate range (%d yards), or targeted by you or your group. The game doesn't let addons see where they are."):format(NameplateRange()), 0.8, 0.8, 0.8, true)
@@ -227,7 +225,7 @@ local function Alert(guid, name, unit)
     end
     e.name = name or e.name
     e.last = now
-    if unit then e.unit = unit end
+    if unit then e.unit = unit else e.lastTarget = now end
 
     if isNew then
         if db.sound and now - lastSound >= db.soundCooldown then
@@ -316,7 +314,7 @@ RunTest = function()
     Alert(guid, "Test Orc")
     if seen[guid] then
         seen[guid].fake = true
-        C_Timer.After(db.linger, function() seen[guid] = nil end)
+        C_Timer.After(5, function() seen[guid] = nil end)
     end
 end
 

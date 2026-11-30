@@ -16,6 +16,7 @@ local DEFAULTS = {
     enabled = true,
     faction = "Horde",      -- faction to warn about
     sound = true,
+    soundId = 8959,         -- alert sound (a game sound kit id)
     chat = false,           -- print a chat line for each new player (/hs chat)
     soundCooldown = 0,      -- (no longer used: every new player gets a sound)
     memory = 60,            -- seconds before the same player triggers a sound again
@@ -1072,7 +1073,7 @@ C_Timer.NewTicker(0.05, function()
     if pendingSounds > 0 and GetTime() - lastSound >= SOUND_GAP then
         pendingSounds = pendingSounds - 1
         lastSound = GetTime()
-        PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
+        PlaySound(db and db.soundId or 8959, "Master")
     end
 end)
 
@@ -1439,7 +1440,7 @@ local function Header(text, y)
     line:SetWidth(420)
 end
 Header("General", -14)
-Header("Appearance", -176)
+Header("Appearance", -210)
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -1525,12 +1526,21 @@ local SIZES = {}
 for _, px in ipairs({ 20, 24, 26, 30, 34, 40, 48, 56 }) do
     SIZES[#SIZES + 1] = { px, px .. " px" }
 end
+-- Alert sounds (game sound kits that exist on classic-era clients)
+local SOUNDS = {
+    { 8959, "Raid warning" }, { 8960, "Ready check" }, { 8459, "PvP queue pop" },
+    { 3081, "Whisper" }, { 3175, "Map ping" }, { 6674, "Bell toll" },
+}
+Dropdown("Alert sound", -164, SOUNDS,
+    function() return db and (db.soundId or 8959) end,
+    function(v) if db then db.soundId = v; PlaySound(v, "Master") end end)
+
 local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
-Dropdown("Box type", -198, BOX_TYPES,
+Dropdown("Box type", -232, BOX_TYPES,
     function() return db and ((db.boxType == 1) and 1 or 3) end,
     function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
 
-Dropdown("Counter size", -230, SIZES,
+Dropdown("Counter size", -264, SIZES,
     function()
         if not db then return nil end
         local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
@@ -1546,7 +1556,7 @@ local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
     { "eye", "Eye" }, { "swords", "Crossed swords" }, { "none", "None" },
 }
-Dropdown("Counter icon", -262, ICON_CHOICES,
+Dropdown("Counter icon", -296, ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
 
@@ -1554,21 +1564,21 @@ local BG_CHOICES = {
     { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
     { "marble", "Marble" }, { "none", "None" },
 }
-Dropdown("Background", -294, BG_CHOICES,
+Dropdown("Background", -328, BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-Header("Animations", -330)
-AddCheck("flash", "Flash the panel red when a new Horde player shows up", -346, function(v) db.flash = v end)
-AddCheck("pop", "Pop the number when the count goes up", -372, function(v) db.pop = v end)
-AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -398, function(v) db.fadeIn = v end)
-AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -424, function(v) db.lowPulse = v end)
-AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -450, function(v) db.shake = v end)
-AddCheck("breathe", "Breathing background in the number's colour", -476, function(v) db.breathe = v end)
+Header("Animations", -364)
+AddCheck("flash", "Flash the panel red when a new Horde player shows up", -380, function(v) db.flash = v end)
+AddCheck("pop", "Pop the number when the count goes up", -406, function(v) db.pop = v end)
+AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -432, function(v) db.fadeIn = v end)
+AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -458, function(v) db.lowPulse = v end)
+AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -484, function(v) db.shake = v end)
+AddCheck("breathe", "Breathing background in the number's colour", -510, function(v) db.breathe = v end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -516, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -550, function() RunTest() end)
 
-Button("Reset position", 140, subtitle, 150, -516, function()
+Button("Reset position", 140, subtitle, 150, -550, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1

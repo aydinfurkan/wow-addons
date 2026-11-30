@@ -27,7 +27,11 @@ local DEFAULTS = {
     background = "dark",    -- list background: none, dark, tooltip, stone, marble
     boxType = 1,
     shake = true,           -- shake the number at +10 enemies
-    breathe = false,        -- background slowly pulses in the threat colour            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
+    breathe = false,        -- background slowly pulses in the threat colour
+    flash = true,           -- panel flashes red when a new Horde player shows up
+    pop = true,             -- number pops when the count goes up
+    fadeIn = true,          -- new rows slide and fade in
+    lowPulse = true,        -- rows pulse when that enemy is under 25% health            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
 }
@@ -746,7 +750,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     local now = GetTime()
     -- new player: the panel edge flashes red for a moment
     -- three bright red flashes over 1.2 seconds
-    if now - flashAt < 1.2 and listBack:IsShown() then
+    if db and db.flash and now - flashAt < 1.2 and listBack:IsShown() then
         local k = math.abs(math.sin((now - flashAt) * math.pi / 0.4))
         if listBack.SetBackdropBorderColor then listBack:SetBackdropBorderColor(0.3 + 0.7 * k, 0.15, 0.1, 1) end
         flashGlow:SetAlpha(0.55 * k)
@@ -759,7 +763,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     -- the number pops when the count goes up
     -- (done with the font size, which every client supports)
     local t = now - popAt
-    if t < 0.5 then
+    if db and db.pop and t < 0.5 then
         if not labelFont then labelFont = { label:GetFont() } end
         local f = labelFont
         if f[1] then
@@ -776,6 +780,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     local pulse = 0.5 + 0.5 * math.sin(now * 12)
     for _, r in ipairs(animRows) do
         if r:IsShown() then
+            if r.fadeAt and not (db and db.fadeIn) then r.fadeAt = nil r:SetAlpha(1) end
             if r.fadeAt and not r:IsProtected() then
                 -- fade in over half a second while sliding in from the left
                 local a = (now - r.fadeAt) / 0.5
@@ -788,7 +793,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
                     r.fadeAt = nil
                 end
             end
-            if r.lowPulse then
+            if r.lowPulse and db and db.lowPulse then
                 r.fill:SetAlpha(0.1 + 0.9 * pulse)
                 r.bg:SetColorTexture(1, 0.1, 0.05, 0.35 * pulse)
             else
@@ -1506,12 +1511,17 @@ Dropdown("Background", -294, BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -326, function(v) db.shake = v end)
-AddCheck("breathe", "Breathing background in the number's colour", -352, function(v) db.breathe = v end)
+Header("Animations", -330)
+AddCheck("flash", "Flash the panel red when a new Horde player shows up", -346, function(v) db.flash = v end)
+AddCheck("pop", "Pop the number when the count goes up", -372, function(v) db.pop = v end)
+AddCheck("fadeIn", "Slide and fade in new rows", -398, function(v) db.fadeIn = v end)
+AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -424, function(v) db.lowPulse = v end)
+AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -450, function(v) db.shake = v end)
+AddCheck("breathe", "Breathing background in the number's colour", -476, function(v) db.breathe = v end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -392, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -516, function() RunTest() end)
 
-Button("Reset position", 140, subtitle, 150, -392, function()
+Button("Reset position", 140, subtitle, 150, -516, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1
@@ -1529,6 +1539,10 @@ panel:SetScript("OnShow", function()
     checks.partyTargets:SetChecked(db.partyTargets)
     checks.shake:SetChecked(db.shake)
     checks.breathe:SetChecked(db.breathe)
+    checks.flash:SetChecked(db.flash)
+    checks.pop:SetChecked(db.pop)
+    checks.fadeIn:SetChecked(db.fadeIn)
+    checks.lowPulse:SetChecked(db.lowPulse)
     for _, f in ipairs(refreshers) do f() end
 end)
 

@@ -34,6 +34,8 @@ local DEFAULTS = {
 
 local db
 local shakeOn = false
+local flashAt, popAt, lastAlive = -10, -10, 0
+local animRows = {}  -- every list row, for the fade-in and low-health pulse
 local threatR, threatG, threatB  -- colour of the number while Horde are near
 local labelX = 28  -- where the number starts inside the counter
 local ThreatColor
@@ -80,6 +82,12 @@ end
 ----------------------------------------------------------------------
 -- A player counts while their nameplate is loaded, or while you or your
 -- group are targeting them. They drop off as soon as that stops.
+local function IsDead(unit)
+    if not unit then return false end
+    local ok, d = pcall(UnitIsDeadOrGhost, unit)
+    return ok and Usable(d) and d or false
+end
+
 local function NearbyList()
     local now, list = GetTime(), {}
     for guid, e in pairs(seen) do
@@ -95,7 +103,7 @@ local function NearbyList()
         end
         if live or e.fake or now - (e.lastTarget or 0) <= GRACE then
             list[#list + 1] = { name = e.name or "?", details = e.details, live = live or e.fake, last = e.last or 0,
-                guid = guid, unit = live and e.unit or nil }
+                guid = guid, unit = live and e.unit or nil, dead = live and IsDead(e.unit) or false }
         end
     end
     table.sort(list, function(a, b)
@@ -328,6 +336,7 @@ local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASS
 -- how many of your group target them, the level on the right, and the row
 -- itself is a soft health bar.
 local function MakeRow(r)
+    animRows[#animRows + 1] = r
     if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
@@ -356,7 +365,8 @@ local function MakeRow(r)
     r.right:SetJustifyH("RIGHT")
 end
 
-local function StyleRow(r, count, level, name, color, classTag, pct, enemy)
+local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:12:12|t"
+local function StyleRow(r, count, level, name, color, classTag, pct, enemy, dead)
     local coords = Usable(classTag) and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classTag]
     if coords then
         r.cls:SetTexture(CLASS_ICONS)
@@ -366,12 +376,20 @@ local function StyleRow(r, count, level, name, color, classTag, pct, enemy)
         r.cls:SetAlpha(0)
     end
     local hex = color and Hex(color.r, color.g, color.b) or "|cffffffff"
+    if dead then hex = "|cff777777" end
+    r.cls:SetDesaturated(dead and true or false)
     r.text:SetWidth(0)
     r.text:SetText(hex .. (name or "?") .. "|r")
     r.text:SetWidth(math.min(r.text:GetStringWidth() + 1, ROW_W - 64))
     r.badge:SetShown(count > 0)
     r.badgeText:SetText(count > 0 and count or "")
-    r.right:SetText(LevelHex(level) .. LevelText(level) .. "|r")
+    r.right:SetText(dead and SKULL or (LevelHex(level) .. LevelText(level) .. "|r"))
+    r.lowPulse = (not dead) and pct and pct < 0.25
+    if dead then
+        r.fill:SetWidth(1)
+        r.fill:SetColorTexture(0, 0, 0, 0)
+        return
+    end
     r.fill:SetWidth(math.max(1, ROW_W * (pct or 1)))
     if enemy then
         Gradient(r.fill, 0.70, 0.13, 0.10, pct and 0.6 or 0.25, 1, 0.35, 0.24, pct and 0.25 or 0.1)
@@ -507,14 +525,18 @@ local rows = {}   -- plain rows for players seen during combat
 local clickShown = 0
 local function LayoutRoster(list)
     local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
-    table.sort(list, function(a, b) return Lv(a) > Lv(b) end)
+    table.sort(list, function(a, b)
+        if a.dead ~= b.dead then return not a.dead end
+        return Lv(a) > Lv(b)
+    end)
     local rest = {}
     for _, p in ipairs(list) do
         if not ((p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]) then rest[#rest + 1] = p end
     end
     local function Style(r, p)
         local d = p.details or {}
-        StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true)
+        if r.who ~= p.name then r.who = p.name r.fadeAt = GetTime() end
+        StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true, p.dead)
     end
 
     local extra = {}
@@ -609,9 +631,11 @@ ThreatColor = function(list)
     if not Usable(me) then return 1, 1, 1, false end
     local worst
     for _, p in ipairs(list) do
-        local l = p.details and p.details.level
-        local diff = (Usable(l) and l > 0) and (l - me) or 99
-        if not worst or diff > worst then worst = diff end
+        if not p.dead then
+            local l = p.details and p.details.level
+            local diff = (Usable(l) and l > 0) and (l - me) or 99
+            if not worst or diff > worst then worst = diff end
+        end
     end
     if not worst then return 1, 1, 1, false end
     if worst >= 10 then return 1, 0.13, 0.1, true end
@@ -629,7 +653,11 @@ local function UpdateBar()
     if not db or not db.enabled then bar:Hide() HideClickRows() return end
     bar:Show()
     local list = NearbyList()
-    local n, far = #list, RemoteNames()
+    local total, far = #list, RemoteNames()
+    local n = 0
+    for _, p in ipairs(list) do if not p.dead then n = n + 1 end end
+    if n > lastAlive then popAt = GetTime() end
+    lastAlive = n
     local kind = (db.boxType == 1) and 1 or 3   -- "count and levels" was removed
     local path = IconPath()
     icon:SetTexture(path)
@@ -657,13 +685,13 @@ local function UpdateBar()
 
     for i = 1, #items do items[i]:Hide() end
     -- (the old "count and levels" chips are no longer used)
-    if kind ~= 3 or n == 0 then
+    if kind ~= 3 or total == 0 then
         for i = 1, #rows do rows[i]:Hide() end
         HideClickRows()
     end
     if kind == 3 then barW = math.max(barW, ROW_W + 12) end
     local listH = 0
-    if kind > 1 and n > 0 then
+    if kind > 1 and total > 0 then
         local w, h, count
         if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
         w = math.max(w, barW)
@@ -704,8 +732,40 @@ end
 
 local shakeT = 0
 local acc = 0
-local breathing = false
+local breathing, flashing, popping = false, false, false
 HS:SetScript("OnUpdate", function(_, elapsed)
+    local now = GetTime()
+    -- new player: the panel edge flashes red for a moment
+    if now - flashAt < 0.6 and listBack:IsShown() and listBack.SetBackdropBorderColor then
+        local k = math.abs(math.sin((now - flashAt) * math.pi / 0.3))
+        listBack:SetBackdropBorderColor(0.22 + 0.78 * k, 0.2, 0.2, 1)
+        flashing = true
+    elseif flashing then
+        flashing = false
+        if listBack.SetBackdropBorderColor then listBack:SetBackdropBorderColor(0.22, 0.2, 0.22, 1) end
+    end
+    -- the number pops when the count goes up
+    if label.SetTextScale then
+        local t = now - popAt
+        if t < 0.3 then
+            pcall(label.SetTextScale, label, 1 + 0.35 * (1 - t / 0.3))
+            popping = true
+        elseif popping then
+            popping = false
+            pcall(label.SetTextScale, label, 1)
+        end
+    end
+    -- rows fade in, and low-health rows pulse
+    local pulse = 0.55 + 0.45 * math.sin(now * 10)
+    for _, r in ipairs(animRows) do
+        if r:IsShown() then
+            if r.fadeAt and not r:IsProtected() then
+                local a = (now - r.fadeAt) / 0.25
+                if a < 1 then r:SetAlpha(a) else r:SetAlpha(1) r.fadeAt = nil end
+            end
+            r.fill:SetAlpha(r.lowPulse and pulse or 1)
+        end
+    end
     -- breathing: the panel slowly fades toward the number's colour and back
     if db and db.breathe and threatR and listBack:IsShown() and listBack.SetBackdropColor then
         local b = BACKGROUNDS[db.background or "dark"]
@@ -947,6 +1007,7 @@ local function Alert(guid, name, unit)
     if unit then e.unit = unit else e.lastTarget = now end
 
     if isNew then
+        flashAt = now
         if db.sound and now - lastSound >= db.soundCooldown then
             lastSound = now
             PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")

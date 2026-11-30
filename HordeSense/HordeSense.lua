@@ -272,7 +272,19 @@ local targetedGUIDs, targetedNames = {}, {} -- enemies shown as target rows
 -- One row of the box 3 list (design 5C): a target-count badge, level and
 -- name, class on the right, and the row itself is a health bar.
 local ROW_W = 180
+local clickDebug = false
+local function ClickReport(self, button, down)
+    if not clickDebug then return end
+    local unit = self:GetAttribute("unit")
+    local function Val(v) if not Usable(v) then return "secret/nil" end return tostring(v) end
+    local tname = UnitName("target")
+    DEFAULT_CHAT_FRAME:AddMessage(("|cffff3333HordeSense|r click %s %s down=%s type=%s unit=%s exists=%s name=%s -> target now %s"):format(
+        self:GetName() or "?", tostring(button), tostring(down), Val(self:GetAttribute("type")), Val(unit),
+        unit and Val(UnitExists(unit)) or "-", unit and Val(UnitName(unit)) or "-", Val(tname)))
+end
+
 local function MakeRow(r)
+    if r.HookScript then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
     r.bg:SetColorTexture(0, 0, 0, 0.85)
@@ -1278,6 +1290,9 @@ SlashCmdList.HORDESENSE = function(msg)
         RunTest()
     elseif cmd == "debug" then
         RunDebug()
+    elseif cmd == "clicks" then
+        clickDebug = not clickDebug
+        Print("click report " .. (clickDebug and "on: click a row and look at chat" or "off"))
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else

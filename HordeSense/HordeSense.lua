@@ -40,11 +40,13 @@ local DEFAULTS = {
 
 local db
 local shakeOn = false
+local shaken = false     -- the number is currently off its spot from a shake
 local labelFont
 local flashAt, popAt, lastAlive = -10, -10, 0
 local animRows = {}  -- every list row, for the fade-in and low-health pulse
 local threatR, threatG, threatB  -- colour of the number while Horde are near
 local labelX = 28  -- where the number starts inside the counter
+local placedX = labelX  -- where the number was last put
 local ThreatColor
 local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name, last, unit (nameplate token or nil), fake }
@@ -95,6 +97,24 @@ local function IsDead(unit)
     return ok and Usable(d) and d or false
 end
 
+local function ByLiveThenRecent(a, b)
+    if a.live ~= b.live then return a.live end
+    return a.last > b.last
+end
+
+-- Forget players not seen for longer than the memory time, so the list
+-- (looped over several times a second) doesn't grow all game long.
+local function PruneSeen()
+    if not db then return end
+    local now = GetTime()
+    for guid, e in pairs(seen) do
+        if not e.unit and not e.fake and now - (e.last or 0) > db.memory
+            and now - (e.lastTarget or 0) > GRACE then
+            seen[guid] = nil
+        end
+    end
+end
+
 local function NearbyList()
     local now, list = GetTime(), {}
     for guid, e in pairs(seen) do
@@ -113,10 +133,7 @@ local function NearbyList()
                 guid = guid, unit = live and e.unit or nil, dead = live and IsDead(e.unit) or false }
         end
     end
-    table.sort(list, function(a, b)
-        if a.live ~= b.live then return a.live end
-        return a.last > b.last
-    end)
+    table.sort(list, ByLiveThenRecent)
     return list
 end
 
@@ -126,9 +143,11 @@ end
 local remote = {}       -- sender -> { map, x, y, names = {...}, t }
 local REMOTE_TTL = 10   -- seconds a shared sighting stays
 
+local function ByNewest(a, b) return a.t > b.t end
+local NO_REMOTE = {}
 local function RemoteList()
+    if not db or not db.showShared or not next(remote) then return NO_REMOTE end
     local now, list = GetTime(), {}
-    if not db or not db.showShared then return list end
     for sender, r in pairs(remote) do
         if now - r.t <= REMOTE_TTL then
             list[#list + 1] = { sender = sender, map = r.map, x = r.x, y = r.y, names = r.names, t = r.t }
@@ -136,16 +155,16 @@ local function RemoteList()
             remote[sender] = nil
         end
     end
-    table.sort(list, function(a, b) return a.t > b.t end)
+    table.sort(list, ByNewest)
     return list
 end
 
 -- Names I can already see myself: they're in my own count, so they
 -- don't go in the guild "+N" (or get a guild marker).
 local function MyNames()
-    local mine = {}
+    local mine, now = {}, GetTime()
     for _, e in pairs(seen) do
-        if e.unit or e.fake or (e.lastTarget and GetTime() - e.lastTarget <= 0.5) then
+        if e.unit or e.fake or (e.lastTarget and now - e.lastTarget <= 0.5) then
             if e.name then mine[e.name] = true end
         end
     end
@@ -153,6 +172,7 @@ local function MyNames()
 end
 
 local function RemoteNames()
+    if not db or not db.showShared or not next(remote) then return 0 end
     local count, seenName = 0, MyNames()
     for _, r in ipairs(RemoteList()) do
         for _, n in ipairs(r.names) do
@@ -291,12 +311,26 @@ end
 local function Hex(r, g, b)
     return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
 end
+-- Colour strings are rebuilt a lot (every row, every update), so keep them:
+-- per colour table (class colours never change) and per level (the level
+-- colours change only when you level up, which clears the cache).
+local HEX_RED, HEX_WHITE = Hex(1, 0.1, 0.1), Hex(1, 1, 1)
+local colorHex = setmetatable({}, { __mode = "k" })
+local function ColorHex(c)
+    local h = colorHex[c]
+    if not h then h = Hex(c.r, c.g, c.b) colorHex[c] = h end
+    return h
+end
+local levelHex = {}
 local function LevelHex(level)
-    if not Usable(level) or level <= 0 then return Hex(1, 0.1, 0.1) end
+    if not Usable(level) or level <= 0 then return HEX_RED end
+    local h = levelHex[level]
+    if h then return h end
     local f = GetCreatureDifficultyColor or GetQuestDifficultyColor
     local ok, c = pcall(f or error, level)
-    if ok and c then return Hex(c.r, c.g, c.b) end
-    return Hex(1, 1, 1)
+    h = (ok and c) and Hex(c.r, c.g, c.b) or HEX_WHITE
+    levelHex[level] = h
+    return h
 end
 local function LevelText(level)
     return (Usable(level) and level > 0) and tostring(level) or "??"
@@ -348,6 +382,9 @@ local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASS
 local function MakeRow(r)
     animRows[#animRows + 1] = r
     r.fadeAt, r.fadeOutAt, r.lowPulse, r.slide = false, false, false, 0
+    -- secure buttons stay protected for life; check once, not every frame
+    r.protected = r.IsProtected and r:IsProtected() or false
+    r.alpha, r.pulsing = 1, false
     if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
@@ -378,7 +415,20 @@ end
 
 local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:12:12|t"
 local function StyleRow(r, count, level, name, color, classTag, pct, enemy, dead)
-    local coords = Usable(classTag) and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classTag]
+    -- Rows are re-styled on every update; most of the time nothing about
+    -- them changed, so compare with what the row already shows and stop.
+    if not Usable(level) then level = nil end
+    if not Usable(classTag) then classTag = nil end
+    dead, enemy = dead and true or false, enemy and true or false
+    local fillW = pct and math.floor(ROW_W * pct + 0.5) or -1
+    r.lowPulse = (not dead) and pct and pct < 0.25
+    if r.sName == name and r.sLevel == level and r.sColor == color and r.sClass == classTag
+        and r.sFill == fillW and r.sEnemy == enemy and r.sDead == dead and r.sCount == count then
+        return
+    end
+    r.sName, r.sLevel, r.sColor, r.sClass = name, level, color, classTag
+    r.sFill, r.sEnemy, r.sDead, r.sCount = fillW, enemy, dead, count
+    local coords = classTag and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classTag]
     if coords then
         r.cls:SetTexture(CLASS_ICONS)
         r.cls:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
@@ -386,7 +436,7 @@ local function StyleRow(r, count, level, name, color, classTag, pct, enemy, dead
     else
         r.cls:SetAlpha(0)
     end
-    local hex = color and Hex(color.r, color.g, color.b) or "|cffffffff"
+    local hex = color and ColorHex(color) or "|cffffffff"
     if dead then hex = "|cff777777" end
     r.cls:SetDesaturated(dead and true or false)
     r.text:SetWidth(0)
@@ -395,7 +445,6 @@ local function StyleRow(r, count, level, name, color, classTag, pct, enemy, dead
     r.badge:SetShown(count > 0)
     r.badgeText:SetText(count > 0 and count or "")
     r.right:SetText(dead and SKULL or (LevelHex(level) .. LevelText(level) .. "|r"))
-    r.lowPulse = (not dead) and pct and pct < 0.25
     if dead then
         r.fill:SetWidth(1)
         r.fill:SetColorTexture(0, 0, 0, 0)
@@ -543,21 +592,28 @@ local clickShown = 0
 local shownBefore, leaving, appearAt = {}, {}, {}
 local FADE_OUT = 0.5
 
+local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
+local function AliveThenHighest(a, b)
+    if a.dead ~= b.dead then return not a.dead end
+    return Lv(a) > Lv(b)
+end
+-- scratch tables, emptied and refilled on each update instead of new ones
+local rest, present, withPlate, extra, byUnit, used = {}, {}, {}, {}, {}, {}
+local shownIdx, prevShown, prevIdx = {}, {}, {}
+local NO_DETAILS = {}
+
 local function LayoutRoster(list)
-    local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
-    table.sort(list, function(a, b)
-        if a.dead ~= b.dead then return not a.dead end
-        return Lv(a) > Lv(b)
-    end)
-    local rest = {}
+    table.sort(list, AliveThenHighest)
+    wipe(rest)
     for _, p in ipairs(list) do
         if not ((p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]) then rest[#rest + 1] = p end
     end
-    local now, present = GetTime(), {}
+    local now = GetTime()
+    wipe(present)
     for _, p in ipairs(rest) do present[p.name] = true end
     if db.fadeIn then
-        for name, old in pairs(shownBefore) do
-            if not present[name] and not leaving[name] then leaving[name] = { p = old.p, i = old.i, t = now } end
+        for name, op in pairs(shownBefore) do
+            if not present[name] and not leaving[name] then leaving[name] = { p = op, i = shownIdx[name], t = now } end
         end
     end
     -- the fade-in belongs to the player, not the row: rows get reused
@@ -568,8 +624,12 @@ local function LayoutRoster(list)
     for name in pairs(appearAt) do
         if not present[name] and now - appearAt[name] > 1 then appearAt[name] = nil end
     end
-    shownBefore = {}
-    for i, p in ipairs(rest) do shownBefore[p.name] = { p = p, i = i } end
+    -- swap in last update's (emptied) tables rather than making new ones
+    shownBefore, prevShown = prevShown, shownBefore
+    shownIdx, prevIdx = prevIdx, shownIdx
+    wipe(shownBefore)
+    wipe(shownIdx)
+    for i, p in ipairs(rest) do shownBefore[p.name] = p shownIdx[p.name] = i end
     for name, l in pairs(leaving) do
         if present[name] or now - l.t > FADE_OUT then
             leaving[name] = nil
@@ -582,13 +642,13 @@ local function LayoutRoster(list)
     end
 
     local function Style(r, p)
-        local d = p.details or {}
+        local d = p.details or NO_DETAILS
         r.fadeOutAt = p.leavingAt or false
         r.fadeAt = (not p.leavingAt) and appearAt[p.name] or false
         StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true, p.dead)
     end
 
-    local extra = {}
+    wipe(extra)
     if not InCombatLockdown() then
         -- Out of combat: give each clickable row a player.
         local cx, bottom = bar:GetCenter(), bar:GetBottom()
@@ -597,7 +657,7 @@ local function LayoutRoster(list)
             rosterFrame:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, bottom - 3 - partyRowsShown * 20)
         end
         clickShown = 0
-        local withPlate = {}
+        wipe(withPlate)
         for _, p in ipairs(rest) do
             if p.unit then withPlate[#withPlate + 1] = p else extra[#extra + 1] = p end
         end
@@ -621,7 +681,8 @@ local function LayoutRoster(list)
     else
         -- In combat: each row keeps its nameplate and shows whoever is on
         -- it now (that is who a click targets); faded if nobody is.
-        local byUnit, used = {}, {}
+        wipe(byUnit)
+        wipe(used)
         for _, p in ipairs(rest) do if p.unit then byUnit[p.unit] = p end end
         for i = 1, clickShown do
             local r = clickRows[i]
@@ -649,8 +710,12 @@ local function LayoutRoster(list)
             rows[n] = r
         end
         Style(r, p)
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -(clickShown + n - 1) * 20)
+        local y = -(clickShown + n - 1) * 20
+        if r.y ~= y then
+            r.y = y
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, y)
+        end
         r:Show()
     end
     for i = #extra + 1, #rows do rows[i]:Hide() end
@@ -688,6 +753,9 @@ end
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
 -- levels and classes, plus the clickable target rows. Red when Horde are
 -- near, green when not, a small orange "+N" for guild sightings.
+-- last sizes and icon set, so unchanged ones aren't set again every update
+local shownIcon, iconGrey = false, nil
+local detailW, detailH, detailBelow, backW, backH, barWidth
 local function UpdateBar()
     if not db or not db.enabled then bar:Hide() HideClickRows() return end
     bar:Show()
@@ -699,10 +767,13 @@ local function UpdateBar()
     lastAlive = n
     local kind = (db.boxType == 1) and 1 or 3   -- "count and levels" was removed
     local path = IconPath()
-    icon:SetTexture(path)
-    icon:SetDesaturated(n == 0)
-    icon:SetWidth(path and 18 or 0.1)
-    icon:SetAlpha(path and 1 or 0)
+    if path ~= shownIcon or (n == 0) ~= iconGrey then
+        shownIcon, iconGrey = path, (n == 0)
+        icon:SetTexture(path)
+        icon:SetDesaturated(n == 0)
+        icon:SetWidth(path and 18 or 0.1)
+        icon:SetAlpha(path and 1 or 0)
+    end
     if n > 0 then
         local r, g, b
         r, g, b, shakeOn = ThreatColor(list)
@@ -735,10 +806,14 @@ local function UpdateBar()
         if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
         w = math.max(w, barW)
         barW = w
-        detail:SetSize(kind == 3 and ROW_W or w, h)
-        detail:ClearAllPoints()
         local below = (kind == 3) and partyRowsShown * 20 or 0
-        detail:SetPoint("TOP", bar, "BOTTOM", 0, -3 - below)
+        local dw = kind == 3 and ROW_W or w
+        if dw ~= detailW or h ~= detailH or below ~= detailBelow then
+            detailW, detailH, detailBelow = dw, h, below
+            detail:SetSize(dw, h)
+            detail:ClearAllPoints()
+            detail:SetPoint("TOP", bar, "BOTTOM", 0, -3 - below)
+        end
         detailBg:Hide()
         detailEdge:Hide()
         detail:SetShown(kind == 2 or (count or 0) > 0)
@@ -749,14 +824,18 @@ local function UpdateBar()
     if kind == 3 and listH == 0 and partyRowsShown > 0 then listH = partyRowsShown * 20 - 2 end
     -- one panel behind the counter and its list
     if db.background ~= "none" then
-        listBack:ClearAllPoints()
-        listBack:SetPoint("TOP", bar, "TOP", 0, 0)
-        listBack:SetSize(barW, bar:GetHeight() + (listH > 0 and (listH + 8) or 0))
+        local bh = bar:GetHeight() + (listH > 0 and (listH + 8) or 0)
+        if barW ~= backW or bh ~= backH then
+            backW, backH = barW, bh
+            listBack:ClearAllPoints()
+            listBack:SetPoint("TOP", bar, "TOP", 0, 0)
+            listBack:SetSize(barW, bh)
+        end
         listBack:Show()
     else
         listBack:Hide()
     end
-    bar:SetWidth(barW)
+    if barW ~= barWidth then barWidth = barW bar:SetWidth(barW) end
     -- no icon: centre the number (and its text) in the counter
     if path then
         labelX = 28
@@ -766,11 +845,15 @@ local function UpdateBar()
             + (far > 0 and (guildLabel:GetStringWidth() + 4) or 0)
         labelX = math.max(4, (barW - content) / 2)
     end
-    if not shakeOn then label:SetPoint("LEFT", bar, "LEFT", labelX, 0) end
+    if not shaken and labelX ~= placedX then
+        placedX = labelX
+        label:SetPoint("LEFT", bar, "LEFT", labelX, 0)
+    end
 end
 
 local shakeT = 0
 local acc = 0
+local idleDrawn, idleParty, idleOn, idleFaction = false
 local breathing, flashing, popping = false, false, false
 HS:SetScript("OnUpdate", function(_, elapsed)
     local now = GetTime()
@@ -802,31 +885,38 @@ HS:SetScript("OnUpdate", function(_, elapsed)
         popping = false
         if labelFont and labelFont[1] then pcall(label.SetFont, label, labelFont[1], labelFont[2], labelFont[3]) end
     end
-    -- rows fade in, and low-health rows pulse
+    -- rows fade in, and low-health rows pulse (only touching a row when
+    -- something about it actually changes)
     local pulse = 0.5 + 0.5 * math.sin(now * 12)
-    for _, r in ipairs(animRows) do
+    local on, pulseOn = db and db.fadeIn, db and db.lowPulse
+    for i = 1, (db and db.enabled) and #animRows or 0 do
+        local r = animRows[i]
         if r:IsShown() then
-            if not r:IsProtected() then
+            if not r.protected then
                 -- fade in over half a second while sliding in from the
                 -- left; fade out over FADE_OUT when the player leaves
                 local a, slide = 1, 0
-                local on = db and db.fadeIn
                 if on and r.fadeOutAt then
                     a = math.max(0, 1 - (now - r.fadeOutAt) / FADE_OUT)
                 elseif on and r.fadeAt and now - r.fadeAt < 0.5 then
                     local k = (now - r.fadeAt) / 0.5
                     a, slide = k, 25 * (1 - k)
                 end
-                r:SetAlpha(a)
+                if a ~= r.alpha then
+                    r.alpha = a
+                    r:SetAlpha(a)
+                end
                 if slide ~= (r.slide or 0) then
                     r.slide = slide
                     r.text:SetPoint("LEFT", r.cls, "RIGHT", 5 - slide, 0)
                 end
             end
-            if r.lowPulse and db and db.lowPulse then
+            if r.lowPulse and pulseOn then
+                r.pulsing = true
                 r.fill:SetAlpha(0.1 + 0.9 * pulse)
                 r.bg:SetColorTexture(1, 0.1, 0.05, 0.35 * pulse)
-            else
+            elseif r.pulsing then
+                r.pulsing = false
                 r.fill:SetAlpha(1)
                 r.bg:SetColorTexture(1, 1, 1, 0.05)
             end
@@ -848,18 +938,31 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     end
     -- shake the number for 1 second out of every 5 at +10
     shakeT = shakeT + elapsed
-    if shakeOn and (GetTime() % 5) < 1 then
+    if shakeOn and (now % 5) < 1 then
         if shakeT > 0.03 then
             shakeT = 0
+            shaken = true
             label:SetPoint("LEFT", bar, "LEFT", labelX + math.random(-4, 4), math.random(-3, 3))
         end
-    elseif shakeT > 0.03 then
-        shakeT = 0
+    elseif shaken then
+        -- put the number back once after a shake
+        shaken = false
+        placedX = labelX
         label:SetPoint("LEFT", bar, "LEFT", labelX, 0)
     end
     acc = acc + elapsed
     if acc < 0.1 then return end
     acc = 0
+    -- Nobody near, nothing shared and nothing fading out: once the bar
+    -- shows that, there is nothing to redraw until something changes.
+    if db and not next(seen) and not next(remote) and not next(leaving) then
+        if idleDrawn and idleParty == partyRowsShown and idleOn == db.enabled and idleFaction == db.faction then
+            return
+        end
+        idleDrawn, idleParty, idleOn, idleFaction = true, partyRowsShown, db.enabled, db.faction
+    else
+        idleDrawn = false
+    end
     Safe("counter bar", UpdateBar)
 end)
 
@@ -960,14 +1063,35 @@ local function SameUnit(a, b)
     return ok and Usable(same) and same
 end
 
+-- scratch tables reused on every update
+local first, shown, order = {}, {}, {}
+local function MostTargetedFirst(a, b)
+    local fa, fb = first[a] or a, first[b] or b
+    if fa ~= fb then
+        if fa.count ~= fb.count then return fa.count > fb.count end
+        return fa.index < fb.index
+    end
+    return a.index < b.index
+end
+local partyIdle = false
+
 local function UpdatePartyButtons()
-    local first = {}
-    local shown = {}
+    wipe(first)
+    wipe(shown)
     for _, b in ipairs(partyButtons) do
         if b:IsShown() then shown[#shown + 1] = b end
     end
+    -- nobody in the group has a hostile target: clear once, then rest
+    if #shown == 0 then
+        if partyIdle then return end
+        partyIdle = not InCombatLockdown()   -- slots can only be reset out of combat
+    else
+        partyIdle = false
+    end
     for _, b in ipairs(shown) do
-        b.count, b.who = 0, {}
+        b.count = 0
+        b.who = b.who or {}
+        wipe(b.who)
         for _, o in ipairs(shown) do
             if SameUnit(b.unit, o.unit) then
                 b.count = b.count + 1
@@ -997,16 +1121,9 @@ local function UpdatePartyButtons()
     if not InCombatLockdown() then
         -- Most-targeted first, duplicates right after their first row,
         -- then hidden buttons, so every button keeps its own slot.
-        local order = {}
+        wipe(order)
         for _, b in ipairs(shown) do order[#order + 1] = b end
-        table.sort(order, function(a, b)
-            local fa, fb = first[a] or a, first[b] or b
-            if fa ~= fb then
-                if fa.count ~= fb.count then return fa.count > fb.count end
-                return fa.index < fb.index
-            end
-            return a.index < b.index
-        end)
+        table.sort(order, MostTargetedFirst)
         for _, b in ipairs(partyButtons) do
             if not b:IsShown() then order[#order + 1] = b end
         end
@@ -1207,15 +1324,31 @@ end
 ----------------------------------------------------------------------
 -- Detection
 ----------------------------------------------------------------------
+local plateOwner = {}   -- nameplate token -> guid, so a removed plate is found at once
 local pendingSounds, SOUND_GAP = 0, 0.45
-C_Timer.NewTicker(0.05, function()
-    if pendingSounds > 0 and GetTime() - lastSound >= SOUND_GAP then
+-- Queued sounds play one after another, SOUND_GAP apart. The timer only
+-- runs while something is queued.
+local soundTimer = false
+local function PlayQueued()
+    soundTimer = false
+    if pendingSounds <= 0 then return end
+    local wait = SOUND_GAP - (GetTime() - lastSound)
+    if wait <= 0 then
         pendingSounds = pendingSounds - 1
         lastSound = GetTime()
         local id = db and db.soundId or 8959
         if id ~= 0 then PlaySound(id, "Master") end
+        wait = SOUND_GAP
     end
-end)
+    if pendingSounds > 0 then
+        soundTimer = true
+        C_Timer.After(wait, PlayQueued)
+    end
+end
+local function QueueSounds(n)
+    pendingSounds = math.min(pendingSounds + n, 10)
+    if not soundTimer then PlayQueued() end
+end
 
 local function Alert(guid, name, unit)
     if not db.enabled or not guid then return end
@@ -1228,13 +1361,13 @@ local function Alert(guid, name, unit)
     end
     e.name = name or e.name
     e.last = now
-    if unit then e.unit = unit else e.lastTarget = now end
+    if unit then e.unit = unit plateOwner[unit] = guid else e.lastTarget = now end
 
     if isNew then
         flashAt = now
         -- one sound per new player; a group gives one sound each, played
         -- in a row so they don't overlap into one
-        if db.sound then pendingSounds = math.min(pendingSounds + 1, 10) end
+        if db.sound then QueueSounds(1) end
         if db.chat then
             Print(("%s player nearby: |cffff5555%s|r"):format(db.faction, e.name or "?"))
         end
@@ -1242,7 +1375,6 @@ local function Alert(guid, name, unit)
 end
 
 local function CheckUnit(unit, isPlate)
-    if not UnitExists(unit) then return end
     local isPlayer = UnitIsPlayer(unit)
     if not Usable(isPlayer) or not isPlayer then return end
     local faction, guid, name = UnitFactionGroup(unit), UnitGUID(unit), UnitName(unit)
@@ -1276,21 +1408,40 @@ end
 
 -- Rescan every nameplate a few times a second, so a player is never missed
 -- because an event fired before we were ready (or not at all).
+-- unit tokens built once instead of on every scan
+local PLATE_UNITS, RAID_TARGETS, PARTY_TARGETS = {}, {}, {}
+for i = 1, 40 do
+    PLATE_UNITS[i] = "nameplate" .. i
+    RAID_TARGETS[i] = "raid" .. i .. "target"
+end
+for i = 1, 4 do PARTY_TARGETS[i] = "party" .. i .. "target" end
+
+local scans = 0
 local function ScanPlates()
     if not db or not db.enabled then return end
+    scans = scans + 1
+    if scans % 20 == 0 then PruneSeen() end   -- every 5 seconds
     for i = 1, 40 do
-        local unit = "nameplate" .. i
-        if UnitExists(unit) then Safe("nameplate scan", CheckUnit, unit, true) end
+        local unit = PLATE_UNITS[i]
+        if UnitExists(unit) then
+            -- a plate we already know (same player, details read) needs
+            -- nothing more: the counter keeps it fresh through its GUID
+            local g = UnitGUID(unit)
+            local e = Usable(g) and seen[g]
+            if not (e and e.unit == unit and e.details) then
+                Safe("nameplate scan", CheckUnit, unit, true)
+            end
+        end
     end
     -- Whoever your group members are targeting, however far away they are.
     if IsInRaid and IsInRaid() then
         for i = 1, 40 do
-            local unit = "raid" .. i .. "target"
+            local unit = RAID_TARGETS[i]
             if UnitExists(unit) then Safe("raid target", CheckUnit, unit) end
         end
     elseif IsInGroup and IsInGroup() then
         for i = 1, 4 do
-            local unit = "party" .. i .. "target"
+            local unit = PARTY_TARGETS[i]
             if UnitExists(unit) then Safe("party target", CheckUnit, unit) end
         end
     end
@@ -1329,15 +1480,20 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         Safe("nameplate", CheckUnit, arg1, true)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
-        for _, e in pairs(seen) do
-            if e.unit == arg1 then e.unit = nil end
-        end
+        local g = plateOwner[arg1]
+        plateOwner[arg1] = nil
+        local e = g and seen[g]
+        if e and e.unit == arg1 then e.unit = nil end
     elseif event == "PLAYER_TARGET_CHANGED" then
         Safe("target", CheckUnit, "target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         Safe("mouseover", CheckUnit, "mouseover")
     elseif event == "CHAT_MSG_ADDON" then
         Safe("shared sighting", HS.OnAddonMessage, arg1, ...)
+    elseif event == "PLAYER_LEVEL_UP" then
+        -- level colours are relative to your level: rebuild them
+        wipe(levelHex)
+        for _, r in ipairs(animRows) do r.sName = nil end
     end
 end)
 
@@ -1349,6 +1505,7 @@ HS:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 HS:RegisterEvent("PLAYER_TARGET_CHANGED")
 HS:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 HS:RegisterEvent("CHAT_MSG_ADDON")
+HS:RegisterEvent("PLAYER_LEVEL_UP")
 
 ----------------------------------------------------------------------
 -- Guild/group spotting
@@ -1372,12 +1529,30 @@ local function MyPosition()
     return map, x, y
 end
 
+-- Is anyone in my group outside my guild? If not, the guild message
+-- already reaches all of them and a group copy would only be a duplicate.
+local function GroupHasOutsiders()
+    if not UnitIsInMyGuild then return true end
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        local u = raid and ("raid" .. i) or ("party" .. i)
+        if UnitExists(u) and not UnitIsUnit(u, "player") then
+            local ok, mine = pcall(UnitIsInMyGuild, u)
+            if not (ok and Usable(mine) and mine) then return true end
+        end
+    end
+    return false
+end
+
 local function Send(msg)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
     if not send then return end
-    if IsInGuild and IsInGuild() then send(PREFIX, msg, "GUILD") end
-    if IsInRaid and IsInRaid() then send(PREFIX, msg, "RAID")
-    elseif IsInGroup and IsInGroup() then send(PREFIX, msg, "PARTY") end
+    local guild = IsInGuild and IsInGuild()
+    if guild then send(PREFIX, msg, "GUILD") end
+    local grouped = IsInGroup and IsInGroup()
+    if grouped and (not guild or GroupHasOutsiders()) then
+        send(PREFIX, msg, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+    end
 end
 
 local lastSentNames, lastSentAt = "", 0
@@ -1388,13 +1563,18 @@ local function Broadcast()
         if p.live and p.name ~= "Test Orc" then names[#names + 1] = p.name end
     end
     local now = GetTime()
+    -- sorted, so the same players always give the same text and the
+    -- "has it changed" check below doesn't fire on a reshuffle
+    table.sort(names)
     local joined = table.concat(names, ",")
     if #names == 0 then
         -- tell others once that the area is clear
         if lastSentNames ~= "" then Send("1;" .. db.faction .. ";clear") lastSentNames = "" end
         return
     end
-    -- send when the list changes, and every 4 seconds while it holds
+    -- send when the list changes (at most every 2 seconds), and every 4
+    -- seconds while it holds
+    if now - lastSentAt < 2 then return end
     if joined == lastSentNames and now - lastSentAt < 4 then return end
     local map, x, y = MyPosition()
     if not map then return end
@@ -1403,18 +1583,26 @@ local function Broadcast()
 end
 C_Timer.NewTicker(1, function() Safe("share", Broadcast) end)
 
+local myName
 function HS.OnAddonMessage(prefix, msg, channel, sender)
-    if prefix ~= PREFIX or not db then return end
-    local me = UnitName("player")
+    if prefix ~= PREFIX or not db or not db.showShared then return end
+    if not myName then
+        local n = UnitName("player")
+        myName = Usable(n) and n or nil
+    end
     local short = sender and sender:match("^[^-]+") or sender
-    if not short or short == me then return end
+    if not short or short == myName then return end
+    -- the same message again (a heartbeat, or a guild and group copy):
+    -- just keep the sighting fresh
+    local old = remote[short]
+    if old and old.msg == msg then old.t = GetTime() return end
     local ver, faction, map, x, y, names = strsplit(";", msg)
     if ver ~= "1" or faction ~= db.faction then return end
     if map == "clear" then remote[short] = nil return end
     map, x, y = tonumber(map), tonumber(x), tonumber(y)
     if not (map and x and y and names) then return end
     local list = { strsplit(",", names) }
-    remote[short] = { map = map, x = x, y = y, names = list, t = GetTime() }
+    remote[short] = { map = map, x = x, y = y, names = list, t = GetTime(), msg = msg }
 end
 
 -- Markers on the minimap for shared sightings (placed the way Herbsense
@@ -1466,9 +1654,11 @@ local function Marker(i)
     return m
 end
 
+local markersShown = 0
 local function UpdateMarkers()
     local shown = 0
-    if db and db.enabled and db.showShared and Minimap:IsVisible() then
+    -- nothing shared: no position or map lookups, just hide what's there
+    if db and db.enabled and db.showShared and next(remote) and Minimap:IsVisible() then
         local map, px, py = MyPosition()
         local yd = map and MapYards(map)
         if yd then
@@ -1505,7 +1695,8 @@ local function UpdateMarkers()
             end
         end
     end
-    for i = shown + 1, #markers do markers[i]:Hide() end
+    for i = shown + 1, markersShown do markers[i]:Hide() end
+    markersShown = shown
 end
 
 local markerAcc = 0
@@ -1523,7 +1714,7 @@ RunTest = function()
     local guid = "HordeSense-Test-" .. math.random(1e6)
     lastSound = 0
     Alert(guid, "Test Orc")
-    if db.sound then pendingSounds = math.min(pendingSounds + 4, 10) end -- one sound per fake player
+    if db.sound then QueueSounds(4) end -- one sound per fake player
     -- Five fake players, so every box type has something to show.
     local fakes = {
         { "Test Orc", 32, "Orc", "Rogue", "ROGUE" },

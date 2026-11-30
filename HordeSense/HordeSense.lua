@@ -21,6 +21,8 @@ local DEFAULTS = {
     memory = 60,            -- seconds before the same player triggers a sound again
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
     locked = false,         -- bar can't be dragged
+    scale = 1,              -- counter size (mouse wheel over it)
+    partyTargets = true,    -- clickable buttons for party members' targets
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
 }
@@ -156,9 +158,14 @@ local guildLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 guildLabel:SetPoint("LEFT", label, "RIGHT", 4, -1)
 guildLabel:SetTextColor(1, 0.67, 0.2)
 
+-- Keep the counter anchored by its top centre, so it grows evenly and the
+-- party buttons below it stay put when the number changes width.
 local function SaveBarPosition()
-    local point, _, relPoint, x, y = bar:GetPoint(1)
-    db.barPoint = { point, relPoint, x, y }
+    local cx, top = bar:GetCenter(), bar:GetTop()
+    if not cx or not top then return end
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, top)
+    db.barPoint = { "TOP", "BOTTOMLEFT", cx, top }
 end
 
 local function RestoreBarPosition()
@@ -170,11 +177,13 @@ local function RestoreBarPosition()
 end
 
 bar:SetScript("OnDragStart", function(self)
-    if db and not db.locked then self:StartMoving() end
+    if db and not db.locked and not InCombatLockdown() then self:StartMoving() end
 end)
+local PlacePartyFrame -- defined below
 bar:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     if db then SaveBarPosition() end
+    if PlacePartyFrame then PlacePartyFrame() end
 end)
 bar:SetScript("OnClick", function() OpenSettings() end)
 
@@ -194,12 +203,12 @@ bar:SetScript("OnEnter", function(self)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
+    GameTooltip:AddLine(db.locked and "Mouse wheel: resize. Right-click: settings" or "Drag to move. Mouse wheel: resize. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
--- Simple on purpose: a banner and a number. Red when Horde are near, grey
+-- Simple on purpose: a banner and a number. Red when Horde are near, green
 -- when not, a small orange "+N" for guild sightings. Names are in the
 -- tooltip.
 local function UpdateBar()
@@ -212,8 +221,8 @@ local function UpdateBar()
         bg:SetColorTexture(0.6, 0.05, 0.05, 0.85)
         label:SetTextColor(1, 1, 1)
     else
-        bg:SetColorTexture(0.1, 0.1, 0.1, 0.7)
-        label:SetTextColor(0.6, 0.6, 0.6)
+        bg:SetColorTexture(0.05, 0.35, 0.08, 0.8)
+        label:SetTextColor(0.75, 1, 0.75)
     end
     label:SetText(n)
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
@@ -227,6 +236,104 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     acc = 0
     Safe("counter bar", UpdateBar)
 end)
+
+----------------------------------------------------------------------
+-- Size: mouse wheel over the counter (out of combat)
+----------------------------------------------------------------------
+local partyFrame -- created below
+local function ApplyScale()
+    if InCombatLockdown() then return end
+    bar:SetScale(db.scale)
+    if partyFrame then partyFrame:SetScale(db.scale) end
+    if PlacePartyFrame then PlacePartyFrame() end
+end
+
+local function ChangeScale(delta)
+    if not db or InCombatLockdown() then return end
+    db.scale = math.max(0.6, math.min(2.5, (db.scale or 1) + delta))
+    ApplyScale()
+end
+bar:EnableMouseWheel(true)
+bar:SetScript("OnMouseWheel", function(_, dir) ChangeScale(dir * 0.1) end)
+
+----------------------------------------------------------------------
+-- Party members' targets: one click-to-target button per party member.
+-- Targeting needs Blizzard's secure buttons. Their setup can only change
+-- out of combat, but they work in combat, and a state driver shows each
+-- one only while that party member has a hostile target.
+----------------------------------------------------------------------
+partyFrame = CreateFrame("Frame", "HordeSensePartyTargets", UIParent)
+partyFrame:SetSize(150, 4 * 20)
+partyFrame:SetPoint("TOP", UIParent, "CENTER", 0, -200)
+
+-- The buttons are protected, so they are positioned against the screen
+-- (under the counter) instead of being attached to it, and only moved
+-- out of combat.
+PlacePartyFrame = function()
+    if InCombatLockdown() then return end
+    local cx, bottom = bar:GetCenter(), bar:GetBottom()
+    if not cx or not bottom then return end
+    partyFrame:ClearAllPoints()
+    partyFrame:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, bottom - 3)
+end
+
+local partyButtons = {}
+for i = 1, 4 do
+    local unit = "party" .. i .. "target"
+    local b = CreateFrame("Button", "HordeSensePartyTarget" .. i, partyFrame, "SecureActionButtonTemplate")
+    b:SetSize(150, 18)
+    b:SetPoint("TOP", partyFrame, "TOP", 0, -(i - 1) * 20)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "target")
+    b:SetAttribute("unit", unit)
+    local tex = b:CreateTexture(nil, "BACKGROUND")
+    tex:SetAllPoints()
+    tex:SetColorTexture(0.15, 0.15, 0.15, 0.85)
+    b.bg = tex
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", 5, 0)
+    fs:SetPoint("RIGHT", -5, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    b.text = fs
+    b.unit, b.member = unit, "party" .. i
+    b:Hide()
+    partyButtons[i] = b
+end
+
+local function ApplyPartyDrivers()
+    if InCombatLockdown() or not RegisterStateDriver then return end
+    for i, b in ipairs(partyButtons) do
+        if db.enabled and db.partyTargets then
+            RegisterStateDriver(b, "visibility", ("[@%s,exists,harm,nodead] show; hide"):format(b.unit))
+        else
+            UnregisterStateDriver(b, "visibility")
+            b:Hide()
+        end
+    end
+end
+
+-- Label and colour can change any time (they are not protected).
+local function UpdatePartyButtons()
+    for _, b in ipairs(partyButtons) do
+        if b:IsShown() then
+            local name, member = UnitName(b.unit), UnitName(b.member)
+            local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
+            local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
+            b.text:SetText(("%s  |cff999999(%s)|r"):format(
+                Usable(name) and name or "?", Usable(member) and member or "party"))
+            if enemy then
+                b.bg:SetColorTexture(0.6, 0.05, 0.05, 0.9)
+            else
+                b.bg:SetColorTexture(0.15, 0.15, 0.15, 0.85)
+            end
+        end
+    end
+end
+C_Timer.NewTicker(0.2, function() if db then Safe("party targets", UpdatePartyButtons) end end)
 
 ----------------------------------------------------------------------
 -- Nameplates: keep enemy ones on, since they are how we see players.
@@ -321,8 +428,19 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
             db.simpleUI = true
         end
         RestoreBarPosition()
+        ApplyScale()
+        ApplyPartyDrivers()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         EnsureNameplates()
+        ApplyScale()
+        ApplyPartyDrivers()
+        if event == "PLAYER_ENTERING_WORLD" then
+            C_Timer.After(1, function()
+                if InCombatLockdown() then return end
+                if db.barPoint then SaveBarPosition() end
+                PlacePartyFrame()
+            end)
+        end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         Safe("nameplate", CheckUnit, arg1, true)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
@@ -548,7 +666,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it.")
+subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it, scroll the mouse wheel over it to resize it.")
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -563,13 +681,17 @@ local function AddCheck(key, label, y, onChange)
     return cb
 end
 
-AddCheck("enabled", "Enable HordeSense", -16, function(v) db.enabled = v end)
+AddCheck("enabled", "Enable HordeSense", -16, function(v) db.enabled = v ApplyPartyDrivers() end)
 AddCheck("sound", "Play a sound", -46, function(v) db.sound = v end)
 AddCheck("share", "Share sightings with my guild and group", -76, function(v)
     db.share = v
     db.showShared = v
 end)
 AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
+AddCheck("partyTargets", "Show my party's targets (click to target)", -136, function(v)
+    db.partyTargets = v
+    ApplyPartyDrivers()
+end)
 
 local function Button(text, width, anchor, x, y, onClick)
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -581,11 +703,16 @@ local function Button(text, width, anchor, x, y, onClick)
     return b
 end
 
-local testButton = Button("Test alert", 140, subtitle, 0, -146, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -176, function() RunTest() end)
+local smaller = Button("Smaller", 80, testButton, 0, -46, function() ChangeScale(-0.1) end)
+local bigger = Button("Bigger", 80, testButton, 90, -46, function() ChangeScale(0.1) end)
 Button("Reset position", 140, testButton, 0, -10, function()
+    if InCombatLockdown() then return end
     db.barPoint = nil
+    db.scale = 1
     bar:ClearAllPoints()
     bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
+    ApplyScale()
 end)
 
 panel:SetScript("OnShow", function()
@@ -594,6 +721,7 @@ panel:SetScript("OnShow", function()
     checks.sound:SetChecked(db.sound)
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
+    checks.partyTargets:SetChecked(db.partyTargets)
 end)
 
 local settingsCategory

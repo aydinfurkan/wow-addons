@@ -85,7 +85,7 @@ local function NearbyList()
             end
         end
         if live or e.fake or now - (e.lastTarget or 0) <= GRACE then
-            list[#list + 1] = { name = e.name or "?", live = live or e.fake, last = e.last or 0 }
+            list[#list + 1] = { name = e.name or "?", details = e.details, live = live or e.fake, last = e.last or 0 }
         end
     end
     table.sort(list, function(a, b)
@@ -204,7 +204,19 @@ bar:SetScript("OnEnter", function(self)
     local list = NearbyList()
     GameTooltip:AddLine(("%s players near you: %d"):format(db.faction, #list), 1, 0.3, 0.3)
     for _, p in ipairs(list) do
-        GameTooltip:AddLine(p.name, 1, 1, 1)
+        local d = p.details
+        if d then
+            local c = d.color
+            local parts = {}
+            if d.level then parts[#parts + 1] = d.level > 0 and ("Level " .. d.level) or "Level ??" end
+            if d.race then parts[#parts + 1] = d.race end
+            if d.class then parts[#parts + 1] = d.class end
+            GameTooltip:AddDoubleLine(d.full or p.name, table.concat(parts, " "),
+                1, 1, 1, c and c.r or 0.8, c and c.g or 0.8, c and c.b or 0.8)
+            if d.guild then GameTooltip:AddLine("  <" .. d.guild .. ">", 0.25, 1, 0.25) end
+        else
+            GameTooltip:AddLine(p.name, 1, 1, 1)
+        end
     end
     local shared = RemoteList()
     if #shared > 0 then
@@ -398,6 +410,28 @@ local function CheckUnit(unit, isPlate)
     if not Usable(faction) or not Usable(guid) then return end
     if faction ~= db.faction then return end
     Alert(guid, Usable(name) and name or "?", isPlate and unit or nil)
+    -- details for the tooltip: full name with surname/title, level, race,
+    -- class and guild (whatever the game hands out)
+    local e = seen[guid]
+    if e and not e.details then
+        local function Get(f, ...)
+            if not f then return end
+            local ok, a, b, c = pcall(f, ...)
+            if ok and Usable(a) then return a, b, c end
+        end
+        local full = Get(UnitPVPName, unit)
+        local level = Get(UnitLevel, unit)
+        local race = Get(UnitRace, unit)
+        local class = Get(UnitClass, unit)
+        local guild = Get(GetGuildInfo, unit)
+        local _, classTag = Get(UnitClass, unit)
+        if full or level or race or class or guild then
+            e.details = {
+                full = full, level = level, race = race, class = class, guild = guild,
+                color = classTag and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag],
+            }
+        end
+    end
 end
 
 -- Rescan every nameplate a few times a second, so a player is never missed
@@ -650,6 +684,8 @@ RunTest = function()
     Alert(guid, "Test Orc")
     if seen[guid] then
         seen[guid].fake = true
+        seen[guid].details = { full = "Test Orc Bloodfang", level = 60, race = "Orc", class = "Warrior",
+            guild = "Test Guild", color = RAID_CLASS_COLORS and RAID_CLASS_COLORS.WARRIOR }
         C_Timer.After(5, function() seen[guid] = nil end)
     end
 end

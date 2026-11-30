@@ -16,6 +16,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - Options: shake the number at +10 (on by default) and a breathing background that pulses in the number's colour (off by default).
 - The number takes the game's level colour (grey, green, yellow, orange, red) of the highest-level enemy near you, and shakes every 5 seconds at +10 or unknown level.
 - With the Full list box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them (hover for who). The rows can't be clicked to target: WoW Forever blocks addons from targeting enemy players.
+- A red number beside an enemy player's nameplate shows how many of you and your group have them targeted (turn it off in the options).
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 

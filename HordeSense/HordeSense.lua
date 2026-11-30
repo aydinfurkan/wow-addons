@@ -24,6 +24,7 @@ local DEFAULTS = {
     locked = false,         -- bar can't be dragged
     scale = 1,              -- counter size (mouse wheel over it)
     partyTargets = true,    -- clickable buttons for party members' targets
+    plateCount = true,      -- number beside enemy nameplates: how many of us target them
     icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
     background = "dark",    -- list background: none, dark, tooltip, stone, marble
     boxType = 1,
@@ -1038,6 +1039,79 @@ end
 C_Timer.NewTicker(0.2, function() if db then Safe("party targets", UpdatePartyButtons) end end)
 
 ----------------------------------------------------------------------
+-- Targeted-by number beside each enemy player's nameplate: how many of
+-- you and your group have that player targeted. The badge is anchored to
+-- the nameplate (the game moves it), we never read where it is.
+----------------------------------------------------------------------
+local plateBadges = {}   -- nameplate frame -> badge
+
+local function PlateBadge(plate)
+    local b = plateBadges[plate]
+    if b then return b end
+    local ok = pcall(function()
+        b = CreateFrame("Frame", nil, plate)
+        b:SetSize(20, 20)
+        b:SetPoint("LEFT", plate, "RIGHT", -2, 0)
+    end)
+    if not ok or not b then return nil end
+    b:SetFrameStrata("HIGH")
+    b.bg = b:CreateTexture(nil, "ARTWORK")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(0.88, 0.21, 0.17, 1)
+    Round(b, b.bg)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b:Hide()
+    plateBadges[plate] = b
+    return b
+end
+
+local function GroupMembers()
+    local m = { "player" }
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            local u = "raid" .. i
+            if UnitExists(u) and not UnitIsUnit(u, "player") then m[#m + 1] = u end
+        end
+    elseif IsInGroup and IsInGroup() then
+        for i = 1, 4 do
+            if UnitExists("party" .. i) then m[#m + 1] = "party" .. i end
+        end
+    end
+    return m
+end
+
+local function UpdatePlateCounts()
+    for _, b in pairs(plateBadges) do b.used = false end
+    if db.enabled and db.plateCount and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        local members = GroupMembers()
+        for i = 1, 40 do
+            local unit = "nameplate" .. i
+            if UnitExists(unit) then
+                local isPlayer, faction = UnitIsPlayer(unit), UnitFactionGroup(unit)
+                if Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction then
+                    local n = 0
+                    for _, m in ipairs(members) do
+                        if SameUnit(m .. "target", unit) then n = n + 1 end
+                    end
+                    if n > 0 then
+                        local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+                        local b = ok and plate and PlateBadge(plate)
+                        if b then
+                            b.text:SetText(n)
+                            b.used = true
+                            b:Show()
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _, b in pairs(plateBadges) do if not b.used then b:Hide() end end
+end
+C_Timer.NewTicker(0.2, function() if db then Safe("nameplate counts", UpdatePlateCounts) end end)
+
+----------------------------------------------------------------------
 -- Nameplates: keep enemy ones on, since they are how we see players.
 -- CVars can only be changed out of combat.
 ----------------------------------------------------------------------
@@ -1431,7 +1505,7 @@ local function Header(text, y)
     line:SetWidth(420)
 end
 Header("General", -14)
-Header("Appearance", -210)
+Header("Appearance", -236)
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -1456,6 +1530,9 @@ AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v 
 AddCheck("partyTargets", "Show who my group is targeting (Full list box)", -132, function(v)
     db.partyTargets = v
     ApplyPartyDrivers()
+end)
+AddCheck("plateCount", "Show how many of us target an enemy beside its nameplate", -158, function(v)
+    db.plateCount = v
 end)
 
 local function Button(text, width, anchor, x, y, onClick)
@@ -1522,16 +1599,16 @@ local SOUNDS = {
     { 8959, "Raid warning" }, { 8960, "Ready check" }, { 8459, "PvP queue pop" },
     { 3081, "Whisper" }, { 3175, "Map ping" }, { 6674, "Bell toll" }, { 0, "None" },
 }
-Dropdown("Alert sound", -164, SOUNDS,
+Dropdown("Alert sound", -190, SOUNDS,
     function() return db and (db.soundId or 8959) end,
     function(v) if db then db.soundId = v; if v ~= 0 then PlaySound(v, "Master") end end end)
 
 local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
-Dropdown("Box type", -232, BOX_TYPES,
+Dropdown("Box type", -258, BOX_TYPES,
     function() return db and ((db.boxType == 1) and 1 or 3) end,
     function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
 
-Dropdown("Counter size", -264, SIZES,
+Dropdown("Counter size", -290, SIZES,
     function()
         if not db then return nil end
         local cur, best, bestDiff = (db.scale or 1) * BAR_HEIGHT, BAR_HEIGHT, math.huge
@@ -1547,7 +1624,7 @@ local ICON_CHOICES = {
     { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
     { "eye", "Eye" }, { "swords", "Crossed swords" }, { "none", "None" },
 }
-Dropdown("Counter icon", -296, ICON_CHOICES,
+Dropdown("Counter icon", -322, ICON_CHOICES,
     function() return db and db.icon end,
     function(v) if db then db.icon = v; UpdateBar() end end)
 
@@ -1555,21 +1632,21 @@ local BG_CHOICES = {
     { "dark", "Dark" }, { "tooltip", "Tooltip" }, { "stone", "Stone" },
     { "marble", "Marble" }, { "none", "None" },
 }
-Dropdown("Background", -328, BG_CHOICES,
+Dropdown("Background", -354, BG_CHOICES,
     function() return db and (db.background or "dark") end,
     function(v) if db then db.background = v; ApplyBackground(); UpdateBar() end end)
 
-Header("Animations", -364)
-AddCheck("flash", "Flash the panel red when a new Horde player shows up", -380, function(v) db.flash = v end)
-AddCheck("pop", "Pop the number when the count goes up", -406, function(v) db.pop = v end)
-AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -432, function(v) db.fadeIn = v end)
-AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -458, function(v) db.lowPulse = v end)
-AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -484, function(v) db.shake = v end)
-AddCheck("breathe", "Breathing background in the number's colour", -510, function(v) db.breathe = v end)
+Header("Animations", -390)
+AddCheck("flash", "Flash the panel red when a new Horde player shows up", -406, function(v) db.flash = v end)
+AddCheck("pop", "Pop the number when the count goes up", -432, function(v) db.pop = v end)
+AddCheck("fadeIn", "Slide rows in, fade them out when a player leaves", -458, function(v) db.fadeIn = v end)
+AddCheck("lowPulse", "Pulse a row when that enemy is under 25% health", -484, function(v) db.lowPulse = v end)
+AddCheck("shake", "Shake the number when an enemy is 10+ levels above you", -510, function(v) db.shake = v end)
+AddCheck("breathe", "Breathing background in the number's colour", -536, function(v) db.breathe = v end)
 
-local testButton = Button("Test alert", 140, subtitle, 0, -550, function() RunTest() end)
+local testButton = Button("Test alert", 140, subtitle, 0, -576, function() RunTest() end)
 
-Button("Reset position", 140, subtitle, 150, -550, function()
+Button("Reset position", 140, subtitle, 150, -576, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
     db.scale = 1
@@ -1585,6 +1662,7 @@ panel:SetScript("OnShow", function()
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
+    checks.plateCount:SetChecked(db.plateCount)
     checks.shake:SetChecked(db.shake)
     checks.breathe:SetChecked(db.breathe)
     checks.flash:SetChecked(db.flash)

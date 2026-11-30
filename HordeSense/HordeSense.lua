@@ -168,6 +168,7 @@ local topLine = bar:CreateTexture(nil, "OVERLAY")
 topLine:SetHeight(2)
 topLine:SetPoint("TOPLEFT", 4, -3)
 topLine:SetPoint("TOPRIGHT", -4, -3)
+topLine:Hide() -- removed on request; the number colour shows the state
 
 local icon = bar:CreateTexture(nil, "OVERLAY")
 icon:SetSize(18, 18)

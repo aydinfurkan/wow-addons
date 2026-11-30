@@ -57,6 +57,10 @@ local function Safe(where, f, ...)
     end
 end
 
+local function NameplateRange()
+    return tonumber(GetCVar("nameplateMaxDistance") or "") or 41
+end
+
 ----------------------------------------------------------------------
 -- Who is near right now
 ----------------------------------------------------------------------
@@ -151,7 +155,7 @@ bar:SetScript("OnEnter", function(self)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Within nameplate range, about 41 yards. The game doesn't let addons see where they are.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine(("Within nameplate range (%d yards), or targeted by you or your group. The game doesn't let addons see where they are."):format(NameplateRange()), 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
@@ -200,11 +204,14 @@ local function EnsureNameplates()
     if GetCVar("nameplateShowEnemies") ~= "1" then
         SetCVar("nameplateShowEnemies", "1")
     end
+    -- Ask for the longest range the client allows. Retail-based clients
+    -- accept up to 60 yards, Classic ones cap lower; the game clamps it.
     local dist = tonumber(GetCVar("nameplateMaxDistance") or "")
-    if dist and dist < 41 then
-        SetCVar("nameplateMaxDistance", "41")
+    if dist and dist < 60 then
+        pcall(SetCVar, "nameplateMaxDistance", "60")
     end
 end
+
 
 ----------------------------------------------------------------------
 -- Detection
@@ -251,6 +258,20 @@ local function ScanPlates()
         local unit = "nameplate" .. i
         if UnitExists(unit) then Safe("nameplate scan", CheckUnit, unit, true) end
     end
+    -- Whoever your group members are targeting, however far away they are.
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            local unit = "raid" .. i .. "target"
+            if UnitExists(unit) then Safe("raid target", CheckUnit, unit) end
+        end
+    elseif IsInGroup and IsInGroup() then
+        for i = 1, 4 do
+            local unit = "party" .. i .. "target"
+            if UnitExists(unit) then Safe("party target", CheckUnit, unit) end
+        end
+    end
+    if UnitExists("focus") then Safe("focus", CheckUnit, "focus") end
+    if UnitExists("targettarget") then Safe("target's target", CheckUnit, "targettarget") end
 end
 C_Timer.NewTicker(0.25, ScanPlates)
 
@@ -303,7 +324,7 @@ RunDebug = function()
     Safe("debug", function()
         local plates = 0
         for i = 1, 40 do if UnitExists("nameplate" .. i) then plates = plates + 1 end end
-        Print(("nameplates=%d nearby=%d nameplateShowEnemies=%s nameplateMaxDistance=%s bar=%s"):format(
+        Print(("nameplates=%d nearby=%d nameplateShowEnemies=%s nameplateRange=%s bar=%s"):format(
             plates, #NearbyList(), tostring(GetCVar("nameplateShowEnemies")),
             tostring(GetCVar("nameplateMaxDistance")), tostring(bar:IsShown())))
     end)
@@ -324,7 +345,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("A bar that counts enemy-faction players near you (within nameplate range, about 41 yards) and a sound when a new one shows up. Drag the bar to move it.")
+subtitle:SetText("A bar that counts enemy-faction players near you (within nameplate range, or targeted by you or your group) and a sound when a new one shows up. Drag the bar to move it.")
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)

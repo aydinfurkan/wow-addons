@@ -32,6 +32,7 @@ local DEFAULTS = {
 
 local db
 local shakeOn = false
+local labelX = 28  -- where the number starts inside the counter
 local ThreatColor
 local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name, last, unit (nameplate token or nil), fake }
@@ -177,7 +178,7 @@ icon:SetSize(18, 18)
 icon:SetPoint("LEFT", 4, 0)
 
 local label = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+label:SetPoint("LEFT", bar, "LEFT", labelX, 0)
 label:SetJustifyH("LEFT")
 
 local subLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -683,6 +684,16 @@ local function UpdateBar()
         listBack:Hide()
     end
     bar:SetWidth(barW)
+    -- no icon: centre the number (and its text) in the counter
+    if path then
+        labelX = 28
+    else
+        local content = label:GetStringWidth()
+            + (kind > 1 and (subLabel:GetStringWidth() + 6) or 0)
+            + (far > 0 and (guildLabel:GetStringWidth() + 4) or 0)
+        labelX = math.max(4, (barW - content) / 2)
+    end
+    if not shakeOn then label:SetPoint("LEFT", bar, "LEFT", labelX, 0) end
 end
 
 local shakeT = 0
@@ -693,11 +704,11 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     if shakeOn and (GetTime() % 5) < 1 then
         if shakeT > 0.03 then
             shakeT = 0
-            label:SetPoint("LEFT", icon, "RIGHT", 6 + math.random(-2, 2), math.random(-2, 2))
+            label:SetPoint("LEFT", bar, "LEFT", labelX + math.random(-2, 2), math.random(-2, 2))
         end
     elseif shakeT > 0.03 then
         shakeT = 0
-        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        label:SetPoint("LEFT", bar, "LEFT", labelX, 0)
     end
     acc = acc + elapsed
     if acc < 0.1 then return end

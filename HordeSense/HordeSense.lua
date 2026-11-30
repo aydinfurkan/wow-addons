@@ -41,6 +41,21 @@ local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cffff3333HordeSense|r: " .. msg)
 end
 
+-- Run f safely: on newer clients some unit data and nameplate frames are
+-- locked away from addons, and touching them throws. Catch that instead of
+-- flooding the game with errors, and report each distinct error once.
+local reported, reportedCount = {}, 0
+local function Safe(where, f, ...)
+    local ok, a, b = pcall(f, ...)
+    if ok then return a, b end
+    local msg = tostring(a)
+    if not reported[msg] and reportedCount < 5 then
+        reported[msg] = true
+        reportedCount = reportedCount + 1
+        Print(("error in %s: %s"):format(where, msg))
+    end
+end
+
 ----------------------------------------------------------------------
 -- Minimap visuals
 ----------------------------------------------------------------------
@@ -121,10 +136,7 @@ local function PlaceDot(dot, worldAngle, rel, alpha)
 end
 
 local elapsedAcc = 0
-overlay:SetScript("OnUpdate", function(_, elapsed)
-    elapsedAcc = elapsedAcc + elapsed
-    if elapsedAcc < 0.05 then return end
-    elapsedAcc = 0
+local function UpdateDots()
     if not db or not db.enabled then HideDots(1) return end
 
     local now = GetTime()
@@ -134,9 +146,9 @@ overlay:SetScript("OnUpdate", function(_, elapsed)
         if e.fake then
             rel = e.fake
         elseif e.unit then
-            local plateGUID = UnitGUID(e.unit)
+            local plateGUID = Safe("nameplate guid", UnitGUID, e.unit)
             if Usable(plateGUID) and plateGUID == guid then
-                rel = NameplateBearing(e.unit)
+                rel = Safe("nameplate position", NameplateBearing, e.unit)
                 e.last = now
             else
                 e.unit = nil
@@ -158,6 +170,13 @@ overlay:SetScript("OnUpdate", function(_, elapsed)
         end
     end
     HideDots(n + 1)
+end
+
+overlay:SetScript("OnUpdate", function(_, elapsed)
+    elapsedAcc = elapsedAcc + elapsed
+    if elapsedAcc < 0.05 then return end
+    elapsedAcc = 0
+    Safe("minimap dots", UpdateDots)
 end)
 
 -- Enemy nameplates are what give HordeSense a direction, so keep them on
@@ -199,7 +218,9 @@ local function Alert(guid, name, unit)
 end
 
 local function CheckUnit(unit, isPlate)
-    if not UnitExists(unit) or not UnitIsPlayer(unit) then return end
+    if not UnitExists(unit) then return end
+    local isPlayer = UnitIsPlayer(unit)
+    if not Usable(isPlayer) or not isPlayer then return end
     local faction, guid, name = UnitFactionGroup(unit), UnitGUID(unit), UnitName(unit)
     if not Usable(faction) or not Usable(guid) then return end
     if faction ~= db.faction then return end
@@ -212,7 +233,7 @@ local function ScanPlates()
     if not db or not db.enabled then return end
     for i = 1, 40 do
         local unit = "nameplate" .. i
-        if UnitExists(unit) then CheckUnit(unit, true) end
+        if UnitExists(unit) then Safe("nameplate scan", CheckUnit, unit, true) end
     end
 end
 C_Timer.NewTicker(0.25, ScanPlates)
@@ -228,15 +249,15 @@ HS:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         EnsureNameplates()
     elseif event == "NAME_PLATE_UNIT_ADDED" then
-        CheckUnit(arg1, true)
+        Safe("nameplate", CheckUnit, arg1, true)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         for _, e in pairs(seen) do
             if e.unit == arg1 then e.unit = nil end
         end
     elseif event == "PLAYER_TARGET_CHANGED" then
-        CheckUnit("target")
+        Safe("target", CheckUnit, "target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
-        CheckUnit("mouseover")
+        Safe("mouseover", CheckUnit, "mouseover")
     end
 end)
 
@@ -350,6 +371,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "test" then
         RunTest()
     elseif cmd == "debug" then
+        Safe("debug", function()
         local facing = GetPlayerFacing and GetPlayerFacing()
         local count, onScreen = 0, 0
         for _, e in pairs(seen) do
@@ -378,6 +400,7 @@ SlashCmdList.HORDESENSE = function(msg)
         Print(("tracked=%d onScreen=%d dotsShown=%d overlayShown=%s minimap=%dx%d"):format(
             count, onScreen, shown, tostring(overlay:IsVisible()),
             Minimap:GetWidth() or 0, Minimap:GetHeight() or 0))
+        end)
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else

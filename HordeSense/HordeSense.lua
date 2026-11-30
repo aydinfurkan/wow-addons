@@ -31,6 +31,8 @@ local DEFAULTS = {
 }
 
 local db
+local shakeOn = false
+local ThreatColor
 local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name, last, unit (nameplate token or nil), fake }
 local lastSound = 0
@@ -586,6 +588,36 @@ local function HideClickRows()
     clickShown = 0
 end
 
+-- Number colour from the toughest nearby enemy compared to your level:
+-- blue if they're all grey (too low to matter), green if the toughest is
+-- low but not grey, yellow from -3 to +2, orange +3 and +4, red +5 to +9,
+-- and red with a shake (1 second every 5) at +10 or unknown level (??).
+local function GreyBelow()
+    local ok, range = pcall(GetQuestGreenRange or error)
+    if ok and Usable(range) and range > 0 then return range end
+    local me = UnitLevel("player") or 60
+    if me <= 5 then return me end
+    if me <= 39 then return 5 + math.floor(me / 10) end
+    return 1 + math.floor(me / 5)
+end
+ThreatColor = function(list)
+    local me = UnitLevel("player")
+    if not Usable(me) then return 1, 1, 1, false end
+    local worst
+    for _, p in ipairs(list) do
+        local l = p.details and p.details.level
+        local diff = (Usable(l) and l > 0) and (l - me) or 99
+        if not worst or diff > worst then worst = diff end
+    end
+    if not worst then return 1, 1, 1, false end
+    if worst >= 10 then return 1, 0.13, 0.1, true end
+    if worst >= 5 then return 1, 0.13, 0.1, false end
+    if worst >= 3 then return 1, 0.5, 0.15, false end
+    if worst >= -3 then return 1, 0.9, 0.1, false end
+    if worst >= -GreyBelow() then return 0.25, 0.85, 0.25, false end
+    return 0.3, 0.6, 1, false
+end
+
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
 -- levels and classes, plus the clickable target rows. Red when Horde are
 -- near, green when not, a small orange "+N" for guild sightings.
@@ -594,17 +626,18 @@ local function UpdateBar()
     bar:Show()
     local list = NearbyList()
     local n, far = #list, RemoteNames()
-    local kind = db.boxType or 1
+    local kind = (db.boxType == 1) and 1 or 3   -- "count and levels" was removed
     local path = IconPath()
     icon:SetTexture(path)
     icon:SetDesaturated(n == 0)
     icon:SetWidth(path and 18 or 0.1)
     icon:SetAlpha(path and 1 or 0)
     if n > 0 then
-        topLine:SetColorTexture(0.88, 0.21, 0.17, 1)
-        label:SetTextColor(1, 1, 1)
+        local r, g, b
+        r, g, b, shakeOn = ThreatColor(list)
+        label:SetTextColor(r, g, b)
     else
-        topLine:SetColorTexture(0.25, 0.75, 0.35, 1)
+        shakeOn = false
         label:SetTextColor(0.48, 0.88, 0.56)
     end
     -- the chosen box type keeps its look, even at 0
@@ -616,6 +649,7 @@ local function UpdateBar()
         + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
     for i = 1, #items do items[i]:Hide() end
+    -- (the old "count and levels" chips are no longer used)
     if kind ~= 3 or n == 0 then
         for i = 1, #rows do rows[i]:Hide() end
         HideClickRows()
@@ -651,8 +685,20 @@ local function UpdateBar()
     bar:SetWidth(barW)
 end
 
+local shakeT = 0
 local acc = 0
 HS:SetScript("OnUpdate", function(_, elapsed)
+    -- shake the number for 1 second out of every 5 at +10
+    shakeT = shakeT + elapsed
+    if shakeOn and (GetTime() % 5) < 1 then
+        if shakeT > 0.03 then
+            shakeT = 0
+            label:SetPoint("LEFT", icon, "RIGHT", 6 + math.random(-2, 2), math.random(-2, 2))
+        end
+    elseif shakeT > 0.03 then
+        shakeT = 0
+        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    end
     acc = acc + elapsed
     if acc < 0.1 then return end
     acc = 0
@@ -739,7 +785,7 @@ end
 local function ApplyPartyDrivers()
     if InCombatLockdown() or not RegisterStateDriver then return end
     for i, b in ipairs(partyButtons) do
-        if db.enabled and db.partyTargets and db.boxType == 3 then
+        if db.enabled and db.partyTargets and db.boxType ~= 1 then
             RegisterStateDriver(b, "visibility", ("[@%s,exists,harm,nodead] show; hide"):format(b.unit))
         else
             UnregisterStateDriver(b, "visibility")
@@ -1239,7 +1285,7 @@ AddCheck("share", "Share sightings with my guild and group", -80, function(v)
     db.showShared = v
 end)
 AddCheck("locked", "Lock the counter in place", -106, function(v) db.locked = v end)
-AddCheck("partyTargets", "Show who my group is targeting (Levels, classes, targets box)", -132, function(v)
+AddCheck("partyTargets", "Show who my group is targeting (Full list box)", -132, function(v)
     db.partyTargets = v
     ApplyPartyDrivers()
 end)
@@ -1303,9 +1349,9 @@ local SIZES = {}
 for _, px in ipairs({ 20, 24, 26, 30, 34, 40, 48, 56 }) do
     SIZES[#SIZES + 1] = { px, px .. " px" }
 end
-local BOX_TYPES = { { 1, "Count only" }, { 2, "Count and levels" }, { 3, "Levels, classes, targets" } }
+local BOX_TYPES = { { 1, "Count only" }, { 3, "Full list" } }
 Dropdown("Box type", -198, BOX_TYPES,
-    function() return db and (db.boxType or 1) end,
+    function() return db and ((db.boxType == 1) and 1 or 3) end,
     function(v) if db then db.boxType = v; ApplyPartyDrivers(); UpdateBar() end end)
 
 Dropdown("Counter size", -230, SIZES,

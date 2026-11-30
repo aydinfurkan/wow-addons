@@ -1047,34 +1047,79 @@ local plateBadges = {}   -- nameplate frame -> badge
 
 local plateDbg = {}
 
+-- The nameplate's health bar, so the badge can match its height.
+local function PlateHealthBar(plate)
+    local ok, bar = pcall(function()
+        local uf = plate.UnitFrame
+        return uf and (uf.healthBar or uf.HealthBar or (uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar))
+    end)
+    return ok and bar or nil
+end
+
+local BADGE_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8x8",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8,
+    insets = { left = 2, right = 2, top = 2, bottom = 2 },
+}
+
+local function PlaceBadge(b, plate)
+    local hb = PlateHealthBar(plate)
+    b:ClearAllPoints()
+    if hb then
+        -- left of the health bar, as tall as it (plus a little)
+        b:SetPoint("TOPRIGHT", hb, "TOPLEFT", -3, 3)
+        b:SetPoint("BOTTOMRIGHT", hb, "BOTTOMLEFT", -3, -3)
+        b:SetWidth(16)
+    else
+        b:SetSize(16, 16)
+        b:SetPoint("RIGHT", plate, "LEFT", 2, 0)
+    end
+end
+
+-- Square it up to its height and size the number to fit.
+local function FitBadge(b)
+    local ok, h = pcall(b.GetHeight, b)
+    if not ok or not Usable(h) or h <= 0 then h = 16 end
+    h = math.max(12, math.floor(h + 0.5))
+    if b.size ~= h then
+        b.size = h
+        b:SetWidth(h)
+        b.text:SetFont(STANDARD_TEXT_FONT, math.max(8, math.floor(h * 0.68)), "OUTLINE")
+    end
+end
+
 local function PlateBadge(plate)
     local b = plateBadges[plate]
     if b then return b end
+    local template = BackdropTemplateMixin and "BackdropTemplate" or nil
     -- Parent to the nameplate so it moves, scales and hides with it; if the
     -- game refuses, sit on UIParent and only anchor to the nameplate.
     local ok, err = pcall(function()
-        b = CreateFrame("Frame", nil, plate)
-        b:SetSize(20, 20)
-        b:SetPoint("LEFT", plate, "RIGHT", -2, 0)
+        b = CreateFrame("Frame", nil, plate, template)
+        PlaceBadge(b, plate)
     end)
     if not ok then
         plateDbg.parentErr = tostring(err)
         b = nil
         ok, err = pcall(function()
-            b = CreateFrame("Frame", nil, UIParent)
-            b:SetSize(20, 20)
-            b:SetPoint("LEFT", plate, "RIGHT", -2, 0)
+            b = CreateFrame("Frame", nil, UIParent, template)
+            PlaceBadge(b, plate)
         end)
         if not ok then plateDbg.anchorErr = tostring(err) return nil end
         b.loose = true
     end
     b:SetFrameStrata("HIGH")
-    b.bg = b:CreateTexture(nil, "ARTWORK")
-    b.bg:SetAllPoints()
-    b.bg:SetColorTexture(0.88, 0.21, 0.17, 1)
-    Round(b, b.bg)
+    if b.SetBackdrop then
+        b:SetBackdrop(BADGE_BACKDROP)
+        b:SetBackdropColor(0.88, 0.21, 0.17, 1)
+        b:SetBackdropBorderColor(0.45, 0.06, 0.04, 1)
+    else
+        b.bg = b:CreateTexture(nil, "ARTWORK")
+        b.bg:SetAllPoints()
+        b.bg:SetColorTexture(0.88, 0.21, 0.17, 1)
+    end
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.text:SetPoint("CENTER", b, "CENTER", 1, 0)
     b:Hide()
     plateBadges[plate] = b
     return b
@@ -1124,6 +1169,7 @@ local function UpdatePlateCounts()
                     else
                         local b = PlateBadge(plate)
                         if b then
+                            FitBadge(b)
                             b.text:SetText(n)
                             b.used = true
                             b:Show()

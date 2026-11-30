@@ -87,7 +87,8 @@ local function NearbyList()
             end
         end
         if live or e.fake or now - (e.lastTarget or 0) <= GRACE then
-            list[#list + 1] = { name = e.name or "?", details = e.details, live = live or e.fake, last = e.last or 0 }
+            list[#list + 1] = { name = e.name or "?", details = e.details, live = live or e.fake, last = e.last or 0,
+                guid = guid, unit = live and e.unit or nil }
         end
     end
     table.sort(list, function(a, b)
@@ -266,6 +267,61 @@ end
 -- Rows under the counter for box types 2 and 3. They sit below the
 -- target rows (type 3), which the game doesn't let us move in combat.
 local partyRowsShown = 0
+local targetedGUIDs, targetedNames = {}, {} -- enemies shown as target rows
+
+-- One row of the box 3 list (design 5C): a target-count badge, level and
+-- name, class on the right, and the row itself is a health bar.
+local ROW_W = 180
+local function MakeRow(r)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.bg:SetColorTexture(0, 0, 0, 0.85)
+    r.fill = r:CreateTexture(nil, "ARTWORK")
+    r.fill:SetPoint("TOPLEFT")
+    r.fill:SetPoint("BOTTOMLEFT")
+    r.fill:SetWidth(ROW_W)
+    r.badge = r:CreateTexture(nil, "OVERLAY")
+    r.badge:SetSize(14, 14)
+    r.badge:SetPoint("LEFT", 3, 0)
+    r.badgeText = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.badgeText:SetPoint("CENTER", r.badge, "CENTER", 0, 0)
+    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.right:SetPoint("RIGHT", -5, 0)
+    r.right:SetJustifyH("RIGHT")
+    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.text:SetPoint("LEFT", r.badge, "RIGHT", 5, 0)
+    r.text:SetPoint("RIGHT", r.right, "LEFT", -4, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+end
+
+local function StyleRow(r, count, level, name, color, class, pct, enemy)
+    if count > 0 then
+        r.badge:SetColorTexture(0.78, 0.16, 0.12, 1)
+        r.badgeText:SetText(count)
+    else
+        r.badge:SetColorTexture(0.2, 0.2, 0.2, 0.9)
+        r.badgeText:SetText("")
+    end
+    local hex = color and Hex(color.r, color.g, color.b) or "|cffffffff"
+    r.text:SetText(LevelHex(level) .. LevelText(level) .. "|r " .. hex .. (name or "?") .. "|r")
+    r.right:SetText(class and (hex .. class .. "|r") or "")
+    r.fill:SetWidth(math.max(1, ROW_W * (pct or 1)))
+    if enemy then
+        r.fill:SetColorTexture(0.63, 0.09, 0.09, pct and 0.95 or 0.45)
+    else
+        r.fill:SetColorTexture(0.12, 0.54, 0.12, pct and 0.95 or 0.45)
+    end
+end
+
+local function HealthPct(unit)
+    if not unit then return nil end
+    local okH, hp = pcall(UnitHealth, unit)
+    local okM, hpMax = pcall(UnitHealthMax, unit)
+    if okH and okM and Usable(hp) and Usable(hpMax) and hpMax > 0 then
+        return math.max(0, math.min(1, hp / hpMax))
+    end
+end
 local detail = CreateFrame("Frame", nil, bar)
 detail:SetPoint("TOP", bar, "BOTTOM", 0, -3)
 local detailBg = detail:CreateTexture(nil, "BACKGROUND")
@@ -329,45 +385,34 @@ local function LayoutLevels(list)
     return used - 4 + 12, y + rowH + 10
 end
 
--- Type 3: one line per level and class, highest level first.
+-- Type 3 (design 5C): the target rows sit on top (clickable, see below);
+-- here go the rest of the nearby players, one health bar row each.
+local rows = {}
 local function LayoutRoster(list)
-    local groups, order = {}, {}
+    local n = 0
+    local function Lv(p) local l = p.details and p.details.level return (Usable(l) and l > 0) and l or 999 end
+    table.sort(list, function(a, b) return Lv(a) > Lv(b) end)
     for _, p in ipairs(list) do
-        local d = p.details or {}
-        local l = Usable(d.level) and d.level or 0
-        local cls = Usable(d.class) and d.class or p.name
-        local key = l .. "|" .. cls
-        if not groups[key] then
-            groups[key] = { level = l, class = cls, color = d.color, n = 0 }
-            order[#order + 1] = groups[key]
+        local targeted = (p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]
+        if not targeted then
+            n = n + 1
+            local r = rows[n]
+            if not r then
+                r = CreateFrame("Frame", nil, detail)
+                r:SetSize(ROW_W, 18)
+                MakeRow(r)
+                rows[n] = r
+            end
+            local d = p.details or {}
+            StyleRow(r, 0, d.level, p.name, d.color, Usable(d.class) and d.class or nil,
+                HealthPct(p.unit), true)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -(n - 1) * 20)
+            r:Show()
         end
-        groups[key].n = groups[key].n + 1
     end
-    table.sort(order, function(a, b)
-        local la, lb = a.level > 0 and a.level or 999, b.level > 0 and b.level or 999
-        if la ~= lb then return la > lb end
-        return a.class < b.class
-    end)
-    local w, rowH = 0, 14
-    for i, g in ipairs(order) do
-        local it = Item(i)
-        it.bg:Hide()
-        local c = g.color
-        it.sq:Show()
-        it.sq:SetColorTexture(c and c.r or 0.8, c and c.g or 0.8, c and c.b or 0.8, 1)
-        it.fs:ClearAllPoints()
-        it.fs:SetPoint("LEFT", it.sq, "RIGHT", 5, 0)
-        it.fs:SetText(LevelHex(g.level) .. LevelText(g.level) .. "|r  " ..
-            (c and Hex(c.r, c.g, c.b) or "|cffcccccc") .. g.class .. "|r" ..
-            (g.n > 1 and ("|cffdddddd (" .. g.n .. ")|r") or ""))
-        local iw = 14 + it.fs:GetStringWidth()
-        it:SetSize(iw, rowH)
-        it:ClearAllPoints()
-        it:SetPoint("TOPLEFT", detail, "TOPLEFT", 7, -5 - (i - 1) * (rowH + 2))
-        if iw > w then w = iw end
-        items.n = i
-    end
-    return w + 14, #order * (rowH + 2) + 8
+    for i = n + 1, #rows do rows[i]:Hide() end
+    return ROW_W, math.max(1, n * 20 - 2), n
 end
 
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
@@ -393,16 +438,20 @@ local function UpdateBar()
     local barW = 36 + label:GetStringWidth() + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
 
     for i = 1, #items do items[i]:Hide() end
+    if kind ~= 3 then for i = 1, #rows do rows[i]:Hide() end end
     if kind > 1 and n > 0 then
-        local w, h
-        if kind == 2 then w, h = LayoutLevels(list) else w, h = LayoutRoster(list) end
+        local w, h, count
+        if kind == 2 then w, h = LayoutLevels(list) else w, h, count = LayoutRoster(list) end
         w = math.max(w, barW)
         barW = w
         detail:SetSize(w, h)
         detail:ClearAllPoints()
         local below = (kind == 3) and partyRowsShown * 20 or 0
         detail:SetPoint("TOP", bar, "BOTTOM", 0, -3 - below)
-        detail:Show()
+        -- box 3 rows carry their own background
+        detailBg:SetShown(kind == 2)
+        detailEdge:SetShown(kind == 2)
+        detail:SetShown(kind == 2 or (count or 0) > 0)
     else
         detail:Hide()
     end
@@ -475,29 +524,18 @@ for i = 1, 5 do
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "target")
     b:SetAttribute("unit", unit)
-    local tex = b:CreateTexture(nil, "BACKGROUND")
-    tex:SetAllPoints()
-    tex:SetColorTexture(0, 0, 0, 0.85)
-    b.bg = tex
-    -- health bar fill (the row is the target's health bar)
-    local fill = b:CreateTexture(nil, "ARTWORK")
-    fill:SetPoint("TOPLEFT")
-    fill:SetPoint("BOTTOMLEFT")
-    fill:SetWidth(180)
-    b.fill = fill
+    MakeRow(b)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.15)
-    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local rfs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    rfs:SetPoint("RIGHT", -5, 0)
-    rfs:SetJustifyH("RIGHT")
-    b.right = rfs
-    fs:SetPoint("LEFT", 5, 0)
-    fs:SetPoint("RIGHT", rfs, "LEFT", -4, 0)
-    fs:SetJustifyH("LEFT")
-    fs:SetWordWrap(false)
-    b.text = fs
+    b:SetScript("OnEnter", function(self)
+        if not self.who then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Targeted by: " .. table.concat(self.who, ", "), 1, 0.82, 0)
+        GameTooltip:AddLine("Click to target", 0.5, 0.8, 1)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b.unit, b.member = unit, i == 1 and "player" or ("party" .. (i - 1))
     b.index, b.slot = i, i
     b:Hide()
@@ -541,32 +579,21 @@ local function UpdatePartyButtons()
             end
         end
     end
+    wipe(targetedGUIDs)
+    wipe(targetedNames)
     for _, b in ipairs(shown) do
         local name, level = UnitName(b.unit), UnitLevel(b.unit)
         local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
         local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
-        local _, classTag = UnitClass(b.unit)
+        local class, classTag = UnitClass(b.unit)
         local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
-        b.text:SetText(("%s%s|r %s%s|r%s"):format(
-            LevelHex(level), LevelText(level),
-            c and Hex(c.r, c.g, c.b) or "|cffffffff", Usable(name) and name or "?",
-            b.count > 1 and ("|cffffd100 x" .. b.count .. "|r") or ""))
-        local okH, hp = pcall(UnitHealth, b.unit)
-        local okM, hpMax = pcall(UnitHealthMax, b.unit)
-        if not okH or not okM then hp, hpMax = nil, nil end
-        local pct
-        if Usable(hp) and Usable(hpMax) and hpMax > 0 then
-            pct = math.max(0, math.min(1, hp / hpMax))
-        end
-        b.fill:SetWidth(math.max(1, 180 * (pct or 1)))
-        if enemy then
-            b.fill:SetColorTexture(0.63, 0.09, 0.09, 0.95)
-        else
-            b.fill:SetColorTexture(0.12, 0.54, 0.12, 0.95)
-        end
-        b.right:SetText(("|cffdddddd%s%s|r"):format(
-            pct and (math.floor(pct * 100 + 0.5) .. "% · ") or "", table.concat(b.who, ", ")))
-        b:SetAlpha(first[b] == b and 1 or 0.55)
+        StyleRow(b, b.count, level, Usable(name) and name or "?", c,
+            (isPlayer and Usable(class)) and class or nil, HealthPct(b.unit), enemy)
+        -- the same enemy targeted twice shows once, with a count of 2
+        b:SetAlpha(first[b] == b and 1 or 0)
+        local g = UnitGUID(b.unit)
+        if Usable(g) then targetedGUIDs[g] = true end
+        if Usable(name) then targetedNames[name] = true end
     end
 
     if not InCombatLockdown() then
@@ -585,11 +612,22 @@ local function UpdatePartyButtons()
         for _, b in ipairs(partyButtons) do
             if not b:IsShown() then order[#order + 1] = b end
         end
-        for slot, b in ipairs(order) do
-            if b.slot ~= slot then
-                b.slot = slot
+        -- A duplicate sits on top of its first row (it targets the same
+        -- enemy, and is invisible), so there are no gaps.
+        local slot = 0
+        for _, b in ipairs(order) do
+            local f = first[b]
+            local s2
+            if b:IsShown() and f and f ~= b then
+                s2 = f.slot
+            else
+                slot = slot + 1
+                s2 = slot
+            end
+            if b.slot ~= s2 then
+                b.slot = s2
                 b:ClearAllPoints()
-                b:SetPoint("TOP", partyFrame, "TOP", 0, -(slot - 1) * 20)
+                b:SetPoint("TOP", partyFrame, "TOP", 0, -(s2 - 1) * 20)
             end
         end
     end

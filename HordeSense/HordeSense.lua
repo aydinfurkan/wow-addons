@@ -662,36 +662,26 @@ local function HideClickRows()
     clickShown = 0
 end
 
--- Number colour from the toughest nearby enemy compared to your level:
--- blue if they're all grey (too low to matter), green if the toughest is
--- low but not grey, yellow from -3 to +2, orange +3 and +4, red +5 to +9,
--- and red with a shake (1 second every 5) at +10 or unknown level (??).
-local function GreyBelow()
-    local ok, range = pcall(GetQuestGreenRange or error)
-    if ok and Usable(range) and range > 0 then return range end
-    local me = UnitLevel("player") or 60
-    if me <= 5 then return me end
-    if me <= 39 then return 5 + math.floor(me / 10) end
-    return 1 + math.floor(me / 5)
-end
+-- Number colour: see ThreatColor.
 ThreatColor = function(list)
+    -- the number takes the game's level colour of the highest-level enemy
+    -- (grey, green, yellow, orange, red); shake at +10 or unknown level
     local me = UnitLevel("player")
-    if not Usable(me) then return 1, 1, 1, false end
-    local worst
+    local top
     for _, p in ipairs(list) do
         if not p.dead then
             local l = p.details and p.details.level
-            local diff = (Usable(l) and l > 0) and (l - me) or 99
-            if not worst or diff > worst then worst = diff end
+            l = (Usable(l) and l > 0) and l or 999
+            if not top or l > top then top = l end
         end
     end
-    if not worst then return 1, 1, 1, false end
-    if worst >= 10 then return 1, 0.13, 0.1, true end
-    if worst >= 5 then return 1, 0.13, 0.1, false end
-    if worst >= 3 then return 1, 0.5, 0.15, false end
-    if worst >= -3 then return 1, 0.9, 0.1, false end
-    if worst >= -GreyBelow() then return 0.25, 0.85, 0.25, false end
-    return 0.3, 0.6, 1, false
+    if not top then return 1, 1, 1, false end
+    local shake = top == 999 or (Usable(me) and top - me >= 10)
+    if top == 999 then return 1, 0.1, 0.1, shake end
+    local f = GetCreatureDifficultyColor or GetQuestDifficultyColor
+    local ok, c = pcall(f or error, top)
+    if ok and c then return c.r, c.g, c.b, shake end
+    return 1, 1, 1, shake
 end
 
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of

@@ -8,7 +8,7 @@ A World of Warcraft addon for WoW Forever (and other Classic-era clients) that t
 
 Blizzard does not let addons see where enemy players are, and WoW Forever's client also blocks addons from measuring where an enemy nameplate sits on screen. So no addon can put an enemy on the minimap there. What an addon *can* see is which enemy nameplates the game has loaded. That covers everyone within nameplate range (up to about 41 yards, even behind you). HordeSense counts those players.
 
-- The counter turns red while Horde players are near and green when nobody is. Hover it for names, scroll the mouse wheel over it to resize it.
+- The counter turns red while Horde players are near and green when nobody is. Hover it for names. Pick its size (Small to Extra large) in the settings.
 - In a party, a button under the counter shows each party member's hostile target (red for a Horde player). Click it to target them, in or out of combat.
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
@@ -24,7 +24,7 @@ Sightings expire after 10 seconds. Both sending and showing can be turned off in
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, reset its position, or fire a test alert. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, choose its size, reset its position, or fire a test alert. Drag the counter to move it.
 
 ## Commands
 

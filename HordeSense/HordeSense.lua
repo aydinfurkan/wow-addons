@@ -203,7 +203,7 @@ bar:SetScript("OnEnter", function(self)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(db.locked and "Mouse wheel: resize. Right-click: settings" or "Drag to move. Mouse wheel: resize. Right-click: settings", 0.5, 0.8, 1)
+    GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -238,7 +238,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
 end)
 
 ----------------------------------------------------------------------
--- Size: mouse wheel over the counter (out of combat)
+-- Size: picked from a dropdown in the settings (out of combat)
 ----------------------------------------------------------------------
 local partyFrame -- created below
 local function ApplyScale()
@@ -248,13 +248,11 @@ local function ApplyScale()
     if PlacePartyFrame then PlacePartyFrame() end
 end
 
-local function ChangeScale(delta)
+local function SetSize(scale)
     if not db or InCombatLockdown() then return end
-    db.scale = math.max(0.6, math.min(2.5, (db.scale or 1) + delta))
+    db.scale = scale
     ApplyScale()
 end
-bar:EnableMouseWheel(true)
-bar:SetScript("OnMouseWheel", function(_, dir) ChangeScale(dir * 0.1) end)
 
 ----------------------------------------------------------------------
 -- Party members' targets: one click-to-target button per party member.
@@ -666,7 +664,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetWidth(560)
 subtitle:SetJustifyH("LEFT")
-subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it, scroll the mouse wheel over it to resize it.")
+subtitle:SetText("Counts Horde players near you and plays a sound when a new one shows up. Hover the counter for names, drag it to move it.")
 
 local checks = {}
 local function AddCheck(key, label, y, onChange)
@@ -703,9 +701,44 @@ local function Button(text, width, anchor, x, y, onClick)
     return b
 end
 
-local testButton = Button("Test alert", 140, subtitle, 0, -176, function() RunTest() end)
-local smaller = Button("Smaller", 80, testButton, 0, -46, function() ChangeScale(-0.1) end)
-local bigger = Button("Bigger", 80, testButton, 90, -46, function() ChangeScale(0.1) end)
+-- Size dropdown (the game's modern dropdown, or a click-to-cycle button on
+-- clients without it, the same way Herbsense does it)
+local SIZES = { { 0.8, "Small" }, { 1, "Normal" }, { 1.3, "Large" }, { 1.7, "Extra large" } }
+local function SizeName(v)
+    for _, c in ipairs(SIZES) do if math.abs(c[1] - (v or 1)) < 0.01 then return c[2] end end
+    return "Normal"
+end
+local sizeLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+sizeLabel:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 2, -182)
+sizeLabel:SetText("Counter size")
+local refreshSize
+local okDD, dd = pcall(CreateFrame, "DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+if okDD and dd and dd.SetupMenu and pcall(dd.SetupMenu, dd, function(_, root)
+        for _, c in ipairs(SIZES) do
+            root:CreateRadio(c[2], function(v) return math.abs((db and db.scale or 1) - v) < 0.01 end,
+                function(v) SetSize(v) end, c[1])
+        end
+    end) then
+    dd:SetPoint("LEFT", sizeLabel, "RIGHT", 12, 0)
+    dd:SetWidth(150)
+    refreshSize = function() if dd.GenerateMenu then dd:GenerateMenu() end end
+else
+    if okDD and dd then dd:Hide() end
+    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    b:SetSize(150, 22)
+    b:SetPoint("LEFT", sizeLabel, "RIGHT", 12, 0)
+    b:SetScript("OnClick", function(self)
+        local i = 1
+        for n, c in ipairs(SIZES) do if math.abs(c[1] - (db.scale or 1)) < 0.01 then i = n end end
+        i = i % #SIZES + 1
+        SetSize(SIZES[i][1])
+        self:SetText(SIZES[i][2])
+    end)
+    refreshSize = function() b:SetText(SizeName(db.scale)) end
+end
+
+local testButton = Button("Test alert", 140, subtitle, 0, -216, function() RunTest() end)
+
 Button("Reset position", 140, testButton, 0, -10, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
@@ -722,6 +755,7 @@ panel:SetScript("OnShow", function()
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
+    if refreshSize then refreshSize() end
 end)
 
 local settingsCategory

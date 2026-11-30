@@ -27,6 +27,7 @@ local db
 local RunTest, OpenSettings, RunDebug
 local seen = {}         -- guid -> { name = , last = , unit = nameplate unit or nil }
 local lastSound = 0
+local autoDebugLeft = 2   -- auto-print debug info this many times per session
 local dots = {}         -- pool of minimap dot textures
 
 -- Newer clients can hand addons "secret" values that cannot be compared or
@@ -214,6 +215,17 @@ local function Alert(guid, name, unit)
             PlaySound(SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master")
         end
         Print(("%s player nearby: |cffff5555%s|r"):format(db.faction, e.name or "?"))
+        if autoDebugLeft > 0 and not guid:find("^HordeSense%-Test") then
+            C_Timer.After(1.5, function()
+                local shown = 0
+                for _, d in ipairs(dots) do if d:IsShown() then shown = shown + 1 end end
+                if shown == 0 and autoDebugLeft > 0 then
+                    autoDebugLeft = autoDebugLeft - 1
+                    Print("no dot could be drawn for this player, debug info:")
+                    RunDebug()
+                end
+            end)
+        end
     end
 end
 
@@ -360,8 +372,9 @@ testButton:SetText("Test alert")
 testButton:SetScript("OnClick", function() RunTest() end)
 
 local debugButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-debugButton:SetSize(160, 24)
-debugButton:SetPoint("LEFT", testButton, "RIGHT", 12, 0)
+debugButton:SetWidth(170)
+debugButton:SetHeight(24)
+debugButton:SetPoint("TOPLEFT", testButton, "BOTTOMLEFT", 0, -10)
 debugButton:SetText("Print debug info")
 debugButton:SetScript("OnClick", function() RunDebug() end)
 

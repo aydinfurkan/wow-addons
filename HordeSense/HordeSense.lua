@@ -1045,15 +1045,29 @@ C_Timer.NewTicker(0.2, function() if db then Safe("party targets", UpdatePartyBu
 ----------------------------------------------------------------------
 local plateBadges = {}   -- nameplate frame -> badge
 
+local plateDbg = {}
+
 local function PlateBadge(plate)
     local b = plateBadges[plate]
     if b then return b end
-    local ok = pcall(function()
+    -- Parent to the nameplate so it moves, scales and hides with it; if the
+    -- game refuses, sit on UIParent and only anchor to the nameplate.
+    local ok, err = pcall(function()
         b = CreateFrame("Frame", nil, plate)
         b:SetSize(20, 20)
         b:SetPoint("LEFT", plate, "RIGHT", -2, 0)
     end)
-    if not ok or not b then return nil end
+    if not ok then
+        plateDbg.parentErr = tostring(err)
+        b = nil
+        ok, err = pcall(function()
+            b = CreateFrame("Frame", nil, UIParent)
+            b:SetSize(20, 20)
+            b:SetPoint("LEFT", plate, "RIGHT", -2, 0)
+        end)
+        if not ok then plateDbg.anchorErr = tostring(err) return nil end
+        b.loose = true
+    end
     b:SetFrameStrata("HIGH")
     b.bg = b:CreateTexture(nil, "ARTWORK")
     b.bg:SetAllPoints()
@@ -1083,31 +1097,46 @@ end
 
 local function UpdatePlateCounts()
     for _, b in pairs(plateBadges) do b.used = false end
+    plateDbg.enemies, plateDbg.targeted, plateDbg.noPlate, plateDbg.shown = 0, 0, 0, 0
     if db.enabled and db.plateCount and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-        local members = GroupMembers()
-        for i = 1, 40 do
-            local unit = "nameplate" .. i
-            if UnitExists(unit) then
-                local isPlayer, faction = UnitIsPlayer(unit), UnitFactionGroup(unit)
-                if Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction then
-                    local n = 0
-                    for _, m in ipairs(members) do
-                        if SameUnit(m .. "target", unit) then n = n + 1 end
-                    end
-                    if n > 0 then
-                        local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
-                        local b = ok and plate and PlateBadge(plate)
+        -- what each of us is targeting, by GUID (UnitIsUnit can be hidden)
+        local targets = {}
+        for _, m in ipairs(GroupMembers()) do
+            local tu = (m == "player") and "target" or (m .. "target")
+            local g = UnitGUID(tu)
+            if Usable(g) then targets[#targets + 1] = { unit = tu, guid = g } end
+        end
+        -- enemy players are the ones the scanner tracks by nameplate
+        for guid, e in pairs(seen) do
+            local unit = e.unit
+            local ug = unit and UnitGUID(unit)
+            if unit and not e.fake and UnitExists(unit) and (not Usable(ug) or ug == guid) then
+                plateDbg.enemies = plateDbg.enemies + 1
+                local n = 0
+                for _, t in ipairs(targets) do
+                    if t.guid == guid or SameUnit(t.unit, unit) then n = n + 1 end
+                end
+                if n > 0 then
+                    plateDbg.targeted = plateDbg.targeted + 1
+                    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+                    if not ok or not plate then
+                        plateDbg.noPlate = plateDbg.noPlate + 1
+                    else
+                        local b = PlateBadge(plate)
                         if b then
                             b.text:SetText(n)
                             b.used = true
                             b:Show()
+                            plateDbg.shown = plateDbg.shown + 1
                         end
                     end
                 end
             end
         end
     end
-    for _, b in pairs(plateBadges) do if not b.used then b:Hide() end end
+    for _, b in pairs(plateBadges) do
+        if not b.used then b:Hide() end
+    end
 end
 C_Timer.NewTicker(0.2, function() if db then Safe("nameplate counts", UpdatePlateCounts) end end)
 
@@ -1474,6 +1503,10 @@ RunDebug = function()
         Print(("nameplates=%d nearby=%d nameplateShowEnemies=%s nameplateRange=%s bar=%s"):format(
             plates, #NearbyList(), tostring(GetCVar("nameplateShowEnemies")),
             tostring(GetCVar("nameplateMaxDistance")), tostring(bar:IsShown())))
+        Print(("plate numbers: option=%s enemies=%s targeted=%s noPlate=%s shown=%s parentErr=%s anchorErr=%s"):format(
+            tostring(db.plateCount), tostring(plateDbg.enemies), tostring(plateDbg.targeted),
+            tostring(plateDbg.noPlate), tostring(plateDbg.shown),
+            tostring(plateDbg.parentErr), tostring(plateDbg.anchorErr)))
     end)
 end
 

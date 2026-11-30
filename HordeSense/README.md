@@ -24,7 +24,7 @@ Sightings expire after 10 seconds. Both sending and showing can be turned off in
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, choose its size, reset its position, or fire a test alert. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, choose its size and icon, reset its position, or fire a test alert. Drag the counter to move it.
 
 ## Commands
 

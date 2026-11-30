@@ -23,6 +23,7 @@ local DEFAULTS = {
     locked = false,         -- bar can't be dragged
     scale = 1,              -- counter size (mouse wheel over it)
     partyTargets = true,    -- clickable buttons for party members' targets
+    icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
     share = true,           -- send my sightings to guild/group HordeSense users
     showShared = true,      -- show sightings from guild/group HordeSense users
 }
@@ -232,14 +233,27 @@ bar:SetScript("OnEnter", function(self)
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
--- Simple on purpose: a banner and a number. Red when Horde are near, green
+local ICONS = {
+    logo = "Interface\\AddOns\\HordeSense\\Icon",
+    skull = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull",
+    eye = "Interface\\Icons\\Ability_EyeOfTheOwl",
+    swords = "Interface\\Icons\\Ability_DualWield",
+}
+local function IconPath()
+    if db.icon == "banner" or not ICONS[db.icon] then
+        return db.faction == "Alliance" and "Interface\\Icons\\INV_BannerPVP_02" or "Interface\\Icons\\INV_BannerPVP_01"
+    end
+    return ICONS[db.icon]
+end
+
+-- Simple on purpose: an icon and a number. Red when Horde are near, green
 -- when not, a small orange "+N" for guild sightings. Names are in the
 -- tooltip.
 local function UpdateBar()
     if not db or not db.enabled then bar:Hide() return end
     bar:Show()
     local n, far = #NearbyList(), RemoteNames()
-    icon:SetTexture(db.faction == "Alliance" and "Interface\\Icons\\INV_BannerPVP_02" or "Interface\\Icons\\INV_BannerPVP_01")
+    icon:SetTexture(IconPath())
     icon:SetDesaturated(n == 0)
     if n > 0 then
         bg:SetColorTexture(0.6, 0.05, 0.05, 0.85)
@@ -752,43 +766,59 @@ local function Button(text, width, anchor, x, y, onClick)
     return b
 end
 
--- Size dropdown (the game's modern dropdown, or a click-to-cycle button on
--- clients without it, the same way Herbsense does it)
-local SIZES = { { 0.8, "Small" }, { 1, "Normal" }, { 1.3, "Large" }, { 1.7, "Extra large" } }
-local function SizeName(v)
-    for _, c in ipairs(SIZES) do if math.abs(c[1] - (v or 1)) < 0.01 then return c[2] end end
-    return "Normal"
-end
-local sizeLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-sizeLabel:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 2, -182)
-sizeLabel:SetText("Counter size")
-local refreshSize
-local okDD, dd = pcall(CreateFrame, "DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-if okDD and dd and dd.SetupMenu and pcall(dd.SetupMenu, dd, function(_, root)
-        for _, c in ipairs(SIZES) do
-            root:CreateRadio(c[2], function(v) return math.abs((db and db.scale or 1) - v) < 0.01 end,
-                function(v) SetSize(v) end, c[1])
-        end
-    end) then
-    dd:SetPoint("LEFT", sizeLabel, "RIGHT", 12, 0)
-    dd:SetWidth(150)
-    refreshSize = function() if dd.GenerateMenu then dd:GenerateMenu() end end
-else
+-- Dropdowns: the game's modern dropdown, or a click-to-cycle button on
+-- clients without it (the same way Herbsense does it).
+local refreshers = {}
+local function Dropdown(text, y, choices, get, set)
+    local lbl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    lbl:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 2, y)
+    lbl:SetText(text)
+    local function NameOf(v)
+        for _, c in ipairs(choices) do if c[1] == v then return c[2] end end
+        return choices[1][2]
+    end
+    local okDD, dd = pcall(CreateFrame, "DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+    if okDD and dd and dd.SetupMenu and pcall(dd.SetupMenu, dd, function(_, root)
+            for _, c in ipairs(choices) do
+                root:CreateRadio(c[2], function(v) return get() == v end, function(v) set(v) end, c[1])
+            end
+        end) then
+        dd:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 120, y + 4)
+        dd:SetWidth(170)
+        refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
+        return
+    end
     if okDD and dd then dd:Hide() end
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    b:SetSize(150, 22)
-    b:SetPoint("LEFT", sizeLabel, "RIGHT", 12, 0)
+    b:SetSize(170, 22)
+    b:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 120, y + 4)
     b:SetScript("OnClick", function(self)
         local i = 1
-        for n, c in ipairs(SIZES) do if math.abs(c[1] - (db.scale or 1)) < 0.01 then i = n end end
-        i = i % #SIZES + 1
-        SetSize(SIZES[i][1])
-        self:SetText(SIZES[i][2])
+        for n, c in ipairs(choices) do if c[1] == get() then i = n end end
+        i = i % #choices + 1
+        set(choices[i][1])
+        self:SetText(choices[i][2])
     end)
-    refreshSize = function() b:SetText(SizeName(db.scale)) end
+    refreshers[#refreshers + 1] = function() b:SetText(NameOf(get())) end
 end
 
-local testButton = Button("Test alert", 140, subtitle, 0, -216, function() RunTest() end)
+local SIZES = { { 0.8, "Small" }, { 1, "Normal" }, { 1.3, "Large" }, { 1.7, "Extra large" } }
+Dropdown("Counter size", -182, SIZES,
+    function()
+        for _, c in ipairs(SIZES) do if math.abs(c[1] - (db.scale or 1)) < 0.01 then return c[1] end end
+        return 1
+    end,
+    function(v) SetSize(v) end)
+
+local ICON_CHOICES = {
+    { "logo", "HordeSense logo" }, { "banner", "Faction banner" }, { "skull", "Skull" },
+    { "eye", "Eye" }, { "swords", "Crossed swords" },
+}
+Dropdown("Counter icon", -216, ICON_CHOICES,
+    function() return db.icon end,
+    function(v) db.icon = v end)
+
+local testButton = Button("Test alert", 140, subtitle, 0, -252, function() RunTest() end)
 
 Button("Reset position", 140, testButton, 0, -10, function()
     if InCombatLockdown() then return end
@@ -806,7 +836,7 @@ panel:SetScript("OnShow", function()
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
-    if refreshSize then refreshSize() end
+    for _, f in ipairs(refreshers) do f() end
 end)
 
 local settingsCategory

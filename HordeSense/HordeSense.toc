@@ -1,0 +1,10 @@
+## Interface: 11507, 11508, 11600
+## Title: HordeSense
+## Notes: Alerts you with a red minimap marker and a sound when a Horde player is nearby.
+## Author: aydinfurkan
+## Version: @project-version@
+## SavedVariables: HordeSenseDB
+## X-Curse-Project-ID: 0
+## X-License: MIT
+
+HordeSense.lua

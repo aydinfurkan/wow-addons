@@ -1,0 +1,5 @@
+package-as: HordeSense
+
+ignore:
+  - README.md
+  - .github

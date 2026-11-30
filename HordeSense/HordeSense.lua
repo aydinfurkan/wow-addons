@@ -428,10 +428,20 @@ local function ApplyScale()
     if PlacePartyFrame then PlacePartyFrame() end
 end
 
+-- A frame's position is stored in its own scaled units, so changing the
+-- scale alone would slide it across the screen. Keep the top centre of the
+-- counter on the same screen spot instead.
 local function SetSize(scale)
     if not db or InCombatLockdown() then return end
+    local old = bar:GetScale() or 1
+    local cx, top = bar:GetCenter(), bar:GetTop()
     db.scale = scale
+    if cx and top then
+        bar:ClearAllPoints()
+        bar:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx * old / scale, top * old / scale)
+    end
     ApplyScale()
+    if cx and top then SaveBarPosition() end
 end
 
 ----------------------------------------------------------------------

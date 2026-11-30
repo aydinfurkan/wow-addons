@@ -244,18 +244,21 @@ bar:SetScript("OnEnter", function(self)
             if d.class then parts[#parts + 1] = d.class end
             GameTooltip:AddDoubleLine(d.full or p.name, table.concat(parts, " "),
                 1, 1, 1, c and c.r or 0.8, c and c.g or 0.8, c and c.b or 0.8)
-            if d.guild then GameTooltip:AddLine("  <" .. d.guild .. ">", 0.25, 1, 0.25) end
         else
             GameTooltip:AddLine(p.name, 1, 1, 1)
         end
     end
-    local shared = RemoteList()
-    if #shared > 0 then
+    -- guild/group sightings, leaving out players I can see myself
+    local mine, lines = MyNames(), {}
+    for _, r in ipairs(RemoteList()) do
+        local names = {}
+        for _, nm in ipairs(r.names) do if not mine[nm] then names[#names + 1] = nm end end
+        if #names > 0 then lines[#lines + 1] = ("%s  (seen by %s)"):format(table.concat(names, ", "), r.sender) end
+    end
+    if #lines > 0 then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Spotted by your guild/group:", 1, 0.6, 0.2)
-        for _, r in ipairs(shared) do
-            GameTooltip:AddLine(("%s  (seen by %s)"):format(table.concat(r.names, ", "), r.sender), 1, 0.85, 0.6, true)
-        end
+        for _, l in ipairs(lines) do GameTooltip:AddLine(l, 1, 0.85, 0.6, true) end
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)

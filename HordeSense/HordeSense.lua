@@ -345,7 +345,7 @@ local CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASS
 -- itself is a soft health bar.
 local function MakeRow(r)
     animRows[#animRows + 1] = r
-    r.fadeAt, r.fadeOutAt, r.lowPulse = false, false, false
+    r.fadeAt, r.fadeOutAt, r.lowPulse, r.slide = false, false, false, 0
     if r.HasScript and r:HasScript("PostClick") then r:HookScript("PostClick", ClickReport) end
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
@@ -538,7 +538,7 @@ end
 local rows = {}   -- plain rows for players seen during combat
 local clickShown = 0
 -- Players who just left keep their row for a moment while it fades out.
-local shownBefore, leaving = {}, {}
+local shownBefore, leaving, appearAt = {}, {}, {}
 local FADE_OUT = 0.5
 
 local function LayoutRoster(list)
@@ -558,6 +558,14 @@ local function LayoutRoster(list)
             if not present[name] and not leaving[name] then leaving[name] = { p = old.p, i = old.i, t = now } end
         end
     end
+    -- the fade-in belongs to the player, not the row: rows get reused
+    -- when the list re-sorts, which must not replay the animation
+    for _, p in ipairs(rest) do
+        if not shownBefore[p.name] and not leaving[p.name] then appearAt[p.name] = now end
+    end
+    for name in pairs(appearAt) do
+        if not present[name] and now - appearAt[name] > 1 then appearAt[name] = nil end
+    end
     shownBefore = {}
     for i, p in ipairs(rest) do shownBefore[p.name] = { p = p, i = i } end
     for name, l in pairs(leaving) do
@@ -573,13 +581,8 @@ local function LayoutRoster(list)
 
     local function Style(r, p)
         local d = p.details or {}
-        if p.leavingAt then
-            r.fadeOutAt = p.leavingAt
-        elseif r.fadeOutAt then
-            r.fadeOutAt = false
-            r:SetAlpha(1)
-        end
-        if r.who ~= p.name then r.who = p.name r.fadeAt = GetTime() end
+        r.fadeOutAt = p.leavingAt or false
+        r.fadeAt = (not p.leavingAt) and appearAt[p.name] or false
         StyleRow(r, 0, d.level, p.name, d.color, d.classTag, HealthPct(p.unit), true, p.dead)
     end
 
@@ -811,19 +814,21 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     local pulse = 0.5 + 0.5 * math.sin(now * 12)
     for _, r in ipairs(animRows) do
         if r:IsShown() then
-            if r.fadeAt and not (db and db.fadeIn) then r.fadeAt = false r:SetAlpha(1) end
-            if r.fadeOutAt then
-                r:SetAlpha(math.max(0, 1 - (now - r.fadeOutAt) / FADE_OUT))
-            elseif r.fadeAt and not r:IsProtected() then
-                -- fade in over half a second while sliding in from the left
-                local a = (now - r.fadeAt) / 0.5
-                if a < 1 then
-                    r:SetAlpha(a)
-                    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5 - 25 * (1 - a), 0)
-                else
-                    r:SetAlpha(1)
-                    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5, 0)
-                    r.fadeAt = false
+            if not r:IsProtected() then
+                -- fade in over half a second while sliding in from the
+                -- left; fade out over FADE_OUT when the player leaves
+                local a, slide = 1, 0
+                local on = db and db.fadeIn
+                if on and r.fadeOutAt then
+                    a = math.max(0, 1 - (now - r.fadeOutAt) / FADE_OUT)
+                elseif on and r.fadeAt and now - r.fadeAt < 0.5 then
+                    local k = (now - r.fadeAt) / 0.5
+                    a, slide = k, 25 * (1 - k)
+                end
+                r:SetAlpha(a)
+                if slide ~= (r.slide or 0) then
+                    r.slide = slide
+                    r.text:SetPoint("LEFT", r.cls, "RIGHT", 5 - slide, 0)
                 end
             end
             if r.lowPulse and db and db.lowPulse then

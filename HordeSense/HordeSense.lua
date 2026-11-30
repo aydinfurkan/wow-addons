@@ -206,6 +206,17 @@ local function CheckUnit(unit, isPlate)
     Alert(guid, Usable(name) and name or "?", isPlate and unit or nil)
 end
 
+-- Rescan every nameplate a few times a second, so a Horde player is never
+-- missed because an event fired before we were ready (or not at all).
+local function ScanPlates()
+    if not db or not db.enabled then return end
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        if UnitExists(unit) then CheckUnit(unit, true) end
+    end
+end
+C_Timer.NewTicker(0.25, ScanPlates)
+
 HS:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
@@ -351,6 +362,19 @@ SlashCmdList.HORDESENSE = function(msg)
             Usable(facing) and ("%.2f"):format(facing) or "unavailable",
             tostring(GetCVar("rotateMinimap")), tostring(GetCVar("nameplateShowEnemies")),
             tostring(GetCVar("nameplateMaxDistance"))))
+        local plates = 0
+        for i = 1, 40 do if UnitExists("nameplate" .. i) then plates = plates + 1 end end
+        local tf, tg = UnitFactionGroup("target"), UnitGUID("target")
+        local tplate
+        for i = 1, 40 do
+            local g = UnitGUID("nameplate" .. i)
+            if Usable(g) and Usable(tg) and g == tg then tplate = "nameplate" .. i end
+        end
+        Print(("nameplates=%d target: player=%s faction=%s guid=%s plate=%s bearing=%s"):format(
+            plates, tostring(UnitIsPlayer("target")),
+            tf == nil and "none" or (Usable(tf) and tf or "secret"),
+            tg == nil and "none" or (Usable(tg) and "ok" or "secret"),
+            tostring(tplate), tplate and tostring(NameplateBearing(tplate)) or "-"))
         Print(("tracked=%d onScreen=%d dotsShown=%d overlayShown=%s minimap=%dx%d"):format(
             count, onScreen, shown, tostring(overlay:IsVisible()),
             Minimap:GetWidth() or 0, Minimap:GetHeight() or 0))

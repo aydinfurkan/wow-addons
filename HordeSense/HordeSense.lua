@@ -34,8 +34,8 @@ local DEFAULTS = {
     pop = true,             -- number pops when the count goes up
     fadeIn = true,          -- new rows slide and fade in
     lowPulse = true,        -- rows pulse when that enemy is under 25% health            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
-    share = true,           -- send my sightings to guild/group HordeSense users
-    showShared = true,      -- show sightings from guild/group HordeSense users
+    share = true,           -- send my sightings to group HordeSense users
+    showShared = true,      -- show sightings from group HordeSense users
 }
 
 local db
@@ -121,7 +121,12 @@ local function NearbyList()
         local live = false
         if e.unit then
             local g = Safe("nameplate guid", UnitGUID, e.unit)
-            if Usable(g) and g == guid then
+            -- The GUID can come back hidden (e.g. in combat). Then trust the
+            -- nameplate events: this token still belongs to this player until
+            -- NAME_PLATE_UNIT_REMOVED. Dropping them here made players I see
+            -- myself turn into guild/party sightings.
+            if (Usable(g) and g == guid)
+                or (not Usable(g) and HS.plateOwner[e.unit] == guid and UnitExists(e.unit)) then
                 live = true
                 e.last = now
             else
@@ -130,7 +135,7 @@ local function NearbyList()
         end
         if live or e.fake or now - (e.lastTarget or 0) <= GRACE then
             list[#list + 1] = { name = e.name or "?", details = e.details, live = live or e.fake, last = e.last or 0,
-                guid = guid, unit = live and e.unit or nil, dead = live and IsDead(e.unit) or false }
+                guid = guid, unit = live and e.unit or nil, dead = live and IsDead(e.unit) or false, fake = e.fake }
         end
     end
     table.sort(list, ByLiveThenRecent)
@@ -138,19 +143,29 @@ local function NearbyList()
 end
 
 ----------------------------------------------------------------------
--- Sightings shared by guild/group members running HordeSense
+-- Sightings shared by party/raid members running HordeSense
 ----------------------------------------------------------------------
 local remote = {}       -- sender -> { map, x, y, names = {...}, stats = { name -> {level, hp} }, t }
 local REMOTE_TTL = 10   -- seconds a shared sighting stays
+HS.mineAt = {}         -- name -> last time I saw them myself
 
 local function ByNewest(a, b) return a.t > b.t end
 local NO_REMOTE = {}
-local function RemoteList()
+-- Only sightings on my own map count as near (the number, +N and rows);
+-- anyMap also returns the others, for the tooltip. When my map can't be
+-- read (some instances), every sighting counts.
+local function RemoteList(anyMap)
     if not db or not db.showShared or not next(remote) then return NO_REMOTE end
     local now, list = GetTime(), {}
+    local myMap = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if not Usable(myMap) then myMap = nil end
     for sender, r in pairs(remote) do
         if now - r.t <= REMOTE_TTL then
-            list[#list + 1] = { sender = sender, map = r.map, x = r.x, y = r.y, names = r.names, stats = r.stats, t = r.t, src = r.src }
+            local here = not myMap or r.map == myMap
+            if here or anyMap then
+                list[#list + 1] = { sender = sender, map = r.map, x = r.x, y = r.y, names = r.names, stats = r.stats,
+                    t = r.t, src = r.src, here = here }
+            end
         else
             remote[sender] = nil
         end
@@ -179,12 +194,32 @@ function HS.SharedLabel(r, name)
 end
 
 -- Names I can already see myself: they're in my own count, so they
--- don't go in the guild "+N" (or get a guild marker).
+-- don't go in the group "+N" (or get a marker).
 local function MyNames()
     local mine, now = {}, GetTime()
     for _, e in pairs(seen) do
         if e.unit or e.fake or (e.lastTarget and now - e.lastTarget <= 0.5) then
-            if e.name then mine[e.name] = true end
+            if e.name then mine[e.name] = true HS.mineAt[e.name] = now end
+        end
+    end
+    -- A player I just lost sight of stays "mine" until a group report
+    -- arrives that was sent after that. An older report is the same sighting
+    -- I already had (the sender's next message, within 2-4 seconds, drops or
+    -- confirms them), so it must not pop up as a new orange "P" row.
+    for nm, t in pairs(HS.mineAt) do
+        if not mine[nm] then
+            if now - t > REMOTE_TTL then
+                HS.mineAt[nm] = nil
+            else
+                local fresh = false
+                for _, r in pairs(remote) do
+                    if r.t > t + 0.5 then
+                        for _, n in ipairs(r.names) do if n == nm then fresh = true break end end
+                        if fresh then break end
+                    end
+                end
+                if not fresh then mine[nm] = true end
+            end
         end
     end
     return mine
@@ -195,13 +230,14 @@ local function RemoteNames()
     local count, seenName = 0, MyNames()
     for _, r in ipairs(RemoteList()) do
         for _, n in ipairs(r.names) do
-            if not seenName[n] then seenName[n] = true count = count + 1 end
+            local st = r.stats and r.stats[n]
+            if not seenName[n] and not (st and st.hp == 0) then seenName[n] = true count = count + 1 end
         end
     end
     return count
 end
 
--- Guild/group sightings that count in the main number: alive (not shared
+-- Group sightings that count in the main number: alive (not shared
 -- as dead) and not already in my own count. Those with a known level are
 -- also added to the list the number's colour is picked from.
 function HS.AddShared(list)
@@ -297,7 +333,7 @@ bar:SetScript("OnClick", function() OpenSettings() end)
 bar:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     local list = NearbyList()
-    GameTooltip:AddLine(("%s players near you: %d"):format(db.faction, #list), 1, 0.3, 0.3)
+    GameTooltip:AddLine(("%s players near you: %d"):format(db.faction, lastAlive), 1, 0.3, 0.3)
     for _, p in ipairs(list) do
         local d = p.details
         if d then
@@ -312,19 +348,19 @@ bar:SetScript("OnEnter", function(self)
             GameTooltip:AddLine(p.name, 1, 1, 1)
         end
     end
-    -- guild/group sightings, leaving out players I can see myself
+    -- group sightings, leaving out players I can see myself
     local mine, lines = MyNames(), {}
-    for _, r in ipairs(RemoteList()) do
+    for _, r in ipairs(RemoteList(true)) do
         local names = {}
         for _, nm in ipairs(r.names) do if not mine[nm] then names[#names + 1] = HS.SharedLabel(r, nm) end end
         if #names > 0 then
-            lines[#lines + 1] = ("%s  (seen by %s, %s)"):format(table.concat(names, ", "), r.sender,
-                r.src == "P" and "group" or "guild")
+            lines[#lines + 1] = ("%s  (seen by %s%s)"):format(table.concat(names, ", "), r.sender,
+                r.here and "" or ", another zone: not counted")
         end
     end
     if #lines > 0 then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Spotted by your guild/group:", 1, 0.6, 0.2)
+        GameTooltip:AddLine("Spotted by your group:", 1, 0.6, 0.2)
         for _, l in ipairs(lines) do GameTooltip:AddLine(l, 1, 0.85, 0.6, true) end
     end
     if db.showShared and HS.UserList then
@@ -334,7 +370,7 @@ bar:SetScript("OnEnter", function(self)
             GameTooltip:AddLine(("Sharing with you (%d): %s"):format(#users, table.concat(users, ", ")),
                 0.6, 1, 0.6, true)
         else
-            GameTooltip:AddLine("Nobody in your guild/group is sharing with you yet", 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine("Nobody in your group is sharing with you yet", 0.6, 0.6, 0.6, true)
         end
     end
     GameTooltip:AddLine(" ")
@@ -462,7 +498,7 @@ local function MakeRow(r)
     r.right = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     r.right:SetPoint("RIGHT", -6, 0)
     r.right:SetJustifyH("RIGHT")
-    -- "P"/"G" tag on rows that come from a party or guild member
+    -- "P" tag on rows that come from a party/raid member
     r.src = r:CreateTexture(nil, "OVERLAY")
     r.src:SetSize(14, 14)
     r.src:SetPoint("RIGHT", r.right, "LEFT", -5, 0)
@@ -534,13 +570,14 @@ end
 -- directly. Used only when HealthPct can't read the numbers.
 function HS.LiveHealth(r, unit, pct, dead)
     if pct or dead or not unit then
-        if r.hp and r.hp:IsShown() then r.hp:Hide() end
+        if r.hp and r.hp:IsShown() then r.hp:Hide() r.fill:Show() end
         return
     end
     if not r.hp then
         r.hp = CreateFrame("StatusBar", nil, r)
         r.hp:SetAllPoints()
-        r.hp:SetFrameLevel(r:GetFrameLevel())
+        -- one level below the row, so the name, icon and level draw on top
+        r.hp:SetFrameLevel(math.max(0, r:GetFrameLevel() - 1))
         r.hp:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
         r.hp:SetStatusBarColor(0.8, 0.2, 0.14, 0.5)
     end
@@ -549,6 +586,8 @@ function HS.LiveHealth(r, unit, pct, dead)
         r.hp:SetValue(UnitHealth(unit))
     end)
     r.hp:SetShown(ok)
+    -- the normal fill would draw full width under it (no number to size it)
+    r.fill:SetShown(not ok)
 end
 local detail = CreateFrame("Frame", nil, bar)
 detail:SetPoint("TOP", bar, "BOTTOM", 0, -3)
@@ -791,7 +830,7 @@ local function LayoutRoster(list)
         end
     end
 
-    -- guild/group sightings ("+N") get a row too, after the ones I see
+    -- group sightings ("+N") get a row too, after the ones I see
     -- myself, with an orange name and whatever level/health was shared
     local mine = MyNames()
     for _, sr in ipairs(RemoteList()) do
@@ -858,7 +897,7 @@ end
 
 -- Box types: 1 icon and number; 2 adds level chips; 3 adds a roster of
 -- levels and classes, plus the clickable target rows. Red when Horde are
--- near, green when not, a small orange "+N" for guild sightings.
+-- near, green when not, a small orange "+N" for group sightings.
 -- last sizes and icon set, so unchanged ones aren't set again every update
 local shownIcon, iconGrey = false, nil
 local detailW, detailH, detailBelow, backW, backH, barWidth
@@ -869,7 +908,7 @@ local function UpdateBar()
     local total, far = #list, RemoteNames()
     local n = 0
     for _, p in ipairs(list) do if not p.dead then n = n + 1 end end
-    -- what my guild/group sees counts too ("+N" says how many of them)
+    -- what my group sees counts too ("+N" says how many of them)
     local threat = {}
     for i, p in ipairs(list) do threat[i] = p end
     n = n + HS.AddShared(threat)
@@ -1154,6 +1193,21 @@ for i = 1, 5 do
     partyButtons[i] = b
 end
 
+-- Target rows only show a tooltip, so clicks always go through them to
+-- the world (an invisible row could otherwise eat clicks in combat, when
+-- its mouse can't be switched off). Hover is switched out of combat only.
+function HS.RowMouse(b, on)
+    if b.SetMouseMotionEnabled then
+        if b:IsMouseMotionEnabled() ~= on then b:SetMouseMotionEnabled(on) end
+        if b:IsMouseClickEnabled() then b:SetMouseClickEnabled(false) end
+    elseif b:IsMouseEnabled() ~= on then
+        b:EnableMouse(on)
+    end
+end
+if not InCombatLockdown() then
+    for _, b in ipairs(partyButtons) do HS.RowMouse(b, true) end
+end
+
 local function ApplyPartyDrivers()
     if InCombatLockdown() or not RegisterStateDriver then return end
     for i, b in ipairs(partyButtons) do
@@ -1229,15 +1283,24 @@ local function UpdatePartyButtons()
     wipe(first)
     wipe(shown)
     local fight = InCombatLockdown()
+    -- turned off (in combat the state drivers can't be removed yet): keep
+    -- the rows invisible until they are
+    if not db.enabled or not db.partyTargets or db.boxType == 1 then
+        for _, b in ipairs(partyButtons) do if b:IsShown() then b:SetAlpha(0) end end
+        wipe(targetedGUIDs)
+        wipe(targetedNames)
+        partyRowsShown = 0
+        return
+    end
     for _, b in ipairs(partyButtons) do
         if b:IsShown() then
             b.filtered = not HS.IsHordeOrPet(b.unit)
             if not b.filtered then
                 shown[#shown + 1] = b
-                if not fight and not b:IsMouseEnabled() then b:EnableMouse(true) end
+                if not fight then HS.RowMouse(b, true) end
             else
                 b:SetAlpha(0)
-                if not fight and b:IsMouseEnabled() then b:EnableMouse(false) end
+                if not fight then HS.RowMouse(b, false) end
             end
         end
     end
@@ -1271,7 +1334,7 @@ local function UpdatePartyButtons()
         local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
         local pct = HealthPct(b.unit)
         StyleRow(b, b.count, level, Usable(name) and name or "?", c,
-            (isPlayer and Usable(classTag)) and classTag or nil, pct, enemy)
+            (Usable(isPlayer) and isPlayer and Usable(classTag)) and classTag or nil, pct, enemy)
         HS.LiveHealth(b, b.unit, pct, false)
         -- the same enemy targeted twice shows once, with a count of 2
         b:SetAlpha(first[b] == b and 1 or 0)
@@ -1486,7 +1549,8 @@ end
 ----------------------------------------------------------------------
 -- Detection
 ----------------------------------------------------------------------
-local plateOwner = {}   -- nameplate token -> guid, so a removed plate is found at once
+HS.plateOwner = {}   -- nameplate token -> guid, so a removed plate is found at once
+local plateOwner = HS.plateOwner
 local pendingSounds, SOUND_GAP = 0, 0.45
 -- Queued sounds play one after another, SOUND_GAP apart. The timer only
 -- runs while something is queued.
@@ -1521,7 +1585,10 @@ local function Alert(guid, name, unit)
         e = {}
         seen[guid] = e
     end
-    e.name = name or e.name
+    -- keep a real name: a later read can come back hidden ("?"), and then
+    -- the same player shared by the group (with the real name) no longer
+    -- matches mine and shows twice, once as a party sighting
+    if (name and name ~= "?") or not e.name then e.name = name or "?" end
     e.last = now
     if unit then e.unit = unit plateOwner[unit] = guid else e.lastTarget = now end
 
@@ -1545,8 +1612,11 @@ local function CheckUnit(unit, isPlate)
     Alert(guid, Usable(name) and name or "?", isPlate and unit or nil)
     -- details for the tooltip: full name with surname/title, level, race,
     -- class and guild (whatever the game hands out)
+    -- read again while level or class is still unknown (the game can hide
+    -- them, e.g. in combat), keeping whatever was read before
     local e = seen[guid]
-    if e and not e.details then
+    if e and not (e.details and e.details.level and e.details.classTag) then
+        local old = e.details or NO_DETAILS
         local function Get(f, ...)
             if not f then return end
             local ok, a, b, c = pcall(f, ...)
@@ -1558,6 +1628,8 @@ local function CheckUnit(unit, isPlate)
         local class = Get(UnitClass, unit)
         local guild = Get(GetGuildInfo, unit)
         local _, classTag = Get(UnitClass, unit)
+        full, level, race = full or old.full, level or old.level, race or old.race
+        class, guild, classTag = class or old.class, guild or old.guild, classTag or old.classTag
         if full or level or race or class or guild then
             e.details = {
                 full = full, level = level, race = race, class = class, guild = guild,
@@ -1590,7 +1662,7 @@ local function ScanPlates()
             -- nothing more: the counter keeps it fresh through its GUID
             local g = UnitGUID(unit)
             local e = Usable(g) and seen[g]
-            if not (e and e.unit == unit and e.details) then
+            if not (e and e.unit == unit and e.details and e.details.level and e.details.classTag) then
                 Safe("nameplate scan", CheckUnit, unit, true)
             end
         end
@@ -1607,6 +1679,10 @@ local function ScanPlates()
             if UnitExists(unit) then Safe("party target", CheckUnit, unit) end
         end
     end
+    -- my own target too: it was read only when it changed, so a target
+    -- without a nameplate dropped out after half a second (and then showed
+    -- up as a party sighting when someone in the group could see it)
+    if UnitExists("target") then Safe("target", CheckUnit, "target") end
     if UnitExists("focus") then Safe("focus", CheckUnit, "focus") end
     if UnitExists("targettarget") then Safe("target's target", CheckUnit, "targettarget") end
 end
@@ -1674,10 +1750,10 @@ HS:RegisterEvent("CHAT_MSG_ADDON")
 HS:RegisterEvent("PLAYER_LEVEL_UP")
 
 ----------------------------------------------------------------------
--- Guild/group spotting
+-- Group spotting
 -- Addons may read *your own* map position. So every HordeSense user sends
--- "I see these Horde players, and I'm standing here" to their guild and
--- group, and everyone else shows a marker at that spot.
+-- "I see these Horde players, and I'm standing here" to their party/raid,
+-- and everyone else in the group shows a marker at that spot.
 ----------------------------------------------------------------------
 local PREFIX = "HordeSense"
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
@@ -1695,30 +1771,22 @@ local function MyPosition()
     return map, x, y
 end
 
--- Is anyone in my group outside my guild? If not, the guild message
--- already reaches all of them and a group copy would only be a duplicate.
-local function GroupHasOutsiders()
-    if not UnitIsInMyGuild then return true end
-    local raid = IsInRaid and IsInRaid()
-    for i = 1, raid and 40 or 4 do
-        local u = raid and ("raid" .. i) or ("party" .. i)
-        if UnitExists(u) and not UnitIsUnit(u, "player") then
-            local ok, mine = pcall(UnitIsInMyGuild, u)
-            if not (ok and Usable(mine) and mine) then return true end
-        end
-    end
-    return false
-end
-
+-- Sightings go to my party/raid only (not the guild): one copy per
+-- update, which lets updates go out every second within the game's
+-- addon message limit.
 local function Send(msg)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
-    if not send then return end
-    local guild = IsInGuild and IsInGuild()
-    if guild then send(PREFIX, msg, "GUILD") end
-    local grouped = IsInGroup and IsInGroup()
-    if grouped and (not guild or GroupHasOutsiders()) then
-        send(PREFIX, msg, (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+    if not send or not IsInGroup then return end
+    -- a battleground group is an "instance" group: it takes INSTANCE_CHAT,
+    -- not PARTY/RAID (clients without the categories have one group)
+    local HOME, INST = LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE
+    local home
+    if HOME then home = IsInGroup(HOME) else home = IsInGroup() end
+    if home then
+        local raid = IsInRaid and (HOME and IsInRaid(HOME) or (not HOME and IsInRaid()))
+        pcall(send, PREFIX, msg, raid and "RAID" or "PARTY")
     end
+    if INST and IsInGroup(INST) then pcall(send, PREFIX, msg, "INSTANCE_CHAT") end
 end
 
 local lastSentNames, lastSentAt = "", 0
@@ -1731,7 +1799,8 @@ local function Broadcast()
     if not db or not db.enabled or not db.share then return end
     local players = {}
     for _, p in ipairs(NearbyList()) do
-        if p.live and p.name ~= "Test Orc" then players[#players + 1] = p end
+        -- never share the test players (Test alert) with the group
+        if p.live and not p.fake then players[#players + 1] = p end
     end
     local now = GetTime()
     if #players == 0 then
@@ -1760,17 +1829,17 @@ local function Broadcast()
         stats[#stats + 1] = st
     end
     local body = table.concat(names, ",") .. ";" .. table.concat(stats, ",")
-    -- send when anything changes (at most every 2 seconds), and every 4
+    -- send when anything changes (at most every second), and every 3
     -- seconds while it holds
-    if now - lastSentAt < 2 then return end
-    if body == lastSentNames and now - lastSentAt < 4 then return end
+    if now - lastSentAt < 0.9 then return end
+    if body == lastSentNames and now - lastSentAt < 3 then return end
     Send(head .. body)
     lastSentNames, lastSentAt = body, now
 end
 C_Timer.NewTicker(1, function() Safe("share", Broadcast) end)
 
 -- "hi" every 30 seconds (and on login / group changes), so everyone can
--- see who in the guild and group runs HordeSense. Older clients skip it.
+-- see who in the group runs HordeSense. Older clients skip it.
 HS.users = {}       -- sender -> last heard from
 HS.USER_TTL = 75    -- seconds
 function HS.SayHi()
@@ -1800,13 +1869,16 @@ end)
 local myName
 function HS.OnAddonMessage(prefix, msg, channel, sender)
     if prefix ~= PREFIX or not db or not db.showShared then return end
+    -- only from my group: guild copies (older versions) and whispers are
+    -- ignored
+    if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" then return end
     if not myName then
         local n = UnitName("player")
         myName = Usable(n) and n or nil
     end
     local short = sender and sender:match("^[^-]+") or sender
     if not short or short == myName then return end
-    -- the same message again (a heartbeat, or a guild and group copy):
+    -- the same message again (a heartbeat):
     -- just keep the sighting fresh
     local now = GetTime()
     local old = remote[short]
@@ -1836,11 +1908,9 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
             if lv or hp or cl then info[nm] = { level = lv, hp = hp, classTag = cl } end
         end
     end
-    -- "P" when the sender is in my party/raid, "G" for the rest of the guild
-    local inGroup = (UnitInParty and UnitInParty(short)) or (UnitInRaid and UnitInRaid(short))
-    if channel == "PARTY" or channel == "RAID" then inGroup = true end
+    -- "P": every shared sighting now comes from my party/raid
     remote[short] = { map = map, x = x, y = y, names = list, stats = info, t = GetTime(), msg = msg,
-        src = inGroup and "P" or "G" }
+        src = "P" }
 end
 
 -- Markers on the minimap for shared sightings (placed the way Herbsense
@@ -1973,11 +2043,11 @@ RunTest = function()
     end
 end
 
--- A fake sighting from a guild/group member: an orange "+3", their rows
+-- A fake sighting from a group member: an orange "+3", their rows
 -- and a minimap marker a little north of you, for about 10 seconds.
 -- It goes through the same code as a real message.
 function HS.RunSharedTest()
-    if not db.showShared then Print("turn on showing guild/group sightings first") end
+    if not db.showShared then Print("turn on sharing sightings with my group first") end
     local map, x, y = MyPosition()
     if not map then map, x, y = 0, 0.5, 0.5 end
     local yd = MapYards(map)
@@ -1985,6 +2055,7 @@ function HS.RunSharedTest()
     remote["Test Party Member"] = nil
     HS.OnAddonMessage(PREFIX, ("1;%s;%d;%.4f;%.4f;Test Shaman,Test Hunter,Test Warlock;60:45:S,-1:80:H,58:0:L")
         :format(db.faction, map, x, y), "PARTY", "Test Party Member")
+    HS.users["Test Party Member"] = nil   -- not a real HordeSense user
 end
 
 RunDebug = function()
@@ -2153,7 +2224,7 @@ end)
 AddCheck("plateCount", "Show how many of us target an enemy beside its nameplate", function(v)
     db.plateCount = v
 end)
-AddCheck("share", "Share sightings with my guild and group", function(v)
+AddCheck("share", "Share sightings with my group", function(v)
     db.share = v
     db.showShared = v
 end)
@@ -2258,6 +2329,7 @@ SlashCmdList.HORDESENSE = function(msg)
     local cmd, arg = (msg or ""):lower():match("^(%S*)%s*(.-)$")
     if cmd == "on" or cmd == "off" then
         db.enabled = (cmd == "on")
+        ApplyPartyDrivers()   -- out of combat now, or when combat ends
         Print(db.enabled and "enabled" or "disabled")
     elseif cmd == "chat" then
         db.chat = not db.chat

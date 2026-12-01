@@ -15,7 +15,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - Animations: the panel edge flashes red when a new Horde player shows up, the number pops when the count goes up, new rows fade in, and rows pulse when that enemy is under 25% health.
 - Options: shake the number at +10 (on by default) and a breathing background that pulses in the number's colour (off by default).
 - The number takes the game's level colour (grey, green, yellow, orange, red) of the highest-level enemy near you, and shakes every 5 seconds at +10 or unknown level.
-- With the Full list box, every nearby enemy is a row with a health bar, level, name and class. Enemies you or your party are targeting go on top with a red badge counting how many of you target them (hover for who). The rows can't be clicked to target: WoW Forever blocks addons from targeting enemy players.
+- With the Full list box, every nearby enemy is a row with a health bar, level, name and class. Horde players (and their pets) you or your party are targeting go on top; mobs and NPCs are left out with a red badge counting how many of you target them (hover for who). The rows can't be clicked to target: WoW Forever blocks addons from targeting enemy players.
 - A red number beside an enemy player's nameplate shows how many of you and your group have them targeted (turn it off in the options).
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
@@ -24,14 +24,15 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 
 Addons are allowed to read *your own* map position. So every guild or group member running HordeSense sends the Horde players their nameplates see, together with where they are standing. Everyone else gets:
 
-- a small orange "+N" next to the counter (hover for who saw whom),
+- the players they see added to your counter, with a small orange "+N" saying how many of them came from your guild/group (hover for who saw whom),
+- in the Full list box, a row for each of them with class icon, level, health bar, an orange name and a "P" (party/raid member) or "G" (guildmate) tag,
 - an orange marker on the minimap at the spotter's position, which is within about 40 yards of the Horde player. Markers past the minimap's edge sit on the rim.
 
-Sightings expire after 10 seconds. Both sending and showing can be turned off in the settings.
+Hover the counter to see which guild and group members run HordeSense and are sharing with you. Sightings expire after 10 seconds. Both sending and showing can be turned off in the settings.
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, choose its size and icon, reset its position, or fire a test alert. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, guild sharing on or off, lock the counter, choose its size and icon, reset its position, or fire a test alert or a test guild/group sighting. Drag the counter to move it.
 
 ## Commands
 
@@ -41,6 +42,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs chat` toggles a chat line for each new player
 - `/hs config` opens the settings panel
 - `/hs test` shows a fake alert so you can see how it looks
+- `/hs test party` shows a fake guild/group sighting
 - `/hs faction alliance` (or `horde`) changes which faction to warn about
 
 ## Install

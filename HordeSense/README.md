@@ -34,7 +34,7 @@ Hover the counter to see which group members run HordeSense and are sharing with
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, hide it while no Horde players are nearby (off by default), hide everything in dungeons and raids (on by default), choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
 
 ## Commands
 

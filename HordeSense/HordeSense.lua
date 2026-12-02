@@ -39,9 +39,20 @@ local DEFAULTS = {
     lowPulse = true,        -- rows pulse when that enemy is under 25% health
     share = true,           -- send my sightings to group HordeSense users
     showShared = true,      -- show sightings from group HordeSense users
+    hideEmpty = false,      -- hide the counter while no Horde players are near
+    hideInstance = true,    -- pause HordeSense (counter, list, alerts) in dungeons and raids
 }
 
 local db
+-- on, and not paused for being in a dungeon or raid
+function HS.On()
+    return db and db.enabled and not (db.hideInstance and HS.inDungeon) and true or false
+end
+-- in a dungeon or raid? (checked on every loading screen)
+function HS.CheckInstance()
+    local inside, kind = IsInInstance()
+    HS.inDungeon = inside and (kind == "party" or kind == "raid") or false
+end
 local shakeOn = false
 local shaken = false     -- the number is currently off its spot from a shake
 local labelFont
@@ -952,8 +963,7 @@ end
 local shownIcon, iconGrey = false, nil
 local detailW, detailH, detailBelow, backW, backH, barWidth
 local function UpdateBar()
-    if not db or not db.enabled then bar:Hide() HideClickRows() return end
-    bar:Show()
+    if not HS.On() then bar:Hide() HideClickRows() return end
     local list = NearbyList()
     local total, far = #list, RemoteNames()
     local n = 0
@@ -964,6 +974,12 @@ local function UpdateBar()
     n = n + HS.AddShared(threat)
     if n > lastAlive then popAt = GetTime() end
     lastAlive = n
+    -- "Hide when 0": nobody near, shared or targeted by the group
+    if db.hideEmpty and n == 0 and far == 0 and partyRowsShown == 0 then
+        bar:Hide()
+        return
+    end
+    bar:Show()
     local kind = (db.boxType == 1) and 1 or 3   -- "count and levels" was removed
     local path = IconPath()
     if path ~= shownIcon or (n == 0) ~= iconGrey then
@@ -1089,7 +1105,7 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     -- something about it actually changes)
     local pulse = 0.5 + 0.5 * math.sin(now * 12)
     local on, pulseOn = db and db.fadeIn, db and db.lowPulse
-    for i = 1, (db and db.enabled) and #animRows or 0 do
+    for i = 1, HS.On() and #animRows or 0 do
         local r = animRows[i]
         if r:IsShown() then
             if not r.protected then
@@ -1157,10 +1173,11 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     -- shows that, there is nothing to redraw until something changes.
     if db and not next(seen) and not next(remote) and not next(leaving)
         and HS.eyeShown == ((db.targetEye and HS.targetedCount) or 0) then
-        if idleDrawn and idleParty == partyRowsShown and idleOn == db.enabled and idleFaction == db.faction then
+        local on = HS.On() and (db.hideEmpty and 2 or 1) or 0
+        if idleDrawn and idleParty == partyRowsShown and idleOn == on and idleFaction == db.faction then
             return
         end
-        idleDrawn, idleParty, idleOn, idleFaction = true, partyRowsShown, db.enabled, db.faction
+        idleDrawn, idleParty, idleOn, idleFaction = true, partyRowsShown, on, db.faction
     else
         idleDrawn = false
     end
@@ -1263,7 +1280,7 @@ end
 local function ApplyPartyDrivers()
     if InCombatLockdown() or not RegisterStateDriver then return end
     for i, b in ipairs(partyButtons) do
-        if db.enabled and db.partyTargets and db.boxType ~= 1 then
+        if HS.On() and db.partyTargets and db.boxType ~= 1 then
             RegisterStateDriver(b, "visibility", ("[@%s,exists,harm,nodead] show; hide"):format(b.unit))
         else
             UnregisterStateDriver(b, "visibility")
@@ -1328,7 +1345,7 @@ end
 -- errors in combat.)
 HS.filterFrame = CreateFrame("Frame")
 HS.filterFrame:SetScript("OnUpdate", function()
-    if db and db.enabled and db.partyTargets then Safe("target rows", HS.FilterRows) end
+    if HS.On() and db.partyTargets then Safe("target rows", HS.FilterRows) end
 end)
 
 local function UpdatePartyButtons()
@@ -1337,7 +1354,7 @@ local function UpdatePartyButtons()
     local fight = InCombatLockdown()
     -- turned off (in combat the state drivers can't be removed yet): keep
     -- the rows invisible until they are
-    if not db.enabled or not db.partyTargets or db.boxType == 1 then
+    if not HS.On() or not db.partyTargets or db.boxType == 1 then
         for _, b in ipairs(partyButtons) do if b:IsShown() then b:SetAlpha(0) end end
         wipe(targetedGUIDs)
         wipe(targetedNames)
@@ -1538,7 +1555,7 @@ end
 local function UpdatePlateCounts()
     for _, b in pairs(plateBadges) do b.used = false end
     plateDbg.enemies, plateDbg.targeted, plateDbg.noPlate, plateDbg.shown = 0, 0, 0, 0
-    if db.enabled and db.plateCount and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+    if HS.On() and db.plateCount and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
         -- what each of us is targeting, by GUID (UnitIsUnit can be hidden)
         local targets = {}
         for _, m in ipairs(GroupMembers()) do
@@ -1630,7 +1647,7 @@ local function QueueSounds(n)
 end
 
 local function Alert(guid, name, unit)
-    if not db.enabled or not guid then return end
+    if not HS.On() or not guid then return end
     local now = GetTime()
     local e = seen[guid]
     local isNew = not e or (now - e.last) > db.memory
@@ -1705,7 +1722,7 @@ for i = 1, 4 do PARTY_TARGETS[i] = "party" .. i .. "target" end
 
 local scans = 0
 local function ScanPlates()
-    if not db or not db.enabled then return end
+    if not HS.On() then return end
     scans = scans + 1
     if scans % 20 == 0 then PruneSeen() end   -- every 5 seconds
     for i = 1, 40 do
@@ -1829,7 +1846,7 @@ do
     end
 
     function HS.UpdateTargeted()
-        if not db or not db.enabled or not (db.targetBanner or db.targetEye) then
+        if not HS.On() or not (db.targetBanner or db.targetEye) then
             if HS.targetedCount ~= 0 then wipe(targeters) HS.targetedCount = 0 end
             return
         end
@@ -1890,6 +1907,7 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         ApplyBackground()
         ApplyPartyDrivers()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        HS.CheckInstance()
         EnsureNameplates()
         ApplyScale()
         ApplyPartyDrivers()
@@ -2153,7 +2171,7 @@ local markersShown = 0
 local function UpdateMarkers()
     local shown = 0
     -- nothing shared: no position or map lookups, just hide what's there
-    if db and db.enabled and db.showShared and next(remote) and Minimap:IsVisible() then
+    if HS.On() and db.showShared and next(remote) and Minimap:IsVisible() then
         local map, px, py = MyPosition()
         local yd = map and MapYards(map)
         if yd then
@@ -2392,6 +2410,10 @@ local BG_CHOICES = {
 Header("General")
 AddCheck("enabled", "Enable HordeSense", function(v) db.enabled = v ApplyPartyDrivers() end)
 AddCheck("locked", "Lock the counter in place", function(v) db.locked = v end)
+AddCheck("hideEmpty", "Hide the counter while no Horde players are nearby (hide when 0)",
+    function(v) db.hideEmpty = v UpdateBar() end)
+AddCheck("hideInstance", "Hide HordeSense in dungeons and raids (no counter, list or alerts)",
+    function(v) db.hideInstance = v ApplyPartyDrivers() UpdateBar() end)
 -- every setting back to the defaults (the counter keeps its place)
 Button("Reset to default settings", 200, subtitle, 0, Y - 4, function()
     if InCombatLockdown() then Print("can't reset settings in combat") return end
@@ -2493,6 +2515,8 @@ page:SetScript("OnShow", function()
     checks.sound:SetChecked(db.sound)
     checks.share:SetChecked(db.share)
     checks.locked:SetChecked(db.locked)
+    checks.hideEmpty:SetChecked(db.hideEmpty)
+    checks.hideInstance:SetChecked(db.hideInstance)
     checks.partyTargets:SetChecked(db.partyTargets)
     checks.plateCount:SetChecked(db.plateCount)
     checks.targetBanner:SetChecked(db.targetBanner)

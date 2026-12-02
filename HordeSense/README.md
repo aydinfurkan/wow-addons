@@ -17,6 +17,8 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - The number takes the game's level colour (grey, green, yellow, orange, red) of the highest-level enemy near you, and shakes every 5 seconds at +10 or unknown level.
 - With the Full list box, every nearby enemy is a row with a health bar, level, name and class. Horde players (and their pets) you or your party are targeting go on top; mobs and NPCs are left out with a red badge counting how many of you target them (hover for who). The rows can't be clicked to target: WoW Forever blocks addons from targeting enemy players.
 - A red number beside an enemy player's nameplate shows how many of you and your group have them targeted (turn it off in the options).
+- When a Horde player targets you, a red "TARGETED BY name (class level)" banner shows in the upper middle of the screen with a raid-warning sound and fades after a few seconds. The same player raises it at most once every 30 seconds.
+- An eye with a number on the counter shows how many Horde players are targeting you right now, and the same eye appears after the name on their row in the list. Only players the game lets addons look at count (enemy nameplates, your target, focus and mouseover), so a stealthed player won't show. Each of these two has its own switch in the options.
 - A player drops off the bar as soon as their nameplate goes away.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
@@ -43,6 +45,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs config` opens the settings panel
 - `/hs test` shows a fake alert so you can see how it looks
 - `/hs test party` shows a fake group sighting
+- `/hs test targeted` shows a fake "targeted by" banner and eye
 - `/hs faction alliance` (or `horde`) changes which faction to warn about
 
 ## Install

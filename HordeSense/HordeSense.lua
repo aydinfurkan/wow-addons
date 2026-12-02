@@ -16,24 +16,27 @@ local DEFAULTS = {
     enabled = true,
     faction = "Horde",      -- faction to warn about
     sound = true,
-    soundId = 8959,         -- alert sound (a game sound kit id)
+    soundId = 6674,         -- alert sound (a game sound kit id): bell toll
     chat = false,           -- print a chat line for each new player (/hs chat)
     soundCooldown = 0,      -- (no longer used: every new player gets a sound)
     memory = 60,            -- seconds before the same player triggers a sound again
     autoNameplates = true,  -- keep enemy nameplates on: they are how we see players
     locked = false,         -- bar can't be dragged
-    scale = 1,              -- counter size (mouse wheel over it)
+    scale = 30 / 26,        -- counter size: 30 px
     partyTargets = true,    -- clickable buttons for party members' targets
     plateCount = true,      -- number beside enemy nameplates: how many of us target them
-    icon = "logo",          -- counter icon: logo, banner, skull, eye, swords
-    background = "dark",    -- list background: none, dark, tooltip, stone, marble
-    boxType = 1,
+    targetBanner = true,    -- centre-screen warning + sound when an enemy player targets me
+    targetSoundId = 8959,   -- sound for that warning: raid warning (0 = none)
+    targetEye = true,       -- eye + count on the counter: enemy players targeting me now
+    icon = "skull",         -- counter icon: logo, banner, skull, eye, swords
+    background = "stone",   -- list background: none, dark, tooltip, stone, marble
+    boxType = 3,            -- 1 count only, 3 full list
     shake = true,           -- shake the number at +10 enemies
     breathe = false,        -- background slowly pulses in the threat colour
     flash = true,           -- panel flashes red when a new Horde player shows up
     pop = true,             -- number pops when the count goes up
     fadeIn = true,          -- new rows slide and fade in
-    lowPulse = true,        -- rows pulse when that enemy is under 25% health            -- 1 count only, 2 count + levels, 3 levels + classes (+ target rows)
+    lowPulse = true,        -- rows pulse when that enemy is under 25% health
     share = true,           -- send my sightings to group HordeSense users
     showShared = true,      -- show sightings from group HordeSense users
 }
@@ -301,6 +304,34 @@ local guildLabel = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 guildLabel:SetPoint("LEFT", subLabel, "RIGHT", 4, 0)
 guildLabel:SetTextColor(1, 0.67, 0.2)
 
+-- Eye at the right end of the counter: how many enemy players target me
+-- right now. Kept on HS, the file is at Lua's 200-local limit.
+HS.eyeText = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+HS.eyeText:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
+HS.eyeText:SetTextColor(1, 0.25, 0.2)
+HS.eyeIcon = bar:CreateTexture(nil, "OVERLAY")
+HS.eyeIcon:SetSize(20, 14)
+HS.eyeIcon:SetTexture("Interface\\AddOns\\HordeSense\\Eye")
+HS.eyeIcon:SetTexCoord(0.02, 0.98, 0.14, 0.84)
+HS.eyeIcon:SetPoint("RIGHT", HS.eyeText, "LEFT", -2, 0)
+HS.eyeIcon:Hide()
+HS.eyeText:Hide()
+HS.eyeShown = 0
+HS.targetedCount = 0
+-- Shows or hides the eye (only touching it when the count changes) and
+-- returns the width it needs on the counter.
+function HS.EyeLayout()
+    local n = (db.targetEye and HS.targetedCount) or 0
+    if n ~= HS.eyeShown then
+        HS.eyeShown = n
+        HS.eyeText:SetText(n)
+        HS.eyeIcon:SetShown(n > 0)
+        HS.eyeText:SetShown(n > 0)
+    end
+    if n == 0 then return 0 end
+    return HS.eyeText:GetStringWidth() + 20 + 2 + 8
+end
+
 -- Keep the counter anchored by its top centre, so it grows evenly and the
 -- party buttons below it stay put when the number changes width.
 local function SaveBarPosition()
@@ -509,6 +540,24 @@ local function MakeRow(r)
     r.srcText:SetTextColor(0, 0, 0)
     r.src:Hide()
     r.srcText:Hide()
+    -- eye after the name: this player is targeting me
+    r.eye = r:CreateTexture(nil, "OVERLAY")
+    r.eye:SetSize(17, 12)
+    r.eye:SetTexture("Interface\\AddOns\\HordeSense\\Eye")
+    r.eye:SetTexCoord(0.02, 0.98, 0.14, 0.84)
+    r.eye:Hide()
+end
+
+-- Show the row's eye when that player targets me, placed after the name
+-- (or after the red group badge). Only touches the row when that changes.
+function HS.RowEye(r, guid)
+    local on = (db.targetEye and guid and HS.IsTargetingMe and HS.IsTargetingMe(guid)) and true or false
+    local anchor = r.badge:IsShown() and r.badge or r.text
+    if on == r.eyeOn and anchor == r.eyeAnchor then return end
+    r.eyeOn, r.eyeAnchor = on, anchor
+    r.eye:ClearAllPoints()
+    r.eye:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
+    r.eye:SetShown(on)
 end
 
 local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:12:12|t"
@@ -770,6 +819,7 @@ local function LayoutRoster(list)
         local pct = p.unit and HealthPct(p.unit) or p.hp
         StyleRow(r, 0, d.level, p.name, d.color, d.classTag, pct, true, p.dead)
         HS.LiveHealth(r, p.unit, pct, p.dead)
+        HS.RowEye(r, p.guid)
         if r.src and r.srcShown ~= (p.src or false) then
             r.srcShown = p.src or false
             r.src:SetShown(p.src and true or false)
@@ -938,9 +988,10 @@ local function UpdateBar()
     label:SetText(n)
     subLabel:SetText(kind > 1 and (db.faction:upper() .. " NEARBY") or "")
     guildLabel:SetText(far > 0 and ("+" .. far) or "")
+    local eyeW = HS.EyeLayout()
     local barW = (path and 36 or 18) + label:GetStringWidth()
         + (kind > 1 and (subLabel:GetStringWidth() + 6) or 0)
-        + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8
+        + (far > 0 and (guildLabel:GetStringWidth() + 8) or 0) + 8 + eyeW
 
     for i = 1, #items do items[i]:Hide() end
     -- (the old "count and levels" chips are no longer used)
@@ -992,7 +1043,7 @@ local function UpdateBar()
         local content = label:GetStringWidth()
             + (kind > 1 and (subLabel:GetStringWidth() + 6) or 0)
             + (far > 0 and (guildLabel:GetStringWidth() + 4) or 0)
-        labelX = math.max(4, (barW - content) / 2)
+        labelX = math.max(4, (barW - eyeW - content) / 2)
     end
     if not shaken and labelX ~= placedX then
         placedX = labelX
@@ -1104,7 +1155,8 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     acc = 0
     -- Nobody near, nothing shared and nothing fading out: once the bar
     -- shows that, there is nothing to redraw until something changes.
-    if db and not next(seen) and not next(remote) and not next(leaving) then
+    if db and not next(seen) and not next(remote) and not next(leaving)
+        and HS.eyeShown == ((db.targetEye and HS.targetedCount) or 0) then
         if idleDrawn and idleParty == partyRowsShown and idleOn == db.enabled and idleFaction == db.faction then
             return
         end
@@ -1340,6 +1392,7 @@ local function UpdatePartyButtons()
         b:SetAlpha(first[b] == b and 1 or 0)
         local g = UnitGUID(b.unit)
         if Usable(g) then targetedGUIDs[g] = true end
+        HS.RowEye(b, Usable(g) and g or nil)
         if Usable(name) then targetedNames[name] = true end
     end
 
@@ -1687,6 +1740,138 @@ local function ScanPlates()
     if UnitExists("targettarget") then Safe("target's target", CheckUnit, "targettarget") end
 end
 C_Timer.NewTicker(0.25, ScanPlates)
+
+----------------------------------------------------------------------
+-- Targeted by: enemy players whose target is me. Only units the client
+-- lets us inspect count (enemy nameplates, target, focus, mouseover), so
+-- a stealthed player or one without a nameplate won't show.
+-- Kept in a do-block: the file is at Lua's 200-local limit.
+----------------------------------------------------------------------
+do
+    local TARGET_OF = {}   -- unit -> its target's token, built once
+    for i = 1, 40 do TARGET_OF[PLATE_UNITS[i]] = PLATE_UNITS[i] .. "target" end
+    TARGET_OF.target, TARGET_OF.focus, TARGET_OF.mouseover = "targettarget", "focustarget", "mouseovertarget"
+    local EXTRA = { "target", "focus", "mouseover" }
+    local KEEP = 1         -- seconds a targeter stays counted after we last saw it
+    local REPEAT = 30      -- seconds before the same player can raise the banner again
+    local targeters = {}   -- guid -> last time seen targeting me
+    local bannerAt = {}    -- guid -> time of its last banner
+    local fresh = {}       -- reused: players who just started targeting me
+    local myGUID
+    function HS.IsTargetingMe(guid) return targeters[guid] ~= nil end
+
+    local function TargetsMe(unit)
+        local tu = TARGET_OF[unit]
+        if not tu then return false end
+        local g = UnitGUID(tu)
+        if Usable(g) then return g == myGUID end
+        if g == nil then return false end
+        -- a hidden GUID: ask the game instead (it may hide that too)
+        local ok, same = pcall(UnitIsUnit, tu, "player")
+        return ok and Usable(same) and same == true
+    end
+
+    local function Check(unit, now)
+        if not UnitExists(unit) then return end
+        local g = UnitGUID(unit)
+        if not Usable(g) then return end
+        local e = seen[g]
+        if not e or e.fake then return end   -- only enemy players we track
+        if TargetsMe(unit) then
+            if not targeters[g] then fresh[#fresh + 1] = g end
+            targeters[g] = now
+        end
+    end
+
+    -- the banner: a red band in the upper middle of the screen
+    local banner = CreateFrame("Frame", "HordeSenseTargetBanner", UIParent)
+    banner:SetSize(560, 40)
+    banner:SetPoint("TOP", UIParent, "TOP", 0, -200)
+    banner:SetFrameStrata("HIGH")
+    banner:EnableMouse(false)
+    banner:Hide()
+    local left = banner:CreateTexture(nil, "BACKGROUND")
+    left:SetPoint("TOPLEFT")
+    left:SetPoint("BOTTOMRIGHT", banner, "BOTTOM")
+    Gradient(left, 0.6, 0.02, 0.02, 0, 0.6, 0.02, 0.02, 0.8)
+    local right = banner:CreateTexture(nil, "BACKGROUND")
+    right:SetPoint("TOPLEFT", banner, "TOP")
+    right:SetPoint("BOTTOMRIGHT")
+    Gradient(right, 0.6, 0.02, 0.02, 0.8, 0.6, 0.02, 0.02, 0)
+    local text = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    text:SetPoint("CENTER")
+    text:SetTextColor(1, 0.85, 0.8)
+    pcall(text.SetShadowOffset, text, 2, -2)
+    local HOLD, FADE = 2.5, 0.8
+    local shownAt = 0
+    banner:SetScript("OnUpdate", function(self)
+        local t = GetTime() - shownAt
+        if t >= HOLD + FADE then self:Hide() return end
+        self:SetAlpha(t < 0.15 and (t / 0.15) or (t > HOLD and (1 - (t - HOLD) / FADE)) or 1)
+    end)
+
+    function HS.ShowTargetBanner(e, more)
+        local d = e.details or NO_DETAILS
+        local name = e.name or "?"
+        local c = d.color
+        if c then name = ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, name) end
+        local info = {}
+        if d.class then info[#info + 1] = d.class end
+        info[#info + 1] = (d.level and d.level > 0) and d.level or "??"
+        local msg = ("TARGETED BY %s (%s)"):format(name, table.concat(info, " "))
+        if more and more > 0 then msg = msg .. ("  +%d more"):format(more) end
+        text:SetText(msg)
+        shownAt = GetTime()
+        banner:SetAlpha(0)
+        banner:Show()
+        local id = db and db.targetSoundId or 8959
+        if id ~= 0 then PlaySound(id, "Master") end
+    end
+
+    function HS.UpdateTargeted()
+        if not db or not db.enabled or not (db.targetBanner or db.targetEye) then
+            if HS.targetedCount ~= 0 then wipe(targeters) HS.targetedCount = 0 end
+            return
+        end
+        myGUID = myGUID or UnitGUID("player")
+        if not Usable(myGUID) then myGUID = nil return end
+        local now = GetTime()
+        wipe(fresh)
+        for unit in pairs(plateOwner) do Check(unit, now) end
+        for i = 1, 3 do Check(EXTRA[i], now) end
+        local n = 0
+        for g, t in pairs(targeters) do
+            if now - t > KEEP or not seen[g] then targeters[g] = nil else n = n + 1 end
+        end
+        HS.targetedCount = n
+        if not db.targetBanner or #fresh == 0 then return end
+        -- one banner per player per REPEAT seconds; several at once share one
+        local show, more = nil, 0
+        for g, t in pairs(bannerAt) do
+            if now - t > REPEAT then bannerAt[g] = nil end
+        end
+        for _, g in ipairs(fresh) do
+            if not bannerAt[g] then
+                bannerAt[g] = now
+                if show then more = more + 1 else show = g end
+            end
+        end
+        if show then HS.ShowTargetBanner(seen[show], more) end
+    end
+    C_Timer.NewTicker(0.25, function() Safe("targeted by", HS.UpdateTargeted) end)
+
+    -- /hs test targeted: a fake player targets you for about 5 seconds
+    function HS.RunTargetedTest()
+        local g = "HordeSense-Test-T" .. math.random(1e6)
+        seen[g] = { name = "Test Orc", last = GetTime(), fake = true, details = {
+            full = "Test Orc", level = 60, race = "Orc", class = "Rogue", classTag = "ROGUE",
+            color = RAID_CLASS_COLORS and RAID_CLASS_COLORS.ROGUE } }
+        targeters[g] = GetTime() + 4   -- counted until KEEP after this
+        HS.targetedCount = HS.targetedCount + 1
+        HS.ShowTargetBanner(seen[g], 0)
+        C_Timer.After(8, function() seen[g] = nil end)
+    end
+end
 
 HS:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
@@ -2207,13 +2392,35 @@ local BG_CHOICES = {
 Header("General")
 AddCheck("enabled", "Enable HordeSense", function(v) db.enabled = v ApplyPartyDrivers() end)
 AddCheck("locked", "Lock the counter in place", function(v) db.locked = v end)
+-- every setting back to the defaults (the counter keeps its place)
+Button("Reset to default settings", 200, subtitle, 0, Y - 4, function()
+    if InCombatLockdown() then Print("can't reset settings in combat") return end
+    for k, v in pairs(DEFAULTS) do db[k] = v end
+    ApplyScale()
+    ApplyBackground()
+    ApplyPartyDrivers()
+    UpdateBar()
+    local onShow = page:GetScript("OnShow")
+    if onShow then onShow(page) end
+    Print("settings reset to defaults")
+end)
+Y = Y - 34
 
 -- Alerts
 Header("Alert")
 AddCheck("sound", "Play a sound when a new Horde player shows up", function(v) db.sound = v end)
-Dropdown("Alert sound", SOUNDS,
+Dropdown("Spotted sound", SOUNDS,
     function() return db and (db.soundId or 8959) end,
     function(v) if db then db.soundId = v; if v ~= 0 then PlaySound(v, "Master") end end end)
+AddCheck("targetBanner", "Warn me in the middle of the screen (with a sound) when a Horde player targets me",
+    function(v) db.targetBanner = v end)
+Dropdown("Targeted sound", SOUNDS,
+    function() return db and (db.targetSoundId or 8959) end,
+    function(v) if db then db.targetSoundId = v; if v ~= 0 then PlaySound(v, "Master") end end end)
+AddCheck("targetEye", "Show an eye on the counter and on the rows of Horde players targeting me", function(v)
+    db.targetEye = v
+    UpdateBar()
+end)
 
 -- Group and targets
 Header("Group and targets")
@@ -2255,7 +2462,7 @@ Dropdown("Background", BG_CHOICES,
 Button("Reset position", 160, subtitle, 0, Y - 4, function()
     if InCombatLockdown() then return end
     db.barPoint = nil
-    db.scale = 1
+    db.scale = DEFAULTS.scale
     bar:ClearAllPoints()
     bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
     ApplyScale()
@@ -2275,6 +2482,7 @@ AddCheck("breathe", "Breathing background in the number's colour", function(v) d
 Header("Test")
 Button("Test alert", 160, subtitle, 0, Y - 4, function() RunTest() end)
 Button("Test party sighting", 160, subtitle, 170, Y - 4, function() HS.RunSharedTest() end)
+Button("Test targeted", 160, subtitle, 340, Y - 4, function() HS.RunTargetedTest() end)
 Y = Y - 34
 -- tall enough for everything, so the scroll bar reaches the buttons
 panel:SetHeight(-Y + 120)
@@ -2287,6 +2495,8 @@ page:SetScript("OnShow", function()
     checks.locked:SetChecked(db.locked)
     checks.partyTargets:SetChecked(db.partyTargets)
     checks.plateCount:SetChecked(db.plateCount)
+    checks.targetBanner:SetChecked(db.targetBanner)
+    checks.targetEye:SetChecked(db.targetEye)
     checks.shake:SetChecked(db.shake)
     checks.breathe:SetChecked(db.breathe)
     checks.flash:SetChecked(db.flash)
@@ -2343,6 +2553,8 @@ SlashCmdList.HORDESENSE = function(msg)
         Print("now counting " .. db.faction .. " players")
     elseif cmd == "test" and arg == "party" then
         HS.RunSharedTest()
+    elseif cmd == "test" and arg == "targeted" then
+        HS.RunTargetedTest()
     elseif cmd == "test" then
         RunTest()
     elseif cmd == "debug" then
@@ -2353,7 +2565,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else
-        Print("/hs on | off | sound | chat | test | test party | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | test party | test targeted | config | debug | faction horde or alliance")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
     end

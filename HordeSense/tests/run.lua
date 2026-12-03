@@ -36,10 +36,42 @@ assert(HordeSenseDB.blacklist.Urk.count == 1 and HordeSenseDB.blacklist.Urk.by =
 STUB_UNITS.target = nil
 STUB_UNITS.nameplate1 = nil
 onEvent(HS, "NAME_PLATE_UNIT_REMOVED", "nameplate1")
-advance(70) runTimers(GetTime())
+-- Gorzak and Urk left: dimmed "Recently seen" rows at the bottom, gone after recentTime
+assert(HordeSenseDB.recentTime == 60)
+advance(1) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 2 and HS.recentLabel:IsShown(), "recent rows " .. tostring(HS.recentShown))
+advance(30) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 2)
+advance(31) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0 and not HS.recentLabel:IsShown(), "recent row expired")
+print("RECENT OK")
+advance(8) runTimers(GetTime())
 HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Urk;60:80:R", "PARTY", "Bob-Realm")
 advance(0.6) runTimers(GetTime())
 assert(HordeSenseDB.blacklist.Urk.count == 2 and HordeSenseDB.blacklist.Urk.by == "Bob")
+-- the party sighting shows as a row, then moves to recently seen when it stops
+HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0, "shared row live " .. tostring(HS.recentShown))
+advance(12) runTimers(GetTime()) HS._scripts.OnUpdate(HS, 0.2) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 1, "shared row recent " .. tostring(HS.recentShown))
+advance(61) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0, "shared recent expired")
+print("SHARED RECENT OK")
+-- party sightings ring by default (bell toll), and are silent when muted
+assert(HordeSenseDB.partyAlert == true and HordeSenseDB.partyAlertSoundId == 6674)
+HordeSenseDB.partyAlert = false
+local played = {}
+local oldPlay = PlaySound
+PlaySound = function(id) played[#played + 1] = id end
+HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Zug;60:80:R", "PARTY", "Bob-Realm")
+HS.PartySoundTick()
+assert(#played == 0, "muted")
+HordeSenseDB.partyAlert = true
+HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Zug,Mok;60:80:R,60:80:W", "PARTY", "Bob-Realm")
+HS.PartySoundTick() HS.PartySoundTick()
+assert(#played == 1 and played[1] == 6674, "one party sound " .. #played)
+PlaySound = oldPlay
+print("PARTY SOUND OK")
 -- send my list
 SENT = {}
 for i = 1, 30 do HordeSenseDB.blacklist["Name" .. string.char(96 + (i % 26) + 1) .. i] = { note = string.rep("x", 90), added = 1, last = 0, count = 0 } end

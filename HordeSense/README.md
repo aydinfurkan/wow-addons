@@ -19,7 +19,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - A red number beside an enemy player's nameplate shows how many of you and your group have them targeted (turn it off in the options).
 - When a Horde player targets you, a red "TARGETED BY name (class level)" banner shows in the upper middle of the screen with a raid-warning sound and fades after a few seconds. The same player raises it at most once every 30 seconds.
 - An eye with a number on the counter shows how many Horde players are targeting you right now, and the same eye appears after the name on their row in the list. Only players the game lets addons look at count (enemy nameplates, your target, focus and mouseover), so a stealthed player won't show. Each of these two has its own switch in the options.
-- A player drops off the bar as soon as their nameplate goes away.
+- A player leaves the number as soon as their nameplate goes away. With the Full list box their row moves to a **Recently seen** section at the bottom of the list, dimmed and greyed, with their level and how long ago they left, and is removed after 1 minute. Party sightings do the same when your group stops reporting them, keeping their orange name and "P" tag. Change that time (15 seconds to 5 minutes, or Off) with **Recently seen** in the settings.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
 ## Group spotting
@@ -28,6 +28,7 @@ Addons are allowed to read *your own* map position. So every party or raid membe
 
 - the players they see added to your counter, with a small orange "+N" saying how many of them came from your group (hover for who saw whom),
 - in the Full list box, a row for each of them with class icon, level, health bar, an orange name and a "P" tag,
+- a bell toll for each new party sighting (**Party spots a Horde player** in the Alerts settings, on by default; pick another sound there). Turned off, party sightings are silent, including the KOS banner for a blacklisted player your party spots,
 - an orange marker on the minimap at the spotter's position, which is within about 40 yards of the Horde player. Markers past the minimap's edge sit on the rim.
 
 Hover the counter to see which group members run HordeSense and are sharing with you. Sightings go to your party/raid only (not your guild), update every second when something changes, and expire after 10 seconds. Sightings from another zone are listed in the tooltip but not counted. Both sending and showing can be turned off in the settings.

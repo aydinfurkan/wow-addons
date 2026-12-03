@@ -9,3 +9,5 @@
 ## X-License: MIT
 
 HordeSense.lua
+GraveyardArt.lua
+Graveyard.lua

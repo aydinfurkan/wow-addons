@@ -36,7 +36,7 @@ local DEFAULTS = {
     flash = true,           -- panel flashes red when a new Horde player shows up
     pop = true,             -- number pops when the count goes up
     fadeIn = true,          -- new rows slide and fade in
-    recentTime = 60,        -- seconds a player who left stays at the bottom ("Recently seen"), dimmed (0 = off)
+    recentTime = 30,        -- seconds a player who left stays at the bottom ("Recently seen"), dimmed (0 = off)
     lowPulse = true,        -- rows pulse when that enemy is under 25% health
     share = true,           -- send my sightings to group HordeSense users
     showShared = true,      -- show sightings from group HordeSense users
@@ -46,6 +46,9 @@ local DEFAULTS = {
     kosSoundId = 8459,      -- sound for that banner: PvP queue pop (0 = none)
     partyAlert = true,      -- sound when my party spots a new Horde player (off: party sightings are silent, KOS too)
     partyAlertSoundId = 6674,    -- sound for that: bell toll (0 = none)
+    gyTrack = true,         -- count kills and deaths for the graveyard (Graveyard.lua)
+    gyShare = true,         -- party members and friends can visit my graveyard
+    gyScale = 1.2,          -- graveyard window size
 }
 
 local db
@@ -100,6 +103,10 @@ local function Safe(where, f, ...)
         Print(("error in %s: %s"):format(where, msg))
     end
 end
+
+-- for Graveyard.lua, which loads after this file
+function HS.DB() return db end
+HS.seen, HS.Usable, HS.Print, HS.Safe = seen, Usable, Print, Safe
 
 local function NameplateRange()
     return tonumber(GetCVar("nameplateMaxDistance") or "") or 41
@@ -311,7 +318,7 @@ bar:SetClampedToScreen(true)
 bar:SetMovable(true)
 bar:EnableMouse(true)
 bar:RegisterForDrag("LeftButton")
-bar:RegisterForClicks("RightButtonUp")
+bar:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 -- Rounded corners come from the tooltip border; without backdrop support
 -- (very old clients) fall back to a plain square.
@@ -402,7 +409,14 @@ bar:SetScript("OnDragStop", function(self)
     if db then SaveBarPosition() end
     if PlacePartyFrame then PlacePartyFrame() end
 end)
-bar:SetScript("OnClick", function() OpenSettings() end)
+-- right-click: settings; shift + left-click: the graveyard
+bar:SetScript("OnClick", function(_, button)
+    if button == "LeftButton" then
+        if IsShiftKeyDown() and HS.OpenGraveyard then HS.OpenGraveyard() end
+        return
+    end
+    OpenSettings()
+end)
 
 bar:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -449,6 +463,7 @@ bar:SetScript("OnEnter", function(self)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Shift + left-click: graveyard", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2005,6 +2020,11 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         -- not in DEFAULTS, so "Reset to default settings" never empties it
         if type(db.blacklist) ~= "table" then db.blacklist = {} end
         if type(db.history) ~= "table" then db.history = {} end
+        db.gyChat, db.gyQuiet, db.gyButton = nil, nil, nil   -- removed graveyard options
+        if not db.recent30 then   -- one-time: the old 60 s default becomes the new 30 s
+            if db.recentTime == 60 then db.recentTime = 30 end
+            db.recent30 = true
+        end
         if not db.simpleUI then   -- one-time switch to the simpler defaults
             db.chat = false
             db.simpleUI = true
@@ -2179,6 +2199,11 @@ end)
 local myName
 function HS.OnAddonMessage(prefix, msg, channel, sender)
     if prefix ~= PREFIX or not db then return end
+    -- graveyard visits come as whispers too (Graveyard.lua)
+    if msg:find("^1;[^;]*;gy") then
+        if HS.GY and channel ~= "GUILD" then HS.GY.OnMessage(msg, channel, sender) end
+        return
+    end
     -- only from my group: guild copies (older versions) and whispers are
     -- ignored
     if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" then return end
@@ -3109,6 +3134,13 @@ Button("Open blacklist", 160, subtitle, 0, Y - 2, function() if HS.OpenBlacklist
 Button("Open history", 160, subtitle, 170, Y - 2, function() if HS.OpenHistory then HS.OpenHistory() end end)
 Y = Y - 30
 
+-- Graveyard (Graveyard.lua)
+Header("Graveyard")
+AddCheck("gyTrack", "Count my kills and deaths for the graveyard", function(v) db.gyTrack = v end)
+AddCheck("gyShare", "Let my party and friends visit my graveyard", function(v) db.gyShare = v end, 330)
+Button("Open graveyard", 160, subtitle, 0, Y - 2, function() if HS.OpenGraveyard then HS.OpenGraveyard(true) end end)
+Y = Y - 30
+
 -- Appearance
 Header("Appearance")
 Dropdown("Box type", BOX_TYPES,
@@ -3137,7 +3169,7 @@ Dropdown("Recently seen", {
         { 0, "Off" }, { 15, "15 seconds" }, { 30, "30 seconds" }, { 60, "1 minute" },
         { 120, "2 minutes" }, { 300, "5 minutes" },
     },
-    function() return db and (db.recentTime or 60) end,
+    function() return db and (db.recentTime or 30) end,
     function(v) if db then db.recentTime = v; UpdateBar() end end)
 
 -- Animations: two columns
@@ -3687,6 +3719,8 @@ SlashCmdList.HORDESENSE = function(msg)
         HS.RunKosTest()
     elseif cmd == "test" and (arg == "blacklist" or arg == "bl") then
         HS.BLTestToggle()
+    elseif cmd == "test" and (arg:match("^graveyard") or arg:match("^gy")) then
+        if HS.GY then HS.GY.TestToggle(arg:match("(%d+)")) end
     elseif cmd == "test" and arg == "history" then
         HS.HistTestToggle()
     elseif cmd == "test" then
@@ -3696,12 +3730,19 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "clicks" then
         clickDebug = not clickDebug
         Print("click report " .. (clickDebug and "on: click a row and look at chat" or "off"))
+    elseif (cmd == "graveyard" or cmd == "gy") and arg == "debug" then
+        if HS.GY then HS.GY.DebugToggle() end
+    elseif (cmd == "graveyard" or cmd == "gy") and arg:match("^visit") then
+        local who = (msg or ""):match("[Vv][Ii][Ss][Ii][Tt]%s+(%S+)")
+        if HS.GY and who then HS.GY.Visit(who) else Print("/hs gy visit Name") end
+    elseif cmd == "graveyard" or cmd == "gy" then
+        if HS.OpenGraveyard then HS.OpenGraveyard() end
     elseif cmd == "history" or cmd == "log" then
         if HS.OpenHistory then HS.OpenHistory() end
     elseif cmd == "config" or cmd == "options" then
         OpenSettings()
     else
-        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | history | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | gy visit Name | gy debug | config | debug | faction horde or alliance")
         Print("blacklist: /hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))

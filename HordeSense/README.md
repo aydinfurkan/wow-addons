@@ -19,7 +19,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - A red number beside an enemy player's nameplate shows how many of you and your group have them targeted (turn it off in the options).
 - When a Horde player targets you, a red "TARGETED BY name (class level)" banner shows in the upper middle of the screen with a raid-warning sound and fades after a few seconds. The same player raises it at most once every 30 seconds.
 - An eye with a number on the counter shows how many Horde players are targeting you right now, and the same eye appears after the name on their row in the list. Only players the game lets addons look at count (enemy nameplates, your target, focus and mouseover), so a stealthed player won't show. Each of these two has its own switch in the options.
-- A player leaves the number as soon as their nameplate goes away. With the Full list box their row moves to a **Recently seen** section at the bottom of the list, dimmed and greyed, with their level and how long ago they left, and is removed after 1 minute. Party sightings do the same when your group stops reporting them, keeping their orange name and "P" tag. Change that time (15 seconds to 5 minutes, or Off) with **Recently seen** in the settings.
+- A player leaves the number as soon as their nameplate goes away. With the Full list box their row moves to a **Recently seen** section at the bottom of the list, dimmed and greyed, with their level and how long ago they left, and is removed after 30 seconds. Party sightings do the same when your group stops reporting them, keeping their orange name and "P" tag. Change that time (15 seconds to 5 minutes, or Off) with **Recently seen** in the settings.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
 
 ## Group spotting
@@ -42,6 +42,20 @@ Keep a list of Horde players you never want to miss:
 - **Blacklist page:** Options > AddOns > HordeSense > Blacklist lists every player with your note, when you last saw them (and where) and how many times. Edit notes, remove players or clear the list there. The list is saved per account, so all your characters share it.
 - **Your group:** when a party or raid member running HordeSense spots a player on your blacklist, you get the KOS warning too ("spotted by ..."). "Send my list to group" (or `/hs bl send`) offers your list to your party/raid; each member gets a popup and chooses to accept or ignore it. Accepting adds the players they don't have yet and keeps their own notes. Nothing goes to your guild or public channels.
 
+## Graveyard
+
+`/hs gy`, Shift + left-click on the counter, or "Open graveyard" in the options opens a pixel-art graveyard of every Horde player you fought, labelled **kills/deaths** (green/red). It grows with you: the players you fought most stand as big named graves at the front, the next ones as smaller graves behind them, then tiny graves, then a sea of class-coloured dots running back to the fence. A young graveyard is a few big graves; an old one is a crowd. Each named and half-size grave has its class beside it: a sword for warriors, a staff for mages, a bow for hunters, daggers for rogues, a totem for shamans, a holy symbol for priests, a fel skull for warlocks, antlers for druids, a hammer for paladins. Players who beat you more often than you beat them get a red-eyed ghost. Hover any grave for level, class, killing blows, assists, deaths, last fight and zone; right-click it for a blacklist note.
+
+- The header is your score: level, kills, deaths, assists and your KDA ((kills + assists) / deaths), plus Visit.
+- The gate swings open when you hover it. Click it to list everyone you fought: **Kills** and **Killed by**, 10 players a page, with < > buttons or the mouse wheel to turn pages, and Back to return to the graveyard.
+- **Visit...** shows party members running HordeSense and your online friends; pick one (or `/hs gy visit Name`) to see their graveyard (their totals, their 250 most fought players and everyone else as dots). Players you both fought get a gold star. The candle button leaves a candle by their gate. "Let my party and friends visit my graveyard" in the options turns sharing yours off.
+- Ctrl + mouse wheel resizes the window.
+- Levels 1 to 100 rise with your kills including assists: level L needs L x L kills (4 kills for level 2, 100 for level 10, 2,500 for level 50, 10,000 for level 100). Every 10th level starts a new era that changes the whole graveyard. Each other level adds something new. What you unlocked since you last looked appears when you open the graveyard; what it is stays a surprise. Click to skip the show.
+
+The totals count only the kills and deaths HordeSense saw, so they won't match the game's honorable kills.
+
+How kills and deaths are counted: WoW Forever doesn't let addons read the combat log, so HordeSense uses the signals other Forever PvP addons use. A kill is your (or your pet's) killing blow from the game's kill event; the "X dies, honorable kill" message; the honorable-kill counter going up while a Horde player is seen dying nearby (an assist); or, as a last resort, a Horde player you were targeting who drops dead in front of you (dead for 3 seconds, so Feign Death doesn't count). A death goes to whoever landed the killing blow in the game's death recap (a mob or a fall counts for nobody); if the recap can't be read, to the one Horde player who had you targeted in the last 6 seconds, and to nobody if several did. Kills out of sight can still be missed. `/hs gy debug` prints each of these signals in chat as they happen, to see which ones your client gives. Turn counting off in the options.
+
 ## History
 
 Options > AddOns > HordeSense > History (or `/hs history`) lists every Horde player you met, newest first: when, where, their level and class. Meeting the same player again after a minute away is a new line. The last 1,000 are kept, 50 per page (Previous/Next), and shared by all your characters. Blacklisted players have a red skull, and each line has a button to add that player to your blacklist (or remove them). "Clear history" empties it without touching the blacklist.
@@ -62,6 +76,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs test targeted` shows a fake "targeted by" banner and eye
 - `/hs test kos` shows a fake KOS banner
 - `/hs test blacklist` and `/hs test history` add sample players to those pages (run again to remove them)
+- `/hs gy` opens the graveyard
 - `/hs history` opens the history page
 - `/hs bl` opens the blacklist page; `/hs bl add [Name] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about

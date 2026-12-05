@@ -87,7 +87,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
-        Util.Print("Quick Buff is ready under your party frames. /mk for options.")
+        Util.Print("Quick Buff is ready under your party frames. /magekit for options.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -109,22 +109,22 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 
 local function Help()
     local db = ns.db
-    Util.Print("commands (/mk or /magekit):")
-    print("  /mk lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
-    print("  /mk show | hide  - show or hide Quick Buff")
-    print("  /mk anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
-    print("  /mk offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
-    print("  /mk size <24-80>  - button size (now " .. db.size .. ")")
-    print("  /mk expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
-    print("  /mk brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
-    print("  /mk armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
-    print("  /mk magic amplify | dampen | off  - Amplify/Dampen Magic on the group (now " .. (db.enabled.magic and db.choice.magic or "off") .. ")")
-    print("  /mk intellect on | off  - Arcane Intellect (now " .. OnOff(db.enabled.intellect) .. ")")
-    print("  /mk target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
-    print("  /mk raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
-    print("  /mk melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
-    print("  /mk autohide on | off  - hide the button when everyone is buffed (now " .. OnOff(db.hideWhenDone) .. ")")
-    print("  /mk reset  - reset position and settings")
+    Util.Print("commands (/magekit):")
+    print("  /magekit lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
+    print("  /magekit show | hide  - show or hide Quick Buff")
+    print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
+    print("  /magekit offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
+    print("  /magekit size <24-80>  - button size (now " .. db.size .. ")")
+    print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
+    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
+    print("  /magekit armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
+    print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic on the group (now " .. (db.enabled.magic and db.choice.magic or "off") .. ")")
+    print("  /magekit intellect on | off  - Arcane Intellect (now " .. OnOff(db.enabled.intellect) .. ")")
+    print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
+    print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
+    print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
+    print("  /magekit autohide on | off  - hide the button when everyone is buffed (now " .. OnOff(db.hideWhenDone) .. ")")
+    print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
 end
 
@@ -132,8 +132,7 @@ local function Flag(arg)
     if arg == "on" then return true elseif arg == "off" then return false end
 end
 
-SLASH_MAGEKIT1 = "/mk"
-SLASH_MAGEKIT2 = "/magekit"
+SLASH_MAGEKIT1 = "/magekit"
 SlashCmdList.MAGEKIT = function(msg)
     local db = ns.db
     if not db or not QB.button then
@@ -151,7 +150,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")
     elseif cmd == "anchor" and (arg == "party" or arg == "free") then
         db.anchor = arg
-        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Drag it, then /mk lock.") end
+        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Drag it, then /magekit lock.") end
     elseif cmd == "offset" and arg then
         local x, y = strsplit(" ", arg)
         if tonumber(x) and tonumber(y) then db.anchorX, db.anchorY = tonumber(x), tonumber(y) else Help() return end

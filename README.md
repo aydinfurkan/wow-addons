@@ -11,25 +11,25 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
 - Keeps your **armor** up (Mage Armor by default, falls back to Ice or Frost Armor if you haven't learned it yet).
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
-- A buff with less than 5 minutes left counts as missing (change with `/mk expire`).
-- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/mk anchor free` lets you drag it anywhere.
+- A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
+- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/magekit anchor free` lets you drag it anywhere.
 - Works out of combat only (the button turns red in combat).
 
 ## Commands
 
-`/mk` or `/magekit` lists everything. The main ones:
+`/magekit` lists everything. The main ones:
 
 | Command | What it does |
 | --- | --- |
-| `/mk anchor party\|free` | Pin under the bottom party frame, or move it yourself |
-| `/mk offset 0 -6` | Nudge the pinned button |
-| `/mk lock` / `/mk unlock` | Lock the button, or unlock it to drag it (free mode) |
-| `/mk brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
-| `/mk armor mage\|ice\|frost\|off` | Which armor to keep up |
-| `/mk magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
-| `/mk target on\|off` | Also buff your target outside the group |
-| `/mk expire 5` | Minutes left before a buff counts as missing |
-| `/mk reset` | Reset settings and position |
+| `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
+| `/magekit offset 0 -6` | Nudge the pinned button |
+| `/magekit lock` / `/magekit unlock` | Lock the button, or unlock it to drag it (free mode) |
+| `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
+| `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
+| `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
+| `/magekit target on\|off` | Also buff your target outside the group |
+| `/magekit expire 5` | Minutes left before a buff counts as missing |
+| `/magekit reset` | Reset settings and position |
 
 Keybind: Esc > Options > Keybindings > AddOns > MageKit > Quick Buff.
 

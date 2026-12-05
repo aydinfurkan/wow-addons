@@ -19,7 +19,7 @@ ns.BUFFS = {
         groupRanks = { 23028 },          -- Arcane Brilliance
         reagent = 17020,                 -- Arcane Powder
         family = { 1459, 1460, 1461, 10156, 10157, 23028 },
-        skippableForMelee = true,        -- /mk melee off skips warriors and rogues
+        skippableForMelee = true,        -- /magekit melee off skips warriors and rogues
         defaultOn = true,
     },
     {

@@ -278,9 +278,9 @@ function QB.ShowTooltip(self)
     if not ns.db.locked then
         GameTooltip:AddLine(" ")
         if ns.db.anchor == "party" then
-            GameTooltip:AddLine("Pinned under your party frames. /mk anchor free to move it yourself.", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine("Pinned under your party frames. /magekit anchor free to move it yourself.", 0.6, 0.6, 0.6)
         else
-            GameTooltip:AddLine("Drag to move. /mk lock when done.", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine("Drag to move. /magekit lock when done.", 0.6, 0.6, 0.6)
         end
     end
     GameTooltip:Show()

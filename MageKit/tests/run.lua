@@ -341,12 +341,12 @@ test("macros: created once, rewritten on bag changes, never in combat", function
     reset()
     ITEMS[13444] = 1
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 3, "three macros")
+    eq(#MACROS, 4, "four macros")
     assert(GetMacroIndexByName("MK Portals") > 0, "portals macro")
     eq(body("MK Portals"), "/magekit portals", "portals body")
     eq(body("MK Mana"), "#showtooltip\n/use item:13444", "mana body")
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 3, "no duplicates")
+    eq(#MACROS, 4, "no duplicates")
     ITEMS[8008] = 1
     Cons:Update()
     assert(body("MK Mana"):find("item:8008, item:13444"), body("MK Mana"))
@@ -359,12 +359,77 @@ test("macros: created once, rewritten on bag changes, never in combat", function
     COMBAT = false
 end)
 
+test("mana: the gem goes back to the front once its cooldown ends", function()
+    reset()
+    ITEMS[5513], ITEMS[3827] = 1, 5
+    SlashCmdList.MAGEKIT("macros")
+    COOLDOWNS[5513] = 60
+    Cons:Update()
+    assert(body("MK Mana"):find("reset=combat item:3827, item:5513"), body("MK Mana"))
+    eq(Cons.waiting, true, "waiting on the gem")
+    COOLDOWNS[5513] = nil
+    Cons:Update()  -- what the ticker does
+    assert(body("MK Mana"):find("reset=combat item:5513, item:3827"), body("MK Mana"))
+    eq(Cons.waiting, false, "nothing left to wait for")
+end)
+
+test("mana: old text put back (macro window closing) is fixed, without looping", function()
+    reset()
+    ITEMS[5513], ITEMS[3827] = 1, 5
+    SlashCmdList.MAGEKIT("macros")
+    local good = body("MK Mana")
+    advance(10)
+    MACROS[GetMacroIndexByName("MK Mana")].body = "#showtooltip\n/castsequence reset=combat item:3827, item:5513"
+    Cons:Update()
+    eq(body("MK Mana"), good, "rewritten")
+    MACROS[GetMacroIndexByName("MK Mana")].body = "old"
+    EDITS = 0
+    Cons:Update()
+    eq(EDITS, 0, "not the same text again within a few seconds")
+    advance(5)
+    Cons:Update()
+    eq(body("MK Mana"), good, "rewritten later")
+end)
+
 test("macros: no room left, a message instead of an error", function()
     reset()
     for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
     SlashCmdList.MAGEKIT("macros")
     local said = table.concat(CHAT, "\n")
-    assert(said:find("No room for MK Portals, MK Health, MK Mana"), said)
+    assert(said:find("No room for MK Portals, MK Health, MK Mana, MK Sit"), said)
+end)
+
+test("sit: best water and best food, conjured first at the same level", function()
+    reset()
+    local sit = Cons.MACROS[3]
+    eq(sit.name, "MK Sit", "third macro")
+    ITEMS[8766], ITEMS[8078], ITEMS[1179] = 10, 5, 3        -- Morning Glory Dew, Sparkling Water, Ice Cold Milk
+    ITEMS[8950], ITEMS[22895] = 4, 2                        -- Cherry Pie, Cinnamon Roll
+    eq(table.concat(Cons.Sequence(sit), ","), "8078,22895", "sequence")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:8078\n/use item:22895", "body")
+    eq(ns.Consumables:Icon("sit"), 9000 + 8078, "icon shows the water")
+end)
+
+test("sit: only water, only food, or nothing", function()
+    reset()
+    local sit = Cons.MACROS[3]
+    ITEMS[159] = 1
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:159", "water only")
+    ITEMS[159], ITEMS[4540] = nil, 2
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:4540", "food only")
+    ITEMS[4540] = nil
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "nothing: just sit")
+end)
+
+test("sit: the macro is made from the options page and follows your bags", function()
+    reset()
+    ITEMS[8079] = 20
+    ns.PickupMacro("sit")
+    eq(CURSOR, "MK Sit", "on the cursor")
+    eq(body("MK Sit"), "#showtooltip\n/use item:8079", "water only")
+    ITEMS[8076] = 20
+    Cons:Update()
+    eq(body("MK Sit"), "#showtooltip\n/use item:8079\n/use item:8076", "food added after a bag change")
 end)
 
 test("portal ring: known spells only, closes after a cast", function()

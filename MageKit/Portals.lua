@@ -141,6 +141,23 @@ local function Bold(fs, size)
     if font then fs:SetFont(font, size, "OUTLINE") end
     fs:SetShadowOffset(1, -1)
     fs:SetShadowColor(0, 0, 0, 1)
+    -- A see-through dark plate behind the text, sized to it by Say().
+    local parent = fs:GetParent() or ring
+    fs.bg = parent:CreateTexture(nil, "BORDER")
+    fs.bg:SetColorTexture(0, 0, 0, 0.5)
+    fs.bg:SetPoint("CENTER", fs, "CENTER")
+    fs.bg:Hide()
+end
+
+-- Sets the text and fits its plate around it (hidden when empty).
+local function Say(fs, text)
+    fs:SetText(text)
+    if not fs.bg then return end
+    if not text or text == "" then fs.bg:Hide() return end
+    local w = math.min(fs:GetStringWidth() or 0, fs:GetWidth() or 200)
+    local h = fs.GetStringHeight and fs:GetStringHeight() or 16
+    fs.bg:SetSize((w or 0) + 12, (h or 16) + 6)
+    fs.bg:Show()
 end
 
 local function SetHover(b, on)
@@ -160,9 +177,9 @@ local function SetHover(b, on)
         local text = "|cffffd100" .. (b.spellName or "") .. "|r"
         if b.noRune then text = text .. "\n|cffff5555No " .. b.noRune .. "|r"
         elseif b.runes then text = text .. "\n|cffbbbbbb" .. b.runes .. " runes|r" end
-        center.hover:SetText(text)
+        Say(center.hover, text)
     else
-        center.hover:SetText("")
+        Say(center.hover, "")
     end
 end
 
@@ -227,9 +244,9 @@ local function Create()
     center:SetScript("PostClick", function() Close() end)
     center:SetScript("OnEnter", function(self)
         self.glow:Show()
-        center.hover:SetText("|cffffd100" .. (self.itemName or "Hearthstone") .. "|r")
+        Say(center.hover, "|cffffd100" .. (self.itemName or "Hearthstone") .. "|r")
     end)
-    center:SetScript("OnLeave", function(self) self.glow:Hide() center.hover:SetText("") end)
+    center:SetScript("OnLeave", function(self) self.glow:Hide() Say(center.hover, "") end)
 
     -- Open: icons fly out from the middle and fade in. Close: everything fades out.
     ring:SetScript("OnUpdate", function(self, elapsed)
@@ -305,7 +322,7 @@ local function Layout()
         end
         label:ClearAllPoints()
         label:SetPoint("CENTER", ring, "CENTER", LABEL * math.cos(angle), LABEL * math.sin(angle))
-        label:SetText(c.city)
+        Say(label, c.city)
         label:Show()
         for _, kind in ipairs({ "teleport", "portal" }) do
             local id = c[kind]
@@ -346,11 +363,11 @@ local function Layout()
         local zone = P.BindZone(home)
         if zone then text = text .. "\n|cffbbbbbb" .. zone .. "|r" end
         if left > 0 then text = text .. string.format("\n|cffff5555%d min|r", math.ceil(left / 60)) end
-        center.text:SetText(text)
+        Say(center.text, text)
     else
-        center.text:SetText("")
+        Say(center.text, "")
     end
-    center.hover:SetText("")
+    Say(center.hover, "")
     center.glow:Hide()
     return used
 end

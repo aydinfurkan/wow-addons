@@ -7,6 +7,8 @@ local QB = {}
 ns.QuickBuff = QB
 
 local BUTTON_NAME = "MageKitQuickBuff"
+local HEIGHT = 36             -- fixed button height
+local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -289,7 +291,7 @@ local function Reanchor(force)
     if frame and (frame ~= currentAnchor or force) then
         currentAnchor = frame
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
+        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
     end
 end
 
@@ -305,7 +307,7 @@ local function FitWidth()
         base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
     end
     local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0)
-    local need = db.size + 4 + text + 6
+    local need = HEIGHT + 4 + text + 6
     button:SetWidth(math.max(base, need))
 end
 
@@ -455,7 +457,7 @@ function QB:Create()
     local db = ns.db
     button = CreateFrame("Button", BUTTON_NAME, UIParent,
         BackdropTemplateMixin and "SecureActionButtonTemplate, BackdropTemplate" or "SecureActionButtonTemplate")
-    button:SetSize(db.width, db.size)
+    button:SetSize(db.width, HEIGHT)
     button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
     button:SetFrameStrata("MEDIUM")
     -- Up only, and useOnKeyDown=false so newer clients do not wait for a key-down click.
@@ -577,7 +579,7 @@ end
 
 -- Icon and text positions follow the button height.
 function QB:LayoutInner()
-    local h = ns.db.size
+    local h = HEIGHT
     local pad = 3
     local iconSize = h - pad * 2
     button.icon:ClearAllPoints()
@@ -594,7 +596,7 @@ end
 function QB:ApplyLayout()
     if not button or InCombatLockdown() then return end
     local db = ns.db
-    button:SetHeight(db.size)
+    button:SetHeight(HEIGHT)
     self:LayoutInner()
     Reanchor(true)
     self:Refresh()

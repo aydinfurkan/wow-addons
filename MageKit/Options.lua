@@ -157,22 +157,13 @@ local function Build()
         function(v) db().anchor = v and "party" or "free"; if not v then db().locked = false end end)
     local lock = Check(p, "Lock position", "Unpin and unlock to drag the button anywhere.", L, -172,
         function() return db().locked end, function(v) db().locked = v end)
-    Slider(p, "Button height", L + 4, -222, 20, 60, 1,
-        function() return db().size end, function(v) db().size = v end)
-    local ox = Slider(p, "Offset X (pinned)", L + 4, -268, -200, 200, 1,
-        function() return db().anchorX end, function(v) db().anchorX = v end)
-    local oy = Slider(p, "Offset Y (pinned)", L + 4, -314, -200, 200, 1,
-        function() return db().anchorY end, function(v) db().anchorY = v end)
     OnRefresh(function()
-        local pinned = db().anchor == "party"
-        lock:SetUsable(not pinned)
-        ox:SetUsable(pinned)
-        oy:SetUsable(pinned)
+        lock:SetUsable(db().anchor ~= "party")
     end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -380)
+    reset:SetPoint("TOPLEFT", L, -222)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         if InCombatLockdown() then return end

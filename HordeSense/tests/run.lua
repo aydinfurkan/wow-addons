@@ -401,10 +401,9 @@ HS.UserList = function() return { "Me", "Me-Realm", "M e", "Bob" } end
 local vl = GY.Visitable()
 assert(#vl == 1 and vl[1].name == "Bob", "no self in visit list")
 print("GRAVEYARD OK")
--- pause in towns, dungeons and raids: all three on by default, each its own switch
+-- pause in dungeons/raids and in towns: both on by default, each its own switch
 do
-  assert(HordeSenseDB.hideTown == true and HordeSenseDB.hideDungeon == true and HordeSenseDB.hideRaid == true, "pause defaults")
-  assert(HordeSenseDB.hideInstance == nil)
+  assert(HordeSenseDB.hideTown == true and HordeSenseDB.hideInstance == true, "pause defaults")
   local resting, inst, kind = false, false, "none"
   local oldR, oldI = IsResting, IsInInstance
   IsResting = function() return resting end
@@ -415,9 +414,9 @@ do
   HordeSenseDB.hideTown = false assert(HS.On(), "town switch off") HordeSenseDB.hideTown = true
   at(false, false, "none", "ZONE_CHANGED") assert(HS.On(), "left town")
   at(false, true, "party") assert(not HS.On(), "dungeon paused")
-  HordeSenseDB.hideDungeon = false assert(HS.On(), "dungeon switch off") HordeSenseDB.hideDungeon = true
+  HordeSenseDB.hideInstance = false assert(HS.On(), "dungeon switch off") HordeSenseDB.hideInstance = true
   at(false, true, "raid") assert(not HS.On(), "raid paused")
-  HordeSenseDB.hideRaid = false assert(HS.On(), "raid switch off") HordeSenseDB.hideRaid = true
+  HordeSenseDB.hideInstance = false assert(HS.On(), "raid switch off") HordeSenseDB.hideInstance = true
   at(false, true, "pvp") assert(HS.On(), "battlegrounds never paused")
   at(false, false, "none") assert(HS.On())
   IsResting, IsInInstance = oldR, oldI

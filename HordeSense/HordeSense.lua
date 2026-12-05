@@ -41,9 +41,8 @@ local DEFAULTS = {
     share = true,           -- send my sightings to group HordeSense users
     showShared = true,      -- show sightings from group HordeSense users
     hideEmpty = false,      -- hide the counter while no Horde players are near
-    hideTown = true,        -- pause HordeSense (counter, list, alerts) in towns and inns (rest areas, sanctuaries)
-    hideDungeon = true,     -- pause it in dungeons
-    hideRaid = true,        -- pause it in raids
+    hideInstance = true,    -- pause HordeSense (counter, list, alerts) in dungeons and raids
+    hideTown = true,        -- pause it in towns and inns (rest areas, sanctuaries)
     kosAlert = true,        -- KOS banner + sound when a blacklisted player is near
     kosSoundId = 8459,      -- sound for that banner: PvP queue pop (0 = none)
     partyAlert = true,      -- sound when my party spots a new Horde player (off: party sightings are silent, KOS too)
@@ -54,11 +53,10 @@ local DEFAULTS = {
 }
 
 local db
--- paused for where I am: a town, a dungeon or a raid (each has its own switch)
+-- paused for where I am: a dungeon or raid, or a town (each has its own switch)
 function HS.Paused()
     if not db then return false end
-    return (db.hideTown and HS.inTown) or (db.hideDungeon and HS.inDungeon)
-        or (db.hideRaid and HS.inRaid) or false
+    return (db.hideInstance and HS.inDungeon) or (db.hideTown and HS.inTown) or false
 end
 -- on, and not paused for where I am
 function HS.On()
@@ -69,8 +67,7 @@ end
 -- rest change). Battlegrounds and arenas are never paused.
 function HS.CheckInstance()
     local inside, kind = IsInInstance()
-    HS.inDungeon = inside and kind == "party" or false
-    HS.inRaid = inside and kind == "raid" or false
+    HS.inDungeon = inside and (kind == "party" or kind == "raid") or false
     local resting = IsResting and IsResting() or false
     local pvp = GetZonePVPInfo and GetZonePVPInfo()
     HS.inTown = not inside and (resting or pvp == "sanctuary") and true or false
@@ -2027,14 +2024,6 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         HordeSenseDB = HordeSenseDB or {}
-        -- one-time: "Hide in dungeons and raids" became two switches that
-        -- keep the old choice
-        if HordeSenseDB.hideInstance ~= nil then
-            local v = HordeSenseDB.hideInstance and true or false
-            if HordeSenseDB.hideDungeon == nil then HordeSenseDB.hideDungeon = v end
-            if HordeSenseDB.hideRaid == nil then HordeSenseDB.hideRaid = v end
-            HordeSenseDB.hideInstance = nil
-        end
         for k, v in pairs(DEFAULTS) do
             if HordeSenseDB[k] == nil then HordeSenseDB[k] = v end
         end
@@ -3132,9 +3121,8 @@ AddCheck("hideEmpty", "Hide when nobody is near", function(v) db.hideEmpty = v U
 local function HideWhere(key)
     return function(v) db[key] = v ApplyPartyDrivers() UpdateBar() end
 end
-AddCheck("hideTown", "Hide in towns and inns", HideWhere("hideTown"), 290)
-AddCheck("hideDungeon", "Hide in dungeons", HideWhere("hideDungeon"))
-AddCheck("hideRaid", "Hide in raids", HideWhere("hideRaid"), 290)
+AddCheck("hideInstance", "Hide in dungeons and raids", HideWhere("hideInstance"), 290)
+AddCheck("hideTown", "Hide in towns and inns", HideWhere("hideTown"))
 
 -- Alerts
 Header("Alerts")

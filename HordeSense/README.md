@@ -62,7 +62,7 @@ Options > AddOns > HordeSense > History (or `/hs history`) lists every Horde pla
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, hide it while no Horde players are nearby (off by default), pause everything (counter, list, alerts and kill counting) in towns and inns, in dungeons, or in raids (three separate switches, all on by default; battlegrounds are never paused), choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, hide it while no Horde players are nearby (off by default), hide everything in dungeons and raids (on by default), hide everything in towns and inns, meaning rest areas and sanctuaries (on by default), choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
 
 ## Commands
 

@@ -42,6 +42,7 @@ local DEFAULTS = {
     showShared = true,      -- show sightings from group HordeSense users
     hideEmpty = false,      -- hide the counter while no Horde players are near
     hideInstance = true,    -- pause HordeSense (counter, list, alerts) in dungeons and raids
+    hideTown = true,        -- pause it in towns and inns (rest areas, sanctuaries)
     kosAlert = true,        -- KOS banner + sound when a blacklisted player is near
     kosSoundId = 8459,      -- sound for that banner: PvP queue pop (0 = none)
     partyAlert = true,      -- sound when my party spots a new Horde player (off: party sightings are silent, KOS too)
@@ -52,14 +53,24 @@ local DEFAULTS = {
 }
 
 local db
--- on, and not paused for being in a dungeon or raid
-function HS.On()
-    return db and db.enabled and not (db.hideInstance and HS.inDungeon) and true or false
+-- paused for where I am: a dungeon or raid, or a town (each has its own switch)
+function HS.Paused()
+    if not db then return false end
+    return (db.hideInstance and HS.inDungeon) or (db.hideTown and HS.inTown) or false
 end
--- in a dungeon or raid? (checked on every loading screen)
+-- on, and not paused for where I am
+function HS.On()
+    return db and db.enabled and not HS.Paused() and true or false
+end
+-- where am I? Dungeon or raid (checked on every loading screen), or a town:
+-- a rest area (city, town or inn) or a sanctuary (checked on every zone or
+-- rest change). Battlegrounds and arenas are never paused.
 function HS.CheckInstance()
     local inside, kind = IsInInstance()
     HS.inDungeon = inside and (kind == "party" or kind == "raid") or false
+    local resting = IsResting and IsResting() or false
+    local pvp = GetZonePVPInfo and GetZonePVPInfo()
+    HS.inTown = not inside and (resting or pvp == "sanctuary") and true or false
 end
 local shakeOn = false
 local shaken = false     -- the number is currently off its spot from a shake
@@ -316,6 +327,14 @@ bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
 bar:SetFrameStrata("MEDIUM")
 bar:SetClampedToScreen(true)
 bar:SetMovable(true)
+-- HordeSense keeps the counter's spot itself (db.barPoint). Dragging a named
+-- frame would also make the game save it in its own layout file and put it
+-- back after addons load; the two copies could disagree and the counter
+-- jumped. Only ours counts.
+if bar.SetDontSavePosition then pcall(bar.SetDontSavePosition, bar, true) end
+local function NotUserPlaced()
+    if bar.SetUserPlaced then pcall(bar.SetUserPlaced, bar, false) end
+end
 bar:EnableMouse(true)
 bar:RegisterForDrag("LeftButton")
 bar:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -396,6 +415,7 @@ end
 HS.DEFAULT_BAR_POINT = { "TOP", "BOTTOMLEFT", 1430.93, 921.40 }
 local function RestoreBarPosition()
     local p = db.barPoint or HS.DEFAULT_BAR_POINT
+    NotUserPlaced()
     bar:ClearAllPoints()
     bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
 end
@@ -406,6 +426,7 @@ end)
 local PlacePartyFrame -- defined below
 bar:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    NotUserPlaced()
     if db then SaveBarPosition() end
     if PlacePartyFrame then PlacePartyFrame() end
 end)
@@ -2041,9 +2062,22 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         if event == "PLAYER_ENTERING_WORLD" then
             C_Timer.After(1, function()
                 if InCombatLockdown() then return end
-                if db.barPoint then SaveBarPosition() end
+                -- put the counter back on its saved spot (the game may have
+                -- moved it from an old layout file); never save here, so a
+                -- spot the screen edge pushed it to while loading isn't kept
+                RestoreBarPosition()
                 PlacePartyFrame()
             end)
+        end
+    elseif event == "PLAYER_UPDATE_RESTING" or event == "ZONE_CHANGED"
+        or event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED_INDOORS" then
+        -- walked into or out of a town: pause or resume
+        if not db then return end
+        local was = HS.On()
+        HS.CheckInstance()
+        if HS.On() ~= was then
+            ApplyPartyDrivers()   -- out of combat now, or when combat ends
+            UpdateBar()
         end
     elseif event == "NAME_PLATE_UNIT_ADDED" then
         Safe("nameplate", CheckUnit, arg1, true)
@@ -2078,6 +2112,9 @@ HS:RegisterEvent("UNIT_TARGET")
 HS:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 HS:RegisterEvent("CHAT_MSG_ADDON")
 HS:RegisterEvent("PLAYER_LEVEL_UP")
+for _, e in ipairs({ "PLAYER_UPDATE_RESTING", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS" }) do
+    pcall(HS.RegisterEvent, HS, e)
+end
 
 ----------------------------------------------------------------------
 -- Group spotting
@@ -3094,8 +3131,11 @@ Header("General")
 AddCheck("enabled", "Enable HordeSense", function(v) db.enabled = v ApplyPartyDrivers() end)
 AddCheck("locked", "Lock the counter in place", function(v) db.locked = v end, 290)
 AddCheck("hideEmpty", "Hide when nobody is near", function(v) db.hideEmpty = v UpdateBar() end)
-AddCheck("hideInstance", "Hide in dungeons and raids",
-    function(v) db.hideInstance = v ApplyPartyDrivers() UpdateBar() end, 290)
+local function HideWhere(key)
+    return function(v) db[key] = v ApplyPartyDrivers() UpdateBar() end
+end
+AddCheck("hideInstance", "Hide in dungeons and raids", HideWhere("hideInstance"), 290)
+AddCheck("hideTown", "Hide in towns and inns", HideWhere("hideTown"))
 
 -- Alerts
 Header("Alerts")

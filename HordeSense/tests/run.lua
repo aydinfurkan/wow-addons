@@ -401,3 +401,38 @@ HS.UserList = function() return { "Me", "Me-Realm", "M e", "Bob" } end
 local vl = GY.Visitable()
 assert(#vl == 1 and vl[1].name == "Bob", "no self in visit list")
 print("GRAVEYARD OK")
+-- pause in dungeons/raids and in towns: both on by default, each its own switch
+do
+  assert(HordeSenseDB.hideTown == true and HordeSenseDB.hideInstance == true, "pause defaults")
+  local resting, inst, kind = false, false, "none"
+  local oldR, oldI = IsResting, IsInInstance
+  IsResting = function() return resting end
+  IsInInstance = function() return inst, kind end
+  local function at(r, i, k, ev) resting, inst, kind = r, i, k onEvent(HS, ev or "PLAYER_ENTERING_WORLD") end
+  at(false, false, "none") assert(HS.On(), "open world")
+  at(true, false, "none", "PLAYER_UPDATE_RESTING") assert(not HS.On(), "town paused")
+  HordeSenseDB.hideTown = false assert(HS.On(), "town switch off") HordeSenseDB.hideTown = true
+  at(false, false, "none", "ZONE_CHANGED") assert(HS.On(), "left town")
+  at(false, true, "party") assert(not HS.On(), "dungeon paused")
+  HordeSenseDB.hideInstance = false assert(HS.On(), "dungeon switch off") HordeSenseDB.hideInstance = true
+  at(false, true, "raid") assert(not HS.On(), "raid paused")
+  HordeSenseDB.hideInstance = false assert(HS.On(), "raid switch off") HordeSenseDB.hideInstance = true
+  at(false, true, "pvp") assert(HS.On(), "battlegrounds never paused")
+  at(false, false, "none") assert(HS.On())
+  IsResting, IsInInstance = oldR, oldI
+end
+print("PAUSE OK")
+-- the counter's spot only changes when it is dragged or resized, not on loading screens
+do
+  HordeSenseDB.barPoint = { "TOP", "BOTTOMLEFT", 123, 456 }
+  local bar = HordeSenseBar
+  local oldC, oldT = bar.GetCenter, bar.GetTop
+  bar.GetCenter = function() return 999, 1 end
+  bar.GetTop = function() return 1 end
+  onEvent(HS, "PLAYER_ENTERING_WORLD")
+  advance(2) runTimers(GetTime())
+  local p = HordeSenseDB.barPoint
+  assert(p[3] == 123 and p[4] == 456, "loading screen kept the saved spot")
+  bar.GetCenter, bar.GetTop = oldC, oldT
+end
+print("POSITION OK")

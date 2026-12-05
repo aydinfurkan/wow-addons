@@ -327,6 +327,14 @@ bar:SetPoint("TOP", Minimap, "BOTTOM", 0, -24)
 bar:SetFrameStrata("MEDIUM")
 bar:SetClampedToScreen(true)
 bar:SetMovable(true)
+-- HordeSense keeps the counter's spot itself (db.barPoint). Dragging a named
+-- frame would also make the game save it in its own layout file and put it
+-- back after addons load; the two copies could disagree and the counter
+-- jumped. Only ours counts.
+if bar.SetDontSavePosition then pcall(bar.SetDontSavePosition, bar, true) end
+local function NotUserPlaced()
+    if bar.SetUserPlaced then pcall(bar.SetUserPlaced, bar, false) end
+end
 bar:EnableMouse(true)
 bar:RegisterForDrag("LeftButton")
 bar:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -407,6 +415,7 @@ end
 HS.DEFAULT_BAR_POINT = { "TOP", "BOTTOMLEFT", 1430.93, 921.40 }
 local function RestoreBarPosition()
     local p = db.barPoint or HS.DEFAULT_BAR_POINT
+    NotUserPlaced()
     bar:ClearAllPoints()
     bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
 end
@@ -417,6 +426,7 @@ end)
 local PlacePartyFrame -- defined below
 bar:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    NotUserPlaced()
     if db then SaveBarPosition() end
     if PlacePartyFrame then PlacePartyFrame() end
 end)
@@ -2052,7 +2062,10 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         if event == "PLAYER_ENTERING_WORLD" then
             C_Timer.After(1, function()
                 if InCombatLockdown() then return end
-                if db.barPoint then SaveBarPosition() end
+                -- put the counter back on its saved spot (the game may have
+                -- moved it from an old layout file); never save here, so a
+                -- spot the screen edge pushed it to while loading isn't kept
+                RestoreBarPosition()
                 PlacePartyFrame()
             end)
         end

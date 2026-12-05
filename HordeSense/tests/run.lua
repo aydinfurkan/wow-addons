@@ -422,3 +422,17 @@ do
   IsResting, IsInInstance = oldR, oldI
 end
 print("PAUSE OK")
+-- the counter's spot only changes when it is dragged or resized, not on loading screens
+do
+  HordeSenseDB.barPoint = { "TOP", "BOTTOMLEFT", 123, 456 }
+  local bar = HordeSenseBar
+  local oldC, oldT = bar.GetCenter, bar.GetTop
+  bar.GetCenter = function() return 999, 1 end
+  bar.GetTop = function() return 1 end
+  onEvent(HS, "PLAYER_ENTERING_WORLD")
+  advance(2) runTimers(GetTime())
+  local p = HordeSenseDB.barPoint
+  assert(p[3] == 123 and p[4] == 456, "loading screen kept the saved spot")
+  bar.GetCenter, bar.GetTop = oldC, oldT
+end
+print("POSITION OK")

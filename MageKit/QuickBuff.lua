@@ -203,10 +203,10 @@ local function Reanchor(force)
     if frame and (frame ~= currentAnchor or force) then
         currentAnchor = frame
         button:ClearAllPoints()
+        -- Pin both edges so it is exactly as wide as the party frame above it,
+        -- whatever scale the party frames use.
         button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
-        -- Same width as the party frame above it, like HealKit.
-        local w = frame:GetWidth()
-        button:SetWidth((w and w >= 80) and w or db.width)
+        button:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", db.anchorX, db.anchorY)
     end
 end
 

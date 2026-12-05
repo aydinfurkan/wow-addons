@@ -435,6 +435,24 @@ test("sit: reads mana from UnitMana when UnitPower has nothing", function()
     UnitPower, UnitPowerMax, UnitMana, UnitManaMax = up, upm, nil, nil
 end)
 
+test("sit: every macro named MK Sit is kept up to date, and /magekit sit reports", function()
+    reset()
+    ITEMS[8079] = 20
+    UNITS.player.hp = 100
+    MACROS[1] = { name = "MK Sit", body = "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079" }
+    MACROS[2] = { name = "MK Sit", body = "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079" }
+    GetMacroInfo = function(i) return MACROS[i] and MACROS[i].name end
+    UNITS.player.mana = 100
+    Cons.last = {}
+    Cons:Update()
+    eq(MACROS[1].body, "#showtooltip item:8079\n/sit", "first copy")
+    eq(MACROS[2].body, "#showtooltip item:8079\n/sit", "second copy")
+    SlashCmdList.MAGEKIT("sit")
+    local all = table.concat(CHAT, "\n")
+    assert(all:find("Mana missing: false") and all:find("Macro #2"), all)
+    GetMacroInfo = nil
+end)
+
 test("sit: the macro is made from the options page and follows your bags", function()
     reset()
     ITEMS[8079] = 20

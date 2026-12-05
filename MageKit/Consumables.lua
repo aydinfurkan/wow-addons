@@ -168,6 +168,20 @@ local function MacroIndex(name)
     if i and i > 0 then return i end
 end
 
+-- Every macro with this name: an old account-wide copy and a character copy can
+-- both exist, and the one on your bar may not be the first.
+local function MacroIndices(name)
+    local out = {}
+    if GetMacroInfo then
+        local total = (MAX_ACCOUNT_MACROS or 120) + (MAX_CHARACTER_MACROS or 18)
+        for i = 1, total do
+            if GetMacroInfo(i) == name then out[#out + 1] = i end
+        end
+    end
+    if #out == 0 then out[1] = MacroIndex(name) end
+    return out
+end
+
 local function Clean(text)
     return (text or ""):gsub("\r", ""):gsub("%s+$", "")
 end
@@ -178,18 +192,21 @@ function C:Update()
     local waiting = false
     local now = GetTime()
     for _, def in ipairs(C.MACROS) do
-        local index = MacroIndex(def.name)
-        if index then
+        local indices = MacroIndices(def.name)
+        if indices[1] then
             local seq = C.Sequence(def)
             local body = C.Body(def, seq)
-            local current = Clean(GetMacroBody and GetMacroBody(index))
-            -- Edit only on a real change (UPDATE_MACROS fires after each edit). If something put the
-            -- old text back, such as the macro window saving as it closes, write ours again, but not
-            -- the same text more than once every few seconds, so an edit can never loop.
-            local last = self.last[def.key]
-            if body ~= current and not (last and last.body == body and now - last.at < 3) then
-                EditMacro(index, def.name, QUESTION_MARK, body)
-                self.last[def.key] = { body = body, at = now }
+            for _, index in ipairs(indices) do
+                local current = Clean(GetMacroBody and GetMacroBody(index))
+                -- Edit only on a real change (UPDATE_MACROS fires after each edit). If something put the
+                -- old text back, such as the macro window saving as it closes, write ours again, but not
+                -- the same text more than once every few seconds, so an edit can never loop.
+                local key = def.key .. ":" .. index
+                local last = self.last[key]
+                if body ~= current and not (last and last.body == body and now - last.at < 3) then
+                    EditMacro(index, def.name, QUESTION_MARK, body)
+                    self.last[key] = { body = body, at = now }
+                end
             end
             for _, id in ipairs(seq) do
                 if CooldownLeft(id) > 0 then waiting = true end
@@ -202,6 +219,26 @@ function C:Update()
 end
 
 C.last = {}
+
+-- /magekit sit: what MK Sit sees right now, to check it in game.
+function C:Debug()
+    local p = function(m) Util.Print(m) end
+    local function v(f, ...) if not f then return "n/a" end local ok, r = pcall(f, ...) return ok and tostring(r) or "error" end
+    p("MK Sit check:")
+    p("  UnitPower " .. v(UnitPower, "player", 0) .. " / " .. v(UnitPowerMax, "player", 0)
+        .. ", UnitMana " .. v(UnitMana, "player") .. " / " .. v(UnitManaMax, "player"))
+    p("  Health " .. v(UnitHealth, "player") .. " / " .. v(UnitHealthMax, "player"))
+    p("  Mana missing: " .. tostring(C.ManaMissing()) .. ", health missing: " .. tostring(C.HealthMissing())
+        .. (InCombatLockdown() and " (in combat: macro can't change)" or ""))
+    for _, def in ipairs(C.MACROS) do
+        if def.key == "sit" then
+            p("  Should be: " .. C.Body(def, C.Sequence(def)):gsub("\n", " | "))
+            for _, i in ipairs(MacroIndices(def.name)) do
+                p("  Macro #" .. i .. ": " .. Clean(GetMacroBody and GetMacroBody(i)):gsub("\n", " | "))
+            end
+        end
+    end
+end
 
 -- Creates the missing macros as character macros. Returns names created and names that didn't fit.
 function C:CreateMacros(only)

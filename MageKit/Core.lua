@@ -206,6 +206,7 @@ local function Help()
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health, MK Mana and MK Sit macros to drag to your bars")
+    print("  /magekit sit  - show what MK Sit reads for your mana and health, and its macro text")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
@@ -230,6 +231,10 @@ SlashCmdList.MAGEKIT = function(msg)
     end
     if InCombatLockdown() then
         Util.Print("Settings can't change in combat.")
+        return
+    end
+    if cmd == "sit" then
+        ns.Consumables:Debug()
         return
     end
     if cmd == "macros" then

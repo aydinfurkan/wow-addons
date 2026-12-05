@@ -195,6 +195,7 @@ local function Reanchor(force)
             currentAnchor = nil
             button:ClearAllPoints()
             button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
+            button:SetWidth(db.width)
         end
         return
     end
@@ -203,6 +204,9 @@ local function Reanchor(force)
         currentAnchor = frame
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
+        -- Same width as the party frame above it, like HealKit.
+        local w = frame:GetWidth()
+        button:SetWidth((w and w >= 80) and w or db.width)
     end
 end
 
@@ -238,18 +242,21 @@ function QB:Refresh()
     if a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
-        button.count:SetText(a.waiting > 1 and a.waiting or "")
-        local who = a.group and "Whole party" or Util.UnitLabel(a.unit)
-        if a.outOfRange then who = who .. " |cffff5555(out of range)|r" end
+        local who = a.group and ("|cffffd100" .. a.spell .. "|r") or Util.UnitLabel(a.unit)
+        if a.outOfRange then who = who .. " |cffff5555(far)|r" end
         button.who:SetText(who)
-        button:SetAlpha(1)
+        if a.waiting > 1 then
+            button.more:SetText("+" .. (a.waiting - 1) .. " more")
+        else
+            button.more:SetText(a.group and "Whole party" or a.spell)
+        end
     else
         button.icon:SetTexture("Interface\\Icons\\Spell_Holy_MagicalSentry")
         button.icon:SetDesaturated(true)
-        button.count:SetText("")
-        button.who:SetText(db.locked and "" or "All buffed")
-        button:SetAlpha(1)
+        button.who:SetText("|cff9d9d9dAll buffed|r")
+        button.more:SetText("")
     end
+    button:SetAlpha(1)
 
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
@@ -299,8 +306,9 @@ end
 
 function QB:Create()
     local db = ns.db
-    button = CreateFrame("Button", BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
-    button:SetSize(db.size, db.size)
+    button = CreateFrame("Button", BUTTON_NAME, UIParent,
+        BackdropTemplateMixin and "SecureActionButtonTemplate, BackdropTemplate" or "SecureActionButtonTemplate")
+    button:SetSize(db.width, db.size)
     button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
     button:SetFrameStrata("MEDIUM")
     -- Up only, and useOnKeyDown=false so newer clients do not wait for a key-down click.
@@ -313,33 +321,55 @@ function QB:Create()
     button:SetClampedToScreen(true)
     button:RegisterForDrag("LeftButton")
 
+    -- HealKit-style bar: dark panel with a bronze trim, spell icon on the left,
+    -- who gets it on the first line and how many more are waiting underneath.
+    if button.SetBackdrop then
+        button:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8x8",
+            edgeFile = "Interface\\Buttons\\WHITE8x8",
+            edgeSize = 1,
+        })
+        button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+        button:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+    else
+        local bg = button:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.04, 0.04, 0.05, 0.85)
+    end
+
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button.icon = icon
 
-    local border = button:CreateTexture(nil, "OVERLAY")
-    border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-    border:SetPoint("CENTER")
-    border:SetSize(db.size * 1.75, db.size * 1.75)
-    button.border = border
+    local iconBorder = button:CreateTexture(nil, "BORDER")
+    iconBorder:SetColorTexture(0.72, 0.56, 0.26, 1)
+    iconBorder:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)
+    iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
 
-    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    button:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-
-    local count = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
-    count:SetPoint("BOTTOMRIGHT", -2, 2)
-    button.count = count
-
-    local who = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    who:SetPoint("TOP", button, "BOTTOM", 0, -3)
+    local who = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    who:SetJustifyH("LEFT")
+    who:SetWordWrap(false)
     button.who = who
 
+    local more = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    more:SetJustifyH("LEFT")
+    more:SetWordWrap(false)
+    more:SetTextColor(0.85, 0.85, 0.85)
+    button.more = more
+
+    local hl = button:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 0.82, 0.4, 0.12)
+
     local combat = button:CreateTexture(nil, "OVERLAY")
-    combat:SetAllPoints()
-    combat:SetColorTexture(0.6, 0, 0, 0.45)
+    combat:SetPoint("TOPLEFT", 1, -1)
+    combat:SetPoint("BOTTOMRIGHT", -1, 1)
+    combat:SetColorTexture(0.6, 0, 0, 0.35)
     combat:Hide()
     button.combat = combat
+
+    QB:LayoutInner()
 
     button:SetScript("OnDragStart", function(self)
         if not ns.db.locked and ns.db.anchor ~= "party" and not InCombatLockdown() then self:StartMoving() end
@@ -369,11 +399,28 @@ function QB:SetCombat(inCombat)
     button.combat:SetShown(inCombat)
 end
 
+-- Icon and text positions follow the button height.
+function QB:LayoutInner()
+    local h = ns.db.size
+    local pad = 3
+    local iconSize = h - pad * 2
+    button.icon:ClearAllPoints()
+    button.icon:SetPoint("LEFT", pad, 0)
+    button.icon:SetSize(iconSize, iconSize)
+    button.who:ClearAllPoints()
+    button.who:SetPoint("TOPLEFT", button.icon, "TOPRIGHT", 5, -1)
+    button.who:SetPoint("RIGHT", -4, 0)
+    button.more:ClearAllPoints()
+    button.more:SetPoint("BOTTOMLEFT", button.icon, "BOTTOMRIGHT", 5, 1)
+    button.more:SetPoint("RIGHT", -4, 0)
+end
+
 function QB:ApplyLayout()
     if not button or InCombatLockdown() then return end
     local db = ns.db
-    button:SetSize(db.size, db.size)
-    button.border:SetSize(db.size * 1.75, db.size * 1.75)
+    button:SetHeight(db.size)
+    if db.anchor ~= "party" then button:SetWidth(db.width) end
+    self:LayoutInner()
     Reanchor(true)
     self:Refresh()
 end

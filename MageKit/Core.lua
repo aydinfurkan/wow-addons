@@ -9,7 +9,8 @@ _G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
 local DEFAULTS = {
     shown = true,
     locked = false,
-    size = 40,
+    size = 30,              -- button height
+    width = 130,            -- button width when not pinned (pinned: matches the party frame)
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
     anchorX = 0,
@@ -69,6 +70,10 @@ f:SetScript("OnEvent", function(self, event, arg1)
             DEFAULTS.enabled[b.key] = b.defaultOn
         end
         ApplyDefaults(MageKitDB, DEFAULTS)
+        if (MageKitDB.layoutVersion or 0) < 1 then
+            MageKitDB.size = DEFAULTS.size  -- 0.3.1: square icon became a bar
+            MageKitDB.layoutVersion = 1
+        end
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
@@ -120,7 +125,7 @@ local function Help()
     print("  /magekit show | hide  - show or hide Quick Buff")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
-    print("  /magekit size <24-80>  - button size (now " .. db.size .. ")")
+    print("  /magekit size <20-60>  - button height (now " .. db.size .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. (db.useBrilliance and db.groupThreshold or 0) .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
@@ -161,7 +166,7 @@ SlashCmdList.MAGEKIT = function(msg)
         if tonumber(x) and tonumber(y) then db.anchorX, db.anchorY = tonumber(x), tonumber(y) else Help() return end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
-    elseif cmd == "size" and tonumber(arg) then db.size = math.max(24, math.min(80, tonumber(arg)))
+    elseif cmd == "size" and tonumber(arg) then db.size = math.max(20, math.min(60, tonumber(arg)))
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
     elseif cmd == "brilliance" and tonumber(arg) then
         local n = math.floor(tonumber(arg))

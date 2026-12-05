@@ -155,7 +155,7 @@ local function Build()
         function(v) db().anchor = v and "party" or "free"; if not v then db().locked = false end end)
     local lock = Check(p, "Lock position", "Unpin and unlock to drag the button anywhere.", L, -172,
         function() return db().locked end, function(v) db().locked = v end)
-    Slider(p, "Button size", L + 4, -222, 24, 80, 2,
+    Slider(p, "Button height", L + 4, -222, 20, 60, 1,
         function() return db().size end, function(v) db().size = v end)
     local ox = Slider(p, "Offset X (pinned)", L + 4, -268, -200, 200, 1,
         function() return db().anchorX end, function(v) db().anchorX = v end)

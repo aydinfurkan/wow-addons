@@ -85,12 +85,43 @@ local function Held(list, all)
     return out
 end
 
+-- Is a "missing" amount above zero? Forever hides your current mana and health as
+-- secret numbers that can't be compared. C_StringUtil.TruncateWhenZero turns a
+-- (secret) number into "" when it is 0 and a secret string otherwise, so a plain
+-- "" means nothing is missing and a secret string means something is.
+-- Returns true/false, or nil when it can't tell.
+local function AboveZero(v)
+    if v == nil then return nil end
+    if Util.Readable(v) then return v > 0 end
+    local trunc = C_StringUtil and C_StringUtil.TruncateWhenZero
+    if not trunc then return nil end
+    local ok, s = pcall(trunc, v)
+    if not ok or s == nil then return nil end
+    if not Util.Readable(s) then return true end
+    return s ~= ""
+end
+C.AboveZero = AboveZero
+
 -- True when a player resource is below its max (or can't be read: then MK Sit uses the item).
-local function Missing(cur, max)
-    if not (cur and max) then return true end
-    local c, m = cur("player"), max("player")
-    if not Util.Readable(c) or not Util.Readable(m) or not c or not m then return true end
-    return c < m
+-- Tries the plain numbers, then the game's own "missing" amount through AboveZero.
+local function Missing(cur, max, missing)
+    local c, m = cur and cur("player"), max and max("player")
+    if c ~= nil and m ~= nil and Util.Readable(c) and Util.Readable(m) then return c < m end
+    if missing then
+        local ok, v = pcall(missing, "player")
+        if ok then
+            local r = AboveZero(v)
+            if r ~= nil then return r end
+        end
+    end
+    if c ~= nil and m ~= nil and Util.Readable(m) then
+        local ok, v = pcall(function() return m - c end)
+        if ok then
+            local r = AboveZero(v)
+            if r ~= nil then return r end
+        end
+    end
+    return true
 end
 -- Mana from UnitPower, or UnitMana on clients that only have that.
 local function Mana(u)
@@ -104,10 +135,10 @@ local function ManaMax(u)
     return v
 end
 function C.ManaMissing()
-    return Missing(Mana, ManaMax)
+    return Missing(Mana, ManaMax, UnitPowerMissing and function(u) return UnitPowerMissing(u, 0) end)
 end
 function C.HealthMissing()
-    return Missing(UnitHealth, UnitHealthMax)
+    return Missing(UnitHealth, UnitHealthMax, UnitHealthMissing)
 end
 
 -- The item ids the macro steps through, in order. Exposed for tests.
@@ -235,6 +266,10 @@ function C:Debug()
     p("  UnitPower " .. v(UnitPower, "player", 0) .. " / " .. v(UnitPowerMax, "player", 0)
         .. ", UnitMana " .. v(UnitMana, "player") .. " / " .. v(UnitManaMax, "player"))
     p("  Health " .. v(UnitHealth, "player") .. " / " .. v(UnitHealthMax, "player"))
+    local sec = function(f, ...) if not f then return "n/a" end local ok, r = pcall(f, ...) return ok and tostring(not Util.Readable(r)) or "error" end
+    p("  Hidden: mana " .. sec(UnitPower, "player", 0) .. ", health " .. sec(UnitHealth, "player")
+        .. ", UnitPowerMissing " .. (UnitPowerMissing and "yes" or "no")
+        .. ", TruncateWhenZero " .. ((C_StringUtil and C_StringUtil.TruncateWhenZero) and "yes" or "no"))
     p("  Mana missing: " .. tostring(C.ManaMissing()) .. ", health missing: " .. tostring(C.HealthMissing())
         .. (InCombatLockdown() and " (in combat: macro can't change)" or ""))
     for _, def in ipairs(C.MACROS) do

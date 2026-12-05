@@ -454,6 +454,36 @@ test("sit: every macro named MK Sit is kept up to date, and /magekit sit reports
     GetMacroInfo = nil
 end)
 
+test("sit: hidden (secret) mana and health still drop water and food when full", function()
+    reset()
+    local sit = Cons.MACROS[3]
+    ITEMS[8079], ITEMS[8076] = 20, 20
+    local S = {}
+    local function secret(v) return setmetatable({ v = v }, S) end
+    S.__sub = function(a, b)   -- the game allows arithmetic on secrets; the result is secret too
+        local x = type(a) == "table" and a.v or a
+        local y = type(b) == "table" and b.v or b
+        return secret(x - y)
+    end
+    issecretvalue = function(x) return getmetatable(x) == S end
+    C_StringUtil = { TruncateWhenZero = function(x) if x.v == 0 then return "" end return secret(tostring(x.v)) end }
+    local up, uh = UnitPower, UnitHealth
+    local mana, hp = 100, 100
+    UnitPower = function() return secret(mana) end
+    UnitHealth = function() return secret(hp) end
+    UnitPowerMissing = function() return secret(100 - mana) end
+    UnitHealthMissing = function() return secret(100 - hp) end
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "both full: just sit")
+    mana = 40
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "low mana: drink")
+    hp = 50
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079\n/use item:8076", "both low")
+    UnitPowerMissing, UnitHealthMissing = nil, nil
+    mana, hp = 100, 100
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "no Missing API: max minus current, still full")
+    UnitPower, UnitHealth, issecretvalue, C_StringUtil = up, uh, nil, nil
+end)
+
 test("sit: the macro is made from the options page and follows your bags", function()
     reset()
     ITEMS[8079] = 20

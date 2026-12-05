@@ -65,7 +65,7 @@ local DEFAULTS = {
     partyAlert = true,      -- sound when my party spots a new Horde player (off: party sightings are silent, KOS too)
     partyAlertSoundId = 6674,    -- sound for that: bell toll (0 = none)
     gyTrack = true,         -- count kills and deaths for the graveyard (Graveyard.lua)
-    gyShare = true,         -- party members and friends can visit my graveyard
+    gyShare = true,         -- other HordeSense users can visit my graveyard
     gyScale = 1.2,          -- graveyard window size
 }
 

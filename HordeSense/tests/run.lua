@@ -336,19 +336,13 @@ SENT = {}
 local sentTo = {}
 C_ChatInfo.SendAddonMessage = function(p, m, ch, to) if ch == "WHISPER" then SENT[#SENT+1] = m sentTo[#sentTo+1] = ch .. ":" .. tostring(to) end end
 runTimers(GetTime())
--- a stranger's whisper gets nothing: only party members and friends may visit
-HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Eve")
-advance(10) runTimers(GetTime())
-assert(#SENT == 0, "stranger visit refused")
+-- a candle from someone who never visited is dropped
 HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Eve")
-assert(not (HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Eve), "stranger candle refused")
--- a friend may (Bob is a party member below)
-C_FriendList = { GetNumFriends = function() return 1 end,
-  GetFriendInfoByIndex = function() return { name = "Fren", connected = true } end }
-HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Fren-Realm")
+assert(not (HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Eve), "candle without a visit")
+-- anyone running HordeSense may visit: no group or friends list needed
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Eve-Realm")
 advance(10) runTimers(GetTime())
-assert(#SENT >= 1 and sentTo[1] == "WHISPER:Fren-Realm", "friend visit")
-C_FriendList = nil
+assert(#SENT >= 1 and sentTo[1] == "WHISPER:Eve-Realm", "anyone may visit")
 SENT, sentTo = {}, {}
 STUB_UNITS.party1 = { name = "Bob" }
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")

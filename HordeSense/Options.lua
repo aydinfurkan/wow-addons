@@ -250,7 +250,7 @@ Y = Y - 30
 -- Graveyard (Graveyard.lua)
 Header("Graveyard")
 AddCheck("gyTrack", "Count my kills and deaths for the graveyard", function(v) db.gyTrack = v end)
-AddCheck("gyShare", "Let my party and friends visit my graveyard", function(v) db.gyShare = v end, 330)
+AddCheck("gyShare", "Let others visit my graveyard", function(v) db.gyShare = v end, 330)
 Button("Open graveyard", 160, subtitle, 0, Y - 2, function() if HS.OpenGraveyard then HS.OpenGraveyard(true) end end)
 Y = Y - 30
 

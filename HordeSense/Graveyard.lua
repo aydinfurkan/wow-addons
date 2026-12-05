@@ -2034,29 +2034,6 @@ local function Key(n) n = Short(n) return n and n:lower() end
 local cache = {}             -- key -> { v = visit, t = time }: a visit seen a moment ago opens again at once
 local CACHE_TIME = 60
 
--- Party or raid members and friends: the only ones the "Let my party and
--- friends visit my graveyard" setting lets in. A visit comes as a whisper,
--- so anyone could send one; check the sender here.
-function GY.MayVisit(sender)
-    local who = Short(sender)
-    if not Usable(who) or who == "" then return false end
-    if IsInGroup and IsInGroup() then
-        local raid = IsInRaid and IsInRaid()
-        for i = 1, raid and 40 or 4 do
-            local ok, n = pcall(UnitName, (raid and "raid" or "party") .. i)
-            if ok and Usable(n) and Short(n) == who then return true end
-        end
-    end
-    if C_FriendList and C_FriendList.GetNumFriends then
-        local ok, num = pcall(C_FriendList.GetNumFriends)
-        for i = 1, (ok and tonumber(num) or 0) do
-            local okI, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
-            if okI and info and Usable(info.name) and Short(info.name) == who then return true end
-        end
-    end
-    return false
-end
-
 local function Whisper(msg, to)
     return GY.Whisper(msg, to)
 end
@@ -2181,10 +2158,10 @@ function GY.OnMessage(msg, channel, sender)
     local who = Short(sender)
     local key = Key(sender)
     if kind == "gyq" then
-        if GY.MayVisit(sender) then GY.Answer(sender) end
+        GY.Answer(sender)   -- anyone running HordeSense may visit (rate limited)
     elseif kind == "gyc" then
-        -- only from a party member or friend who is looking at my graveyard
-        if not (shown[key] and GetTime() - shown[key] <= CANDLE_WINDOW and GY.MayVisit(sender)) then return end
+        -- only from someone I showed my graveyard to a moment ago
+        if not (shown[key] and GetTime() - shown[key] <= CANDLE_WINDOW) then return end
         db.gyCandles = db.gyCandles or {}
         local c = db.gyCandles
         if c[who] and time() - c[who] < 3600 then return end   -- one an hour from each visitor
@@ -2242,7 +2219,7 @@ local function WaitFor(key, who)
         if inc then
             HS.Print(("%s's graveyard didn't arrive in full (%d of %d parts): try again"):format(who, inc.n, inc.parts))
         else
-            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, to be online, and to have you in their group or friends list"):format(who))
+            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, and to be online"):format(who))
         end
     end
     C_Timer.After(1, check)

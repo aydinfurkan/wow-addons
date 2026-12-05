@@ -13,7 +13,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/magekit anchor free` lets you drag it anywhere.
-- Right-click the button to open the options.
+- Right-click the button to open the options. Pick your buffs on the Buffs page by clicking their icons.
 - Works out of combat only (the button turns red in combat).
 
 ## Commands

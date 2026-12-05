@@ -142,9 +142,9 @@ local function Build()
     title:SetText("MageKit")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Quick Buff: one button that casts your next missing mage buff on you or your party.")
+    sub:SetText("Quick Buff: one button that casts your next missing mage buff on you or your party. Right-click it to open these options.")
 
-    local L, R = 16, 330
+    local L = 16
 
     -- Left column: the button
     Header(p, "Button", L, -70)
@@ -168,49 +168,9 @@ local function Build()
         oy:SetUsable(pinned)
     end)
 
-    -- Right column: the buffs
-    Header(p, "Buffs", R, -70)
-    local ai = Check(p, "Arcane Intellect", nil, R, -96,
-        function() return db().enabled.intellect end, function(v) db().enabled.intellect = v end)
-    local melee = Check(p, "Also warriors and rogues", nil, R + 20, -120,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    local ab = Slider(p, "Arcane Brilliance when this many need it", R + 4, -150, 0, 5, 1,
-        function() return db().groupThreshold end, function(v) db().groupThreshold = v end,
-        function(v) return v == 0 and "never" or tostring(v) end)
-    OnRefresh(function()
-        local on = db().enabled.intellect
-        melee:SetUsable(on)
-        ab:SetUsable(on)
-    end)
-
-    Radio(p, "Armor to keep up", R, -198, {
-        { text = "Mage", value = "mage" }, { text = "Ice", value = "ice" },
-        { text = "Frost", value = "frost" }, { text = "Off", value = "off" },
-    }, function() return db().enabled.armor and db().choice.armor or "off" end,
-       function(v)
-           if v == "off" then db().enabled.armor = false
-           else db().enabled.armor = true; db().choice.armor = v end
-       end)
-
-    Radio(p, "Amplify / Dampen Magic on the group", R, -246, {
-        { text = "Amplify", value = "amplify" }, { text = "Dampen", value = "dampen" }, { text = "Off", value = "off" },
-    }, function() return db().enabled.magic and db().choice.magic or "off" end,
-       function(v)
-           if v == "off" then db().enabled.magic = false
-           else db().enabled.magic = true; db().choice.magic = v end
-       end)
-
-    Slider(p, "Counts as missing with less than", R + 4, -298, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "only when gone" or (v .. " min") end)
-    Check(p, "Buff my target outside the group", "Once your group has everything.", R, -344,
-        function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(p, "Cover the whole raid", "Off: only your own party in a raid.", R, -394,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -450)
+    reset:SetPoint("TOPLEFT", L, -380)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         if InCombatLockdown() then return end
@@ -219,20 +179,170 @@ local function Build()
     end)
 
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", L, -482)
-    note:SetText("Keybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetPoint("TOPLEFT", L, -412)
+    note:SetWidth(600)
+    note:SetJustifyH("LEFT")
+    note:SetText("Pick your buffs on the Buffs page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
 
     p:SetScript("OnShow", RefreshAll)
     return p
 end
 
+-- ---------------------------------------------------------------------------
+-- Buffs page: click the icons to choose what Quick Buff keeps up
+-- ---------------------------------------------------------------------------
+
+local ICON_SIZE = 40
+
+-- A clickable spell icon. selected() says if it's on; click() toggles it.
+local function SpellIcon(parent, spellID, fallbackLabel, x, y, selected, click)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(ICON_SIZE, ICON_SIZE)
+    b:SetPoint("TOPLEFT", x, y)
+
+    local name, icon = Util.SpellNameIcon(spellID)
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tex:SetTexture(icon or 134400)
+
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    border:SetBlendMode("ADD")
+    border:SetPoint("CENTER")
+    border:SetSize(ICON_SIZE * 1.8, ICON_SIZE * 1.8)
+
+    local check = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    check:SetSize(20, 20)
+    check:SetPoint("BOTTOMRIGHT", 6, -6)
+
+    local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+    label:SetWidth(ICON_SIZE + 34)
+    label:SetText(name or fallbackLabel)
+
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+
+    local function paint()
+        local on = selected()
+        tex:SetDesaturated(not on)
+        tex:SetVertexColor(on and 1 or 0.6, on and 1 or 0.6, on and 1 or 0.6)
+        border:SetShown(on)
+        check:SetShown(on)
+        label:SetFontObject(on and "GameFontHighlightSmall" or "GameFontDisableSmall")
+    end
+    OnRefresh(paint)
+
+    b:SetScript("OnClick", function()
+        if InCombatLockdown() then return end
+        click()
+        Changed()
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(spellID) else GameTooltip:AddLine(name or fallbackLabel) end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(selected() and "On: click to turn off" or "Off: click to turn on", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+local function GroupLabel(parent, text, x, y)
+    local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetText(text)
+end
+
+local function BuildBuffs()
+    local p = CreateFrame("Frame")
+    p.name = "Buffs"
+    p.parent = "MageKit"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("MageKit Buffs")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("Click an icon to choose what Quick Buff keeps up. Lit icons are on.")
+
+    local X, STEP = 24, 90
+
+    -- Intellect: single and group version
+    GroupLabel(p, "Intellect", 16, -70)
+    SpellIcon(p, 10157, "Arcane Intellect", X, -92,
+        function() return db().enabled.intellect end,
+        function() db().enabled.intellect = not db().enabled.intellect end)
+    SpellIcon(p, 23028, "Arcane Brilliance", X + STEP, -92,
+        function() return db().enabled.intellect and db().useBrilliance end,
+        function()
+            if not db().enabled.intellect then db().enabled.intellect = true; db().useBrilliance = true
+            else db().useBrilliance = not db().useBrilliance end
+        end)
+
+    -- Armor: pick one (click the lit one to turn armor off)
+    GroupLabel(p, "Armor (pick one)", 16 + STEP * 3, -70)
+    local armors = { { "mage", 22783, "Mage Armor" }, { "ice", 10220, "Ice Armor" }, { "frost", 7301, "Frost Armor" } }
+    for i, a in ipairs(armors) do
+        SpellIcon(p, a[2], a[3], X + STEP * (2 + i), -92,
+            function() return db().enabled.armor and db().choice.armor == a[1] end,
+            function()
+                if db().enabled.armor and db().choice.armor == a[1] then db().enabled.armor = false
+                else db().enabled.armor = true; db().choice.armor = a[1] end
+            end)
+    end
+
+    -- Amplify / Dampen: pick one or none
+    GroupLabel(p, "Magic (pick one or none)", 16, -170)
+    local magics = { { "amplify", 10170, "Amplify Magic" }, { "dampen", 10174, "Dampen Magic" } }
+    for i, m in ipairs(magics) do
+        SpellIcon(p, m[2], m[3], X + STEP * (i - 1), -192,
+            function() return db().enabled.magic and db().choice.magic == m[1] end,
+            function()
+                if db().enabled.magic and db().choice.magic == m[1] then db().enabled.magic = false
+                else db().enabled.magic = true; db().choice.magic = m[1] end
+            end)
+    end
+
+    -- Details
+    Header(p, "Details", 16, -280)
+    local ab = Slider(p, "Arcane Brilliance when this many need it", 20, -308, 1, 5, 1,
+        function() return db().groupThreshold end, function(v) db().groupThreshold = v end)
+    Slider(p, "Counts as missing with less than", 20, -356, 0, 30, 1,
+        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
+        function(v) return v == 0 and "only when gone" or (v .. " min") end)
+    local melee = Check(p, "Arcane Intellect for warriors and rogues", nil, 330, -306,
+        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
+    Check(p, "Buff my target outside the group", "Once your group has everything.", 330, -336,
+        function() return db().buffTarget end, function(v) db().buffTarget = v end)
+    Check(p, "Cover the whole raid", "Off: only your own party in a raid.", 330, -386,
+        function() return db().scanRaid end, function(v) db().scanRaid = v end)
+    OnRefresh(function()
+        melee:SetUsable(db().enabled.intellect)
+        ab:SetUsable(db().enabled.intellect and db().useBrilliance)
+    end)
+
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+local buffsPanel
+
 function Options:Init()
     panel = Build()
+    buffsPanel = BuildBuffs()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
+        if Settings.RegisterCanvasLayoutSubcategory then
+            Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
+        end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
+        InterfaceOptions_AddCategory(buffsPanel)
     end
 end
 

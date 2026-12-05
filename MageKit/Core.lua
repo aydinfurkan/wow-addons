@@ -15,7 +15,8 @@ local DEFAULTS = {
     anchorX = 0,
     anchorY = -6,
     expireMinutes = 5,      -- a buff with less time than this counts as missing
-    groupThreshold = 3,     -- use Arcane Brilliance when this many party members need it (0 = never)
+    useBrilliance = true,   -- use Arcane Brilliance (when you have Arcane Powder)
+    groupThreshold = 3,     -- ...when this many party members need it
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
@@ -121,7 +122,7 @@ local function Help()
     print("  /magekit offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
     print("  /magekit size <24-80>  - button size (now " .. db.size .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
-    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
+    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. (db.useBrilliance and db.groupThreshold or 0) .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
     print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic on the group (now " .. (db.enabled.magic and db.choice.magic or "off") .. ")")
     print("  /magekit intellect on | off  - Arcane Intellect (now " .. OnOff(db.enabled.intellect) .. ")")
@@ -162,7 +163,10 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "hide" then db.shown = false
     elseif cmd == "size" and tonumber(arg) then db.size = math.max(24, math.min(80, tonumber(arg)))
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
-    elseif cmd == "brilliance" and tonumber(arg) then db.groupThreshold = math.max(0, math.floor(tonumber(arg)))
+    elseif cmd == "brilliance" and tonumber(arg) then
+        local n = math.floor(tonumber(arg))
+        db.useBrilliance = n > 0
+        if n > 0 then db.groupThreshold = math.min(5, n) end
     elseif cmd == "armor" and arg then
         if arg == "off" then db.enabled.armor = false
         elseif arg == "mage" or arg == "ice" or arg == "frost" then db.enabled.armor = true; db.choice.armor = arg

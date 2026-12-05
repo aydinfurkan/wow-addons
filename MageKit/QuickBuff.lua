@@ -136,7 +136,7 @@ function QB:PickAction(scan)
                     anchor = anchor or m.unit
                 end
             end
-            if e.groupSpell and db.groupThreshold > 0 and partyMissing >= db.groupThreshold then
+            if e.groupSpell and db.useBrilliance and db.groupThreshold > 0 and partyMissing >= db.groupThreshold then
                 return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = anchor, entry = e,
                          group = true, waiting = waiting }
             end

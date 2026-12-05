@@ -46,7 +46,7 @@ end
 -- Map of tag -> expirationTime (0 = no expiry) for a unit.
 local function BuffTags(unit)
     local tags = {}
-    Util.ForEachBuff(unit, function(name, spellId, expires)
+    local complete = Util.ForEachBuff(unit, function(name, spellId, expires)
         local tag = ns.AuraTag(name, spellId)
         if tag then
             local base = tag:match("^[^:]+")
@@ -54,12 +54,16 @@ local function BuffTags(unit)
             tags[base] = tags[base] or (expires or 0)
         end
     end)
+    tags.__unknown = not complete
     return tags
 end
 
 local function NeedsIt(tags, tag, threshold)
     local exp = tags[tag]
-    if not exp then return true end
+    if not exp then
+        -- Could not read all of this unit's buffs: don't claim it is missing.
+        return not tags.__unknown
+    end
     if exp == 0 then return false end
     return (exp - GetTime()) < threshold
 end
@@ -217,6 +221,12 @@ end
 
 function QB:Refresh()
     if not button then return end
+    -- In combat Forever hides buff data and the button can't change anyway:
+    -- keep showing what we knew before the pull, and rescan when combat ends.
+    if InCombatLockdown() and lastScan then
+        if GameTooltip:IsOwned(button) then QB.ShowTooltip(button) end
+        return
+    end
     local db = ns.db
     lastScan = self:Scan()
     lastAction = self:PickAction(lastScan)

@@ -49,8 +49,11 @@ end
 
 -- Calls fn(name, spellId, expirationTime) for each helpful aura on unit.
 -- Stops early when fn returns true. Safe against secret values and API errors.
+-- Returns false when some auras could not be read (Forever hides aura data in combat),
+-- so callers can treat the unit as "unknown" instead of "missing everything".
 function Util.ForEachBuff(unit, fn)
-    pcall(function()
+    local complete = true
+    local ok = pcall(function()
         for i = 1, 40 do
             local name, spellId, expires
             if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
@@ -67,9 +70,14 @@ function Util.ForEachBuff(unit, fn)
             if not Readable(name) then name = nil end
             if not Readable(spellId) then spellId = nil end
             if not Readable(expires) then expires = nil end
-            if fn(name, spellId, expires) then return end
+            if not name and not spellId then
+                complete = false
+            elseif fn(name, spellId, expires) then
+                return
+            end
         end
     end)
+    return ok and complete
 end
 
 -- true / false / nil (unknown) like the game's range check.

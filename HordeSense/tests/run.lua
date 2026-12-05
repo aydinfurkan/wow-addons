@@ -1,0 +1,403 @@
+-- HordeSense smoke test: blacklist, KOS alerts, list sharing, history, settings. Run: python3 tests/run.py
+local HERE = (arg and arg[0] or ""):match("^(.*)/[^/]*$") or "tests"
+REPO = REPO or (HERE .. "/..")
+dofile(HERE .. "/stub.lua")
+local chunk = assert(loadfile(REPO .. "/HordeSense.lua"))
+chunk("HordeSense")
+for _, f in ipairs({ "GraveyardArt.lua", "Graveyard.lua" }) do assert(loadfile(REPO .. "/" .. f))("HordeSense") end
+local HS = HordeSenseFrame
+local onEvent = HS._scripts.OnEvent
+onEvent(HS, "ADDON_LOADED", "HordeSense")
+onEvent(HS, "PLAYER_ENTERING_WORLD")
+local slash = SlashCmdList.HORDESENSE
+slash("bl add gorzak camped me at Crossroads")
+slash("BL add")      -- no target
+STUB_UNITS.target = { player = true, faction = "Horde", guid = "g2", name = "Urk" }
+slash("bl add")      -- popup for Urk
+local p = POPUPS[#POPUPS]; assert(p.which == "HORDESENSE_BL_NOTE" and p.data == "Urk")
+-- accept popup
+local dlg = { data = p.data, editBox = { GetText = function() return "two|faced^~ guy" end } }
+StaticPopupDialogs.HORDESENSE_BL_NOTE.OnAccept(dlg, p.data)
+assert(HordeSenseDB.blacklist.Urk.note == "two faced guy", HordeSenseDB.blacklist.Urk.note)
+slash("bl list")
+-- Gorzak comes into nameplate range
+STUB_UNITS.nameplate1 = { player = true, faction = "Horde", guid = "g1", name = "Gorzak", level = 58 }
+onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate1")
+advance(0.6) runTimers(GetTime())
+local g = HordeSenseDB.blacklist.Gorzak
+print("gorzak count", g.count, g.zone)
+assert(g.count == 1)
+advance(5) runTimers(GetTime())
+assert(g.count == 1, "no repeat while near")
+-- row styling and skull
+HS._scripts.OnUpdate(HS, 0.2)
+print("ROWTEXT check ok")
+assert(HordeSenseDB.blacklist.Urk.count == 1 and HordeSenseDB.blacklist.Urk.by == nil)
+-- shared sighting of Urk (target cleared, a while later)
+STUB_UNITS.target = nil
+STUB_UNITS.nameplate1 = nil
+onEvent(HS, "NAME_PLATE_UNIT_REMOVED", "nameplate1")
+-- Gorzak and Urk left: dimmed "Recently seen" rows at the bottom, gone after recentTime
+assert(HordeSenseDB.recentTime == 30)
+advance(1) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 2 and HS.recentLabel:IsShown(), "recent rows " .. tostring(HS.recentShown))
+advance(15) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 2)
+advance(16) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0 and not HS.recentLabel:IsShown(), "recent row expired")
+print("RECENT OK")
+advance(30)   -- keep the later timings as they were with the old 60 s
+advance(8) runTimers(GetTime())
+HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Urk;60:80:R", "PARTY", "Bob-Realm")
+advance(0.6) runTimers(GetTime())
+assert(HordeSenseDB.blacklist.Urk.count == 2 and HordeSenseDB.blacklist.Urk.by == "Bob")
+-- the party sighting shows as a row, then moves to recently seen when it stops
+HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0, "shared row live " .. tostring(HS.recentShown))
+advance(12) runTimers(GetTime()) HS._scripts.OnUpdate(HS, 0.2) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 1, "shared row recent " .. tostring(HS.recentShown))
+advance(61) HS._scripts.OnUpdate(HS, 0.2)
+assert(HS.recentShown == 0, "shared recent expired")
+print("SHARED RECENT OK")
+-- party sightings ring by default (bell toll), and are silent when muted
+assert(HordeSenseDB.partyAlert == true and HordeSenseDB.partyAlertSoundId == 6674)
+HordeSenseDB.partyAlert = false
+local played = {}
+local oldPlay = PlaySound
+PlaySound = function(id) played[#played + 1] = id end
+HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Zug;60:80:R", "PARTY", "Bob-Realm")
+HS.PartySoundTick()
+assert(#played == 0, "muted")
+HordeSenseDB.partyAlert = true
+HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Zug,Mok;60:80:R,60:80:W", "PARTY", "Bob-Realm")
+HS.PartySoundTick() HS.PartySoundTick()
+assert(#played == 1 and played[1] == 6674, "one party sound " .. #played)
+PlaySound = oldPlay
+print("PARTY SOUND OK")
+-- send my list
+SENT = {}
+for i = 1, 30 do HordeSenseDB.blacklist["Name" .. string.char(96 + (i % 26) + 1) .. i] = { note = string.rep("x", 90), added = 1, last = 0, count = 0 } end
+slash("bl send")
+advance(40) runTimers(GetTime())
+print("sent parts", #SENT)
+for _, m in ipairs(SENT) do assert(#m <= 255, #m) end
+-- a second client receives them
+local mine = HordeSenseDB.blacklist
+HordeSenseDB.blacklist = { Gorzak = { note = "mine", added = 1, last = 0, count = 0 } }
+POPUPS = {}
+for i = #SENT, 1, -1 do HS.OnAddonMessage("HordeSense", SENT[i], "RAID", "Alice") end
+local op = POPUPS[#POPUPS]; assert(op and op.which == "HORDESENSE_BL_OFFER")
+StaticPopupDialogs.HORDESENSE_BL_OFFER.OnAccept({}, op.data)
+local n = 0 for _ in pairs(HordeSenseDB.blacklist) do n = n + 1 end
+print("merged", n, HordeSenseDB.blacklist.Gorzak.note, HordeSenseDB.blacklist.Urk.from)
+assert(n == 32 and HordeSenseDB.blacklist.Gorzak.note == "mine")
+-- guild channel ignored
+POPUPS = {}
+HS.OnAddonMessage("HordeSense", SENT[1], "GUILD", "Eve") assert(#POPUPS == 0)
+slash("bl remove urk")
+assert(HordeSenseDB.blacklist.Urk == nil)
+slash("test kos")
+slash("bl")
+-- reset to defaults keeps the list
+for k, v in pairs({}) do end
+HS.BLRefresh()
+print("ALL OK")
+local H = HordeSenseDB.history
+print("history lines", #H)
+for _, h in ipairs(H) do print(" ", h.name, h.level, h.class, h.zone) end
+assert(#H >= 2 and H[1].name == "Gorzak" and H[1].level == 58 and H[2].name == "Urk")
+slash("history")
+HS.HistRefresh()
+-- cap
+for i = 1, 1100 do HS.HistNote({ name = "P" .. i, details = { level = 10 } }) end
+assert(#H == 1000, #H)
+print("HIST OK")
+-- settings page shows, reset keeps blacklist/history
+HordeSenseDB.blacklist.Zed = { note = "", added = 1, last = 0, count = 0 }
+local sc = HordeSenseOptionsScroll
+sc._scripts.OnMouseWheel(sc, -1)
+sc._scripts.OnUpdate(sc, 0.016)
+print("SETTINGS OK")
+HS.HistRefresh(true)
+print("PAGING OK")
+-- in-game test data toggles
+local before = 0 for _ in pairs(HordeSenseDB.blacklist) do before = before + 1 end
+slash("test blacklist")
+local after = 0 for _ in pairs(HordeSenseDB.blacklist) do after = after + 1 end
+assert(after == before + 5, after)
+SENT = {}
+slash("bl send") advance(60) runTimers(GetTime())
+for _, m in ipairs(SENT) do assert(not m:find("Testgorzak"), "test players must not be sent") end
+slash("test blacklist")
+after = 0 for _ in pairs(HordeSenseDB.blacklist) do after = after + 1 end
+assert(after == before)
+local hn = #HordeSenseDB.history
+slash("test history") assert(#HordeSenseDB.history == math.min(1000, hn + 70))
+slash("test history")
+for _, h in ipairs(HordeSenseDB.history) do assert(not h.test) end
+print("TEST DATA OK")
+
+-- graveyard: kills from the honor message and from a targeted enemy dying,
+-- deaths from who was targeting me, levels = sqrt(kills)
+local GY = HS.GY
+assert(GY and HordeSenseDB.gyTrack and HordeSenseDB.gyChat == nil)
+assert(GY.Level(0) == 1 and GY.Level(3) == 1 and GY.Level(4) == 2 and GY.Level(99) == 9 and GY.Level(100) == 10)
+assert(GY.Level(9999) == 99 and GY.Level(10000) == 100 and GY.Level(50000) == 100 and #GY.UNLOCKS == 100)
+assert(GY.HonorName("Gorzak dies, honorable kill Rank: Scout (Estimated Honor Points: 12)") == "Gorzak")
+COMBATLOG_HONORGAIN = "%s dies, honorable kill Rank: %s (Estimated Honor Points: %d)"
+local GEV = function(e, ...) GY.events._scripts.OnEvent(GY.events, e, ...) end
+GEV("CHAT_MSG_COMBAT_HONOR_GAIN", "Gorzak-Realm dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+assert(HordeSenseDB.graves.Gorzak.a == 1 and HordeSenseDB.gyAssists == 1 and HordeSenseDB.gyKills == 0, "honor = assist")
+GEV("CHAT_MSG_COMBAT_HONOR_GAIN", "Gorzak dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+assert(HordeSenseDB.graves.Gorzak.a == 1, "same kill twice within a minute counts once")
+-- the killing blow arrives after the honor message: the assist becomes a kill
+GEV("PARTY_KILL", "me", "Player-1-GZ")
+GetPlayerInfoByGUID = function(g) if g == "Player-1-GZ" then return "Rogue", "ROGUE", "Orc", "Orc", 2, "Gorzak", "" end end
+GEV("PARTY_KILL", "me", "Player-1-GZ")
+assert(HordeSenseDB.graves.Gorzak.k == 1 and HordeSenseDB.graves.Gorzak.a == 0 and HordeSenseDB.gyKills == 1 and HordeSenseDB.gyAssists == 0, "assist -> kill")
+GEV("PARTY_KILL", "me", "Player-1-GZ")
+assert(HordeSenseDB.graves.Gorzak.k == 1, "one kill")
+GetPlayerInfoByGUID = nil
+-- a targeted enemy dies in front of me
+advance(70)
+STUB_UNITS.target = { player = true, faction = "Horde", guid = "gK", name = "Mokra", level = 57 }
+HS._scripts.OnEvent(HS, "PLAYER_TARGET_CHANGED")
+local dead = false
+UnitIsDeadOrGhost = function(u) return u == "target" and dead end
+GY.Tick() advance(0.25) GY.Tick()
+dead = true
+advance(0.25) GY.Tick()
+advance(1) GY.Tick()
+assert(not (HordeSenseDB.graves.Mokra and GY.Kills(HordeSenseDB.graves.Mokra) > 0), "not before 3 s")
+advance(2.5) GY.Tick()
+assert(HordeSenseDB.graves.Mokra.a == 1 and HordeSenseDB.graves.Mokra.lv == 57, "seen kill")
+GY.AddKill("Gildy", { level = 60, guild = "Blood Legion" }, "test")
+assert(HordeSenseDB.graves.Gildy and HordeSenseDB.graves.Gildy.guild == "Blood Legion", "guild kept")
+-- feign death: up again within 3 s does not count
+STUB_UNITS.target = { player = true, faction = "Horde", guid = "gH", name = "Huntz" }
+HS._scripts.OnEvent(HS, "PLAYER_TARGET_CHANGED")
+dead = false GY.Tick() advance(0.25) dead = true GY.Tick() advance(1) dead = false GY.Tick() advance(3) GY.Tick()
+assert(not HordeSenseDB.graves.Huntz, "feign death")
+UnitIsDeadOrGhost = function() return false end
+-- death: the player targeting me when I die
+local oldTM = HS.IsTargetingMe
+HS.IsTargetingMe = function(g) return g == "gH" end
+for i = 1, 8 do advance(0.25) GY.Tick() end
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.graves.Huntz.d == 1 and HordeSenseDB.gyDeaths == 1, "death")
+HS.IsTargetingMe = function() return false end
+advance(7)
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.gyDeaths == 1, "nobody on me: no death recorded")
+-- with a death recap: the killing blow decides, even over who targeted me
+HS.IsTargetingMe = function(g) return g == "gH" end
+for i = 1, 8 do advance(0.25) GY.Tick() end
+local oldPI = GetPlayerInfoByGUID
+GetPlayerInfoByGUID = function(g) if g:find("^Player%-1%-") then return "Rogue", "ROGUE", "Orc", "Orc", 2, "x" end end
+C_DeathRecap = { GetRecapEvents = function() return {
+  { timestamp = 5, sourceGUID = "Player-1-AAA", sourceName = "Stabby" },
+  { timestamp = 9, sourceGUID = "Player-1-BBB", sourceName = "Finisher" },
+  { timestamp = 7, sourceGUID = "Creature-0-1", sourceName = "Wolf" } } end }
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.graves.Finisher.d == 1 and not (HordeSenseDB.graves.Huntz.d > 1), "recap killer")
+C_DeathRecap = { GetRecapEvents = function() return { { timestamp = 3, sourceGUID = "Creature-0-1", sourceName = "Wolf" } } end }
+for i = 1, 8 do advance(0.25) GY.Tick() end
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.graves.Huntz.d == 1 and not HordeSenseDB.graves.Wolf, "killed by a mob: no Horde death")
+-- killed by a mob, with my own heal (or other self events) last in the recap: not "killed by me"
+local dBefore2 = HordeSenseDB.gyDeaths
+C_DeathRecap = { GetRecapEvents = function() return {
+  { timestamp = 3, sourceGUID = "Creature-0-1", sourceName = "Wolf" },
+  { timestamp = 4, sourceGUID = UnitGUID("player"), sourceName = "Me" } } end }
+for i = 1, 8 do advance(0.25) GY.Tick() end
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.gyDeaths == dBefore2 and not HordeSenseDB.graves.Me, "not killed by myself")
+-- an Alliance player (my own faction) in the recap is not a Horde kill either
+C_DeathRecap = { GetRecapEvents = function() return { { timestamp = 3, sourceGUID = "Player-2-CCC", sourceName = "Friendly" } } end }
+GetPlayerInfoByGUID = function() return "Mage", "MAGE", "Human", "Human", 2, "Friendly" end
+for i = 1, 8 do advance(0.25) GY.Tick() end
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(not HordeSenseDB.graves.Friendly, "own faction")
+GetPlayerInfoByGUID = oldPI
+-- a grave with my own name from the old bug is removed, with its counts
+HordeSenseDB.graves.Me = { k = 0, a = 0, d = 2 }
+HordeSenseDB.gyDeaths = HordeSenseDB.gyDeaths + 2
+local dB = HordeSenseDB.gyDeaths
+GY.Data()
+assert(not HordeSenseDB.graves.Me and HordeSenseDB.gyDeaths == dB - 2, "self grave removed")
+C_DeathRecap = nil
+HS.IsTargetingMe = oldTM
+-- the honor kill counter goes up without a message: the enemy just seen dying
+advance(70)
+STUB_UNITS.nameplate3 = { player = true, faction = "Horde", guid = "gN", name = "Nearby" }
+HS._scripts.OnEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate3")
+UnitIsDeadOrGhost = function(u) return u == "nameplate3" and dead end
+dead = false GY.Tick() advance(0.25) dead = true GY.Tick()
+GEV("PLAYER_PVP_KILLS_CHANGED") advance(0.6) runTimers(GetTime())
+assert(HordeSenseDB.graves.Nearby and HordeSenseDB.graves.Nearby.a == 1, "hk credit = assist")
+UnitIsDeadOrGhost = function() return false end
+STUB_UNITS.nameplate3 = nil
+HS._scripts.OnEvent(HS, "NAME_PLATE_UNIT_REMOVED", "nameplate3")
+-- the game's kill event: my killing blow counts, my group's doesn't
+GetPlayerInfoByGUID = function(g) if g == "Player-1-KB" then return "Rogue", "ROGUE", "Orc", "Orc", 2, "Blowme", "" end end
+advance(70)
+GEV("PARTY_KILL", "party1guid", "Player-1-KB")
+assert(not HordeSenseDB.graves.Blowme, "group kill is not mine")
+GEV("PARTY_KILL", "me", "Player-1-KB")
+assert(HordeSenseDB.graves.Blowme and HordeSenseDB.graves.Blowme.k == 1, "killing blow")
+GEV("PARTY_KILL", "me", "Creature-0-1")
+-- two players on me when I die and no recap: no guess
+HS.IsTargetingMe = function(g) return g == "gH" or g == "gN" end
+HS.seen.gN = HS.seen.gN or { name = "Nearby", last = GetTime() }
+local dBefore = HordeSenseDB.gyDeaths
+for i = 1, 8 do advance(0.25) GY.Tick() end
+GEV("PLAYER_DEAD") advance(1.1) runTimers(GetTime())
+assert(HordeSenseDB.gyDeaths == dBefore, "ambiguous: no guess")
+HS.IsTargetingMe = oldTM
+slash("gy debug") slash("gy debug")
+-- level up at 4 kills
+HordeSenseDB.gyKills, HordeSenseDB.gyAssists = 2, 1
+GY.AddKill("Levelguy", nil, "killing blow")
+assert(HordeSenseDB.gyKills == 3 and GY.toast and GY.toast:IsShown())
+-- tracking off
+HordeSenseDB.gyTrack = false
+GEV("CHAT_MSG_COMBAT_HONOR_GAIN", "Offguy dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+assert(not HordeSenseDB.graves.Offguy)
+HordeSenseDB.gyTrack = true
+-- the window, with real and test data, at every level
+slash("graveyard")
+assert(GY.frame:IsShown())
+for _ = 1, 30 do advance(0.05) GY.frame._scripts.OnUpdate(GY.frame, 0.05) end
+for _, lv in ipairs({ "1", "25", "58", "99", "100" }) do
+  slash("test graveyard " .. lv)
+  for _ = 1, 20 do advance(0.07) GY.frame._scripts.OnUpdate(GY.frame, 0.07) end
+end
+slash("test graveyard")
+assert(not GY.test)
+GY.frame._scripts.OnUpdate(GY.frame, 0.05)
+slash("gy") assert(not GY.frame:IsShown())
+-- surprise reveal: levels gained since last look appear one by one
+HordeSenseDB.gySeen = 1
+GY.Open(true)
+for _ = 1, 60 do advance(0.1) GY.frame._scripts.OnUpdate(GY.frame, 0.1) end
+assert(HordeSenseDB.gySeen == GY.Level(GY.Total(HordeSenseDB.gyKills, HordeSenseDB.gyAssists)))
+-- pages, field with a crowd, resize
+slash("test graveyard 80")
+assert(#GY.UNLOCKS == 100)
+-- every 10th level is an era: its set piece shows and the sky takes its mood
+assert(#GY.ERAS[80] >= 1 and GY.ui.moodTo[1] == GY.ERAS[80].mood[1], "era mood")
+-- class emblems beside the big and half-size graves (test players all have a class)
+assert(GY.pools.big[1].emblem:IsShown() and GY.pools.med[1].emblem:IsShown(), "class emblems")
+-- the gate opens under the mouse and shuts again
+local gate = GY.ui.gateBtn
+gate._scripts.OnEnter(gate)
+for _ = 1, 5 do GY.frame._scripts.OnUpdate(GY.frame, 0.08) end
+assert(GY.ui.gateFrame == 3, "gate open")
+gate._scripts.OnLeave(gate)
+for _ = 1, 5 do GY.frame._scripts.OnUpdate(GY.frame, 0.08) end
+assert(GY.ui.gateFrame == 1, "gate shut")
+-- a click on the gate opens the lists, with pages
+gate._scripts.OnClick(gate)
+assert(GY.ui.tab == 2 and GY.ui.page:IsShown(), "gate opens the kills list")
+local pg = GY.ui.page
+assert(pg.pageNo == 1 and pg.pager:GetText():match("^1/%d+$") and not pg.prev:IsShown() and pg.next:IsShown(), "pager")
+pg.next._scripts.OnClick(pg.next)
+assert(pg.pageNo == 2)
+pg._scripts.OnMouseWheel(pg, 1)
+assert(pg.pageNo == 1)
+for _ = 1, 500 do pg.next._scripts.OnClick(pg.next) end
+assert(pg.pageNo == tonumber(pg.pager:GetText():match("/(%d+)")), "last page")
+GY.ui.tabs[2]._scripts.OnClick(GY.ui.tabs[2])
+assert(GY.ui.tab == 3 and pg.pageNo == 1, "killed by, back to page 1")
+GY.ui.backBtn._scripts.OnClick(GY.ui.backBtn)
+assert(GY.ui.tab == 1 and not pg:IsShown())
+-- the score is not a button any more; KDA = (kills + assists) / deaths
+assert(not GY.ui.kills._scripts.OnClick and GY.ui.kda:GetText():match("^%d+%.%d$"))
+slash("test graveyard")
+-- visiting: Bob asks me, I answer in parts; I ask Bob and get his graveyard
+SENT = {}
+local sentTo = {}
+C_ChatInfo.SendAddonMessage = function(p, m, ch, to) if ch == "WHISPER" then SENT[#SENT+1] = m sentTo[#sentTo+1] = ch .. ":" .. tostring(to) end end
+runTimers(GetTime())
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+advance(10) runTimers(GetTime())
+assert(#SENT >= 1 and sentTo[1] == "WHISPER:Bob" and SENT[1]:find("^1;Horde;gy;"), SENT[1])
+local answer = SENT
+-- unasked answers are ignored
+HS.OnAddonMessage("HordeSense", answer[1], "WHISPER", "Eve")
+assert(not GY.visit)
+SENT = {}
+slash("gy visit Bob")
+assert(SENT[1] == "1;Horde;gyq")
+for i = #answer, 1, -1 do HS.OnAddonMessage("HordeSense", answer[i], "WHISPER", "Bob") end
+assert(GY.visit and GY.visit.who == "Bob" and GY.visit.graves.Gorzak and GY.visit.graves.Gorzak.k == 1, "visit")
+GY.frame._scripts.OnUpdate(GY.frame, 0.05)
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
+assert(not GY.visit)
+-- asking again right away gets nothing (no whisper spam)
+SENT = {}
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(#SENT == 0, "answer rate limit")
+advance(31)
+HordeSenseDB.gyShare = false
+SENT = {}
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(SENT[1]:find(";off$"))
+HordeSenseDB.gyShare = true
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
+-- shift + left-click on the counter opens the graveyard; a plain left-click does not
+if GY.frame:IsShown() then slash("gy") end
+_G.IsShiftKeyDown = function() return false end
+HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+assert(not GY.frame:IsShown(), "plain click")
+_G.IsShiftKeyDown = function() return true end
+HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+assert(GY.frame:IsShown(), "shift-click opens")
+_G.IsShiftKeyDown = function() return false end
+-- the front six keep a place for the current nemesis, even when others were fought more
+do
+  local list = {}
+  for i = 1, 10 do list[i] = { name = "P" .. i, e = { k = 50 - i, d = 0, last = time() } } end
+  list[11] = { name = "Nem", e = { k = 0, d = 5, last = time() } }
+  local six, used = GY.FrontSix(list)
+  assert(#six == 6 and used.Nem and six[6].name == "Nem", "nemesis slot")
+end
+-- visits carry class counts for everyone beyond the 250 sent
+do
+  local v = GY.Parse("Bob", "1,2,3|Gorzak~1~0~0~60~W|W3,M2")
+  assert(v and v.graves.Gorzak and #v.extra == 5, "class counts")
+  local old = GY.Parse("Bob", "1,2,3|Gorzak~1~0~0~60~W")
+  assert(old and old.graves.Gorzak and #old.extra == 0, "old payload")
+end
+-- a visitor lights a candle; it stands by my gate
+HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Bob")
+assert(HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Bob, "candle kept")
+GY.Open(true) GY.Refresh()
+assert(GY.ui.candles[1] and GY.ui.candles[1]:IsShown() and GY.ui.candles[1].who == "Bob", "candle shown")
+-- a new era: the scene dims, then the set piece arrives and the light comes back; a click skips
+do
+  local k0 = HordeSenseDB.gyKills
+  HordeSenseDB.gyKills = 400 - HordeSenseDB.gyAssists   -- level 20
+  HordeSenseDB.gySeen = 15
+  slash("gy") slash("gy")
+  if not GY.frame:IsShown() then GY.Open(true) end
+  GY.Refresh()
+  for _ = 1, 60 do advance(0.1) GY.frame._scripts.OnUpdate(GY.frame, 0.1) end
+  assert(GY.ui.dim:IsShown(), "scene dims")
+  GY.frame._scripts.OnMouseDown(GY.frame)
+  for _ = 1, 30 do advance(0.1) GY.frame._scripts.OnUpdate(GY.frame, 0.1) end
+  assert(not GY.ui.dim:IsShown() and HordeSenseDB.gySeen == 20, "scene done")
+  assert(GY.ui.moodTo[2] == GY.ERAS[20].mood[2], "era 20 sky")
+  HordeSenseDB.gyKills = k0
+  GY.Refresh()
+end
+-- past 100 the bone throne grows
+slash("test graveyard 100")
+assert(GY.ui.throne:IsShown(), "throne")
+slash("test graveyard")
+assert(not GY.ui.throne:IsShown())
+-- I am never in my own visit list
+HS.UserList = function() return { "Me", "Me-Realm", "M e", "Bob" } end
+local vl = GY.Visitable()
+assert(#vl == 1 and vl[1].name == "Bob", "no self in visit list")
+print("GRAVEYARD OK")

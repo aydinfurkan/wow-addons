@@ -329,6 +329,20 @@ test("portal ring: not in combat, and nothing known", function()
     assert(not MageKitPortalRing:IsShown(), "stays shut")
 end)
 
+test("options page: dragging a macro icon makes the macro and picks it up", function()
+    reset()
+    ITEMS[8008], ITEMS[13444] = 1, 1
+    ns.PickupMacro("mana")
+    eq(CURSOR, "MK Mana", "on the cursor")
+    eq(#MACROS, 1, "only that macro made")
+    ns.PickupMacro("portals")
+    eq(CURSOR, "MK Portals", "portals on the cursor")
+    ns.PickupMacro("mana")
+    eq(#MACROS, 2, "no duplicate")
+    eq(ns.Consumables:Icon("mana"), 9000 + 8008, "icon shows the gem")
+    eq(ns.Consumables:Icon("health"), 9000 + 13446, "nothing held: biggest potion icon")
+end)
+
 test("options button on a non-mage: a message, no error", function()
     local saved = ns
     ns = {}

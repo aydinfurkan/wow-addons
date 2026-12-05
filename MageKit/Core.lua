@@ -113,6 +113,37 @@ f:SetScript("OnEvent", function(self, event, arg1)
     end
 end)
 
+-- The macros the options page shows as icons to drag.
+ns.MACRO_LIST = {
+    { key = "portals", name = "MK Portals", desc = "Opens a wheel of your teleports and portals.",
+      icon = function() return ns.Portals:Icon() end },
+    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion.",
+      icon = function() return ns.Consumables:Icon("health") end },
+    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
+      icon = function() return ns.Consumables:Icon("mana") end },
+}
+
+-- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
+function ns.PickupMacro(key)
+    if InCombatLockdown() then
+        Util.Print("Macros can be picked up after combat.")
+        return
+    end
+    local name
+    for _, m in ipairs(ns.MACRO_LIST) do if m.key == key then name = m.name end end
+    local index = GetMacroIndexByName(name)
+    if not index or index == 0 then
+        if key == "portals" then ns.Portals:CreateMacro() else ns.Consumables:CreateMacros(key) end
+        index = GetMacroIndexByName(name)
+    end
+    if not index or index == 0 then
+        Util.Print("No room for " .. name .. ". Delete a character macro and try again.")
+        return
+    end
+    ns.Consumables:Update()
+    PickupMacro(index)
+end
+
 -- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
 function ns.CreateMacros()
     if InCombatLockdown() then

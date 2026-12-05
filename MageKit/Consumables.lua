@@ -136,10 +136,10 @@ end
 C.last = {}
 
 -- Creates the missing macros as character macros. Returns names created and names that didn't fit.
-function C:CreateMacros()
+function C:CreateMacros(only)
     local made, full = {}, {}
     for _, def in ipairs(C.MACROS) do
-        if not MacroIndex(def.name) then
+        if (not only or only == def.key) and not MacroIndex(def.name) then
             local body = C.Body(def, C.Sequence(def))
             local ok, index = pcall(CreateMacro, def.name, QUESTION_MARK, body, true)
             if ok and index then
@@ -150,6 +150,21 @@ function C:CreateMacros()
         end
     end
     return made, full
+end
+
+local function ItemIcon(id)
+    if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+    if GetItemIcon then return GetItemIcon(id) end
+end
+
+-- The icon of what the macro would use now (the biggest one if you have nothing).
+function C:Icon(key)
+    for _, def in ipairs(C.MACROS) do
+        if def.key == key then
+            local seq = C.Sequence(def)
+            return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
+        end
+    end
 end
 
 function C:Init()

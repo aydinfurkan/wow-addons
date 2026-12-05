@@ -180,6 +180,11 @@ end
 
 function P:IsOpen() return ring and ring:IsShown() or false end
 
+function P:Icon()
+    local _, icon = Util.SpellNameIcon(P.CITIES[1].portal)
+    return icon
+end
+
 -- Creates the "MK Portals" character macro. Returns true if made, false if full, nil if it exists.
 function P:CreateMacro()
     local i = GetMacroIndexByName and GetMacroIndexByName(P.MACRO)

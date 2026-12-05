@@ -20,14 +20,14 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 ## Portal ring
 
-Run `/magekit macros` (or press **Create macros** on the options page) and drag **MK Portals** from your Character Macros to a bar.
+Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
 Clicking it opens a round wheel in the middle of your screen with the teleports and portals you know: teleports inside, portals outside, city names around the edge.
 The center shows your Rune of Teleportation and Rune of Portals counts, and spells you have no rune for are greyed out.
 Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
 
 ## Potion macros
 
-The same command makes **MK Health** and **MK Mana**. Each shows the icon and count of the best item in your bags, and one click uses it.
+**MK Health** and **MK Mana** sit next to it on the options page. Each shows the icon and count of the best item in your bags, and one click uses it.
 
 - **MK Mana**: your biggest mana gem (Ruby, Citrine, Jade, Agate), then your biggest mana potion.
 - **MK Health**: your best Healthstone, then your biggest healing potion.

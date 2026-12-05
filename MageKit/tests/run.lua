@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -233,15 +233,62 @@ end)
 -- ---------------------------------------------------------------------------
 -- Potion macros and the portal ring
 -- ---------------------------------------------------------------------------
+local Cons = ns.Consumables
+local function mana() return Cons.MACROS[2] end
+local function health() return Cons.MACROS[1] end
 local function body(name) return MACROS[GetMacroIndexByName(name)].body end
 
-test("macros: MK Portals made once", function()
+test("mana: biggest gem, then biggest potion, alternating", function()
     reset()
+    ITEMS[8008], ITEMS[5513], ITEMS[13443], ITEMS[3827] = 1, 1, 3, 5
+    local seq = Cons.Sequence(mana())
+    eq(table.concat(seq, ","), "8008,13443,5513,13443", "sequence")
+    local b = Cons.Body(mana(), seq)
+    assert(b:find("^#showtooltip\n/castsequence reset=combat item:8008, item:13443, item:5513, item:13443"), b)
+    assert(#b <= 255, "fits in a macro")
+end)
+
+test("mana: gem on cooldown out of combat, potion goes first", function()
+    reset()
+    ITEMS[8008], ITEMS[13444] = 1, 2
+    COOLDOWNS[8008] = 60
+    eq(table.concat(Cons.Sequence(mana()), ","), "13444,8008,13444", "sequence")
+end)
+
+test("mana: only potions, or nothing at all", function()
+    reset()
+    ITEMS[3827] = 4
+    eq(Cons.Body(mana(), Cons.Sequence(mana())), "#showtooltip\n/use item:3827", "potion only")
+    ITEMS[3827] = nil
+    eq(Cons.Body(mana(), Cons.Sequence(mana())), "#showtooltip item:13444\n/use item:13444", "empty")
+end)
+
+test("health: one Healthstone (the best) then the best potion", function()
+    reset()
+    ITEMS[5509], ITEMS[19012], ITEMS[929], ITEMS[13446] = 1, 1, 5, 2
+    eq(table.concat(Cons.Sequence(health()), ","), "19012,13446", "sequence")
+end)
+
+test("macros: created once, rewritten on bag changes, never in combat", function()
+    reset()
+    ITEMS[13444] = 1
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 1, "one macro")
+    eq(#MACROS, 3, "three macros")
+    assert(GetMacroIndexByName("MK Portals") > 0, "portals macro")
     eq(body("MK Portals"), "/magekit portals", "portals body")
+    eq(body("MK Mana"), "#showtooltip\n/use item:13444", "mana body")
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 1, "no duplicates")
+    eq(#MACROS, 3, "no duplicates")
+    ITEMS[8008] = 1
+    Cons:Update()
+    assert(body("MK Mana"):find("item:8008, item:13444"), body("MK Mana"))
+    EDITS = 0
+    Cons:Update()
+    eq(EDITS, 0, "no edit without a change")
+    COMBAT = true
+    ITEMS[8008] = nil
+    Cons:Update()  -- must not error
+    COMBAT = false
 end)
 
 test("macros: no room left, a message instead of an error", function()
@@ -249,7 +296,7 @@ test("macros: no room left, a message instead of an error", function()
     for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
     SlashCmdList.MAGEKIT("macros")
     local said = table.concat(CHAT, "\n")
-    assert(said:find("No room for MK Portals"), said)
+    assert(said:find("No room for MK Portals, MK Health, MK Mana"), said)
 end)
 
 test("portal ring: known spells only, closes after a cast", function()
@@ -310,12 +357,36 @@ test("portal ring: not in combat, and nothing known", function()
     assert(not MageKitPortalRing:IsShown(), "stays shut")
 end)
 
-test("options page: dragging the MK Portals icon makes the macro and picks it up", function()
+test("options page: dragging a macro icon makes the macro and picks it up", function()
     reset()
+    ITEMS[8008], ITEMS[13444] = 1, 1
+    ns.PickupMacro("mana")
+    eq(CURSOR, "MK Mana", "on the cursor")
+    eq(#MACROS, 1, "only that macro made")
     ns.PickupMacro("portals")
-    eq(CURSOR, "MK Portals", "on the cursor")
-    ns.PickupMacro("portals")
-    eq(#MACROS, 1, "no duplicate")
+    eq(CURSOR, "MK Portals", "portals on the cursor")
+    ns.PickupMacro("mana")
+    eq(#MACROS, 2, "no duplicate")
+    eq(ns.Consumables:Icon("mana"), 9000 + 8008, "icon shows the gem")
+    eq(ns.Consumables:Icon("health"), 9000 + 13446, "nothing held: biggest potion icon")
+end)
+
+test("portal ring: Hearthstone shows its zone once MageKit has seen it", function()
+    reset()
+    KNOWN[3567] = true
+    ITEMS[6948] = 1
+    SlashCmdList.MAGEKIT("portals")
+    eq(MageKitPortalHearth._attr.item1, "item:6948", "hearth")
+    -- not there yet: no zone
+    assert(not ns.Portals.BindZone("Powderfuse Port"), "unknown zone")
+    MageKitPortalRing:Hide()
+    -- standing at the inn teaches it
+    SUBZONE, ZONE = "Powderfuse Port", "Searing Gorge"
+    ns.db.bindZones["Powderfuse Port"] = nil
+    local ev = ns.Portals.events
+    ev._scripts.OnEvent(ev, "ZONE_CHANGED")
+    eq(ns.Portals.BindZone("Powderfuse Port"), "Searing Gorge", "learned")
+    SUBZONE, ZONE = "", "Elwynn Forest"
 end)
 
 test("options button on a non-mage: a message, no error", function()

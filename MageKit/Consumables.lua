@@ -1,0 +1,186 @@
+-- MageKit: "MK Health" and "MK Mana" macros that use the best potion, gem or Healthstone in your bags.
+--
+-- Free items (mana gems, Healthstones) and potions have separate 2-minute cooldowns.
+-- Out of combat MageKit checks the real cooldowns and writes a /castsequence that starts with
+-- whatever is ready, free item first. In combat addons can't edit macros, so the sequence
+-- alternates free item and potion: the free item was used first, so its cooldown always ends first.
+local _, ns = ...
+local Util = ns.Util
+
+local C = {}
+ns.Consumables = C
+
+-- Biggest first.
+C.MANA_GEMS = { 8008, 8007, 5513, 5514 }                   -- Mana Ruby, Citrine, Jade, Agate
+C.MANA_POTIONS = { 13444, 13443, 6149, 3827, 3385, 2455 }  -- Major .. Minor Mana Potion
+C.HEALTHSTONES = {                                         -- Major .. Minor, improved versions first
+    19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509,
+    19007, 19006, 5511, 19005, 19004, 5512,
+}
+C.HEALTH_POTIONS = { 13446, 3928, 1710, 929, 858, 118 }    -- Major .. Minor Healing Potion
+
+C.MACROS = {
+    { key = "health", name = "MK Health", free = C.HEALTHSTONES, freeAll = false, potions = C.HEALTH_POTIONS },
+    { key = "mana", name = "MK Mana", free = C.MANA_GEMS, freeAll = true, potions = C.MANA_POTIONS },
+}
+
+local MAX_BODY = 255
+local QUESTION_MARK = 134400  -- icon chosen by #showtooltip
+
+local function CooldownLeft(itemID)
+    local start, duration
+    if C_Container and C_Container.GetItemCooldown then
+        start, duration = C_Container.GetItemCooldown(itemID)
+    elseif GetItemCooldown then
+        start, duration = GetItemCooldown(itemID)
+    end
+    if not Util.Readable(start) or not Util.Readable(duration) or not start or not duration then return 0 end
+    if start == 0 or duration <= 1.5 then return 0 end  -- the global cooldown doesn't count
+    return math.max(0, start + duration - GetTime())
+end
+C.CooldownLeft = CooldownLeft
+
+local function Held(list, all)
+    local out = {}
+    for _, id in ipairs(list) do
+        if Util.ItemCount(id) > 0 then
+            out[#out + 1] = id
+            if not all then break end
+        end
+    end
+    return out
+end
+
+-- The item ids the macro steps through, in order. Exposed for tests.
+function C.Sequence(def)
+    local free = Held(def.free, def.freeAll)
+    local potion = Held(def.potions, false)[1]
+    if not potion then return free end
+    local seq = {}
+    -- A potion first when the free item is still cooling down and the potion isn't.
+    if free[1] and CooldownLeft(free[1]) > 0 and CooldownLeft(potion) == 0 then
+        seq[1] = potion
+    end
+    for _, id in ipairs(free) do
+        seq[#seq + 1] = id
+        seq[#seq + 1] = potion
+    end
+    if #seq == 0 then seq[1] = potion end
+    return seq
+end
+
+-- The macro text for a sequence. Extra potions at the end keep the button on potions
+-- once the free items are used up in a long fight.
+function C.Body(def, seq)
+    if #seq == 0 then
+        return "#showtooltip item:" .. def.potions[1] .. "\n/use item:" .. def.potions[1]
+    end
+    if #seq == 1 then
+        return "#showtooltip\n/use item:" .. seq[1]
+    end
+    local head = "#showtooltip\n/castsequence reset=combat "
+    local parts = {}
+    for i, id in ipairs(seq) do parts[i] = "item:" .. id end
+    local potion = seq[#seq]
+    local isPotion = false
+    for _, p in ipairs(def.potions) do if p == potion then isPotion = true end end
+    local body = head .. table.concat(parts, ", ")
+    while isPotion and #body + #(", item:" .. potion) <= MAX_BODY and #parts < 24 do
+        parts[#parts + 1] = "item:" .. potion
+        body = head .. table.concat(parts, ", ")
+    end
+    while #body > MAX_BODY and #parts > 1 do
+        parts[#parts] = nil
+        body = head .. table.concat(parts, ", ")
+    end
+    return body
+end
+
+local function MacroIndex(name)
+    local i = GetMacroIndexByName and GetMacroIndexByName(name)
+    if i and i > 0 then return i end
+end
+
+-- Rewrites the macros that exist (out of combat only). Returns when the next cooldown ends.
+function C:Update()
+    if InCombatLockdown() or not EditMacro then return end
+    local soonest
+    for _, def in ipairs(C.MACROS) do
+        local index = MacroIndex(def.name)
+        if index then
+            local seq = C.Sequence(def)
+            local body = C.Body(def, seq)
+            local current = GetMacroBody and GetMacroBody(index)
+            current = current and current:gsub("%s+$", "")
+            -- Edit only on a real change; UPDATE_MACROS fires after each edit.
+            if body ~= current and body ~= self.last[def.key] then
+                EditMacro(index, def.name, QUESTION_MARK, body)
+            end
+            self.last[def.key] = body
+            for _, id in ipairs(seq) do
+                local left = CooldownLeft(id)
+                if left > 0 and (not soonest or left < soonest) then soonest = left end
+            end
+        end
+    end
+    -- Rewrite once a cooldown ends, so the free item moves back to the front.
+    if soonest then
+        local token = {}
+        self.timer = token
+        C_Timer.After(soonest + 0.2, function()
+            if self.timer == token then self:Update() end
+        end)
+    end
+end
+
+C.last = {}
+
+-- Creates the missing macros as character macros. Returns names created and names that didn't fit.
+function C:CreateMacros(only)
+    local made, full = {}, {}
+    for _, def in ipairs(C.MACROS) do
+        if (not only or only == def.key) and not MacroIndex(def.name) then
+            local body = C.Body(def, C.Sequence(def))
+            local ok, index = pcall(CreateMacro, def.name, QUESTION_MARK, body, true)
+            if ok and index then
+                made[#made + 1] = def.name
+            else
+                full[#full + 1] = def.name
+            end
+        end
+    end
+    return made, full
+end
+
+local function ItemIcon(id)
+    if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+    if GetItemIcon then return GetItemIcon(id) end
+end
+
+-- The icon of what the macro would use now (the biggest one if you have nothing).
+function C:Icon(key)
+    for _, def in ipairs(C.MACROS) do
+        if def.key == key then
+            local seq = C.Sequence(def)
+            return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
+        end
+    end
+end
+
+function C:Init()
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED",
+        "PLAYER_ENTERING_WORLD", "UPDATE_MACROS" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    local pending = false
+    f:SetScript("OnEvent", function()
+        if pending then return end
+        pending = true
+        C_Timer.After(0.2, function()
+            pending = false
+            C:Update()
+        end)
+    end)
+    self:Update()
+end

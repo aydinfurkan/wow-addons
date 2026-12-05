@@ -2108,6 +2108,7 @@ function GY.Answer(to)
     for n, t in pairs(answered) do
         if now - t < 10 then busy = busy + 1 elseif now - t > 60 then answered[n] = nil end
     end
+    for n, t in pairs(shown) do if now - t > CANDLE_WINDOW then shown[n] = nil end end
     if busy >= 3 then return end
     answered[key] = now
     local faction = db.faction
@@ -2227,8 +2228,9 @@ function GY.Visit(name)
     local who, key = Short(name), Key(name)
     if key == Key(UnitName("player")) then return end
     -- just seen: open it again without asking (they only answer every few seconds)
+    for n, e in pairs(cache) do if GetTime() - e.t >= CACHE_TIME then cache[n] = nil end end
     local c = cache[key]
-    if c and GetTime() - c.t < CACHE_TIME then
+    if c then
         GY.visit = c.v
         GY.Open(true)
         GY.Refresh()

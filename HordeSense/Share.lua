@@ -99,11 +99,13 @@ end
 C_Timer.NewTicker(1, function() Safe("share", Broadcast) end)
 
 -- "hi" every 30 seconds (and on login / group changes), so everyone can
--- see who in the group runs HordeSense. Older clients skip it.
+-- see who in the group runs HordeSense (the graveyard's Visit list). Sent
+-- even with sharing sightings off: it carries no sightings. Older clients
+-- skip it.
 HS.users = {}       -- sender -> last heard from
 HS.USER_TTL = 75    -- seconds
 function HS.SayHi()
-    if not db or not db.enabled or not db.share then return end
+    if not db or not db.enabled then return end
     HS.lastHi = GetTime()
     Send("1;" .. db.faction .. ";hi")
 end

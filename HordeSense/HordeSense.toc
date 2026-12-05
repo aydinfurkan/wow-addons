@@ -2,7 +2,7 @@
 ## Title: HordeSense
 ## Notes: Counts Horde players near you and plays a sound when a new one shows up.
 ## Author: aydinfurkan
-## Version: @project-version@
+## Version: v2.0.0
 ## SavedVariables: HordeSenseDB
 ## IconTexture: Interface\AddOns\HordeSense\Icon
 ## X-Curse-Project-ID: 1842025

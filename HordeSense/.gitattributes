@@ -1,0 +1,7 @@
+# Kept in the repo but left out of the addon zip (git archive), like the old .pkgmeta ignore list.
+.gitattributes export-ignore
+.gitignore export-ignore
+README.md export-ignore
+media export-ignore
+tests export-ignore
+tools export-ignore

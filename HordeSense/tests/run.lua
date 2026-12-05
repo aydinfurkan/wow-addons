@@ -444,6 +444,24 @@ do
   HordeSenseDB.hideInstance = false assert(HS.On(), "raid switch off") HordeSenseDB.hideInstance = true
   at(false, true, "pvp") assert(HS.On(), "battlegrounds never paused")
   at(false, false, "none") assert(HS.On())
+  -- paused, sharing stops: one "clear" for the group, then nothing
+  local sent = {}
+  local oldSend = C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(p, m, ch)
+    if ch ~= "WHISPER" and not m:find(";hi$") then sent[#sent + 1] = m end
+  end
+  STUB_UNITS.nameplate2 = { player = true, faction = "Horde", guid = "gP", name = "Pausy", level = 50 }
+  onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate2")
+  advance(1.1) runTimers(GetTime())
+  assert(sent[#sent] and sent[#sent]:find("Pausy"), "shared while on")
+  sent = {}
+  at(true, false, "none", "PLAYER_UPDATE_RESTING")
+  advance(1.1) runTimers(GetTime()) advance(1.1) runTimers(GetTime()) advance(4) runTimers(GetTime())
+  assert(#sent == 1 and sent[1] == "1;Horde;clear", "one clear while paused: " .. #sent)
+  at(false, false, "none", "ZONE_CHANGED")
+  STUB_UNITS.nameplate2 = nil
+  onEvent(HS, "NAME_PLATE_UNIT_REMOVED", "nameplate2")
+  C_ChatInfo.SendAddonMessage = oldSend
   IsResting, IsInInstance = oldR, oldI
 end
 print("PAUSE OK")

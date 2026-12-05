@@ -1004,10 +1004,11 @@ HS:SetScript("OnUpdate", function(_, elapsed)
     acc = acc + elapsed
     if acc < 0.1 then return end
     acc = 0
-    -- Nobody near, nothing shared and nothing fading out: once the bar
-    -- shows that, there is nothing to redraw until something changes.
-    if db and not next(seen) and not next(remote) and not HS.ListPending()
-        and HS.eyeShown == ((db.targetEye and HS.targetedCount) or 0) then
+    -- Off or paused, or nobody near, nothing shared and nothing fading
+    -- out: once the bar shows that, there is nothing to redraw until
+    -- something changes.
+    if db and (not HS.On() or (not next(seen) and not next(remote) and not HS.ListPending()
+        and HS.eyeShown == ((db.targetEye and HS.targetedCount) or 0))) then
         local on = HS.On() and (db.hideEmpty and 2 or 1) or 0
         if idleDrawn and idleParty == ns.partyRowsShown and idleOn == on and idleFaction == db.faction then
             return

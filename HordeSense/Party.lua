@@ -372,7 +372,11 @@ local function GroupMembers()
     return m
 end
 
+local badgesShown = false
 local function UpdatePlateCounts()
+    -- off or paused: hide the numbers once, then nothing to do
+    if not (HS.On() and db.plateCount) and not badgesShown then return end
+    badgesShown = false
     for _, b in pairs(plateBadges) do b.used = false end
     plateDbg.enemies, plateDbg.targeted, plateDbg.noPlate, plateDbg.shown = 0, 0, 0, 0
     if HS.On() and db.plateCount and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
@@ -413,7 +417,7 @@ local function UpdatePlateCounts()
         end
     end
     for _, b in pairs(plateBadges) do
-        if not b.used then b:Hide() end
+        if not b.used then b:Hide() else badgesShown = true end
     end
 end
 C_Timer.NewTicker(0.2, function() if db then Safe("nameplate counts", UpdatePlateCounts) end end)

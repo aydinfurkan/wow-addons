@@ -51,7 +51,12 @@ local lastSentNames, lastSentAt = "", 0
 -- class as one letter (HS.CLASS_CODE), an empty
 -- part when unknown, level -1 for "??" and health 0 for dead.
 local function Broadcast()
-    if not db or not db.enabled or not db.share then return end
+    if not db then return end
+    if not HS.On() or not db.share then
+        -- off or paused: tell the group once that I see nobody, then stay quiet
+        if lastSentNames ~= "" then Send("1;" .. db.faction .. ";clear") lastSentNames = "" end
+        return
+    end
     local players = {}
     for _, p in ipairs(NearbyList()) do
         -- never share the test players (Test alert) with the group
@@ -277,6 +282,8 @@ markerLayer:SetScript("OnUpdate", function(_, elapsed)
     markerAcc = markerAcc + elapsed
     if markerAcc < 0.1 then return end
     markerAcc = 0
+    -- off or paused with no markers up: nothing to do
+    if markersShown == 0 and not HS.On() then return end
     Safe("shared markers", UpdateMarkers)
 end)
 

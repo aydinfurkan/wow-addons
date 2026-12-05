@@ -56,6 +56,12 @@ The totals count only the kills and deaths HordeSense saw, so they won't match t
 
 How kills and deaths are counted: WoW Forever doesn't let addons read the combat log, so HordeSense uses the signals other Forever PvP addons use. A kill is your (or your pet's) killing blow from the game's kill event; the "X dies, honorable kill" message; the honorable-kill counter going up while a Horde player is seen dying nearby (an assist); or, as a last resort, a Horde player you were targeting who drops dead in front of you (dead for 3 seconds, so Feign Death doesn't count). A death goes to whoever landed the killing blow in the game's death recap (a mob or a fall counts for nobody); if the recap can't be read, to the one Horde player who had you targeted in the last 6 seconds, and to nobody if several did. Kills out of sight can still be missed. `/hs gy debug` prints each of these signals in chat as they happen, to see which ones your client gives. Turn counting off in the options.
 
+## Leaderboard
+
+`/hs lb`, the **Board** button in the graveyard, or "Open leaderboard" in the options ranks the HordeSense users you know: your guild, your friends list, and people you grouped with in the last 7 days. Tabs sort by **Kills** (kills including assists, as in the graveyard), **K/D** (players with fewer than 10 fights go last), **This week** (since Monday 00:00 UTC) and **Graveyard** level. Hover a name for killing blows, assists, deaths and when they were last heard; click it to visit their graveyard.
+
+Addons have no server, so each HordeSense user sends its own totals in one short addon message: to the guild and group when it logs in and when its totals change (once a minute at most), and as a whisper to online friends when it logs in, when a friend comes online and when you open the board. Totals are saved, so offline players stay on the board for 30 days. Only players running HordeSense 2.3.0 or later show up. Turn off "Share my kills and deaths" in the options to stop sending yours.
+
 ## History
 
 Options > AddOns > HordeSense > History (or `/hs history`) lists every Horde player you met, newest first: when, where, their level and class. Meeting the same player again after a minute away is a new line. The last 1,000 are kept, 50 per page (Previous/Next), and shared by all your characters. Blacklisted players have a red skull, and each line has a button to add that player to your blacklist (or remove them). "Clear history" empties it without touching the blacklist.
@@ -77,6 +83,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs test kos` shows a fake KOS banner
 - `/hs test blacklist` and `/hs test history` add sample players to those pages (run again to remove them)
 - `/hs gy` opens the graveyard
+- `/hs lb` opens the leaderboard
 - `/hs history` opens the history page
 - `/hs bl` opens the blacklist page; `/hs bl add [Name] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about

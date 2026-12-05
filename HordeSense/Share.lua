@@ -131,6 +131,11 @@ end)
 local myName
 function HS.OnAddonMessage(prefix, msg, channel, sender)
     if prefix ~= PREFIX or not db then return end
+    -- leaderboard totals: guild, group and friends' whispers (Leaderboard.lua)
+    if msg:find("^1;[^;]*;lbq?;") then
+        if HS.LB then HS.LB.OnMessage(msg, channel, sender) end
+        return
+    end
     -- graveyard visits come as whispers too (Graveyard.lua)
     if msg:find("^1;[^;]*;gy") then
         if HS.GY and channel ~= "GUILD" then HS.GY.OnMessage(msg, channel, sender) end

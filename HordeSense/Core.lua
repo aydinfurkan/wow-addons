@@ -19,6 +19,8 @@
 --   Blacklist  KOS list and its alerts
 --   Options / Pages   settings, Blacklist and History pages
 --   Commands   test and debug helpers, slash commands
+--   Graveyard  kills and deaths, the graveyard window and visits
+--   Leaderboard  guild, friends and group ranked by kills
 -- Each file has its own "local db", filled at ADDON_LOADED by ns.SetDB.
 
 local ADDON, ns = ...
@@ -66,6 +68,7 @@ local DEFAULTS = {
     partyAlertSoundId = 6674,    -- sound for that: bell toll (0 = none)
     gyTrack = true,         -- count kills and deaths for the graveyard (Graveyard.lua)
     gyScale = 1.2,          -- graveyard window size
+    lbShare = true,         -- send my kill/death totals to my guild, friends and group (Leaderboard.lua)
 }
 
 local db

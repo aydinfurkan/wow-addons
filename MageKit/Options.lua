@@ -155,12 +155,10 @@ local function Build()
     local pin = Check(p, "Pin under party frames", "Sits under your bottom party frame, or your player frame when solo.", L, -122,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
-    Check(p, "Lock position", "Turns off Shift+drag, so the button can't be moved.", L, -172,
-        function() return db().locked end, function(v) db().locked = v end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -222)
+    reset:SetPoint("TOPLEFT", L, -176)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         if InCombatLockdown() then return end

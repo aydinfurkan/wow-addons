@@ -442,9 +442,7 @@ function QB.ShowTooltip(self)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
     end
-    if not ns.db.locked then
-        GameTooltip:AddLine("Shift+drag: move", 0.6, 0.6, 0.6)
-    end
+    GameTooltip:AddLine("Shift+drag: move", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
@@ -544,7 +542,7 @@ function QB:Create()
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.
     button:SetScript("OnDragStart", function(self)
-        if ns.db.locked or InCombatLockdown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+        if InCombatLockdown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
         if ns.db.anchor == "party" then
             local x, y = self:GetLeft(), self:GetTop()
             if x and y then ns.db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end

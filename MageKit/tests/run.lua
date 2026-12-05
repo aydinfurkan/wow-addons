@@ -224,9 +224,6 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     eq(moved, 1, "shift+drag moves")
     eq(ns.db.anchor, "free", "unpinned")
     button._scripts.OnDragStop(button)
-    ns.db.locked = true
-    button._scripts.OnDragStart(button)
-    eq(moved, 1, "locked: no move")
     IsShiftKeyDown, button.StartMoving = nil, nil
 end)
 

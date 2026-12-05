@@ -57,7 +57,6 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | Command | What it does |
 | --- | --- |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
-| `/magekit lock` / `/magekit unlock` | Lock the button so Shift+drag can't move it, or unlock it |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |

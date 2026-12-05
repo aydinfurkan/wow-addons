@@ -8,7 +8,6 @@ _G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
 
 local DEFAULTS = {
     shown = true,
-    locked = false,
     width = 130,            -- smallest button width when not pinned (pinned: the party frame width); grows to fit the text
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
@@ -73,6 +72,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.layoutVersion = 1
         end
         MageKitDB.size, MageKitDB.anchorX, MageKitDB.anchorY = nil, nil, nil  -- 0.10.0: fixed size and offset
+        MageKitDB.locked = nil                                                 -- 0.10.0: Shift+drag always moves
         if (MageKitDB.suppliesVersion or 0) < 1 then
             MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
             MageKitDB.suppliesVersion = 1
@@ -183,7 +183,6 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
-    print("  /magekit lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
     print("  /magekit show | hide  - show or hide Quick Buff")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
@@ -230,11 +229,9 @@ SlashCmdList.MAGEKIT = function(msg)
         return
     end
 
-    if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
-    elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Shift+drag it to move.")
-    elseif cmd == "anchor" and (arg == "party" or arg == "free") then
+    if cmd == "anchor" and (arg == "party" or arg == "free") then
         db.anchor = arg
-        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Shift+drag it to move.") end
+        if arg == "free" then Util.Print("Button unpinned. Shift+drag it to move.") end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))

@@ -223,7 +223,24 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     button._scripts.OnDragStart(button)
     eq(moved, 1, "shift+drag moves")
     eq(ns.db.anchor, "free", "unpinned")
+    eq(ns.db.customWidth, 50, "keeps the width it had under the party frame")
     button._scripts.OnDragStop(button)
+    -- Shift shows the width handle; dragging it sets the width
+    QB.UpdateGrip()
+    eq(button.grip._shown, true, "handle shown with Shift")
+    local widths = {}
+    button.SetWidth = function(_, w) widths[#widths + 1] = w end
+    GetCursorPosition = function() return 100 end
+    button.grip._scripts.OnMouseDown(button.grip)
+    GetCursorPosition = function() return 160 end
+    button.grip._scripts.OnUpdate(button.grip)
+    eq(widths[#widths], 110, "50 + 60")
+    button.grip._scripts.OnMouseUp(button.grip)
+    eq(ns.db.customWidth, 50, "saved (stub width)")
+    IsShiftKeyDown = function() return false end
+    QB.UpdateGrip()
+    eq(button.grip._shown, false, "hidden without Shift")
+    button.SetWidth, GetCursorPosition = nil, nil
     IsShiftKeyDown, button.StartMoving = nil, nil
 end)
 

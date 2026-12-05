@@ -154,3 +154,7 @@ local baseSpellInfo = GetSpellInfo
 function GetSpellInfo(id) if NAMES_EXTRA[id] then return NAMES_EXTRA[id], nil, 200 end return baseSpellInfo(id) end
 function PickupMacro(i) CURSOR = MACROS[i] and MACROS[i].name end
 function GetItemIcon(id) return 9000 + id end
+BIND, ZONE, SUBZONE = "Powderfuse Port", "Elwynn Forest", ""
+function GetBindLocation() return BIND end
+function GetRealZoneText() return ZONE end
+function GetSubZoneText() return SUBZONE end

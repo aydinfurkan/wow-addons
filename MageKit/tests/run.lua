@@ -371,6 +371,24 @@ test("options page: dragging a macro icon makes the macro and picks it up", func
     eq(ns.Consumables:Icon("health"), 9000 + 13446, "nothing held: biggest potion icon")
 end)
 
+test("portal ring: Hearthstone shows its zone once MageKit has seen it", function()
+    reset()
+    KNOWN[3567] = true
+    ITEMS[6948] = 1
+    SlashCmdList.MAGEKIT("portals")
+    eq(MageKitPortalHearth._attr.item1, "item:6948", "hearth")
+    -- not there yet: no zone
+    assert(not ns.Portals.BindZone("Powderfuse Port"), "unknown zone")
+    MageKitPortalRing:Hide()
+    -- standing at the inn teaches it
+    SUBZONE, ZONE = "Powderfuse Port", "Searing Gorge"
+    ns.db.bindZones["Powderfuse Port"] = nil
+    local ev = ns.Portals.events
+    ev._scripts.OnEvent(ev, "ZONE_CHANGED")
+    eq(ns.Portals.BindZone("Powderfuse Port"), "Searing Gorge", "learned")
+    SUBZONE, ZONE = "", "Elwynn Forest"
+end)
+
 test("options button on a non-mage: a message, no error", function()
     local saved = ns
     ns = {}

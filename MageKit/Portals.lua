@@ -342,7 +342,11 @@ local function Layout()
             or (GetItemInfo and GetItemInfo(P.HEARTHSTONE)) or "Hearthstone"
         local left = ns.Consumables.CooldownLeft(P.HEARTHSTONE)
         center.icon:SetDesaturated(left > 0)
-        center.text:SetText(left > 0 and string.format("%s\n|cffff5555%d min|r", home, math.ceil(left / 60)) or home)
+        local text = home
+        local zone = P.BindZone(home)
+        if zone then text = text .. "\n|cffbbbbbb" .. zone .. "|r" end
+        if left > 0 then text = text .. string.format("\n|cffff5555%d min|r", math.ceil(left / 60)) end
+        center.text:SetText(text)
     else
         center.text:SetText("")
     end
@@ -368,6 +372,36 @@ function P:Toggle()
     ring.anim, ring.t = "open", 0
     ring:SetAlpha(0.3)
     ring:Show()
+end
+
+-- The game only tells addons the inn's name ("Powderfuse Port"), not its zone. MageKit learns the
+-- zone when you set your Hearthstone, or whenever you stand in that place, and remembers it.
+function P.BindZone(home)
+    local zones = ns.db and ns.db.bindZones
+    local zone = zones and home and zones[home]
+    if zone and zone ~= "" and zone ~= home then return zone end
+end
+
+function P:Init()
+    local f = CreateFrame("Frame")
+    self.events = f
+    for _, e in ipairs({ "HEARTHSTONE_BOUND", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED",
+        "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    f:SetScript("OnEvent", function(_, event)
+        local home = GetBindLocation and GetBindLocation()
+        local zone = GetRealZoneText and GetRealZoneText()
+        if not home or home == "" or not zone or zone == "" or not ns.db then return end
+        local here = event == "HEARTHSTONE_BOUND"
+            or (GetSubZoneText and GetSubZoneText() == home)
+            or (GetMinimapZoneText and GetMinimapZoneText() == home)
+            or zone == home
+        if here then
+            ns.db.bindZones = ns.db.bindZones or {}
+            ns.db.bindZones[home] = zone
+        end
+    end)
 end
 
 function P:IsOpen() return ring and ring:IsShown() or false end

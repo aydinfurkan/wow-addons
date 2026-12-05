@@ -23,6 +23,7 @@ local DEFAULTS = {
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
     enabled = {},
     choice = { armor = "mage", magic = "amplify" },
+    bindZones = {},         -- Hearthstone place -> its zone, learned in game
 }
 
 local function ApplyDefaults(db, defaults)
@@ -86,6 +87,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         QB:Create()
         ns.Options:Init()
         ns.Consumables:Init()
+        ns.Portals:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",

@@ -63,11 +63,16 @@ local function GlowCircle(parent, radius)
 end
 
 -- The rune rim: a thin circle, tick marks every 10 degrees (long ones at the cities), dots outside.
+-- Where the first city sits (degrees, 90 = top). Two cities go left and right, not top and bottom.
+local function StartAngle(n) return n == 2 and 180 or 90 end
+P.StartAngle = StartAngle
+
 local function RuneRim(parent, cities)
+    local start = StartAngle(cities)
     Circle(parent, RIM, 0.78, 0.69, 1, 0.85, 1.5)
     for k = 0, 35 do
-        local t = math.rad(90 - k * 10)
-        local major = cities > 0 and (k * 10) % (360 / cities) == 0
+        local t = math.rad(start - k * 10)
+        local major = cities > 0 and (k * 10) % (360 / cities) == 0  -- in line with a city
         local len = major and 12 or 6
         Line(parent, RIM * math.cos(t), RIM * math.sin(t), (RIM + len) * math.cos(t), (RIM + len) * math.sin(t),
             0.78, 0.69, 1, 0.85, major and 2.5 or 1)
@@ -179,8 +184,10 @@ local function Create()
     ring:SetSize(2 * (LABEL + 40), 2 * (LABEL + 40))
     ring:SetFrameStrata("DIALOG")
     ring:SetClampedToScreen(true)
-    ring:EnableMouse(false)
-    ring:SetPoint("CENTER")
+    -- Block the mouse while open, so the world underneath doesn't react; right-click anywhere closes.
+    ring:EnableMouse(true)
+    ring:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then Close() end end)
+    ring:SetPoint("CENTER", UIParent, "CENTER", 0, 60)  -- a bit above center, clear of unit frames
     ring:Hide()
     ring.labels = {}
     ring.decor = {}       -- one drawing per number of cities (slices differ)
@@ -265,7 +272,7 @@ local function Layout()
         RuneRim(f, n)
         local w = 2 * math.pi / n
         for i = 1, n do
-            local mid = math.rad(90 - (i - 1) * 360 / n)
+            local mid = math.rad(StartAngle(n) - (i - 1) * 360 / n)
             if n > 1 then
                 local edge = mid - w / 2
                 Line(f, HUB * math.cos(edge), HUB * math.sin(edge), RIM * math.cos(edge), RIM * math.sin(edge),
@@ -278,7 +285,7 @@ local function Layout()
     ring.current = d
     if d then d.frame:Show() end
     for i, c in ipairs(cities) do
-        local angle = math.rad(90 - (i - 1) * 360 / n)
+        local angle = math.rad(StartAngle(n) - (i - 1) * 360 / n)
         local label = ring.labels[i]
         if not label then
             label = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

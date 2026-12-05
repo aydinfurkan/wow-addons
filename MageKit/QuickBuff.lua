@@ -217,11 +217,33 @@ function QB:PickAction(scan)
     return a, waiting
 end
 
+-- How many things are still to do: missing buffs, supplies to conjure and XP
+-- bonuses to use. The box under the button shows all but the current one.
+function QB.Pending(waiting)
+    local n = waiting or 0
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
+            if r.spell and r.keep > 0 then n = n + 1 end
+        end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do
+            if r.item then n = n + 1 end
+        end
+    end
+    return n
+end
+
 -- ---------------------------------------------------------------------------
 -- Button
 -- ---------------------------------------------------------------------------
 
 local button, lastScan, lastAction
+local peakPending = 0   -- most things to do since the last "All set", for the progress line
+
+local BRONZE = { 0.72, 0.56, 0.26 }
+local GREEN = { 0.25, 0.88, 0.25 }
+local PURPLE = { 0.66, 0.49, 1 }
 
 -- ---------------------------------------------------------------------------
 -- Anchoring under the bottom party frame
@@ -260,7 +282,6 @@ local function Reanchor(force)
             currentAnchor = nil
             button:ClearAllPoints()
             button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
-            button:SetWidth(db.width)
         end
         return
     end
@@ -268,11 +289,24 @@ local function Reanchor(force)
     if frame and (frame ~= currentAnchor or force) then
         currentAnchor = frame
         button:ClearAllPoints()
-        -- Pin both edges so it is exactly as wide as the party frame above it,
-        -- whatever scale the party frames use.
         button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
-        button:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", db.anchorX, db.anchorY)
     end
+end
+
+-- At least as wide as the party frame above it (or the width you set when it
+-- is free), and wider when the text needs it, so spell names are never cut off.
+local function FitWidth()
+    if not button or InCombatLockdown() then return end
+    local db = ns.db
+    local base = db.width
+    if db.anchor == "party" and currentAnchor then
+        local fs = currentAnchor.GetEffectiveScale and currentAnchor:GetEffectiveScale() or 1
+        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
+        base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
+    end
+    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0)
+    local need = db.size + 4 + text + 6
+    button:SetWidth(math.max(base, need))
 end
 
 local function SetCast(action)
@@ -309,7 +343,6 @@ function QB:Refresh()
     local a = lastAction
 
     SetCast(a)
-    Reanchor()
 
     if a and a.xp then
         button.icon:SetTexture(a.icon or 134400)
@@ -333,18 +366,34 @@ function QB:Refresh()
             .. ((a.subgroup or 0) > 0 and (" |cffaaaaaa(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
         if a.outOfRange then who = who .. " |cffff5555(far)|r" end
         button.who:SetText(who)
-        if a.waiting > 1 then
-            button.more:SetText("+" .. (a.waiting - 1) .. " more")
-        else
-            button.more:SetText(a.group and "Whole party" or a.spell)
-        end
+        button.more:SetText(a.group and "Whole party" or a.spell)
     else
         button.icon:SetTexture("Interface\\Icons\\Spell_Holy_MagicalSentry")
         button.icon:SetDesaturated(true)
-        button.who:SetText("|cff9d9d9dAll set|r")
+        button.who:SetText("|cff40e040All set|r")
         button.more:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
     end
     button:SetAlpha(1)
+
+    -- "+N more" box under the button, and the progress line along its bottom.
+    local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
+    local extra = pending - 1
+    if extra > 0 then
+        button.queue.text:SetText("+" .. extra .. " more")
+        button.queue:Show()
+    else
+        button.queue:Hide()
+    end
+    if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
+    local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
+    button.progress:SetValue(done)
+    local c = a and BRONZE or GREEN
+    local bar = a and PURPLE or GREEN
+    button.progress:SetStatusBarColor(bar[1], bar[2], bar[3])
+    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
+
+    Reanchor()
+    FitWidth()
 
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
@@ -419,8 +468,8 @@ function QB:Create()
     button:SetClampedToScreen(true)
     button:RegisterForDrag("LeftButton")
 
-    -- HealKit-style bar: dark panel with a bronze trim, spell icon on the left,
-    -- who gets it on the first line and how many more are waiting underneath.
+    -- Dark panel with a bronze trim (green when all set), spell icon on the left,
+    -- what to cast on the first line and who or how many on the second.
     if button.SetBackdrop then
         button:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -428,7 +477,7 @@ function QB:Create()
             edgeSize = 1,
         })
         button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-        button:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+        button:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
     else
         local bg = button:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
@@ -454,6 +503,32 @@ function QB:Create()
     more:SetWordWrap(false)
     more:SetTextColor(0.85, 0.85, 0.85)
     button.more = more
+
+    -- Thin line along the bottom: how much of the to-do list is done.
+    local progress = CreateFrame("StatusBar", nil, button)
+    progress:SetPoint("BOTTOMLEFT", 1, 1)
+    progress:SetPoint("BOTTOMRIGHT", -1, 1)
+    progress:SetHeight(2)
+    progress:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    progress:SetMinMaxValues(0, 1)
+    progress:SetValue(0)
+    button.progress = progress
+
+    -- Small box under the button: how many more things are waiting.
+    local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+    queue:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+    queue:SetHeight(16)
+    if queue.SetBackdrop then
+        queue:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        queue:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+        queue:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
+    end
+    queue.text = queue:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    queue.text:SetPoint("CENTER")
+    queue.text:SetTextColor(0.75, 0.75, 0.75)
+    queue:Hide()
+    button.queue = queue
 
     local hl = button:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", 1, -1)
@@ -522,7 +597,6 @@ function QB:ApplyLayout()
     if not button or InCombatLockdown() then return end
     local db = ns.db
     button:SetHeight(db.size)
-    if db.anchor ~= "party" then button:SetWidth(db.width) end
     self:LayoutInner()
     Reanchor(true)
     self:Refresh()

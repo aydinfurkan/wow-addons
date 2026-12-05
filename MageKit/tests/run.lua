@@ -636,6 +636,40 @@ test("supplies: all set shows water, food and gem counts", function()
     assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
 end)
 
+test("polished box: +N more box counts what comes after this click", function()
+    supplied()
+    UNITS.player.auras = { 10157 }          -- armor missing
+    ITEMS[8079] = 6 ITEMS[8076] = 3         -- water and food low
+    act()
+    eq(button.queue._shown, true, "box shown")
+    eq(button.queue.text._text, "+2 more", "armor now, then water and food")
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.who._text, "|cffffd100Conjure Water|r", "water next")
+    eq(button.queue.text._text, "+1 more", "food after it")
+    ITEMS[8079] = 40
+    act()
+    eq(button.queue._shown, false, "food is the last one: no box")
+end)
+
+test("polished box: all set is green with no box", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.who._text, "|cff40e040All set|r", "green")
+    eq(button.queue._shown, false, "no box")
+end)
+
+test("polished box: buff line 2 names the spell, not the count", function()
+    reset()
+    ITEMS[17020] = 0
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    UNITS.party2 = { name = "B", class = "WARLOCK", level = 60 }
+    act()
+    eq(button.more._text, "Arcane Intellect", "spell under the name")
+    eq(button.queue.text._text, "+2 more", "the other two")
+end)
+
 test("supplies: out-of-range buff lets you conjure meanwhile", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }

@@ -6,6 +6,7 @@
 ## SavedVariables: MageKitDB
 ## IconTexture: Interface\Icons\Spell_Holy_MagicalSentry
 ## Category: Class
+## X-Curse-Project-ID: 1852405
 ## AddonCompartmentFunc: MageKit_OpenOptions
 
 Util.lua

@@ -10,11 +10,12 @@ My World of Warcraft addons for **WoW Forever**. Each folder is one addon: copy 
 
 ## Releasing
 
-Each addon has its own version (in its `.toc`) and its own CurseForge project.
-To release one, zip just its folder, for example:
+Releases are automatic. Bump `## Version:` in an addon's `.toc` and push to `main`:
+the [release workflow](.github/workflows/release.yml) zips that addon's folder, uploads it
+to its CurseForge project (`## X-Curse-Project-ID:` in the `.toc`) and tags it
+`<addon>-v<version>`. Only addons whose `.toc` changed are released. Run the workflow by
+hand (Actions > Release to CurseForge > Run workflow) to release any addon whose
+version has no tag yet.
 
-```
-git archive --format=zip --prefix=MageKit/ -o MageKit-0.3.2.zip HEAD:MageKit
-```
-
-Tags are per addon: `magekit-v0.3.2`, `hordesense-v2.0.0`.
+Needs one repository secret: `CF_API_TOKEN`, from CurseForge > Account > API tokens.
+WoW Forever's CurseForge game version is set by `CF_GAME_VERSION` (default `1.60.1`).

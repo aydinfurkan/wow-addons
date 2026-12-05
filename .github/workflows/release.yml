@@ -1,0 +1,25 @@
+name: Release to CurseForge
+
+# Bump "## Version:" in an addon's .toc and push to main: that addon is zipped,
+# uploaded to its CurseForge project, and tagged <addon>-v<version>.
+on:
+  push:
+    branches: [main]
+    paths: ["*/*.toc"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Release new addon versions
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: .github/scripts/release.sh

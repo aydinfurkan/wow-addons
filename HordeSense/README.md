@@ -48,7 +48,7 @@ Keep a list of Horde players you never want to miss:
 
 - The header is your score: level, kills, deaths, assists and your KDA ((kills + assists) / deaths), plus Visit.
 - The gate swings open when you hover it. Click it to list everyone you fought: **Kills** and **Killed by**, 10 players a page, with < > buttons or the mouse wheel to turn pages, and Back to return to the graveyard.
-- **Visit...** shows party members running HordeSense and your online friends; pick one (or `/hs gy visit Name`) to see their graveyard (their totals, their 250 most fought players and everyone else as dots). Players you both fought get a gold star. The candle button leaves a candle by their gate. "Let my party and friends visit my graveyard" in the options turns sharing yours off.
+- **Visit...** shows party members running HordeSense and your online friends; pick one (or `/hs gy visit Name`) to see their graveyard (their totals, their 250 most fought players and everyone else as dots). Players you both fought get a gold star. The candle button leaves a candle by their gate. Only your party or raid members and the people on your friends list can visit yours or leave you a candle, so they also need you in their group or friends list; "Let my party and friends visit my graveyard" in the options turns sharing yours off.
 - Ctrl + mouse wheel resizes the window.
 - Levels 1 to 100 rise with your kills including assists: level L needs L x L kills (4 kills for level 2, 100 for level 10, 2,500 for level 50, 10,000 for level 100). Every 10th level starts a new era that changes the whole graveyard. Each other level adds something new. What you unlocked since you last looked appears when you open the graveyard; what it is stays a surprise. Click to skip the show.
 
@@ -87,11 +87,8 @@ Copy the `HordeSense` folder into `World of Warcraft/_classic_era_/Interface/Add
 
 ## Releasing
 
-Pushing a tag such as `v1.0.0` runs the GitHub Action in `.github/workflows/release.yml`, which packages the addon and uploads it to CurseForge. It needs:
-
-1. The CurseForge project ID in `HordeSense.toc` (`## X-Curse-Project-ID`, currently 1842025).
-2. A CurseForge API token saved as the `CF_API_KEY` repository secret (never commit it).
+HordeSense is released from the [wow-addons](https://github.com/aydinfurkan/wow-addons) repository. Bump `## Version:` in `HordeSense.toc` and push to `main`: the release workflow (`.github/workflows/release.yml`) zips this folder, uploads it to CurseForge project 1842025 (`## X-Curse-Project-ID`) and tags the commit `hordesense-v<version>`. A version that already has its tag is never uploaded again. The workflow needs the `CF_API_KEY` (or `CF_API_TOKEN`) repository secret; never commit it.
 
 ## Tests
 
-`tests/` holds a smoke test that loads the addon in Lua 5.1 against a stubbed game API and checks the blacklist, KOS alerts, list sharing, history and settings. Run it with `pip install lupa` and then `python3 tests/run.py`. The folder is left out of the packaged addon.
+`tests/` holds a smoke test that loads the addon in Lua 5.1 against a stubbed game API and checks the blacklist, KOS alerts, list sharing, history and settings. Run it with `pip install lupa` and then `python3 tests/run.py`; it loads the files in `.toc` order. GitHub runs it on every push and pull request (`.github/workflows/tests.yml`). The folder is left out of the packaged addon.

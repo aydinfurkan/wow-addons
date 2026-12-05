@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: MageKit
-## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party. Plus a portal ring and potion macros.
+## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party. Plus a portal wheel.
 ## Author: Furkan
 ## Version: 0.5.0
 ## SavedVariables: MageKitDB
@@ -13,7 +13,6 @@
 Util.lua
 Buffs.lua
 QuickBuff.lua
-Consumables.lua
 Portals.lua
 Options.lua
 Core.lua

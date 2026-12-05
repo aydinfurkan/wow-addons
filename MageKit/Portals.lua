@@ -340,7 +340,7 @@ local function Layout()
         center.icon:SetTexture(icon)
         center.itemName = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(P.HEARTHSTONE))
             or (GetItemInfo and GetItemInfo(P.HEARTHSTONE)) or "Hearthstone"
-        local left = ns.Consumables.CooldownLeft(P.HEARTHSTONE)
+        local left = P.CooldownLeft(P.HEARTHSTONE)
         center.icon:SetDesaturated(left > 0)
         local text = home
         local zone = P.BindZone(home)
@@ -372,6 +372,19 @@ function P:Toggle()
     ring.anim, ring.t = "open", 0
     ring:SetAlpha(0.3)
     ring:Show()
+end
+
+-- Seconds left on an item's cooldown (0 when ready; the global cooldown doesn't count).
+function P.CooldownLeft(itemID)
+    local start, duration
+    if C_Container and C_Container.GetItemCooldown then
+        start, duration = C_Container.GetItemCooldown(itemID)
+    elseif GetItemCooldown then
+        start, duration = GetItemCooldown(itemID)
+    end
+    if not Util.Readable(start) or not Util.Readable(duration) or not start or not duration then return 0 end
+    if start == 0 or duration <= 1.5 then return 0 end
+    return math.max(0, start + duration - GetTime())
 end
 
 -- The game only tells addons the inn's name ("Powderfuse Port"), not its zone. MageKit learns the

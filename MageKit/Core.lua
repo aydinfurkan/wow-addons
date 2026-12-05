@@ -86,7 +86,6 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.RebuildBuffLookup()
         QB:Create()
         ns.Options:Init()
-        ns.Consumables:Init()
         ns.Portals:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
@@ -119,10 +118,6 @@ end)
 ns.MACRO_LIST = {
     { key = "portals", name = "MK Portals", desc = "Opens a wheel of your teleports and portals.",
       icon = function() return ns.Portals:Icon() end },
-    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion.",
-      icon = function() return ns.Consumables:Icon("health") end },
-    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
-      icon = function() return ns.Consumables:Icon("mana") end },
 }
 
 -- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
@@ -135,36 +130,34 @@ function ns.PickupMacro(key)
     for _, m in ipairs(ns.MACRO_LIST) do if m.key == key then name = m.name end end
     local index = GetMacroIndexByName(name)
     if not index or index == 0 then
-        if key == "portals" then ns.Portals:CreateMacro() else ns.Consumables:CreateMacros(key) end
+        ns.Portals:CreateMacro()
         index = GetMacroIndexByName(name)
     end
     if not index or index == 0 then
         Util.Print("No room for " .. name .. ". Delete a character macro and try again.")
         return
     end
-    ns.Consumables:Update()
     PickupMacro(index)
 end
 
--- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
+-- Creates the MK Portals character macro, then opens the macro window.
 function ns.CreateMacros()
     if InCombatLockdown() then
         Util.Print("Macros can be made after combat.")
         return
     end
-    local made, full = ns.Consumables:CreateMacros()
+    local made, full = {}, {}
     local portal = ns.Portals:CreateMacro()
     if portal then table.insert(made, 1, ns.Portals.MACRO) elseif portal == false then table.insert(full, 1, ns.Portals.MACRO) end
     if #made > 0 then
-        Util.Print("Made " .. table.concat(made, ", ") .. ". Drag them from the macro window (Character Macros) to your bars.")
+        Util.Print("Made " .. table.concat(made, ", ") .. ". Drag it from the macro window (Character Macros) to your bar.")
     end
     if #full > 0 then
         Util.Print("No room for " .. table.concat(full, ", ") .. ". Delete a character macro and try again.")
     end
     if #made == 0 and #full == 0 then
-        Util.Print("The macros already exist. Find them under Character Macros in the macro window.")
+        Util.Print("MK Portals already exists. Find it under Character Macros in the macro window.")
     end
-    ns.Consumables:Update()
     if ShowMacroFrame then pcall(ShowMacroFrame) end
 end
 
@@ -190,7 +183,7 @@ local function Help()
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
-    print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
+    print("  /magekit macros  - create the MK Portals macro to drag to your bar")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")

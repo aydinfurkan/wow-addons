@@ -231,10 +231,10 @@ SlashCmdList.MAGEKIT = function(msg)
     end
 
     if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
-    elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")
+    elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Shift+drag it to move.")
     elseif cmd == "anchor" and (arg == "party" or arg == "free") then
         db.anchor = arg
-        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Drag it, then /magekit lock.") end
+        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Shift+drag it to move.") end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))

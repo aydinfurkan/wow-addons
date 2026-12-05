@@ -443,12 +443,7 @@ function QB.ShowTooltip(self)
         GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
     end
     if not ns.db.locked then
-        GameTooltip:AddLine(" ")
-        if ns.db.anchor == "party" then
-            GameTooltip:AddLine("Pinned under your party frames. /magekit anchor free to move it yourself.", 0.6, 0.6, 0.6)
-        else
-            GameTooltip:AddLine("Drag to move. /magekit lock when done.", 0.6, 0.6, 0.6)
-        end
+        GameTooltip:AddLine("Shift+drag: move", 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
 end
@@ -546,10 +541,22 @@ function QB:Create()
 
     QB:LayoutInner()
 
+    -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
+    -- Moving a pinned button unpins it where you drop it.
     button:SetScript("OnDragStart", function(self)
-        if not ns.db.locked and ns.db.anchor ~= "party" and not InCombatLockdown() then self:StartMoving() end
+        if ns.db.locked or InCombatLockdown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+        if ns.db.anchor == "party" then
+            local x, y = self:GetLeft(), self:GetTop()
+            if x and y then ns.db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end
+            ns.db.anchor = "free"
+            Reanchor(true)
+        end
+        self.moving = true
+        self:StartMoving()
     end)
     button:SetScript("OnDragStop", function(self)
+        if not self.moving then return end
+        self.moving = nil
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint()
         ns.db.point = { p, "UIParent", rp, x, y }

@@ -14,7 +14,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Keeps your **armor** up (Mage Armor by default, falls back to Ice or Frost Armor if you haven't learned it yet).
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
-- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/magekit anchor free` lets you drag it anywhere.
+- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
 - Right-click the button to open the options. The Buffs page is a table: tick each buff **None**, or for **Solo**, **Group**, **Dungeon** and **Raid**. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
 - On the **Supplies** page, mana gems are a table like the buffs one (None / Solo / Group / Dungeon / Raid per gem, all on by default). Set how many to keep (0 turns one off) for water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
@@ -57,7 +57,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | Command | What it does |
 | --- | --- |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
-| `/magekit lock` / `/magekit unlock` | Lock the button, or unlock it to drag it (free mode) |
+| `/magekit lock` / `/magekit unlock` | Lock the button so Shift+drag can't move it, or unlock it |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |

@@ -154,12 +154,9 @@ local function Build()
         function() return db().shown end, function(v) db().shown = v end)
     local pin = Check(p, "Pin under party frames", "Sits under your bottom party frame, or your player frame when solo.", L, -122,
         function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free"; if not v then db().locked = false end end)
-    local lock = Check(p, "Lock position", "Unpin and unlock to drag the button anywhere.", L, -172,
+        function(v) db().anchor = v and "party" or "free" end)
+    Check(p, "Lock position", "Turns off Shift+drag, so the button can't be moved.", L, -172,
         function() return db().locked end, function(v) db().locked = v end)
-    OnRefresh(function()
-        lock:SetUsable(db().anchor ~= "party")
-    end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)

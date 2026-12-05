@@ -211,6 +211,25 @@ test("combat: the button keeps casting what it had at the pull", function()
     eq(button._attr.spell, "Arcane Intellect", "after combat")
 end)
 
+test("button: only Shift+drag moves it, and that unpins it", function()
+    reset()
+    local moved = 0
+    button.StartMoving = function() moved = moved + 1 end
+    IsShiftKeyDown = function() return false end
+    button._scripts.OnDragStart(button)
+    eq(moved, 0, "plain drag does nothing")
+    eq(ns.db.anchor, "party", "still pinned")
+    IsShiftKeyDown = function() return true end
+    button._scripts.OnDragStart(button)
+    eq(moved, 1, "shift+drag moves")
+    eq(ns.db.anchor, "free", "unpinned")
+    button._scripts.OnDragStop(button)
+    ns.db.locked = true
+    button._scripts.OnDragStart(button)
+    eq(moved, 1, "locked: no move")
+    IsShiftKeyDown, button.StartMoving = nil, nil
+end)
+
 test("buff my target outside the group, after the group is done", function()
     reset()
     ns.db.buffTarget = true

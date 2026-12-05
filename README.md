@@ -17,5 +17,5 @@ to its CurseForge project (`## X-Curse-Project-ID:` in the `.toc`) and tags it
 hand (Actions > Release to CurseForge > Run workflow) to release any addon whose
 version has no tag yet.
 
-Needs one repository secret: `CF_API_TOKEN`, from CurseForge > Account > API tokens.
+Needs one repository secret: `CF_API_KEY` (or `CF_API_TOKEN`), from CurseForge > Account > API tokens.
 WoW Forever's CurseForge game version is set by `CF_GAME_VERSION` (default `1.60.1`).

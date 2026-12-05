@@ -25,7 +25,7 @@ local SIZE = 40
 local HOVER = 1.3                     -- hovered icons grow by this much
 local OPEN_TIME, CLOSE_TIME = 0.18, 0.12
 local INNER, OUTER = 78, 132
-local LABEL = OUTER + 58             -- city names, outside the rune rim
+local LABEL = OUTER + 64             -- city names, outside the rune rim
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local RIM = OUTER + 30                -- the rune rim; slices end here
@@ -288,8 +288,12 @@ local function Layout()
         local angle = math.rad(StartAngle(n) - (i - 1) * 360 / n)
         local label = ring.labels[i]
         if not label then
-            label = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            label:SetWidth(76)
+            label = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+            local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
+            if font then label:SetFont(font, 15, "OUTLINE") end  -- bigger, with a black outline
+            label:SetShadowOffset(1, -1)
+            label:SetShadowColor(0, 0, 0, 1)
+            label:SetWidth(120)
             ring.labels[i] = label
         end
         label:ClearAllPoints()

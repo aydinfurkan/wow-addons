@@ -334,8 +334,11 @@ test("portal ring: Hearthstone in the middle, hover grows the icon", function()
     local b = MageKitPortalButton1
     b._scripts.OnEnter(b)
     assert(b.glow:IsShown(), "glow on hover")
+    local slice = MageKitPortalRing.current.slices[b.slice]
+    assert(#slice > 0 and slice[1]:IsShown(), "slice lights up")
     b._scripts.OnLeave(b)
     assert(not b.glow:IsShown(), "glow off")
+    assert(not slice[1]:IsShown(), "slice off")
     MageKitPortalRing:Hide() MageKitPortalRing.anim = nil
     ITEMS[6948] = nil
     SlashCmdList.MAGEKIT("portals")

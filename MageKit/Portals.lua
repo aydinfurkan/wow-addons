@@ -25,27 +25,68 @@ local SIZE = 40
 local HOVER = 1.3                     -- hovered icons grow by this much
 local OPEN_TIME, CLOSE_TIME = 0.18, 0.12
 local INNER, OUTER = 78, 132
-local LABEL = OUTER + 46             -- city names, outside the portals
+local LABEL = OUTER + 58             -- city names, outside the rune rim
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
--- A thin circle outline with no fill, drawn as short line segments.
-local function Circle(parent, radius)
-    local steps = 72
+local RIM = OUTER + 30                -- the rune rim; slices end here
+local HUB = 40                        -- slices start here, around the Hearthstone
+
+local function Line(parent, x1, y1, x2, y2, r, g, b, a, w, layer)
+    if not parent.CreateLine then return end
+    local line = parent:CreateLine(nil, layer or "BACKGROUND")
+    line:SetColorTexture(r, g, b, a)
+    line:SetThickness(w)
+    line:SetStartPoint("CENTER", parent, x1, y1)
+    line:SetEndPoint("CENTER", parent, x2, y2)
+    return line
+end
+
+-- An arc (or full circle) with no fill, from angle a1 to a2 in radians, as short segments.
+local function Arc(parent, radius, a1, a2, r, g, b, a, w, layer, out, perCircle)
+    local steps = math.max(4, math.floor(math.abs(a2 - a1) / (2 * math.pi) * (perCircle or 96)))
     for i = 1, steps do
-        local a1, a2 = 2 * math.pi * (i - 1) / steps, 2 * math.pi * i / steps
-        if parent.CreateLine then
-            local line = parent:CreateLine(nil, "BACKGROUND")
-            line:SetColorTexture(0.6, 0.5, 1, 0.8)
-            line:SetThickness(2)
-            line:SetStartPoint("CENTER", parent, radius * math.cos(a1), radius * math.sin(a1))
-            line:SetEndPoint("CENTER", parent, radius * math.cos(a2), radius * math.sin(a2))
-        else
-            local dot = parent:CreateTexture(nil, "BACKGROUND")
-            dot:SetSize(2, 2)
-            dot:SetColorTexture(0.6, 0.5, 1, 0.8)
-            dot:SetPoint("CENTER", parent, "CENTER", radius * math.cos(a1), radius * math.sin(a1))
-        end
+        local t1, t2 = a1 + (a2 - a1) * (i - 1) / steps, a1 + (a2 - a1) * i / steps
+        local l = Line(parent, radius * math.cos(t1), radius * math.sin(t1),
+            radius * math.cos(t2), radius * math.sin(t2), r, g, b, a, w, layer)
+        if out and l then out[#out + 1] = l end
     end
+end
+
+local function Circle(parent, radius, r, g, b, a, w)
+    Arc(parent, radius, 0, 2 * math.pi, r, g, b, a, w)
+end
+
+-- A glowing arcane circle: a wide faint band under a thin bright line.
+local function GlowCircle(parent, radius)
+    Circle(parent, radius, 0.7, 0.55, 1, 0.22, 7)
+    Circle(parent, radius, 0.88, 0.82, 1, 0.95, 1.5)
+end
+
+-- The rune rim: a thin circle, tick marks every 10 degrees (long ones at the cities), dots outside.
+local function RuneRim(parent, cities)
+    Circle(parent, RIM, 0.78, 0.69, 1, 0.85, 1.5)
+    for k = 0, 35 do
+        local t = math.rad(90 - k * 10)
+        local major = cities > 0 and (k * 10) % (360 / cities) == 0
+        local len = major and 12 or 6
+        Line(parent, RIM * math.cos(t), RIM * math.sin(t), (RIM + len) * math.cos(t), (RIM + len) * math.sin(t),
+            0.78, 0.69, 1, 0.85, major and 2.5 or 1)
+    end
+    for k = 0, 89 do
+        local t = math.rad(k * 4)
+        Line(parent, (RIM + 8) * math.cos(t), (RIM + 8) * math.sin(t), (RIM + 9.5) * math.cos(t), (RIM + 9.5) * math.sin(t),
+            0.6, 0.5, 1, 0.7, 1.5)
+    end
+end
+
+-- A slice's purple fill, as rings of thick arc segments; hidden until you hover that city.
+local function SliceFill(parent, a1, a2)
+    local lines = {}
+    for radius = HUB + 4, RIM - 4, 8 do
+        Arc(parent, radius, a1, a2, 0.7, 0.55, 1, 0.28, 8.5, "BACKGROUND", lines, 48)
+    end
+    for _, l in ipairs(lines) do l:Hide() end
+    return lines
 end
 
 -- A texture cut to a circle (plain square if the client has no mask textures).
@@ -94,6 +135,14 @@ local function SetHover(b, on)
     b:SetSize(size, size)
     b.rim:SetSize(size + 6, size + 6)
     b.glow:SetShown(on)
+    local d = ring.current
+    if d and b.slice and d.slices[b.slice] then
+        for _, l in ipairs(d.slices[b.slice]) do l:SetShown(on) end
+    end
+    local label = b.slice and ring.labels[b.slice]
+    if label then
+        if on then label:SetTextColor(1, 1, 1) else label:SetTextColor(1, 0.82, 0) end
+    end
     if on then
         local text = "|cffffd100" .. (b.spellName or "") .. "|r"
         if b.noRune then text = text .. "\n|cffff5555No " .. b.noRune .. "|r"
@@ -133,9 +182,8 @@ local function Create()
     ring:EnableMouse(false)
     ring:SetPoint("CENTER")
     ring:Hide()
-    Circle(ring, INNER)   -- teleports sit on this line
-    Circle(ring, OUTER)   -- portals on this one
     ring.labels = {}
+    ring.decor = {}       -- one drawing per number of cities (slices differ)
     tinsert(UISpecialFrames, "MageKitPortalRing")  -- Esc closes it
 
     -- The middle: your Hearthstone, where it goes and its cooldown; the hovered spell's name above.
@@ -204,6 +252,31 @@ local function Layout()
     local cities = P.KnownCities()
     local runesT, runesP = Util.ItemCount(P.RUNE_TELEPORT), Util.ItemCount(P.RUNE_PORTAL)
     local n, used = #cities, 0
+    -- The drawing for this many cities: glow circles, rune rim, slice lines and fills.
+    if ring.current then ring.current.frame:Hide() end
+    local d = ring.decor[n]
+    if not d and n > 0 then
+        local f = CreateFrame("Frame", nil, ring)
+        f:SetAllPoints()
+        f:SetFrameLevel(ring:GetFrameLevel() or 1)  -- under the buttons
+        d = { frame = f, slices = {} }
+        GlowCircle(f, INNER)
+        GlowCircle(f, OUTER)
+        RuneRim(f, n)
+        local w = 2 * math.pi / n
+        for i = 1, n do
+            local mid = math.rad(90 - (i - 1) * 360 / n)
+            if n > 1 then
+                local edge = mid - w / 2
+                Line(f, HUB * math.cos(edge), HUB * math.sin(edge), RIM * math.cos(edge), RIM * math.sin(edge),
+                    0.78, 0.69, 1, 0.5, 1)
+            end
+            d.slices[i] = SliceFill(f, mid - w / 2, mid + w / 2)
+        end
+        ring.decor[n] = d
+    end
+    ring.current = d
+    if d then d.frame:Show() end
     for i, c in ipairs(cities) do
         local angle = math.rad(90 - (i - 1) * 360 / n)
         local label = ring.labels[i]
@@ -223,6 +296,7 @@ local function Layout()
                 local b = buttons[used] or MakeButton(used)
                 local name, icon = Util.SpellNameIcon(id)
                 local r = kind == "teleport" and INNER or OUTER
+                b.slice = i
                 b.tx, b.ty = r * math.cos(angle), r * math.sin(angle)
                 b:ClearAllPoints()
                 b:SetPoint("CENTER", ring, "CENTER", b.tx, b.ty)

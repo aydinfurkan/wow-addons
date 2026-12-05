@@ -21,7 +21,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 ## Portal ring
 
 Run `/magekit macros` (or press **Create macros** on the options page) and drag **MK Portals** from your Character Macros to a bar.
-Clicking it opens a ring of the teleports and portals you know around your mouse: teleports inside, portals outside.
+Clicking it opens a round wheel in the middle of your screen with the teleports and portals you know: teleports inside, portals outside, city names around the edge.
 The center shows your Rune of Teleportation and Rune of Portals counts, and spells you have no rune for are greyed out.
 Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
 

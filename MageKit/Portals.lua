@@ -1,4 +1,4 @@
--- MageKit: a ring of your teleports and portals that opens around the mouse.
+-- MageKit: a round wheel of your teleports and portals in the middle of the screen.
 -- The "MK Portals" macro runs /magekit portals; click a spell to cast it.
 -- Out of combat only: the ring holds secure buttons, so it can't open or close in combat.
 local _, ns = ...
@@ -21,7 +21,29 @@ P.RUNE_PORTAL = 17032
 P.MACRO = "MK Portals"
 
 local SIZE = 40
-local INNER, OUTER = 62, 112
+local INNER, OUTER = 78, 132
+local LABEL = OUTER + 46             -- city names, outside the portals
+local DISC = 2 * (LABEL + 22)          -- the wheel's diameter
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
+-- A texture cut to a circle (plain square if the client has no mask textures).
+local function Round(tex, parent)
+    if parent.CreateMaskTexture and tex.AddMaskTexture then
+        local mask = parent:CreateMaskTexture()
+        mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(tex)
+        tex:AddMaskTexture(mask)
+    end
+    return tex
+end
+
+local function Disc(parent, layer, size, r, g, b, a)
+    local t = parent:CreateTexture(nil, layer)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER")
+    t:SetColorTexture(r, g, b, a)
+    return Round(t, parent)
+end
 
 local ring, buttons, center = nil, {}, nil
 
@@ -48,12 +70,12 @@ local function MakeButton(i)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("type1", "spell")
-    b.icon = b:CreateTexture(nil, "ARTWORK")
+    Disc(b, "BACKGROUND", SIZE + 6, 0.75, 0.6, 0.25, 0.9)  -- gold rim
+    b.icon = Round(b:CreateTexture(nil, "ARTWORK"), b)
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
+    local hl = Disc(b, "HIGHLIGHT", SIZE, 1, 1, 1, 0.25)
+    hl:SetBlendMode("ADD")
     b:SetScript("PostClick", function() Close() end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -72,21 +94,24 @@ end
 
 local function Create()
     ring = CreateFrame("Frame", "MageKitPortalRing", UIParent)
-    ring:SetSize(2 * (OUTER + SIZE), 2 * (OUTER + SIZE))
+    ring:SetSize(2 * (LABEL + 40), 2 * (LABEL + 40))
     ring:SetFrameStrata("DIALOG")
     ring:SetClampedToScreen(true)
     ring:EnableMouse(false)
+    ring:SetPoint("CENTER")
     ring:Hide()
+    Disc(ring, "BACKGROUND", DISC + 4, 0.45, 0.35, 0.8, 0.8)   -- arcane edge
+    Disc(ring, "BORDER", DISC, 0.03, 0.03, 0.08, 0.82)         -- the wheel
+    ring.labels = {}
     tinsert(UISpecialFrames, "MageKitPortalRing")  -- Esc closes it
 
     center = CreateFrame("Button", nil, ring)
-    center:SetSize(56, 56)
+    center:SetSize(76, 76)
     center:SetPoint("CENTER")
     center:RegisterForClicks("AnyUp")
     center:SetScript("OnClick", function() Close() end)
-    local bg = center:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.6)
+    Disc(center, "BACKGROUND", 80, 0.45, 0.35, 0.8, 0.8)
+    Disc(center, "BORDER", 76, 0.08, 0.05, 0.16, 0.95)
     center.text = center:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     center.text:SetPoint("CENTER")
     center.text:SetJustifyH("CENTER")
@@ -100,11 +125,22 @@ end
 -- Lays the known spells out around the center: teleports inside, portals outside, same angle per city.
 local function Layout()
     for _, b in ipairs(buttons) do b:Hide() end
+    for _, l in ipairs(ring.labels) do l:Hide() end
     local cities = P.KnownCities()
     local runesT, runesP = Util.ItemCount(P.RUNE_TELEPORT), Util.ItemCount(P.RUNE_PORTAL)
     local n, used = #cities, 0
     for i, c in ipairs(cities) do
         local angle = math.rad(90 - (i - 1) * 360 / n)
+        local label = ring.labels[i]
+        if not label then
+            label = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            label:SetWidth(76)
+            ring.labels[i] = label
+        end
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", ring, "CENTER", LABEL * math.cos(angle), LABEL * math.sin(angle))
+        label:SetText(c.city)
+        label:Show()
         for _, kind in ipairs({ "teleport", "portal" }) do
             local id = c[kind]
             if id then
@@ -117,7 +153,6 @@ local function Layout()
                 b:SetAttribute("spell1", name)
                 b.spellID, b.spellName = id, name
                 b.icon:SetTexture(icon or 134400)
-                b.label:SetText(kind == "teleport" and c.city or "")
                 local runes = kind == "teleport" and runesT or runesP
                 b.noRune = runes == 0 and (kind == "teleport" and "Rune of Teleportation" or "Rune of Portals") or nil
                 b.icon:SetDesaturated(b.noRune ~= nil)
@@ -140,10 +175,6 @@ function P:Toggle()
         Util.Print("You don't know any teleports or portals yet.")
         return
     end
-    local x, y = GetCursorPosition()
-    local scale = UIParent:GetEffectiveScale() or 1
-    ring:ClearAllPoints()
-    ring:SetPoint("CENTER", UIParent, "BOTTOMLEFT", (x or 0) / scale, (y or 0) / scale)
     ring:Show()
 end
 

@@ -138,7 +138,7 @@ end
 -- The group version (Arcane Brilliance) buffs the *target's* party, so in a raid
 -- every subgroup counts on its own: the subgroup with the most people missing
 -- it (at least the threshold, in range) gets it, your own party first on a tie.
-function QB:PickAction(scan)
+function QB:PickBuff(scan)
     local db = ns.db
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
@@ -186,6 +186,21 @@ function QB:PickAction(scan)
         end
     end
     return firstOutOfRange, waiting
+end
+
+-- What one click should do: the next buff, or, once every buff is up (or only
+-- people out of range still need one), conjure the supply that is below its
+-- threshold: mana gem, then water, then food.
+--   conjure actions: { spell, icon, unit = "player", conjure = supply, waiting = buffs still waiting }
+function QB:PickAction(scan)
+    local a, waiting = self:PickBuff(scan)
+    if (not a or a.outOfRange) and ns.Supplies then
+        local c = ns.Supplies.NextConjure()
+        if c then
+            return { spell = c.spell, icon = c.icon, unit = "player", conjure = c.supply, waiting = waiting or 0 }, waiting
+        end
+    end
+    return a, waiting
 end
 
 -- ---------------------------------------------------------------------------
@@ -275,7 +290,17 @@ function QB:Refresh()
     SetCast(a)
     Reanchor()
 
-    if a then
+    if a and a.conjure then
+        local c = a.conjure
+        button.icon:SetTexture(a.icon or 134400)
+        button.icon:SetDesaturated(false)
+        button.who:SetText("|cffffd100" .. a.spell .. "|r")
+        if c.key == "gem" then
+            button.more:SetText(c.count == 0 and "No mana gem" or (c.count .. (c.count == 1 and " gem" or " gems")))
+        else
+            button.more:SetText(c.count .. " left (keep " .. c.keep .. ")")
+        end
+    elseif a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
         local who = a.group and ("|cffffd100" .. a.spell .. "|r"
@@ -290,8 +315,8 @@ function QB:Refresh()
     else
         button.icon:SetTexture("Interface\\Icons\\Spell_Holy_MagicalSentry")
         button.icon:SetDesaturated(true)
-        button.who:SetText("|cff9d9d9dAll buffed|r")
-        button.more:SetText("")
+        button.who:SetText("|cff9d9d9dAll set|r")
+        button.more:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
     end
     button:SetAlpha(1)
 
@@ -306,12 +331,18 @@ function QB.ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("MageKit Quick Buff")
     local a = lastAction
-    if a then
+    if a and a.conjure then
+        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        GameTooltip:AddLine(verb .. a.spell, 1, 1, 1)
+    elseif a then
         local target = a.group and ("the group of " .. Util.UnitLabel(a.unit) .. " (" .. (a.groupSize or 0) .. " need it)")
             or Util.UnitLabel(a.unit)
         local verb = InCombatLockdown() and "After combat: " or "Click: "
         GameTooltip:AddLine(verb .. a.spell .. " on " .. target, 1, 1, 1)
     else
+        GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
+    end
+    if a and a.conjure and (a.waiting or 0) == 0 then
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
     end
     for _, e in ipairs(lastScan or {}) do
@@ -326,6 +357,7 @@ function QB.ShowTooltip(self)
             end
         end
     end
+    if ns.Supplies then ns.Supplies.AddTooltip(GameTooltip) end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then

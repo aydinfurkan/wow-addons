@@ -24,6 +24,8 @@ local DEFAULTS = {
     enabled = {},
     choice = { armor = "mage", magic = "amplify" },
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
+    keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
+    cityReminder = true,    -- remind to buy low reagents when you enter a capital
 }
 
 local function ApplyDefaults(db, defaults)
@@ -70,6 +72,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         for _, b in ipairs(ns.BUFFS) do
             DEFAULTS.enabled[b.key] = b.defaultOn
         end
+        for k, v in pairs(ns.Supplies.DEFAULT_KEEP) do DEFAULTS.keep[k] = v end
         ApplyDefaults(MageKitDB, DEFAULTS)
         if (MageKitDB.layoutVersion or 0) < 1 then
             MageKitDB.size = DEFAULTS.size  -- 0.3.1: square icon became a bar
@@ -87,6 +90,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         QB:Create()
         ns.Options:Init()
         ns.Consumables:Init()
+        ns.Supplies:Init()
         ns.Portals:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
@@ -190,6 +194,8 @@ local function Help()
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
+    print("  /magekit keep <water|food|gem|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
@@ -250,6 +256,12 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
+    elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
+    elseif cmd == "keep" and arg then
+        local key, n = strsplit(" ", arg)
+        local max = ns.Supplies.MAX_KEEP[key or ""]
+        if not max or not tonumber(n) then Help() return end
+        db.keep[key] = math.max(0, math.min(max, math.floor(tonumber(n))))
     elseif cmd == "reset" then
         ns.ResetSettings()
         Util.Print("Settings reset.")

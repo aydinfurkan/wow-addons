@@ -222,7 +222,7 @@ local function Build()
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
 
     p:SetScript("OnShow", RefreshAll)
     return p
@@ -368,20 +368,66 @@ local function BuildBuffs()
     return p
 end
 
-local buffsPanel
+-- ---------------------------------------------------------------------------
+-- Supplies page: how many to keep of each conjured item and reagent
+-- ---------------------------------------------------------------------------
+
+local function BuildSupplies()
+    local p = CreateFrame("Frame")
+    p.name = "Supplies"
+    p.parent = "MageKit"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("MageKit Supplies")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetWidth(600)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("Once everyone has their buffs, Quick Buff conjures what you have less of than this, and shows your counts when all is set. 0 = off.")
+
+    local function keepSlider(key, label, x, y, step)
+        local S = ns.Supplies
+        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
+            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
+            function(v) db().keep[key] = v end,
+            function(v) return v == 0 and "off" or tostring(v) end)
+    end
+
+    Header(p, "Conjure below", 16, -84)
+    keepSlider("gem", "Mana gems", 20, -112, 1)
+    keepSlider("water", "Water", 20, -160, 5)
+    keepSlider("food", "Food", 20, -208, 5)
+
+    Header(p, "Buy below", 330, -84)
+    keepSlider("powder", "Arcane Powder", 334, -112, 5)
+    keepSlider("teleport", "Rune of Teleportation", 334, -160, 1)
+    keepSlider("portal", "Rune of Portals", 334, -208, 1)
+    Check(p, "Remind me in cities", "When you enter a capital with a reagent below its amount, once per visit.", 330, -262,
+        function() return db().cityReminder end, function(v) db().cityReminder = v end)
+
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+local buffsPanel, suppliesPanel
 
 function Options:Init()
     panel = Build()
     buffsPanel = BuildBuffs()
+    suppliesPanel = BuildSupplies()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
+            Settings.RegisterCanvasLayoutSubcategory(category, suppliesPanel, "Supplies")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
         InterfaceOptions_AddCategory(buffsPanel)
+        InterfaceOptions_AddCategory(suppliesPanel)
     end
 end
 

@@ -222,77 +222,99 @@ local function Build()
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
 
     p:SetScript("OnShow", RefreshAll)
     return p
 end
 
 -- ---------------------------------------------------------------------------
--- Buffs page: click the icons to choose what Quick Buff keeps up
+-- Buffs page: a table of buffs by Solo / Group / Dungeon / Raid
 -- ---------------------------------------------------------------------------
 
 
--- A clickable spell icon. selected() says if it's on; click() toggles it.
-local function SpellIcon(parent, spellID, fallbackLabel, x, y, selected, click)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(ICON_SIZE, ICON_SIZE)
+-- A small spell (or item) icon with its name, for a row of a table.
+local function RowLabel(parent, row, x, y)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(170, 24)
     b:SetPoint("TOPLEFT", x, y)
-
-    local name, icon = Util.SpellNameIcon(spellID)
+    b:EnableMouse(true)
+    local name, icon
+    if row.item then
+        icon = ns.Supplies.ItemIcon(row.item)
+    else
+        name, icon = Util.SpellNameIcon(row.spell)
+    end
     local tex = b:CreateTexture(nil, "ARTWORK")
-    tex:SetAllPoints()
+    tex:SetSize(22, 22)
+    tex:SetPoint("LEFT", 0, 0)
     tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     tex:SetTexture(icon or 134400)
-
-    local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    border:SetBlendMode("ADD")
-    border:SetPoint("CENTER")
-    border:SetSize(ICON_SIZE * 1.8, ICON_SIZE * 1.8)
-
-    local check = b:CreateTexture(nil, "OVERLAY", nil, 2)
-    check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    check:SetSize(20, 20)
-    check:SetPoint("BOTTOMRIGHT", 6, -6)
-
-    local label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    label:SetPoint("TOP", b, "BOTTOM", 0, -4)
-    label:SetWidth(ICON_SIZE + 34)
-    label:SetText(name or fallbackLabel)
-
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-
-    local function paint()
-        local on = selected()
-        tex:SetDesaturated(not on)
-        tex:SetVertexColor(on and 1 or 0.6, on and 1 or 0.6, on and 1 or 0.6)
-        border:SetShown(on)
-        check:SetShown(on)
-        label:SetFontObject(on and "GameFontHighlightSmall" or "GameFontDisableSmall")
-    end
-    OnRefresh(paint)
-
-    b:SetScript("OnClick", function()
-        if InCombatLockdown() then return end
-        click()
-        Changed()
-    end)
+    local fs = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    fs:SetPoint("LEFT", tex, "RIGHT", 6, 0)
+    fs:SetText(name or row.label)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(spellID) else GameTooltip:AddLine(name or fallbackLabel) end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(selected() and "On: click to turn off" or "Off: click to turn on", 0.6, 0.6, 0.6)
+        if row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
+        elseif not row.item and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
+        else GameTooltip:AddLine(name or row.label) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
+    return tex
 end
 
-local function GroupLabel(parent, text, x, y)
-    local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    fs:SetPoint("TOPLEFT", x, y)
-    fs:SetText(text)
+-- A table of rows by None / Solo / Group / Dungeon / Raid.
+--   get(row, ctx) -> bool, set(row, ctx, on). None clears the row.
+--   row.group: rows with different groups get a small gap between them.
+-- Returns the y below the last row.
+local function ContextTable(p, rows, top, get, set)
+    local NAME_X, COL_X, COL_W, ROW_H = 20, 210, 70, 28
+    local cols = { { none = true, label = "None" } }
+    for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
+    for i, c in ipairs(cols) do
+        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h:SetPoint("TOP", p, "TOPLEFT", COL_X + (i - 1) * COL_W + 11, top)
+        h:SetText(c.label)
+    end
+    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    here:SetPoint("TOPLEFT", NAME_X, top)
+    OnRefresh(function() here:SetText("You are now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
+
+    local function any(row)
+        for _, ctx in ipairs(ns.CONTEXTS) do if get(row, ctx) then return true end end
+        return false
+    end
+
+    local y, lastGroup = top - 22, nil
+    for _, row in ipairs(rows) do
+        if lastGroup and row.group ~= lastGroup then y = y - 8 end
+        lastGroup = row.group
+        local icon = RowLabel(p, row, NAME_X, y)
+        for i, c in ipairs(cols) do
+            local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+            cb:SetSize(24, 24)
+            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+            if c.none then
+                cb:SetScript("OnClick", function()
+                    if InCombatLockdown() then return end
+                    for _, ctx in ipairs(ns.CONTEXTS) do set(row, ctx, false) end
+                    Changed()
+                end)
+                OnRefresh(function() cb:SetChecked(not any(row)) end)
+            else
+                cb:SetScript("OnClick", function(self)
+                    if InCombatLockdown() then return end
+                    set(row, c.ctx, self:GetChecked() and true or false)
+                    Changed()
+                end)
+                OnRefresh(function() cb:SetChecked(get(row, c.ctx) and true or false) end)
+            end
+        end
+        OnRefresh(function() icon:SetDesaturated(not any(row)) end)
+        y = y - ROW_H
+    end
+    return y
 end
 
 local function BuildBuffs()
@@ -306,82 +328,109 @@ local function BuildBuffs()
     title:SetText("MageKit Buffs")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Click an icon to choose what Quick Buff keeps up. Lit icons are on.")
+    sub:SetWidth(600)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("Tick where Quick Buff keeps each buff up. Armors and Amplify / Dampen are pick one per column.")
 
-    local X, STEP = 24, 90
-
-    -- Intellect: single and group version
-    GroupLabel(p, "Intellect", 16, -70)
-    SpellIcon(p, 10157, "Arcane Intellect", X, -92,
-        function() return db().enabled.intellect end,
-        function() db().enabled.intellect = not db().enabled.intellect end)
-    SpellIcon(p, 23028, "Arcane Brilliance", X + STEP, -92,
-        function() return db().enabled.intellect and db().useBrilliance end,
-        function()
-            if not db().enabled.intellect then db().enabled.intellect = true; db().useBrilliance = true
-            else db().useBrilliance = not db().useBrilliance end
-        end)
-
-    -- Armor: pick one (click the lit one to turn armor off)
-    GroupLabel(p, "Armor (pick one)", 16 + STEP * 3, -70)
-    local armors = { { "mage", 22783, "Mage Armor" }, { "ice", 10220, "Ice Armor" }, { "frost", 7301, "Frost Armor" } }
-    for i, a in ipairs(armors) do
-        SpellIcon(p, a[2], a[3], X + STEP * (2 + i), -92,
-            function() return db().enabled.armor and db().choice.armor == a[1] end,
-            function()
-                if db().enabled.armor and db().choice.armor == a[1] then db().enabled.armor = false
-                else db().enabled.armor = true; db().choice.armor = a[1] end
-            end)
+    local rows = {}
+    for _, r in ipairs(ns.ROWS) do
+        rows[#rows + 1] = { key = r.key, spell = r.spell, label = r.label, group = r.buff }
     end
-
-    -- Amplify / Dampen: pick one or none
-    GroupLabel(p, "Magic (pick one or none)", 16, -170)
-    local magics = { { "amplify", 10170, "Amplify Magic" }, { "dampen", 10174, "Dampen Magic" } }
-    for i, m in ipairs(magics) do
-        SpellIcon(p, m[2], m[3], X + STEP * (i - 1), -192,
-            function() return db().enabled.magic and db().choice.magic == m[1] end,
-            function()
-                if db().enabled.magic and db().choice.magic == m[1] then db().enabled.magic = false
-                else db().enabled.magic = true; db().choice.magic = m[1] end
-            end)
-    end
+    local y = ContextTable(p, rows, -78,
+        function(row, ctx) return db().when[row.key] and db().when[row.key][ctx] end,
+        function(row, ctx, on) ns.SetWhen(db(), row.key, ctx, on) end)
 
     -- Details
-    Header(p, "Details", 16, -280)
-    local ab = Slider(p, "Arcane Brilliance when this many need it", 20, -308, 1, 5, 1,
+    local D = y - 16
+    Header(p, "Details", 16, D)
+    Slider(p, "Arcane Brilliance when this many need it", 20, D - 28, 1, 5, 1,
         function() return db().groupThreshold end, function(v) db().groupThreshold = v end)
-    Slider(p, "Counts as missing with less than", 20, -356, 0, 30, 1,
+    Slider(p, "Counts as missing with less than", 20, D - 76, 0, 30, 1,
         function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
         function(v) return v == 0 and "only when gone" or (v .. " min") end)
-    local melee = Check(p, "Arcane Intellect for warriors and rogues", nil, 330, -306,
+    Check(p, "Arcane Intellect for warriors and rogues", nil, 330, D - 26,
         function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(p, "Buff my target outside the group", "Once your group has everything.", 330, -336,
+    Check(p, "Buff my target outside the group", "Once your group has everything.", 330, D - 56,
         function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(p, "Cover the whole raid", "Off: only your own party in a raid.", 330, -386,
+    Check(p, "Cover the whole raid", "Off: only your own party in a raid.", 330, D - 106,
         function() return db().scanRaid end, function(v) db().scanRaid = v end)
-    OnRefresh(function()
-        melee:SetUsable(db().enabled.intellect)
-        ab:SetUsable(db().enabled.intellect and db().useBrilliance)
-    end)
 
     p:SetScript("OnShow", RefreshAll)
     return p
 end
 
-local buffsPanel
+-- ---------------------------------------------------------------------------
+-- Supplies page: how many to keep of each conjured item and reagent
+-- ---------------------------------------------------------------------------
+
+local function BuildSupplies()
+    local p = CreateFrame("Frame")
+    p.name = "Supplies"
+    p.parent = "MageKit"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("MageKit Supplies")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetWidth(600)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("Once everyone has their buffs, Quick Buff conjures the mana gems ticked for where you are, then water and food below their amount, and shows your counts when all is set. 0 = off.")
+
+    local function keepSlider(key, label, x, y, step)
+        local S = ns.Supplies
+        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
+            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
+            function(v) db().keep[key] = v end,
+            function(v) return v == 0 and "off" or tostring(v) end)
+    end
+
+    Header(p, "Mana gems", 16, -84)
+    local gemRows = {}
+    for _, g in ipairs(ns.Supplies.CONJURE[1].gems) do
+        gemRows[#gemRows + 1] = { key = g.key, item = g.item, label = g.label }
+    end
+    local y = ContextTable(p, gemRows, -110,
+        function(row, ctx) return ns.Supplies.GemWanted(row.key, ctx) end,
+        function(row, ctx, on)
+            db().gemWhen[row.key] = db().gemWhen[row.key] or {}
+            db().gemWhen[row.key][ctx] = on or nil
+        end)
+
+    local Y = y - 14
+    Header(p, "Conjure below", 16, Y)
+    keepSlider("water", "Water", 20, Y - 28, 5)
+    keepSlider("food", "Food", 20, Y - 76, 5)
+
+    Header(p, "Buy below", 330, Y)
+    keepSlider("powder", "Arcane Powder", 334, Y - 28, 5)
+    keepSlider("teleport", "Rune of Teleportation", 334, Y - 76, 1)
+    keepSlider("portal", "Rune of Portals", 334, Y - 124, 1)
+    Check(p, "Remind me in cities", "When you enter a capital with a reagent below its amount, once per visit.", 16, Y - 128,
+        function() return db().cityReminder end, function(v) db().cityReminder = v end)
+
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+local buffsPanel, suppliesPanel
 
 function Options:Init()
     panel = Build()
     buffsPanel = BuildBuffs()
+    suppliesPanel = BuildSupplies()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
+            Settings.RegisterCanvasLayoutSubcategory(category, suppliesPanel, "Supplies")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
         InterfaceOptions_AddCategory(buffsPanel)
+        InterfaceOptions_AddCategory(suppliesPanel)
     end
 end
 

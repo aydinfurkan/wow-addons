@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -24,7 +24,7 @@ local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
 local ARMOR = 22783
 local function reset()
-    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
+    wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
@@ -171,7 +171,8 @@ end)
 
 test("Amplify Magic is downranked too", function()
     reset()
-    ns.db.enabled.intellect, ns.db.enabled.magic = false, true
+    ns.SetWhenAll(ns.db, "intellect", false) ns.SetWhenAll(ns.db, "brilliance", false)
+    ns.SetWhenAll(ns.db, "amplify", true)
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 25 }
     UNITS.player.auras = { ARMOR, 10170 }
     eq(act().spell, "Amplify Magic(Rank 2)", "level 25")
@@ -225,9 +226,76 @@ test("slash: brilliance threshold and armor choice", function()
     SlashCmdList.MAGEKIT("brilliance 4")
     eq(ns.db.groupThreshold, 4, "threshold")
     SlashCmdList.MAGEKIT("brilliance 0")
-    eq(ns.db.useBrilliance, false, "off")
+    eq(ns.db.when.brilliance.raid, nil, "off")
     SlashCmdList.MAGEKIT("armor ice")
-    eq(ns.db.choice.armor, "ice", "armor")
+    eq(ns.db.when.ice.solo, true, "ice on") eq(ns.db.when.mage.solo, nil, "mage off")
+end)
+
+-- Buffs table: each buff on per Solo / Group / Dungeon / Raid
+test("buff table: defaults are on everywhere", function()
+    reset()
+    for _, ctx in ipairs(ns.CONTEXTS) do
+        eq(ns.db.when.intellect[ctx], true, "intellect " .. ctx)
+        eq(ns.db.when.mage[ctx], true, "mage armor " .. ctx)
+    end
+    eq(ns.db.when.amplify, nil, "amplify off")
+end)
+
+test("buff table: old settings carry over", function()
+    local db = { enabled = { intellect = false, armor = true, magic = true }, choice = { armor = "ice", magic = "dampen" } }
+    ns.MigrateWhen(db)
+    eq(db.when.intellect, nil, "intellect off")
+    eq(db.when.ice.dungeon, true, "ice") eq(db.when.dampen.raid, true, "dampen")
+    eq(db.when.mage, nil, "mage armor not picked")
+end)
+
+test("buff table: context follows the group", function()
+    reset()
+    eq(ns.Context(), "solo", "solo")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    eq(ns.Context(), "group", "group")
+    INSTANCE = "party"
+    eq(ns.Context(), "dungeon", "dungeon")
+    INSTANCE = nil
+    RAID = { { unit = "player", subgroup = 1 } }
+    eq(ns.Context(), "raid", "raid")
+end)
+
+test("buff table: Amplify Magic only in dungeons", function()
+    reset()
+    ns.SetWhen(ns.db, "amplify", "dungeon", true)
+    UNITS.player.auras = { ARMOR, 10157 }
+    eq(act().type, nil, "solo: off")
+    INSTANCE = "party"
+    eq(act().spell, "Amplify Magic", "dungeon: on")
+    INSTANCE = nil
+end)
+
+test("buff table: a different armor per column", function()
+    reset()
+    ns.SetWhen(ns.db, "ice", "solo", true)
+    eq(ns.db.when.mage.solo, nil, "picking Ice clears Mage in that column")
+    eq(ns.db.when.mage.group, true, "other columns untouched")
+    UNITS.player.auras = { 10157 }
+    eq(act().spell, "Ice Armor", "solo: Ice Armor")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    eq(act().spell, "Mage Armor", "group: Mage Armor")
+end)
+
+test("buff table: Brilliance only never casts single Arcane Intellect", function()
+    reset()
+    ns.SetWhenAll(ns.db, "intellect", false)
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    eq(act().type, nil, "2 missing, threshold 3: nothing")
+    UNITS.party2 = { name = "B", class = "PRIEST", level = 60 }
+    eq(act().spell, "Arcane Brilliance", "3 missing: Brilliance")
+end)
+
+test("buff table: none in this column means no buff", function()
+    reset()
+    for _, k in ipairs({ "intellect", "brilliance", "mage" }) do ns.SetWhen(ns.db, k, "solo", false) end
+    eq(act().type, nil, "nothing solo")
 end)
 
 -- ---------------------------------------------------------------------------
@@ -387,6 +455,209 @@ test("portal ring: Hearthstone shows its zone once MageKit has seen it", functio
     ev._scripts.OnEvent(ev, "ZONE_CHANGED")
     eq(ns.Portals.BindZone("Powderfuse Port"), "Searing Gorge", "learned")
     SUBZONE, ZONE = "", "Elwynn Forest"
+end)
+
+-- Supplies: conjure what's low once the buffs are done, counts when all set, city reminder
+NAMES_EXTRA[10140] = "Conjure Water" NAMES_EXTRA[10139] = "Conjure Water"
+NAMES_EXTRA[10145] = "Conjure Food"
+NAMES_EXTRA[10054] = "Conjure Mana Ruby" NAMES_EXTRA[10053] = "Conjure Mana Citrine"
+local CONJURE = { 10139, 10140, 10145, 10054, 10053 }
+local function supplied()
+    reset()
+    for _, id in ipairs(CONJURE) do KNOWN[id] = true end
+    ITEMS[8079] = 40 ITEMS[8076] = 40 ITEMS[8008] = 1 ITEMS[8007] = 1
+end
+
+test("supplies: buffs come before conjuring", function()
+    supplied()
+    ITEMS[8079] = 0
+    local attr = act()
+    eq(attr.spell, "Arcane Intellect", "spell")
+end)
+
+test("supplies: all buffed, water low: Conjure Water", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8079] = 6
+    local attr, a = act()
+    eq(attr.type, "spell", "type") eq(attr.spell, "Conjure Water", "spell")
+    eq(a.conjure.count, 6, "count")
+    eq(button.more._text, "6 left (keep 20)", "text")
+end)
+
+test("supplies: water counts every rank you carry", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8079] = 10 ITEMS[8078] = 12
+    local attr = act()
+    eq(attr.type, nil, "nothing to do")
+end)
+
+test("supplies: mana gem first, the biggest one you don't have", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8008] = 0 ITEMS[8007] = 0 ITEMS[8079] = 0
+    local attr = act()
+    eq(attr.spell, "Conjure Mana Ruby", "spell")
+    ITEMS[8008] = 1
+    attr = act()
+    eq(attr.spell, "Conjure Mana Citrine", "second gem")
+end)
+
+test("supplies: gems you don't know never nag", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    local attr = act()
+    eq(attr.type, nil, "Ruby and Citrine held, Jade and Agate not known")
+end)
+
+test("supplies: gem table per place", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8008] = 0 ITEMS[8007] = 0
+    ns.db.gemWhen.ruby.solo = nil
+    eq(act().spell, "Conjure Mana Citrine", "solo: Ruby unticked")
+    ns.db.gemWhen.citrine.solo = nil
+    eq(act().type, nil, "solo: no gems wanted")
+    INSTANCE = "party"
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    eq(act().spell, "Conjure Mana Ruby", "dungeon: Ruby still ticked")
+    INSTANCE = nil
+end)
+
+test("supplies: threshold 0 turns it off", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8076] = 0
+    ns.db.keep.food = 0
+    local attr = act()
+    eq(attr.type, nil, "food off")
+end)
+
+test("supplies: food when water is fine", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8076] = 3
+    local attr = act()
+    eq(attr.spell, "Conjure Food", "spell")
+end)
+
+test("supplies: unknown conjure spells never come up", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    local attr = act()
+    eq(attr.type, nil, "type")
+    eq(button.more._text, "", "no counts for a mage who can't conjure")
+end)
+
+test("supplies: all set shows water, food and gem counts", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    local who, more = button.who._text, button.more._text
+    assert(who:find("All set"), who)
+    assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
+end)
+
+test("supplies: out-of-range buff lets you conjure meanwhile", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Far", class = "PRIEST", level = 60, far = true }
+    ITEMS[8079] = 0
+    local attr = act()
+    eq(attr.spell, "Conjure Water", "spell")
+end)
+
+test("supplies: in combat the button stays put", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8079] = 0
+    act()
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    COMBAT = true
+    eq(button._attr.type, nil, "cleared at combat start")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+end)
+
+test("supplies: tooltip lists supplies and reagents", function()
+    supplied()
+    for _, id in ipairs({ 23028, 3567, 11417 }) do KNOWN[id] = true end
+    ITEMS[17031] = 2
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    QB.ShowTooltip(button)
+    local all = table.concat(GameTooltip.lines, "\n")
+    assert(all:find("Water: |cffffffff40|r / 20"), all)
+    assert(all:find("Rune of Teleportation: |cffff5555" .. "2|r / 5"), all)
+end)
+
+test("city reminder: once per visit, only when something is low", function()
+    supplied()
+    KNOWN[3567] = true
+    ITEMS[17031] = 2
+    wipe(CHAT)
+    ZONE = "Orgrimmar"
+    ns.Supplies:CheckCity()
+    ns.Supplies:CheckCity()
+    local n = 0
+    for _, m in ipairs(CHAT) do if tostring(m):find("Buy reagents: Rune of Teleportation 2/5") then n = n + 1 end end
+    eq(n, 1, "reminded once")
+    ZONE = "Durotar"
+    ns.Supplies:CheckCity()
+    ZONE = "Orgrimmar"
+    ns.Supplies:CheckCity()
+    n = 0
+    for _, m in ipairs(CHAT) do if tostring(m):find("Buy reagents") then n = n + 1 end end
+    eq(n, 2, "again on the next visit")
+    ZONE = "Durotar"
+    ns.Supplies:CheckCity()
+    ITEMS[17031] = 10
+    ZONE = "Orgrimmar"
+    wipe(CHAT)
+    ns.Supplies:CheckCity()
+    eq(#CHAT, 0, "nothing low, no reminder")
+    ZONE = "Durotar"
+    ns.Supplies:CheckCity()
+    ITEMS[17031] = 0
+    ns.db.cityReminder = false
+    ZONE = "Orgrimmar"
+    ns.Supplies:CheckCity()
+    eq(#CHAT, 0, "reminder off")
+    ZONE = "Elwynn Forest"
+    ns.Supplies:CheckCity()
+end)
+
+test("city reminder: Arcane Powder is off by default", function()
+    supplied()
+    ITEMS[17020] = 0
+    eq(ns.db.keep.powder, 0, "default")
+    eq(ns.Supplies.ReminderText(), nil, "no powder reminder")
+end)
+
+test("city reminder: reagents for spells you don't know are ignored", function()
+    supplied()
+    ITEMS[17032] = 0 ITEMS[17020] = 0
+    KNOWN[23028] = nil
+    eq(ns.Supplies.ReminderText(), nil, "no portals or Brilliance known")
+end)
+
+test("/magekit keep sets a threshold", function()
+    supplied()
+    SlashCmdList.MAGEKIT("keep water 35")
+    eq(ns.db.keep.water, 35, "water")
+    SlashCmdList.MAGEKIT("keep portal 99")
+    eq(ns.db.keep.portal, 20, "capped")
+end)
+
+test("options pages: every page draws without errors", function()
+    supplied()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    eq(#panels, 3, "MageKit, Buffs, Supplies")
+    for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
 test("options button on a non-mage: a message, no error", function()

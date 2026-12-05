@@ -94,6 +94,8 @@ function UnitLevel(u) return info(u) and info(u).level or 0 end
 function UnitInParty(u) for i = 1, 4 do if same(u, "party" .. i) then return true end end return false end
 function UnitInRaid(u) if not RAID then return nil end for i, r in ipairs(RAID) do if same(u, r.unit) then return i end end end
 function IsInRaid() return RAID ~= nil end
+INSTANCE = nil  -- nil, "party" or "raid"
+function IsInInstance() return INSTANCE ~= nil, INSTANCE or "none" end
 function IsInGroup() return RAID ~= nil or UNITS.party1 ~= nil end
 function GetNumGroupMembers() return RAID and #RAID or 0 end
 function GetRaidRosterInfo(i) local r = RAID[i] return UnitName(r.unit), 0, r.subgroup end

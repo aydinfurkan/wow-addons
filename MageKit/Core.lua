@@ -16,14 +16,14 @@ local DEFAULTS = {
     anchorX = 0,
     anchorY = -6,
     expireMinutes = 5,      -- a buff with less time than this counts as missing
-    useBrilliance = true,   -- use Arcane Brilliance (when you have Arcane Powder)
-    groupThreshold = 3,     -- ...when this many party members need it
+    groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
-    enabled = {},
-    choice = { armor = "mage", magic = "amplify" },
+    -- when = { row = { solo, group, dungeon, raid } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
+    keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
+    cityReminder = true,    -- remind to buy low reagents when you enter a capital
 }
 
 local function ApplyDefaults(db, defaults)
@@ -45,6 +45,8 @@ function ns.ResetSettings()
     local db = ns.db
     wipe(db)
     ApplyDefaults(db, DEFAULTS)
+    ns.MigrateWhen(db)
+    ns.Supplies.MigrateGems(db)
 end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
@@ -67,14 +69,18 @@ f:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then return end
         MageKitDB = MageKitDB or {}
-        for _, b in ipairs(ns.BUFFS) do
-            DEFAULTS.enabled[b.key] = b.defaultOn
-        end
+        for k, v in pairs(ns.Supplies.DEFAULT_KEEP) do DEFAULTS.keep[k] = v end
         ApplyDefaults(MageKitDB, DEFAULTS)
         if (MageKitDB.layoutVersion or 0) < 1 then
             MageKitDB.size = DEFAULTS.size  -- 0.3.1: square icon became a bar
             MageKitDB.layoutVersion = 1
         end
+        if (MageKitDB.suppliesVersion or 0) < 1 then
+            MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
+            MageKitDB.suppliesVersion = 1
+        end
+        ns.Supplies.MigrateGems(MageKitDB)
+        ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
@@ -87,6 +93,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         QB:Create()
         ns.Options:Init()
         ns.Consumables:Init()
+        ns.Supplies:Init()
         ns.Portals:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
@@ -183,13 +190,16 @@ local function Help()
     print("  /magekit offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
     print("  /magekit size <20-60>  - button height (now " .. db.size .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
-    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. (db.useBrilliance and db.groupThreshold or 0) .. ")")
-    print("  /magekit armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
-    print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic on the group (now " .. (db.enabled.magic and db.choice.magic or "off") .. ")")
-    print("  /magekit intellect on | off  - Arcane Intellect (now " .. OnOff(db.enabled.intellect) .. ")")
+    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
+    print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
+    print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic everywhere")
+    print("  /magekit intellect on | off  - Arcane Intellect everywhere")
+    print("  Pick per Solo / Group / Dungeon / Raid on the Buffs options page.")
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
+    print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
@@ -236,20 +246,28 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
     elseif cmd == "brilliance" and tonumber(arg) then
         local n = math.floor(tonumber(arg))
-        db.useBrilliance = n > 0
+        ns.SetWhenAll(db, "brilliance", n > 0)
         if n > 0 then db.groupThreshold = math.min(5, n) end
     elseif cmd == "armor" and arg then
-        if arg == "off" then db.enabled.armor = false
-        elseif arg == "mage" or arg == "ice" or arg == "frost" then db.enabled.armor = true; db.choice.armor = arg
+        if arg == "off" then
+            for _, k in ipairs({ "mage", "ice", "frost" }) do ns.SetWhenAll(db, k, false) end
+        elseif arg == "mage" or arg == "ice" or arg == "frost" then ns.SetWhenAll(db, arg, true)
         else Help() return end
     elseif cmd == "magic" and arg then
-        if arg == "off" then db.enabled.magic = false
-        elseif arg == "amplify" or arg == "dampen" then db.enabled.magic = true; db.choice.magic = arg
+        if arg == "off" then
+            for _, k in ipairs({ "amplify", "dampen" }) do ns.SetWhenAll(db, k, false) end
+        elseif arg == "amplify" or arg == "dampen" then ns.SetWhenAll(db, arg, true)
         else Help() return end
-    elseif cmd == "intellect" and Flag(arg) ~= nil then db.enabled.intellect = Flag(arg)
+    elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
     elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
+    elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
+    elseif cmd == "keep" and arg then
+        local key, n = strsplit(" ", arg)
+        local max = ns.Supplies.MAX_KEEP[key or ""]
+        if not max or not tonumber(n) then Help() return end
+        db.keep[key] = math.max(0, math.min(max, math.floor(tonumber(n))))
     elseif cmd == "reset" then
         ns.ResetSettings()
         Util.Print("Settings reset.")

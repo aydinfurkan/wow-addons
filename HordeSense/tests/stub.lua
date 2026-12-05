@@ -1,4 +1,4 @@
--- Minimal stand-ins for the WoW API, enough to load HordeSense.lua and drive it.
+-- Minimal stand-ins for the WoW API, enough to load HordeSense and drive it.
 local T = 1000
 function GetTime() return T end
 function advance(d) T = T + d end

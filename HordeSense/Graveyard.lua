@@ -2022,8 +2022,17 @@ function GY.LightCandle()
     GY.Refresh()
 end
 local CHUNK = 200
+local MAX_PARTS = 100        -- a full answer is 30 to 60 parts; more is not from HordeSense
+local CANDLE_WINDOW = 900    -- a candle counts only from someone I showed my graveyard in the last 15 minutes
 local incoming = {}          -- sender -> { id, parts, got = {} }
 local asked = {}             -- who -> time asked
+local shown = {}             -- who -> time I sent them my graveyard
+
+local function Short(n) return n and n:match("^[^-]+") or n end
+-- one key per player whatever the spelling: "/hs gy visit bob" gets Bob's answer
+local function Key(n) n = Short(n) return n and n:lower() end
+local cache = {}             -- key -> { v = visit, t = time }: a visit seen a moment ago opens again at once
+local CACHE_TIME = 60
 
 local function Whisper(msg, to)
     return GY.Whisper(msg, to)
@@ -2059,31 +2068,67 @@ function GY.Payload()
 end
 
 local answered = {}   -- who asked when: a visit is a few dozen whispers, don't let anyone spam it
+local ANSWER_GAP = 10       -- seconds before the same player gets another answer
+local toldBusy = {}         -- key -> when I last told them my graveyard is busy
+
+-- Split into parts of at most CHUNK bytes, never inside a UTF-8 letter:
+-- names like "Ærik" would otherwise arrive as broken text.
+function GY.Chunks(payload)
+    local parts, i, len = {}, 1, #payload
+    while i <= len do
+        local j = math.min(i + CHUNK - 1, len)
+        while j < len and j > i do
+            local b = payload:byte(j + 1)
+            if b >= 0x80 and b < 0xC0 then j = j - 1 else break end
+        end
+        parts[#parts + 1] = payload:sub(i, j)
+        i = j + 1
+    end
+    return parts
+end
+
+-- One part every 0.15 s. If the game holds addon messages back (it does
+-- in dungeons and raids), wait a second and send the same part again.
+local function SendParts(list, to, i, tries)
+    if i > #list then return end
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    if not send then return end
+    local ok, res = pcall(send, PREFIX, list[i], "WHISPER", to)
+    local held = ok and (res == 3 or res == false) and (tries or 0) < 30   -- 3: AddonMessageThrottle
+    C_Timer.After(held and 1 or 0.15, function()
+        if held then SendParts(list, to, i, (tries or 0) + 1) else SendParts(list, to, i + 1, 0) end
+    end)
+end
+
 function GY.Answer(to)
     local db = DB()
     if not db then return end
-    local now = GetTime()
-    if answered[to] and now - answered[to] < 30 then return end
+    local now, key = GetTime(), Key(to)
+    local faction = db.faction
     local busy = 0
     for n, t in pairs(answered) do
         if now - t < 10 then busy = busy + 1 elseif now - t > 60 then answered[n] = nil end
     end
-    if busy >= 3 then return end
-    answered[to] = now
-    local faction = db.faction
-    if not db.gyShare then
-        Whisper(("1;%s;gy;0;1;1;off"):format(faction), to)
+    for n, t in pairs(shown) do if now - t > CANDLE_WINDOW then shown[n] = nil end end
+    for n, t in pairs(toldBusy) do if now - t > ANSWER_GAP then toldBusy[n] = nil end end
+    if (answered[key] and now - answered[key] < ANSWER_GAP) or busy >= 3 then
+        -- still sending to them or to others: say "busy" (once in a while)
+        if not toldBusy[key] then
+            toldBusy[key] = now
+            Whisper(("1;%s;gy;0;1;1;busy"):format(faction), to)
+        end
         return
     end
-    local payload = GY.Payload()
-    local parts = {}
-    for i = 1, #payload, CHUNK do parts[#parts + 1] = payload:sub(i, i + CHUNK - 1) end
+    answered[key] = now
+    shown[key] = now
+    local parts = GY.Chunks(GY.Payload())
+    while #parts > MAX_PARTS do table.remove(parts) end   -- never happens with 250 graves; cut, not refused
     local id = math.random(1000, 9999)
+    local list = {}
     for i, part in ipairs(parts) do
-        C_Timer.After((i - 1) * 0.15, function()
-            Whisper(("1;%s;gy;%d;%d;%d;%s"):format(faction, id, i, #parts, part), to)
-        end)
+        list[i] = ("1;%s;gy;%d;%d;%d;%s"):format(faction, id, i, #parts, part)
     end
+    SendParts(list, to, 1, 0)
 end
 
 function GY.Parse(who, payload)
@@ -2109,16 +2154,19 @@ function GY.Parse(who, payload)
         deaths = tonumber(d) or 0, extra = extra }
 end
 
--- from HordeSense.lua's addon message handler (whispers included)
+-- from Share.lua's addon message handler (whispers included)
 function GY.OnMessage(msg, channel, sender)
     local db = DB()
     if not db then return end
     local ver, faction, kind, id, part, parts, payload = strsplit(";", msg, 7)
     if ver ~= "1" or faction ~= db.faction then return end
-    local who = sender and sender:match("^[^-]+") or sender
+    local who = Short(sender)
+    local key = Key(sender)
     if kind == "gyq" then
-        GY.Answer(sender)
+        GY.Answer(sender)   -- anyone running HordeSense may visit (rate limited)
     elseif kind == "gyc" then
+        -- only from someone I showed my graveyard to a moment ago
+        if not (shown[key] and GetTime() - shown[key] <= CANDLE_WINDOW) then return end
         db.gyCandles = db.gyCandles or {}
         local c = db.gyCandles
         if c[who] and time() - c[who] < 3600 then return end   -- one an hour from each visitor
@@ -2129,21 +2177,30 @@ function GY.OnMessage(msg, channel, sender)
         for i = GY.CANDLES + 1, #names do c[names[i]] = nil end
         GY.Refresh()
     elseif kind == "gy" then
-        if not asked[who] then return end   -- only graveyards I asked for
+        if not asked[key] then return end   -- only graveyards I asked for
         part, parts = tonumber(part), tonumber(parts)
-        if not part or not parts then return end
-        if payload == "off" then
-            asked[who] = nil
-            HS.Print(who .. " doesn't share their graveyard")
+        -- whole numbers in range only: anything else would leave holes in
+        -- the parts (table.concat fails on them) or grow without end
+        if not part or not parts or part ~= math.floor(part) or parts ~= math.floor(parts)
+            or parts < 1 or parts > MAX_PARTS or part < 1 or part > parts then return end
+        if payload and #payload > CHUNK then return end
+        if payload == "off" or payload == "busy" then   -- "off": older versions with sharing turned off
+            asked[key] = nil
+            HS.Print(("%s's graveyard is busy right now: try again in a few seconds"):format(who))
             return
         end
-        local inc = incoming[who]
-        if not inc or inc.id ~= id then inc = { id = id, parts = parts, got = {}, n = 0 } incoming[who] = inc end
+        local inc = incoming[key]
+        if not inc or inc.id ~= id or inc.parts ~= parts then
+            inc = { id = id, parts = parts, got = {}, n = 0 }
+            incoming[key] = inc
+        end
+        asked[key] = GetTime()   -- still arriving: keep waiting
         if not inc.got[part] then inc.got[part] = payload or "" inc.n = inc.n + 1 end
         if inc.n >= inc.parts then
-            incoming[who], asked[who] = nil, nil
+            incoming[key], asked[key] = nil, nil
             local v = GY.Parse(who, table.concat(inc.got))
             if v then
+                cache[key] = { v = v, t = GetTime() }
                 GY.visit = v
                 GY.Open(true)
                 GY.Refresh()
@@ -2152,20 +2209,46 @@ function GY.OnMessage(msg, channel, sender)
     end
 end
 
+local waiting = {}   -- key -> a timeout check is running
+local function WaitFor(key, who)
+    if waiting[key] then return end
+    waiting[key] = true
+    local function check()
+        local t = asked[key]
+        if not t then waiting[key] = nil return end
+        -- 8 seconds without a word (each part that arrives resets it)
+        if GetTime() - t < 7.9 then C_Timer.After(1, check) return end
+        waiting[key] = nil
+        local inc = incoming[key]
+        asked[key], incoming[key] = nil, nil
+        if inc then
+            HS.Print(("%s's graveyard is busy right now: try again in a few seconds"):format(who))
+        else
+            HS.Print(("%s's graveyard is busy right now: try again later (they need to be online and running HordeSense)"):format(who))
+        end
+    end
+    C_Timer.After(1, check)
+end
+
 function GY.Visit(name)
     local db = DB()
     if not db or not name or name == "" then return end
-    local who = name:match("^[^-]+")
-    if who == UnitName("player") then return end
-    asked[who] = GetTime()
+    local who, key = Short(name), Key(name)
+    if key == Key(UnitName("player")) then return end
+    -- just seen: open it again without asking (they only answer every few seconds)
+    for n, e in pairs(cache) do if GetTime() - e.t >= CACHE_TIME then cache[n] = nil end end
+    local c = cache[key]
+    if c then
+        GY.visit = c.v
+        GY.Open(true)
+        GY.Refresh()
+        return
+    end
+    asked[key] = GetTime()
+    incoming[key] = nil
     Whisper(("1;%s;gyq"):format(db.faction), name)
-    HS.Print(("asking %s for their graveyard..."):format(who))
-    C_Timer.After(8, function()
-        if asked[who] and GetTime() - asked[who] >= 7.9 then
-            asked[who] = nil
-            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, and to be online"):format(who))
-        end
-    end)
+    HS.Print(("opening %s's graveyard..."):format(who))
+    WaitFor(key, who)
 end
 
 -- who can be visited: group members running HordeSense and online friends

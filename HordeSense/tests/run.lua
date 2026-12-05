@@ -2,10 +2,27 @@
 local HERE = (arg and arg[0] or ""):match("^(.*)/[^/]*$") or "tests"
 REPO = REPO or (HERE .. "/..")
 dofile(HERE .. "/stub.lua")
-local chunk = assert(loadfile(REPO .. "/HordeSense.lua"))
-chunk("HordeSense")
-for _, f in ipairs({ "GraveyardArt.lua", "Graveyard.lua" }) do assert(loadfile(REPO .. "/" .. f))("HordeSense") end
+-- load the addon's files in .toc order, sharing one namespace table like the game does
+local NS = {}
+for line in io.lines(REPO .. "/HordeSense.toc") do
+    local f = line:match("^([%w_]+%.lua)%s*$")
+    if f then assert(loadfile(REPO .. "/" .. f))("HordeSense", NS) end
+end
 local HS = HordeSenseFrame
+-- the stub frame answers any method name, so a call to an HS function
+-- that no longer exists would pass here and fail in the game: check the
+-- top-level HS.Name(...) calls in every file against what is defined
+for line in io.lines(REPO .. "/HordeSense.toc") do
+  local f = line:match("^([%w_]+%.lua)%s*$")
+  if f then
+    local n = 0
+    for code in io.lines(REPO .. "/" .. f) do
+      n = n + 1
+      local name = code:match("^HS%.([%w_]+)%(")
+      if name then assert(type(rawget(HS, name)) == "function", f .. ":" .. n .. " calls undefined HS." .. name) end
+    end
+  end
+end
 local onEvent = HS._scripts.OnEvent
 onEvent(HS, "ADDON_LOADED", "HordeSense")
 onEvent(HS, "PLAYER_ENTERING_WORLD")
@@ -319,6 +336,15 @@ SENT = {}
 local sentTo = {}
 C_ChatInfo.SendAddonMessage = function(p, m, ch, to) if ch == "WHISPER" then SENT[#SENT+1] = m sentTo[#sentTo+1] = ch .. ":" .. tostring(to) end end
 runTimers(GetTime())
+-- a candle from someone who never visited is dropped
+HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Eve")
+assert(not (HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Eve), "candle without a visit")
+-- anyone running HordeSense may visit: no group or friends list needed
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Eve-Realm")
+advance(10) runTimers(GetTime())
+assert(#SENT >= 1 and sentTo[1] == "WHISPER:Eve-Realm", "anyone may visit")
+SENT, sentTo = {}, {}
+STUB_UNITS.party1 = { name = "Bob" }
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
 advance(10) runTimers(GetTime())
 assert(#SENT >= 1 and sentTo[1] == "WHISPER:Bob" and SENT[1]:find("^1;Horde;gy;"), SENT[1])
@@ -329,21 +355,92 @@ assert(not GY.visit)
 SENT = {}
 slash("gy visit Bob")
 assert(SENT[1] == "1;Horde;gyq")
+-- malformed parts are dropped: out of range, not whole numbers, too many
+for _, bad in ipairs({ "1;Horde;gy;5;0;1;x", "1;Horde;gy;5;2;1;x", "1;Horde;gy;5;1.5;2;x",
+    "1;Horde;gy;5;1;999;x", "1;Horde;gy;5;-1;2;x" }) do
+  HS.OnAddonMessage("HordeSense", bad, "WHISPER", "Bob")
+end
+assert(not GY.visit, "bad parts")
 for i = #answer, 1, -1 do HS.OnAddonMessage("HordeSense", answer[i], "WHISPER", "Bob") end
 assert(GY.visit and GY.visit.who == "Bob" and GY.visit.graves.Gorzak and GY.visit.graves.Gorzak.k == 1, "visit")
 GY.frame._scripts.OnUpdate(GY.frame, 0.05)
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 assert(not GY.visit)
+-- visiting again within a minute opens the same graveyard without asking
+SENT = {}
+slash("gy visit bob")
+assert(#SENT == 0 and GY.visit and GY.visit.who == "Bob", "cached visit")
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- asking again right away gets nothing (no whisper spam)
+advance(11) runTimers(GetTime())
 SENT = {}
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
-assert(#SENT == 0, "answer rate limit")
+assert(#SENT == 1, "answered after the gap")
+SENT = {}
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(#SENT == 1 and SENT[1] == "1;Horde;gy;0;1;1;busy", "busy instead of a second answer")
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(#SENT == 1, "busy said once")
+-- the visitor hears "busy" and stops waiting
+do
+  local said
+  local oldPrint = HS.Print
+  HS.Print = function(m) said = m end
+  slash("gy visit Zed")
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;0;1;1;busy", "WHISPER", "Zed")
+  HS.Print = oldPrint
+  assert(said and said:find("Zed's graveyard is busy"), tostring(said))
+end
+advance(10) runTimers(GetTime())
+-- a visit typed in lower case still takes the answer, and a slow answer
+-- keeps the visit waiting as long as parts keep coming
+advance(61)
+SENT = {}
+slash("gy visit bob")
+assert(SENT[1] == "1;Horde;gyq", "lower-case visit asks")
+do
+  local pl = GY.Payload()
+  local half = math.floor(#pl / 2)
+  local p1, p2 = pl:sub(1, half), pl:sub(half + 1)
+  advance(6) runTimers(GetTime())
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;77;1;2;" .. p1, "WHISPER", "Bob")
+  advance(6) runTimers(GetTime())   -- 12 s since asking, 6 s since the last part
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;77;2;2;" .. p2, "WHISPER", "Bob")
+end
+assert(GY.visit and GY.visit.who == "Bob", "slow, lower-case visit")
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
+-- parts never split a UTF-8 letter, and join back to the same text
+do
+  local text = string.rep("\195\134rik~1~0~0~60~W^", 40)
+  local parts = GY.Chunks(text)
+  for _, part in ipairs(parts) do
+    assert(#part <= 200, "part size")
+    local b = part:byte(1)
+    assert(not (b >= 0x80 and b < 0xC0), "part starts mid-letter")
+  end
+  assert(table.concat(parts) == text, "chunks join")
+end
+-- held back by the game (dungeons): the same part is sent again a second later
+do
+  local tries, got = 0, {}
+  local old = C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(p, m, ch, to)
+    tries = tries + 1
+    if tries == 2 then return 3 end
+    got[#got + 1] = m return 0
+  end
+  advance(11)
+  HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+  for _ = 1, 80 do advance(0.2) runTimers(GetTime()) end
+  local n = tonumber(got[1]:match("^1;Horde;gy;%d+;%d+;(%d+);"))
+  assert(#got == n, "every part once after a hold: " .. #got .. " of " .. n)
+  C_ChatInfo.SendAddonMessage = old
+end
 advance(31)
-HordeSenseDB.gyShare = false
+-- every graveyard can be visited: there is no option to say no
 SENT = {}
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
-assert(SENT[1]:find(";off$"))
-HordeSenseDB.gyShare = true
+assert(SENT[1] and not SENT[1]:find(";off$") and HordeSenseDB.gyShare == nil, "always shared")
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- shift + left-click on the counter opens the graveyard; a plain left-click does not
 if GY.frame:IsShown() then slash("gy") end
@@ -372,6 +469,7 @@ end
 -- a visitor lights a candle; it stands by my gate
 HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Bob")
 assert(HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Bob, "candle kept")
+STUB_UNITS.party1 = nil
 GY.Open(true) GY.Refresh()
 assert(GY.ui.candles[1] and GY.ui.candles[1]:IsShown() and GY.ui.candles[1].who == "Bob", "candle shown")
 -- a new era: the scene dims, then the set piece arrives and the light comes back; a click skips
@@ -419,6 +517,24 @@ do
   HordeSenseDB.hideInstance = false assert(HS.On(), "raid switch off") HordeSenseDB.hideInstance = true
   at(false, true, "pvp") assert(HS.On(), "battlegrounds never paused")
   at(false, false, "none") assert(HS.On())
+  -- paused, sharing stops: one "clear" for the group, then nothing
+  local sent = {}
+  local oldSend = C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(p, m, ch)
+    if ch ~= "WHISPER" and not m:find(";hi$") then sent[#sent + 1] = m end
+  end
+  STUB_UNITS.nameplate2 = { player = true, faction = "Horde", guid = "gP", name = "Pausy", level = 50 }
+  onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate2")
+  advance(1.1) runTimers(GetTime())
+  assert(sent[#sent] and sent[#sent]:find("Pausy"), "shared while on")
+  sent = {}
+  at(true, false, "none", "PLAYER_UPDATE_RESTING")
+  advance(1.1) runTimers(GetTime()) advance(1.1) runTimers(GetTime()) advance(4) runTimers(GetTime())
+  assert(#sent == 1 and sent[1] == "1;Horde;clear", "one clear while paused: " .. #sent)
+  at(false, false, "none", "ZONE_CHANGED")
+  STUB_UNITS.nameplate2 = nil
+  onEvent(HS, "NAME_PLATE_UNIT_REMOVED", "nameplate2")
+  C_ChatInfo.SendAddonMessage = oldSend
   IsResting, IsInInstance = oldR, oldI
 end
 print("PAUSE OK")

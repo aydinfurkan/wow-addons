@@ -421,6 +421,20 @@ test("sit: only water, only food, or nothing", function()
     eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit", "nothing: just sit (shows the best water)")
 end)
 
+test("sit: reads mana from UnitMana when UnitPower has nothing", function()
+    reset()
+    local sit = Cons.MACROS[3]
+    ITEMS[8079], ITEMS[8076] = 20, 20
+    UNITS.player.hp = 100
+    local up, upm = UnitPower, UnitPowerMax
+    UnitPower, UnitPowerMax = function() return nil end, function() return nil end
+    UnitMana, UnitManaMax = function() return 100 end, function() return 100 end
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit", "full: just sit")
+    UnitMana = function() return 30 end
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit\n/use item:8079", "low mana: drink")
+    UnitPower, UnitPowerMax, UnitMana, UnitManaMax = up, upm, nil, nil
+end)
+
 test("sit: the macro is made from the options page and follows your bags", function()
     reset()
     ITEMS[8079] = 20

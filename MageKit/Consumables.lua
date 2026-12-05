@@ -81,9 +81,19 @@ local function Missing(cur, max)
     if not Util.Readable(c) or not Util.Readable(m) or not c or not m then return true end
     return c < m
 end
+-- Mana from UnitPower, or UnitMana on clients that only have that.
+local function Mana(u)
+    local v = UnitPower and UnitPower(u, 0)
+    if v == nil and UnitMana then v = UnitMana(u) end
+    return v
+end
+local function ManaMax(u)
+    local v = UnitPowerMax and UnitPowerMax(u, 0)
+    if v == nil and UnitManaMax then v = UnitManaMax(u) end
+    return v
+end
 function C.ManaMissing()
-    return Missing(UnitPower and function(u) return UnitPower(u, 0) end,
-                   UnitPowerMax and function(u) return UnitPowerMax(u, 0) end)
+    return Missing(Mana, ManaMax)
 end
 function C.HealthMissing()
     return Missing(UnitHealth, UnitHealthMax)
@@ -186,8 +196,8 @@ function C:Update()
             end
         end
     end
-    -- While something is cooling down, the ticker in Init checks again every second, so the gem
-    -- moves back to the front as soon as it's ready.
+    -- The ticker in Init checks again every second, so the gem moves back to the front as soon
+    -- as it's ready and MK Sit follows your mana and health.
     self.waiting = waiting
 end
 
@@ -232,8 +242,10 @@ function C:Init()
         "PLAYER_ENTERING_WORLD", "UPDATE_MACROS" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    -- MK Sit drops water at full mana and food at full health.
-    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }) do
+    -- MK Sit drops water at full mana and food at full health. Older clients send
+    -- UNIT_MANA instead of UNIT_POWER_UPDATE, so listen for both.
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER",
+        "UNIT_HEALTH_FREQUENT", "UNIT_POWER_FREQUENT", "UNIT_MANA", "UNIT_MAXMANA" }) do
         if f.RegisterUnitEvent then pcall(f.RegisterUnitEvent, f, e, "player") else pcall(f.RegisterEvent, f, e) end
     end
     local pending = false
@@ -246,8 +258,10 @@ function C:Init()
             C:Update()
         end)
     end)
+    -- Every second out of combat as a safety net: if an event is missed, MK Sit still
+    -- drops the water once your mana fills up (Update edits only when the text changes).
     C_Timer.NewTicker(1, function()
-        if C.waiting and not InCombatLockdown() then C:Update() end
+        if not InCombatLockdown() then C:Update() end
     end)
     self:Update()
 end

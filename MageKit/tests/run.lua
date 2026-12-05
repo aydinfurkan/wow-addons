@@ -311,11 +311,36 @@ test("portal ring: known spells only, closes after a cast", function()
     eq(MageKitPortalButton3._attr.spell1, "Teleport: Undercity", "third")
     assert(MageKitPortalButton2.noRune, "no Rune of Portals")
     assert(not MageKitPortalButton1.noRune, "has Rune of Teleportation")
+    ring._scripts.OnUpdate(ring, 1)  -- open animation ends
     MageKitPortalButton1._scripts.PostClick(MageKitPortalButton1)
+    ring._scripts.OnUpdate(ring, 1)  -- fade out ends
     assert(not ring:IsShown(), "closed after a click")
     SlashCmdList.MAGEKIT("portals")
     SlashCmdList.MAGEKIT("portals")
+    ring._scripts.OnUpdate(ring, 1)
     assert(not ring:IsShown(), "macro toggles it shut")
+end)
+
+test("portal ring: Hearthstone in the middle, hover grows the icon", function()
+    reset()
+    KNOWN[3567] = true
+    ITEMS[6948] = 1
+    COOLDOWNS[6948] = 600
+    SlashCmdList.MAGEKIT("portals")
+    local hs = MageKitPortalHearth
+    assert(hs:IsShown(), "hearthstone shown")
+    eq(hs._attr.type1, "item", "type") eq(hs._attr.item1, "item:6948", "item")
+    assert(MageKitPortalRing.anim == "open", "opening animation")
+    local b = MageKitPortalButton1
+    b._scripts.OnEnter(b)
+    assert(b.glow:IsShown(), "glow on hover")
+    b._scripts.OnLeave(b)
+    assert(not b.glow:IsShown(), "glow off")
+    MageKitPortalRing:Hide() MageKitPortalRing.anim = nil
+    ITEMS[6948] = nil
+    SlashCmdList.MAGEKIT("portals")
+    assert(not hs:IsShown(), "no hearthstone, no center button")
+    MageKitPortalRing:Hide()
 end)
 
 test("portal ring: not in combat, and nothing known", function()

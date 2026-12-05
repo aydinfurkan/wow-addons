@@ -22,7 +22,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
 Clicking it opens a round wheel in the middle of your screen with the teleports and portals you know: teleports inside, portals outside, city names around the edge.
-The center shows your Rune of Teleportation and Rune of Portals counts, and spells you have no rune for are greyed out.
+Hover a spell to see its name and your rune count in the middle; spells you have no rune for are greyed out. Your Hearthstone sits in the center: click it to go home (it shows where, and the cooldown).
 Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
 
 ## Potion macros

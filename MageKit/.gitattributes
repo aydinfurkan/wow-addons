@@ -1,0 +1,3 @@
+# Kept in the repo but left out of the addon zip (git archive).
+.gitattributes export-ignore
+tests export-ignore

@@ -1,0 +1,23 @@
+name: Tests
+
+# Runs each addon's tests (<Addon>/tests/run.py, Lua 5.1 through lupa) on every
+# push and pull request.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: [HordeSense, MageKit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lupa
+      - name: Run ${{ matrix.addon }} tests
+        run: python3 ${{ matrix.addon }}/tests/run.py

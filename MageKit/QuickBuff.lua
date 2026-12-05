@@ -37,6 +37,19 @@ local function InMyParty(unit)
     return false
 end
 
+-- Raid subgroup (1-8) of a unit; 0 outside a raid (everyone is "my party").
+local function SubgroupOf(unit)
+    if not IsInRaid() then return 0 end
+    for i = 1, GetNumGroupMembers() do
+        if UnitIsUnit(unit, "raid" .. i) then
+            local _, _, subgroup = GetRaidRosterInfo(i)
+            return subgroup or 0
+        end
+    end
+    return 0
+end
+ns.SubgroupOf = SubgroupOf
+
 local function Buffable(unit)
     return UnitExists(unit) and UnitIsPlayer(unit) and UnitIsConnected(unit)
         and not UnitIsDeadOrGhost(unit) and UnitIsFriend("player", unit)
@@ -92,9 +105,9 @@ function QB:Scan()
     local result = {}
     for _, b in ipairs(ns.BUFFS) do
         if db.enabled[b.key] then
-            local spell, icon, tag = ns.ResolveSpell(b, db)
+            local spell, icon, tag, def = ns.ResolveSpell(b, db)
             if spell then
-                local entry = { buff = b, spell = spell, icon = icon, tag = tag, missing = {} }
+                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {} }
                 entry.groupSpell, entry.groupIcon = ns.ResolveGroupSpell(b)
                 local list = (b.scope == "self") and { "player" } or units
                 for _, u in ipairs(list) do
@@ -118,7 +131,13 @@ function QB:Scan()
 end
 
 -- Picks what one click should do. Returns action table or nil.
---   { spell, icon, unit, label, entry, group = bool, waiting = n, outOfRange = bool }
+--   { spell, icon, unit, entry, group = bool, groupSize = n, waiting = n, outOfRange = bool }
+-- spell is what the button casts: for single-target buffs it carries the rank
+-- the target's level can take ("Arcane Intellect(Rank 3)").
+--
+-- The group version (Arcane Brilliance) buffs the *target's* party, so in a raid
+-- every subgroup counts on its own: the subgroup with the most people missing
+-- it (at least the threshold, in range) gets it, your own party first on a tie.
 function QB:PickAction(scan)
     local db = ns.db
     local waiting = 0
@@ -127,26 +146,43 @@ function QB:PickAction(scan)
     local firstOutOfRange
     for _, e in ipairs(scan) do
         if #e.missing > 0 then
-            -- Group version when enough people in your party need it.
-            local partyMissing = 0
-            local anchor
-            for _, m in ipairs(e.missing) do
-                if not m.outside and InMyParty(m.unit) and m.inRange ~= false then
-                    partyMissing = partyMissing + 1
-                    anchor = anchor or m.unit
+            if e.groupSpell and db.useBrilliance and db.groupThreshold > 0 then
+                local groups, order = {}, {}
+                for _, m in ipairs(e.missing) do
+                    if not m.outside and m.inRange ~= false then
+                        local g = SubgroupOf(m.unit)
+                        local grp = groups[g]
+                        if not grp then
+                            grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
+                            groups[g] = grp
+                            order[#order + 1] = g
+                        end
+                        grp.n = grp.n + 1
+                        if InMyParty(m.unit) then grp.mine = true end
+                    end
                 end
-            end
-            if e.groupSpell and db.useBrilliance and db.groupThreshold > 0 and partyMissing >= db.groupThreshold then
-                return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = anchor, entry = e,
-                         group = true, waiting = waiting }
+                local best
+                for _, g in ipairs(order) do
+                    local grp = groups[g]
+                    if grp.n >= db.groupThreshold and (not best or grp.n > best.n
+                        or (grp.n == best.n and grp.mine and not best.mine)) then
+                        best = grp
+                    end
+                end
+                if best then
+                    return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
+                             group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
+                end
             end
             for _, m in ipairs(e.missing) do
                 if m.inRange ~= false then
-                    return { spell = e.spell, icon = e.icon, unit = m.unit, entry = e, waiting = waiting }
+                    return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
+                             entry = e, waiting = waiting }
                 end
             end
-            firstOutOfRange = firstOutOfRange or { spell = e.spell, icon = e.icon, unit = e.missing[1].unit,
-                                                   entry = e, waiting = waiting, outOfRange = true }
+            local m1 = e.missing[1]
+            firstOutOfRange = firstOutOfRange or { spell = ns.SpellForUnit(e.spell, e.def, m1.unit), icon = e.icon,
+                                                   unit = m1.unit, entry = e, waiting = waiting, outOfRange = true }
         end
     end
     return firstOutOfRange, waiting
@@ -242,7 +278,8 @@ function QB:Refresh()
     if a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
-        local who = a.group and ("|cffffd100" .. a.spell .. "|r") or Util.UnitLabel(a.unit)
+        local who = a.group and ("|cffffd100" .. a.spell .. "|r"
+            .. ((a.subgroup or 0) > 0 and (" |cffaaaaaa(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
         if a.outOfRange then who = who .. " |cffff5555(far)|r" end
         button.who:SetText(who)
         if a.waiting > 1 then
@@ -270,8 +307,10 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("MageKit Quick Buff")
     local a = lastAction
     if a then
-        local target = a.group and ("party of " .. Util.UnitLabel(a.unit)) or Util.UnitLabel(a.unit)
-        GameTooltip:AddLine("Click: " .. a.spell .. " on " .. target, 1, 1, 1)
+        local target = a.group and ("the group of " .. Util.UnitLabel(a.unit) .. " (" .. (a.groupSize or 0) .. " need it)")
+            or Util.UnitLabel(a.unit)
+        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        GameTooltip:AddLine(verb .. a.spell .. " on " .. target, 1, 1, 1)
     else
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
     end
@@ -394,9 +433,14 @@ function QB:Create()
     self.button = button
 end
 
+-- Combat starts: stop casting. PLAYER_REGEN_DISABLED fires just before the
+-- lockdown, the last moment the button can still be changed; without this a
+-- click mid-fight would cast whatever was queued before the pull, on someone
+-- who may have died or run off since. Combat ends: Refresh sets it up again.
 function QB:SetCombat(inCombat)
     if not button then return end
     button.combat:SetShown(inCombat)
+    if inCombat then SetCast(nil) end
 end
 
 -- Icon and text positions follow the button height.

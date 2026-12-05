@@ -351,6 +351,11 @@ function Options:Refresh()
 end
 
 function Options:Open()
+    if not panel then
+        -- never built: MageKit stays off on characters that aren't mages
+        Util.Print("MageKit only runs on mages.")
+        return
+    end
     if InCombatLockdown() then
         Util.Print("Options open after combat.")
         return

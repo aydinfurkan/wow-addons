@@ -1,0 +1,246 @@
+-- MageKit tests: what Quick Buff casts, on whom, and when. Run: python3 tests/run.py
+dofile(HERE .. "/stub.lua")
+
+local ns = {}
+local function load()
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Options.lua", "Core.lua" }) do
+        assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
+    end
+end
+
+local failures, count = 0, 0
+local function test(name, fn)
+    count = count + 1
+    local ok, err = pcall(fn)
+    if ok then io.write("ok    ", name, "\n")
+    else failures = failures + 1 io.write("FAIL  ", name, "\n      ", tostring(err), "\n") end
+end
+local function eq(a, b, what)
+    if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end
+end
+
+-- the world before each test: a level 60 mage who knows every rank, no group
+local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7302, 7320, 10219, 10220,
+    168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
+local ARMOR = 22783
+local function reset()
+    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT)
+    for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
+    ITEMS[17020] = 20
+    UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
+    ns.ResetSettings()
+    ns.RebuildBuffLookup()
+end
+
+-- login
+MageKitDB = nil
+load()
+local f = nil
+-- Core's event frame is the only frame with ADDON_LOADED; find it via the script it set
+-- (CreateFrame returns fresh objects, so keep the first OnEvent we see)
+local frames = {}
+local realCreate = CreateFrame
+CreateFrame = function(kind, name) local o = realCreate(kind, name) frames[#frames + 1] = o return o end
+ns = {}
+load()
+CreateFrame = realCreate
+for _, o in ipairs(frames) do if o._scripts.OnEvent then f = o end end
+assert(f, "Core event frame")
+UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = {} }
+for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
+f._scripts.OnEvent(f, "ADDON_LOADED", "MageKit")
+f._scripts.OnEvent(f, "PLAYER_LOGIN")
+local QB = ns.QuickBuff
+local button = MageKitQuickBuff
+assert(button and QB.button == button, "button created")
+
+local function act()
+    QB:Refresh()
+    return button._attr, QB:PickAction(QB:Scan())
+end
+
+test("solo: Arcane Intellect on myself, top rank", function()
+    reset()
+    local attr = act()
+    eq(attr.type, "spell", "type") eq(attr.spell, "Arcane Intellect", "spell") eq(attr.unit, "player", "unit")
+end)
+
+test("solo, all buffed: nothing to cast", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    local attr = act()
+    eq(attr.type, nil, "type")
+end)
+
+test("armor falls back to Ice Armor when Mage Armor isn't learned", function()
+    reset()
+    KNOWN[6117], KNOWN[22782], KNOWN[22783] = nil, nil, nil
+    UNITS.player.auras = { 10157 }
+    local attr = act()
+    eq(attr.spell, "Ice Armor", "spell")
+end)
+
+test("party of 3 missing: Arcane Brilliance", function()
+    reset()
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    UNITS.party2 = { name = "B", class = "WARLOCK", level = 60, auras = { 10157 } }
+    UNITS.party3 = { name = "C", class = "DRUID", level = 60 }
+    local attr, a = act()
+    eq(attr.spell, "Arcane Brilliance", "spell") eq(a.group, true, "group") eq(a.groupSize, 3, "groupSize")
+end)
+
+test("no Arcane Powder: single target instead", function()
+    reset()
+    ITEMS[17020] = 0
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    UNITS.party2 = { name = "B", class = "WARLOCK", level = 60 }
+    local attr = act()
+    eq(attr.spell, "Arcane Intellect", "spell")
+end)
+
+test("raid: Brilliance goes to the subgroup that needs it most", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.raid1 = UNITS.player
+    RAID = { { unit = "raid1", subgroup = 1 } }
+    for i = 2, 6 do  -- group 1: everyone buffed but one
+        UNITS["raid" .. i] = { name = "G1_" .. i, class = "PRIEST", level = 60, auras = i > 2 and { 10157 } or nil }
+        RAID[#RAID + 1] = { unit = "raid" .. i, subgroup = 1 }
+    end
+    for i = 7, 11 do -- group 2: four of five missing it
+        UNITS["raid" .. i] = { name = "G2_" .. i, class = "PRIEST", level = 60, auras = i == 7 and { 10157 } or nil }
+        RAID[#RAID + 1] = { unit = "raid" .. i, subgroup = 2 }
+    end
+    local attr, a = act()
+    eq(attr.spell, "Arcane Brilliance", "spell")
+    eq(a.subgroup, 2, "subgroup") eq(a.groupSize, 4, "groupSize")
+    eq(attr.unit, "raid8", "anchor in group 2")
+end)
+
+test("raid: a tie goes to my own party", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.raid1 = UNITS.player
+    RAID = { { unit = "raid1", subgroup = 1 } }
+    -- group 3 comes first in the scan, so only the tie rule picks group 1
+    for i = 2, 4 do
+        UNITS["raid" .. i] = { name = "X" .. i, class = "PRIEST", level = 60 }
+        RAID[i] = { unit = "raid" .. i, subgroup = 3 }
+    end
+    for i = 5, 7 do
+        UNITS["party" .. (i - 4)] = { name = "P" .. i, class = "PRIEST", level = 60 }
+        UNITS["raid" .. i] = UNITS["party" .. (i - 4)]
+        RAID[i] = { unit = "raid" .. i, subgroup = 1 }
+    end
+    local _, a = act()
+    eq(a.group, true, "group") eq(a.groupSize, 3, "groupSize") eq(a.subgroup, 1, "my subgroup wins the tie")
+end)
+
+test("out-of-range people don't count toward Brilliance", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    UNITS.party2 = { name = "B", class = "PRIEST", level = 60, far = true }
+    UNITS.party3 = { name = "C", class = "PRIEST", level = 60, far = true }
+    local attr, a = act()
+    eq(a.group, nil, "group") eq(attr.spell, "Arcane Intellect", "spell") eq(attr.unit, "party1", "unit")
+end)
+
+test("low-level target gets a rank it can take", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 10 }
+    local attr = act()
+    eq(attr.spell, "Arcane Intellect(Rank 2)", "level 10")
+    UNITS.party1.level = 20
+    attr = act()
+    eq(attr.spell, "Arcane Intellect(Rank 3)", "level 20")
+    UNITS.party1.level = 46
+    attr = act()
+    eq(attr.spell, "Arcane Intellect", "level 46 takes the top rank")
+end)
+
+test("downranking only uses ranks I know", function()
+    reset()
+    KNOWN[1461] = nil  -- rank 3 not trained
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 20 }
+    eq(act().spell, "Arcane Intellect(Rank 2)", "falls back to rank 2")
+end)
+
+test("Amplify Magic is downranked too", function()
+    reset()
+    ns.db.enabled.intellect, ns.db.enabled.magic = false, true
+    UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 25 }
+    UNITS.player.auras = { ARMOR, 10170 }
+    eq(act().spell, "Amplify Magic(Rank 2)", "level 25")
+end)
+
+test("unreadable auras: not counted as missing", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Hidden", class = "PRIEST", level = 60, auras = { "hidden" } }
+    eq(act().type, nil, "nothing to cast")
+end)
+
+test("warriors skipped when melee is off", function()
+    reset()
+    ns.db.skipManaless = true
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "W", class = "WARRIOR", level = 60 }
+    eq(act().type, nil, "nothing to cast")
+end)
+
+test("combat: the button stops casting, and comes back after", function()
+    reset()
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    eq(act().spell, "Arcane Intellect", "before combat")
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
+    COMBAT = true
+    eq(button._attr.type, nil, "type cleared in combat")
+    eq(button._attr.spell, nil, "spell cleared in combat")
+    QB:Refresh()  -- the ticker / an aura change in combat must not touch it
+    button._scripts.PreClick(button)
+    eq(button._attr.type, nil, "still cleared")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+    QB:Refresh()
+    eq(button._attr.spell, "Arcane Intellect", "after combat")
+end)
+
+test("buff my target outside the group, after the group is done", function()
+    reset()
+    ns.db.buffTarget = true
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.stranger = { name = "S", class = "PRIEST", level = 60 }
+    TARGET = "stranger"
+    local attr = act()
+    eq(attr.unit, "target", "unit")
+end)
+
+test("slash: brilliance threshold and armor choice", function()
+    reset()
+    SlashCmdList.MAGEKIT("brilliance 4")
+    eq(ns.db.groupThreshold, 4, "threshold")
+    SlashCmdList.MAGEKIT("brilliance 0")
+    eq(ns.db.useBrilliance, false, "off")
+    SlashCmdList.MAGEKIT("armor ice")
+    eq(ns.db.choice.armor, "ice", "armor")
+end)
+
+test("options button on a non-mage: a message, no error", function()
+    local saved = ns
+    ns = {}
+    load()
+    MageKitDB = {}
+    -- PLAYER_LOGIN never builds anything for a non-mage, so Options:Open has no panel
+    MageKit_OpenOptions()
+    local said = CHAT[#CHAT] or ""
+    assert(said:find("only runs on mages"), said)
+    ns = saved
+end)
+
+io.write(("\n%d tests, %d failed\n"):format(count, failures))
+return failures == 0

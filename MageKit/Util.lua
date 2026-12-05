@@ -31,6 +31,20 @@ function Util.SpellNameIcon(id)
     end
 end
 
+-- "Rank 3": the game's (localized) rank text for a spell id, else English.
+function Util.RankText(id, index)
+    local text
+    if C_Spell and C_Spell.GetSpellSubtext then
+        local ok, t = pcall(C_Spell.GetSpellSubtext, id)
+        if ok then text = t end
+    elseif GetSpellSubtext then
+        local ok, t = pcall(GetSpellSubtext, id)
+        if ok then text = t end
+    end
+    if Readable(text) and text and text ~= "" then return text end
+    return "Rank " .. index
+end
+
 -- True if the player knows any rank in the list.
 function Util.KnowsAny(ids)
     for _, id in ipairs(ids) do

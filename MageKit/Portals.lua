@@ -187,7 +187,7 @@ local function Create()
     -- Block the mouse while open, so the world underneath doesn't react; right-click anywhere closes.
     ring:EnableMouse(true)
     ring:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then Close() end end)
-    ring:SetPoint("CENTER", UIParent, "CENTER", 0, 60)  -- a bit above center, clear of unit frames
+    ring:SetPoint("CENTER")
     ring:Hide()
     ring.labels = {}
     ring.decor = {}       -- one drawing per number of cities (slices differ)

@@ -25,6 +25,17 @@ Clicking it opens a round wheel in the middle of your screen with the teleports 
 Hover a spell to see its name and your rune count in the middle; spells you have no rune for are greyed out. Your Hearthstone sits in the center: click it to go home (it shows where, and the cooldown).
 Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
 
+## Potion macros
+
+**MK Health** and **MK Mana** sit next to it on the options page. Each shows the icon and count of the best item in your bags, and one click uses it.
+
+- **MK Mana**: your biggest mana gem (Ruby, Citrine, Jade, Agate), then your biggest mana potion.
+- **MK Health**: your best Healthstone, then your biggest healing potion.
+
+Gems and Healthstones are on a different cooldown from potions. Out of combat MageKit checks the cooldowns and puts whatever is ready first.
+In combat the game doesn't let addons edit macros, so the button alternates: free item, potion, free item, potion.
+You used the free item first, so its cooldown ends first. It starts over when combat ends.
+
 ## Commands
 
 `/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
@@ -39,7 +50,7 @@ Click a spell to cast it. Esc, right-click, the center or the macro again closes
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
-| `/magekit macros` | Create the MK Portals macro |
+| `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |
 | `/magekit reset` | Reset settings and position |
 

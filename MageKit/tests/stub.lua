@@ -117,3 +117,44 @@ function UnitAura(u, i)
     return NAMES[a] or "Other", nil, 0, nil, 1800, T + 1800, nil, nil, nil, a
 end
 function IsSpellInRange(spell, u) if info(u) and info(u).far then return 0 end return 1 end
+
+-- Macros, item cooldowns, the cursor.
+MACROS = {}    -- list of { name, icon, body }
+COOLDOWNS = {} -- itemId -> seconds left
+MAX_MACROS = 18
+function GetMacroIndexByName(n) for i, m in ipairs(MACROS) do if m.name == n then return i end end return 0 end
+function GetMacroBody(i) return MACROS[i] and MACROS[i].body end
+function CreateMacro(name, icon, body, perChar)
+    if #MACROS >= MAX_MACROS then error("too many macros") end
+    MACROS[#MACROS + 1] = { name = name, icon = icon, body = body }
+    return #MACROS
+end
+function EditMacro(i, name, icon, body)
+    if InCombatLockdown() then error("EditMacro in combat") end
+    MACROS[i].body = body
+    EDITS = (EDITS or 0) + 1
+end
+function GetItemCooldown(id)
+    local left = COOLDOWNS[id]
+    if left then return T - (120 - left), 120, 1 end
+    return 0, 0, 1
+end
+function GetCursorPosition() return 500, 400 end
+UISpecialFrames = {}
+tinsert = table.insert
+NAMES_EXTRA = {
+    [3567] = "Teleport: Orgrimmar", [11417] = "Portal: Orgrimmar",
+    [3563] = "Teleport: Undercity", [11418] = "Portal: Undercity",
+    [3566] = "Teleport: Thunder Bluff", [11420] = "Portal: Thunder Bluff",
+    [3561] = "Teleport: Stormwind", [10059] = "Portal: Stormwind",
+    [3562] = "Teleport: Ironforge", [11416] = "Portal: Ironforge",
+    [3565] = "Teleport: Darnassus", [11419] = "Portal: Darnassus",
+}
+local baseSpellInfo = GetSpellInfo
+function GetSpellInfo(id) if NAMES_EXTRA[id] then return NAMES_EXTRA[id], nil, 200 end return baseSpellInfo(id) end
+function PickupMacro(i) CURSOR = MACROS[i] and MACROS[i].name end
+function GetItemIcon(id) return 9000 + id end
+BIND, ZONE, SUBZONE = "Powderfuse Port", "Elwynn Forest", ""
+function GetBindLocation() return BIND end
+function GetRealZoneText() return ZONE end
+function GetSubZoneText() return SUBZONE end

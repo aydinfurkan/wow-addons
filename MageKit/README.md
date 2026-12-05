@@ -18,6 +18,13 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Right-click the button to open the options. Pick your buffs on the Buffs page by clicking their icons.
 - Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
 
+## Portal ring
+
+Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
+Clicking it opens a round wheel in the middle of your screen with the teleports and portals you know: teleports inside, portals outside, city names around the edge.
+Hover a spell to see its name and your rune count in the middle; spells you have no rune for are greyed out. Your Hearthstone sits in the center: click it to go home (it shows where, and the cooldown).
+Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
+
 ## Commands
 
 `/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
@@ -32,6 +39,8 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
+| `/magekit macros` | Create the MK Portals macro |
+| `/magekit portals` | Open the portal ring (what MK Portals does) |
 | `/magekit reset` | Reset settings and position |
 
 Keybind: Esc > Options > Keybindings > AddOns > MageKit > Quick Buff.

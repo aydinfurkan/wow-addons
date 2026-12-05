@@ -132,6 +132,8 @@ end
 
 local function db() return ns.db end
 
+local ICON_SIZE = 40
+
 local function Build()
     local p = CreateFrame("Frame")
     p.name = "MageKit"
@@ -178,6 +180,44 @@ local function Build()
         Changed()
     end)
 
+    -- Right column: the macros, as icons to drag to an action bar
+    local R = 330
+    Header(p, "Macros", R, -70)
+    local hint = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", R, -94)
+    hint:SetWidth(280)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Drag an icon to your action bar.")
+    for i, m in ipairs(ns.MACRO_LIST) do
+        local b = CreateFrame("Button", nil, p)
+        b:SetSize(ICON_SIZE, ICON_SIZE)
+        b:SetPoint("TOPLEFT", R + (i - 1) * 90 + 20, -116)
+        b:RegisterForDrag("LeftButton")
+        b:RegisterForClicks("LeftButtonUp")
+        local tex = b:CreateTexture(nil, "ARTWORK")
+        tex:SetAllPoints()
+        local border = b:CreateTexture(nil, "OVERLAY")
+        border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        border:SetPoint("CENTER")
+        border:SetSize(ICON_SIZE * 1.7, ICON_SIZE * 1.7)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        local label = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+        label:SetText(m.name)
+        local function pickup() ns.PickupMacro(m.key) end
+        b:SetScript("OnDragStart", pickup)
+        b:SetScript("OnClick", pickup)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(m.name)
+            GameTooltip:AddLine(m.desc, 1, 1, 1, true)
+            GameTooltip:AddLine("Drag to your action bar.", 0.5, 0.8, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        OnRefresh(function() tex:SetTexture(m.icon() or 134400) end)
+    end
+
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
@@ -192,7 +232,6 @@ end
 -- Buffs page: click the icons to choose what Quick Buff keeps up
 -- ---------------------------------------------------------------------------
 
-local ICON_SIZE = 40
 
 -- A clickable spell icon. selected() says if it's on; click() toggles it.
 local function SpellIcon(parent, spellID, fallbackLabel, x, y, selected, click)

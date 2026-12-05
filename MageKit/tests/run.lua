@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -24,7 +24,7 @@ local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
 local ARMOR = 22783
 local function reset()
-    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT)
+    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
@@ -228,6 +228,94 @@ test("slash: brilliance threshold and armor choice", function()
     eq(ns.db.useBrilliance, false, "off")
     SlashCmdList.MAGEKIT("armor ice")
     eq(ns.db.choice.armor, "ice", "armor")
+end)
+
+-- ---------------------------------------------------------------------------
+-- Potion macros and the portal ring
+-- ---------------------------------------------------------------------------
+local function body(name) return MACROS[GetMacroIndexByName(name)].body end
+
+test("macros: MK Portals made once", function()
+    reset()
+    SlashCmdList.MAGEKIT("macros")
+    eq(#MACROS, 1, "one macro")
+    eq(body("MK Portals"), "/magekit portals", "portals body")
+    SlashCmdList.MAGEKIT("macros")
+    eq(#MACROS, 1, "no duplicates")
+end)
+
+test("macros: no room left, a message instead of an error", function()
+    reset()
+    for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
+    SlashCmdList.MAGEKIT("macros")
+    local said = table.concat(CHAT, "\n")
+    assert(said:find("No room for MK Portals"), said)
+end)
+
+test("portal ring: known spells only, closes after a cast", function()
+    reset()
+    KNOWN[3567], KNOWN[11417], KNOWN[3563] = true, true, true
+    ITEMS[17031], ITEMS[17032] = 5, 0
+    SlashCmdList.MAGEKIT("portals")
+    local ring = MageKitPortalRing
+    assert(ring and ring:IsShown(), "ring open")
+    eq(MageKitPortalButton1._attr.spell1, "Teleport: Orgrimmar", "first")
+    eq(MageKitPortalButton2._attr.spell1, "Portal: Orgrimmar", "second")
+    eq(MageKitPortalButton3._attr.spell1, "Teleport: Undercity", "third")
+    assert(MageKitPortalButton2.noRune, "no Rune of Portals")
+    assert(not MageKitPortalButton1.noRune, "has Rune of Teleportation")
+    ring._scripts.OnUpdate(ring, 1)  -- open animation ends
+    MageKitPortalButton1._scripts.PostClick(MageKitPortalButton1)
+    ring._scripts.OnUpdate(ring, 1)  -- fade out ends
+    assert(not ring:IsShown(), "closed after a click")
+    SlashCmdList.MAGEKIT("portals")
+    SlashCmdList.MAGEKIT("portals")
+    ring._scripts.OnUpdate(ring, 1)
+    assert(not ring:IsShown(), "macro toggles it shut")
+end)
+
+test("portal ring: Hearthstone in the middle, hover grows the icon", function()
+    reset()
+    KNOWN[3567] = true
+    ITEMS[6948] = 1
+    COOLDOWNS[6948] = 600
+    SlashCmdList.MAGEKIT("portals")
+    local hs = MageKitPortalHearth
+    assert(hs:IsShown(), "hearthstone shown")
+    eq(hs._attr.type1, "item", "type") eq(hs._attr.item1, "item:6948", "item")
+    assert(MageKitPortalRing.anim == "open", "opening animation")
+    local b = MageKitPortalButton1
+    b._scripts.OnEnter(b)
+    assert(b.glow:IsShown(), "glow on hover")
+    local slice = MageKitPortalRing.current.slices[b.slice]
+    assert(#slice > 0 and slice[1]:IsShown(), "slice lights up")
+    b._scripts.OnLeave(b)
+    assert(not b.glow:IsShown(), "glow off")
+    assert(not slice[1]:IsShown(), "slice off")
+    MageKitPortalRing:Hide() MageKitPortalRing.anim = nil
+    ITEMS[6948] = nil
+    SlashCmdList.MAGEKIT("portals")
+    assert(not hs:IsShown(), "no hearthstone, no center button")
+    MageKitPortalRing:Hide()
+end)
+
+test("portal ring: not in combat, and nothing known", function()
+    reset()
+    COMBAT = true
+    SlashCmdList.MAGEKIT("portals")
+    assert((CHAT[#CHAT] or ""):find("out of combat"), CHAT[#CHAT])
+    COMBAT = false
+    SlashCmdList.MAGEKIT("portals")
+    assert((CHAT[#CHAT] or ""):find("don't know any"), CHAT[#CHAT])
+    assert(not MageKitPortalRing:IsShown(), "stays shut")
+end)
+
+test("options page: dragging the MK Portals icon makes the macro and picks it up", function()
+    reset()
+    ns.PickupMacro("portals")
+    eq(CURSOR, "MK Portals", "on the cursor")
+    ns.PickupMacro("portals")
+    eq(#MACROS, 1, "no duplicate")
 end)
 
 test("options button on a non-mage: a message, no error", function()

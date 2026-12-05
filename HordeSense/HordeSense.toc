@@ -8,6 +8,14 @@
 ## X-Curse-Project-ID: 1842025
 ## X-License: MIT
 
-HordeSense.lua
+Core.lua
+Bar.lua
+Party.lua
+Detect.lua
+Share.lua
+Blacklist.lua
+Options.lua
+Pages.lua
+Commands.lua
 GraveyardArt.lua
 Graveyard.lua

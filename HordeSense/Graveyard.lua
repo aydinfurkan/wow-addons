@@ -2109,7 +2109,7 @@ function GY.Parse(who, payload)
         deaths = tonumber(d) or 0, extra = extra }
 end
 
--- from HordeSense.lua's addon message handler (whispers included)
+-- from Share.lua's addon message handler (whispers included)
 function GY.OnMessage(msg, channel, sender)
     local db = DB()
     if not db then return end

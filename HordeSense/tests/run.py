@@ -1,4 +1,4 @@
-"""Smoke test for HordeSense.lua against a stubbed WoW API, in Lua 5.1.
+"""Smoke test for the HordeSense addon against a stubbed WoW API, in Lua 5.1.
 
     pip install lupa
     python3 tests/run.py

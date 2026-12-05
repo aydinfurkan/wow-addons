@@ -2,9 +2,12 @@
 local HERE = (arg and arg[0] or ""):match("^(.*)/[^/]*$") or "tests"
 REPO = REPO or (HERE .. "/..")
 dofile(HERE .. "/stub.lua")
-local chunk = assert(loadfile(REPO .. "/HordeSense.lua"))
-chunk("HordeSense")
-for _, f in ipairs({ "GraveyardArt.lua", "Graveyard.lua" }) do assert(loadfile(REPO .. "/" .. f))("HordeSense") end
+-- load the addon's files in .toc order, sharing one namespace table like the game does
+local NS = {}
+for line in io.lines(REPO .. "/HordeSense.toc") do
+    local f = line:match("^([%w_]+%.lua)%s*$")
+    if f then assert(loadfile(REPO .. "/" .. f))("HordeSense", NS) end
+end
 local HS = HordeSenseFrame
 local onEvent = HS._scripts.OnEvent
 onEvent(HS, "ADDON_LOADED", "HordeSense")

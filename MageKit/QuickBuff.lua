@@ -9,6 +9,7 @@ ns.QuickBuff = QB
 local BUTTON_NAME = "MageKitQuickBuff"
 local HEIGHT = 36             -- fixed button height
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
+local QUEUE_ICON = 18              -- icon size in the box under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -236,6 +237,33 @@ function QB.Pending(waiting)
     return n
 end
 
+-- What comes after this click, for the box under the button: one icon per buff
+-- (with how many people still need it), supply to conjure and XP bonus.
+--   { { icon, count }, ... }
+function QB.Queue(scan, a)
+    local out = {}
+    for _, e in ipairs(scan or {}) do
+        local n = #e.missing
+        if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
+        if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
+    end
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
+            if r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do
+            if r.item and not (a and a.xp and a.xp.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        end
+    end
+    return out
+end
+
 -- ---------------------------------------------------------------------------
 -- Button
 -- ---------------------------------------------------------------------------
@@ -388,15 +416,10 @@ function QB:Refresh()
     end
     button:SetAlpha(1)
 
-    -- "+N more" box under the button, and the progress line along its bottom.
+    -- Box under the button with the icons of what comes next, and the progress
+    -- line along the button's bottom.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
-    local extra = pending - 1
-    if extra > 0 then
-        button.queue.text:SetText("+" .. extra .. " more")
-        button.queue:Show()
-    else
-        button.queue:Hide()
-    end
+    QB:ShowQueue(a and QB.Queue(lastScan, a) or {})
     if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
     local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
     button.progress:SetValue(done)
@@ -524,15 +547,15 @@ function QB:Create()
     local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
     queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     queue:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
-    queue:SetHeight(16)
+    queue:SetHeight(QUEUE_ICON + 4)
     if queue.SetBackdrop then
         queue:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
         queue:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
         queue:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
     end
     queue.text = queue:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    queue.text:SetPoint("CENTER")
     queue.text:SetTextColor(0.75, 0.75, 0.75)
+    queue.icons = {}
     queue:Hide()
     button.queue = queue
 
@@ -626,6 +649,42 @@ function QB:Create()
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     self.button = button
+end
+
+-- Fills the box under the button with icons, left to right; "+N" when they don't fit.
+function QB:ShowQueue(list)
+    local q = button.queue
+    q.list = list
+    for _, ic in ipairs(q.icons) do ic:Hide(); ic.count:Hide() end
+    q.text:Hide()
+    if #list == 0 then q:Hide() return end
+    local width = button:GetWidth() or 100
+    local fit = math.max(1, math.floor((width - 4) / (QUEUE_ICON + 2)))
+    local shown = #list > fit and fit - 1 or #list
+    for i = 1, shown do
+        local ic = q.icons[i]
+        if not ic then
+            ic = q:CreateTexture(nil, "ARTWORK")
+            ic:SetSize(QUEUE_ICON, QUEUE_ICON)
+            ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            ic.count = q:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+            ic.count:SetPoint("BOTTOMRIGHT", ic, "BOTTOMRIGHT", 1, -1)
+            q.icons[i] = ic
+        end
+        ic:ClearAllPoints()
+        ic:SetPoint("LEFT", q, "LEFT", 2 + (i - 1) * (QUEUE_ICON + 2), 0)
+        ic:SetTexture(list[i].icon or 134400)
+        ic:Show()
+        ic.count:SetText(list[i].count > 1 and list[i].count or "")
+        ic.count:Show()
+    end
+    if shown < #list then
+        q.text:ClearAllPoints()
+        q.text:SetPoint("LEFT", q, "LEFT", 4 + shown * (QUEUE_ICON + 2), 0)
+        q.text:SetText("+" .. (#list - shown))
+        q.text:Show()
+    end
+    q:Show()
 end
 
 -- In combat the game freezes the button, so it keeps casting what it had ready

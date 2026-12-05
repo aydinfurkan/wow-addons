@@ -372,10 +372,64 @@ assert(GY.visit and GY.visit.who == "Bob" and GY.visit.graves.Gorzak and GY.visi
 GY.frame._scripts.OnUpdate(GY.frame, 0.05)
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 assert(not GY.visit)
+-- visiting again within a minute opens the same graveyard without asking
+SENT = {}
+slash("gy visit bob")
+assert(#SENT == 0 and GY.visit and GY.visit.who == "Bob", "cached visit")
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- asking again right away gets nothing (no whisper spam)
+advance(11) runTimers(GetTime())
+SENT = {}
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(#SENT == 1, "answered after the gap")
 SENT = {}
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
 assert(#SENT == 0, "answer rate limit")
+advance(10) runTimers(GetTime())
+-- a visit typed in lower case still takes the answer, and a slow answer
+-- keeps the visit waiting as long as parts keep coming
+advance(61)
+SENT = {}
+slash("gy visit bob")
+assert(SENT[1] == "1;Horde;gyq", "lower-case visit asks")
+do
+  local pl = GY.Payload()
+  local half = math.floor(#pl / 2)
+  local p1, p2 = pl:sub(1, half), pl:sub(half + 1)
+  advance(6) runTimers(GetTime())
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;77;1;2;" .. p1, "WHISPER", "Bob")
+  advance(6) runTimers(GetTime())   -- 12 s since asking, 6 s since the last part
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;77;2;2;" .. p2, "WHISPER", "Bob")
+end
+assert(GY.visit and GY.visit.who == "Bob", "slow, lower-case visit")
+GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
+-- parts never split a UTF-8 letter, and join back to the same text
+do
+  local text = string.rep("\195\134rik~1~0~0~60~W^", 40)
+  local parts = GY.Chunks(text)
+  for _, part in ipairs(parts) do
+    assert(#part <= 200, "part size")
+    local b = part:byte(1)
+    assert(not (b >= 0x80 and b < 0xC0), "part starts mid-letter")
+  end
+  assert(table.concat(parts) == text, "chunks join")
+end
+-- held back by the game (dungeons): the same part is sent again a second later
+do
+  local tries, got = 0, {}
+  local old = C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(p, m, ch, to)
+    tries = tries + 1
+    if tries == 2 then return 3 end
+    got[#got + 1] = m return 0
+  end
+  advance(11)
+  HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+  for _ = 1, 80 do advance(0.2) runTimers(GetTime()) end
+  local n = tonumber(got[1]:match("^1;Horde;gy;%d+;%d+;(%d+);"))
+  assert(#got == n, "every part once after a hold: " .. #got .. " of " .. n)
+  C_ChatInfo.SendAddonMessage = old
+end
 advance(31)
 HordeSenseDB.gyShare = false
 SENT = {}

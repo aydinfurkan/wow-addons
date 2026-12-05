@@ -145,7 +145,6 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
     if not short or short == myName then return end
     -- a group member offering their blacklist ("Send my list")
     if msg:find("^1;[^;]*;bl;") then HS.OnBlacklistChunk(short, msg) return end
-    if not db.showShared then return end
     -- the same message again (a heartbeat):
     -- just keep the sighting fresh
     local now = GetTime()
@@ -153,7 +152,8 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
     if old and old.msg == msg then old.t = now HS.users[short] = now return end
     local ver, faction, map, x, y, names, stats = strsplit(";", msg)
     if ver ~= "1" or faction ~= db.faction then return end
-    -- anyone who sends us anything runs HordeSense and shares with us
+    -- anyone who sends us anything runs HordeSense: they go in the
+    -- graveyard's Visit list, even with "show shared sightings" off
     local known = HS.users[short] and now - HS.users[short] <= HS.USER_TTL
     HS.users[short] = now
     if map == "hi" then
@@ -161,6 +161,7 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
         if not known and now - (HS.lastHi or 0) > 10 then C_Timer.After(1 + math.random() * 3, HS.SayHi) end
         return
     end
+    if not db.showShared then return end
     if map == "clear" then remote[short] = nil return end
     map, x, y = tonumber(map), tonumber(x), tonumber(y)
     if not (map and x and y and names) then return end

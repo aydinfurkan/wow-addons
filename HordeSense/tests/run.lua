@@ -378,7 +378,19 @@ HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
 assert(#SENT == 1, "answered after the gap")
 SENT = {}
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
-assert(#SENT == 0, "answer rate limit")
+assert(#SENT == 1 and SENT[1] == "1;Horde;gy;0;1;1;busy", "busy instead of a second answer")
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
+assert(#SENT == 1, "busy said once")
+-- the visitor hears "busy" and stops waiting
+do
+  local said
+  local oldPrint = HS.Print
+  HS.Print = function(m) said = m end
+  slash("gy visit Zed")
+  HS.OnAddonMessage("HordeSense", "1;Horde;gy;0;1;1;busy", "WHISPER", "Zed")
+  HS.Print = oldPrint
+  assert(said and said:find("Zed's graveyard is busy"), tostring(said))
+end
 advance(10) runTimers(GetTime())
 -- a visit typed in lower case still takes the answer, and a slow answer
 -- keeps the visit waiting as long as parts keep coming

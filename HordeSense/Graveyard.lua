@@ -2214,9 +2214,9 @@ local function WaitFor(key, who)
         local inc = incoming[key]
         asked[key], incoming[key] = nil, nil
         if inc then
-            HS.Print(("%s's graveyard didn't arrive in full (%d of %d parts): try again"):format(who, inc.n, inc.parts))
+            HS.Print(("%s's graveyard only partly loaded (%d of %d parts): try again"):format(who, inc.n, inc.parts))
         else
-            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, and to be online"):format(who))
+            HS.Print(("couldn't load %s's graveyard: they need to be online and running HordeSense"):format(who))
         end
     end
     C_Timer.After(1, check)

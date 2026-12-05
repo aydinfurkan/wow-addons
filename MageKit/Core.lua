@@ -74,6 +74,10 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.size = DEFAULTS.size  -- 0.3.1: square icon became a bar
             MageKitDB.layoutVersion = 1
         end
+        if (MageKitDB.suppliesVersion or 0) < 1 then
+            MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
+            MageKitDB.suppliesVersion = 1
+        end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")

@@ -616,6 +616,13 @@ test("city reminder: once per visit, only when something is low", function()
     ns.Supplies:CheckCity()
 end)
 
+test("city reminder: Arcane Powder is off by default", function()
+    supplied()
+    ITEMS[17020] = 0
+    eq(ns.db.keep.powder, 0, "default")
+    eq(ns.Supplies.ReminderText(), nil, "no powder reminder")
+end)
+
 test("city reminder: reagents for spells you don't know are ignored", function()
     supplied()
     ITEMS[17032] = 0 ITEMS[17020] = 0

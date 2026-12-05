@@ -41,7 +41,7 @@ S.REAGENTS = {
       needs = { 11417, 11418, 11420, 10059, 11416, 11419 } },
 }
 
-S.DEFAULT_KEEP = { gem = 1, water = 20, food = 20, powder = 20, teleport = 5, portal = 5 }
+S.DEFAULT_KEEP = { gem = 1, water = 20, food = 20, powder = 0, teleport = 5, portal = 5 }
 S.MAX_KEEP = { gem = 4, water = 100, food = 100, powder = 100, teleport = 20, portal = 20 }
 
 local function ItemIcon(id)

@@ -155,13 +155,11 @@ local function Build()
         function(v) db().anchor = v and "party" or "free"; if not v then db().locked = false end end)
     local lock = Check(p, "Lock position", "Unpin and unlock to drag the button anywhere.", L, -172,
         function() return db().locked end, function(v) db().locked = v end)
-    Check(p, "Hide when everyone is buffed", nil, L, -222,
-        function() return db().hideWhenDone end, function(v) db().hideWhenDone = v end)
-    Slider(p, "Button size", L + 4, -256, 24, 80, 2,
+    Slider(p, "Button size", L + 4, -222, 24, 80, 2,
         function() return db().size end, function(v) db().size = v end)
-    local ox = Slider(p, "Offset X (pinned)", L + 4, -302, -200, 200, 1,
+    local ox = Slider(p, "Offset X (pinned)", L + 4, -268, -200, 200, 1,
         function() return db().anchorX end, function(v) db().anchorX = v end)
-    local oy = Slider(p, "Offset Y (pinned)", L + 4, -348, -200, 200, 1,
+    local oy = Slider(p, "Offset Y (pinned)", L + 4, -314, -200, 200, 1,
         function() return db().anchorY end, function(v) db().anchorY = v end)
     OnRefresh(function()
         local pinned = db().anchor == "party"

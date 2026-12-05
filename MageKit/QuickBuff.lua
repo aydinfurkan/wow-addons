@@ -248,12 +248,11 @@ function QB:Refresh()
         button.icon:SetDesaturated(true)
         button.count:SetText("")
         button.who:SetText(db.locked and "" or "All buffed")
-        button:SetAlpha(db.locked and db.fadeWhenDone and 0.35 or 0.8)
+        button:SetAlpha(1)
     end
 
     if not InCombatLockdown() then
-        local show = db.shown and (a or not db.hideWhenDone or not db.locked)
-        button:SetShown(show and true or false)
+        button:SetShown(db.shown and true or false)
     end
 
     if GameTooltip:IsOwned(button) then QB.ShowTooltip(button) end
@@ -281,6 +280,8 @@ function QB.ShowTooltip(self)
             end
         end
     end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Quick Buff works out of combat only.", 1, 0.3, 0.3)
@@ -305,6 +306,9 @@ function QB:Create()
     -- Up only, and useOnKeyDown=false so newer clients do not wait for a key-down click.
     button:RegisterForClicks("AnyUp")
     button:SetAttribute("useOnKeyDown", false)
+    -- Right-click never casts (an empty macro); PostClick opens the options instead.
+    button:SetAttribute("type2", "macro")
+    button:SetAttribute("macrotext2", "")
     button:SetMovable(true)
     button:SetClampedToScreen(true)
     button:RegisterForDrag("LeftButton")
@@ -347,7 +351,13 @@ function QB:Create()
     end)
     -- Re-check right before the cast so the click always goes to the current best target.
     button:SetScript("PreClick", function() if not InCombatLockdown() then QB:Refresh() end end)
-    button:SetScript("PostClick", function() C_Timer.After(0.3, function() QB:Refresh() end) end)
+    button:SetScript("PostClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then
+            ns.Options:Open()
+            return
+        end
+        C_Timer.After(0.3, function() QB:Refresh() end)
+    end)
     button:SetScript("OnEnter", QB.ShowTooltip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 

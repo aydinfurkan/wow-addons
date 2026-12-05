@@ -9,8 +9,6 @@ _G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
 local DEFAULTS = {
     shown = true,
     locked = false,
-    hideWhenDone = false,   -- hide the button when nobody needs anything (when locked)
-    fadeWhenDone = true,
     size = 40,
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
@@ -130,7 +128,6 @@ local function Help()
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
-    print("  /magekit autohide on | off  - hide the button when everyone is buffed (now " .. OnOff(db.hideWhenDone) .. ")")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
 end
@@ -178,7 +175,6 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
-    elseif cmd == "autohide" and Flag(arg) ~= nil then db.hideWhenDone = Flag(arg)
     elseif cmd == "reset" then
         ns.ResetSettings()
         Util.Print("Settings reset.")

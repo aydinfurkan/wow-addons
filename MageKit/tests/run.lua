@@ -359,6 +359,38 @@ test("macros: created once, rewritten on bag changes, never in combat", function
     COMBAT = false
 end)
 
+test("mana: the gem goes back to the front once its cooldown ends", function()
+    reset()
+    ITEMS[5513], ITEMS[3827] = 1, 5
+    SlashCmdList.MAGEKIT("macros")
+    COOLDOWNS[5513] = 60
+    Cons:Update()
+    assert(body("MK Mana"):find("reset=combat item:3827, item:5513"), body("MK Mana"))
+    eq(Cons.waiting, true, "waiting on the gem")
+    COOLDOWNS[5513] = nil
+    Cons:Update()  -- what the ticker does
+    assert(body("MK Mana"):find("reset=combat item:5513, item:3827"), body("MK Mana"))
+    eq(Cons.waiting, false, "nothing left to wait for")
+end)
+
+test("mana: old text put back (macro window closing) is fixed, without looping", function()
+    reset()
+    ITEMS[5513], ITEMS[3827] = 1, 5
+    SlashCmdList.MAGEKIT("macros")
+    local good = body("MK Mana")
+    advance(10)
+    MACROS[GetMacroIndexByName("MK Mana")].body = "#showtooltip\n/castsequence reset=combat item:3827, item:5513"
+    Cons:Update()
+    eq(body("MK Mana"), good, "rewritten")
+    MACROS[GetMacroIndexByName("MK Mana")].body = "old"
+    EDITS = 0
+    Cons:Update()
+    eq(EDITS, 0, "not the same text again within a few seconds")
+    advance(5)
+    Cons:Update()
+    eq(body("MK Mana"), good, "rewritten later")
+end)
+
 test("macros: no room left, a message instead of an error", function()
     reset()
     for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end

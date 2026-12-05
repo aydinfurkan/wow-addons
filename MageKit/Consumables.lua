@@ -138,36 +138,37 @@ local function MacroIndex(name)
     if i and i > 0 then return i end
 end
 
--- Rewrites the macros that exist (out of combat only). Returns when the next cooldown ends.
+local function Clean(text)
+    return (text or ""):gsub("\r", ""):gsub("%s+$", "")
+end
+
+-- Rewrites the macros that exist (out of combat only) when their text isn't what it should be.
 function C:Update()
     if InCombatLockdown() or not EditMacro then return end
-    local soonest
+    local waiting = false
+    local now = GetTime()
     for _, def in ipairs(C.MACROS) do
         local index = MacroIndex(def.name)
         if index then
             local seq = C.Sequence(def)
             local body = C.Body(def, seq)
-            local current = GetMacroBody and GetMacroBody(index)
-            current = current and current:gsub("%s+$", "")
-            -- Edit only on a real change; UPDATE_MACROS fires after each edit.
-            if body ~= current and body ~= self.last[def.key] then
+            local current = Clean(GetMacroBody and GetMacroBody(index))
+            -- Edit only on a real change (UPDATE_MACROS fires after each edit). If something put the
+            -- old text back, such as the macro window saving as it closes, write ours again, but not
+            -- the same text more than once every few seconds, so an edit can never loop.
+            local last = self.last[def.key]
+            if body ~= current and not (last and last.body == body and now - last.at < 3) then
                 EditMacro(index, def.name, QUESTION_MARK, body)
+                self.last[def.key] = { body = body, at = now }
             end
-            self.last[def.key] = body
             for _, id in ipairs(seq) do
-                local left = CooldownLeft(id)
-                if left > 0 and (not soonest or left < soonest) then soonest = left end
+                if CooldownLeft(id) > 0 then waiting = true end
             end
         end
     end
-    -- Rewrite once a cooldown ends, so the free item moves back to the front.
-    if soonest then
-        local token = {}
-        self.timer = token
-        C_Timer.After(soonest + 0.2, function()
-            if self.timer == token then self:Update() end
-        end)
-    end
+    -- While something is cooling down, the ticker in Init checks again every second, so the gem
+    -- moves back to the front as soon as it's ready.
+    self.waiting = waiting
 end
 
 C.last = {}
@@ -219,6 +220,9 @@ function C:Init()
             pending = false
             C:Update()
         end)
+    end)
+    C_Timer.NewTicker(1, function()
+        if C.waiting and not InCombatLockdown() then C:Update() end
     end)
     self:Update()
 end

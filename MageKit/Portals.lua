@@ -23,8 +23,27 @@ P.MACRO = "MK Portals"
 local SIZE = 40
 local INNER, OUTER = 78, 132
 local LABEL = OUTER + 46             -- city names, outside the portals
-local DISC = 2 * (LABEL + 22)          -- the wheel's diameter
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
+-- A thin circle outline with no fill, drawn as short line segments.
+local function Circle(parent, radius)
+    local steps = 72
+    for i = 1, steps do
+        local a1, a2 = 2 * math.pi * (i - 1) / steps, 2 * math.pi * i / steps
+        if parent.CreateLine then
+            local line = parent:CreateLine(nil, "BACKGROUND")
+            line:SetColorTexture(0.6, 0.5, 1, 0.8)
+            line:SetThickness(2)
+            line:SetStartPoint("CENTER", parent, radius * math.cos(a1), radius * math.sin(a1))
+            line:SetEndPoint("CENTER", parent, radius * math.cos(a2), radius * math.sin(a2))
+        else
+            local dot = parent:CreateTexture(nil, "BACKGROUND")
+            dot:SetSize(2, 2)
+            dot:SetColorTexture(0.6, 0.5, 1, 0.8)
+            dot:SetPoint("CENTER", parent, "CENTER", radius * math.cos(a1), radius * math.sin(a1))
+        end
+    end
+end
 
 -- A texture cut to a circle (plain square if the client has no mask textures).
 local function Round(tex, parent)
@@ -100,8 +119,8 @@ local function Create()
     ring:EnableMouse(false)
     ring:SetPoint("CENTER")
     ring:Hide()
-    Disc(ring, "BACKGROUND", DISC + 4, 0.45, 0.35, 0.8, 0.8)   -- arcane edge
-    Disc(ring, "BORDER", DISC, 0.03, 0.03, 0.08, 0.82)         -- the wheel
+    Circle(ring, INNER)   -- teleports sit on this line
+    Circle(ring, OUTER)   -- portals on this one
     ring.labels = {}
     tinsert(UISpecialFrames, "MageKitPortalRing")  -- Esc closes it
 
@@ -110,9 +129,7 @@ local function Create()
     center:SetPoint("CENTER")
     center:RegisterForClicks("AnyUp")
     center:SetScript("OnClick", function() Close() end)
-    Disc(center, "BACKGROUND", 80, 0.45, 0.35, 0.8, 0.8)
-    Disc(center, "BORDER", 76, 0.08, 0.05, 0.16, 0.95)
-    center.text = center:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    center.text = center:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
     center.text:SetPoint("CENTER")
     center.text:SetJustifyH("CENTER")
 

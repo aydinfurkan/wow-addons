@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="CLICK MageKitQuickBuff:LeftButton" header="MAGEKIT" category="ADDONS">
+		-- Quick Buff: casts the next missing mage buff
+	</Binding>
+</Bindings>

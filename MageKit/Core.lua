@@ -1,0 +1,176 @@
+-- MageKit: saved settings, events and slash commands.
+local addonName, ns = ...
+local Util = ns.Util
+local QB = ns.QuickBuff
+
+BINDING_HEADER_MAGEKIT = "MageKit"
+_G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
+
+local DEFAULTS = {
+    shown = true,
+    locked = false,
+    hideWhenDone = false,   -- hide the button when nobody needs anything (when locked)
+    fadeWhenDone = true,
+    size = 40,
+    point = { "CENTER", "UIParent", "CENTER", 0, -180 },
+    expireMinutes = 5,      -- a buff with less time than this counts as missing
+    groupThreshold = 3,     -- use Arcane Brilliance when this many party members need it (0 = never)
+    buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
+    scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
+    skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
+    enabled = {},
+    choice = { armor = "mage", magic = "amplify" },
+}
+
+local function ApplyDefaults(db, defaults)
+    for k, v in pairs(defaults) do
+        if db[k] == nil then
+            if type(v) == "table" then
+                db[k] = {}
+                ApplyDefaults(db[k], v)
+            else
+                db[k] = v
+            end
+        elseif type(v) == "table" and type(db[k]) == "table" and k ~= "point" then
+            ApplyDefaults(db[k], v)
+        end
+    end
+end
+
+-- Throttled refresh: many events fire at once (UNIT_AURA in groups).
+local pending = false
+local function RequestRefresh()
+    if pending then return end
+    pending = true
+    C_Timer.After(0.15, function()
+        pending = false
+        QB:Refresh()
+    end)
+end
+ns.RequestRefresh = RequestRefresh
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("ADDON_LOADED")
+f:RegisterEvent("PLAYER_LOGIN")
+
+f:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= addonName then return end
+        MageKitDB = MageKitDB or {}
+        for _, b in ipairs(ns.BUFFS) do
+            DEFAULTS.enabled[b.key] = b.defaultOn
+        end
+        ApplyDefaults(MageKitDB, DEFAULTS)
+        ns.db = MageKitDB
+        self:UnregisterEvent("ADDON_LOADED")
+    elseif event == "PLAYER_LOGIN" then
+        local _, class = UnitClass("player")
+        if class ~= "MAGE" then
+            Util.Print("You are not a mage, so Quick Buff stays off on this character.")
+            return
+        end
+        ns.RebuildBuffLookup()
+        QB:Create()
+        for _, e in ipairs({
+            "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
+            "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
+            "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_DATA_LOAD_RESULT",
+            "PLAYER_LEVEL_UP",
+        }) do
+            pcall(self.RegisterEvent, self, e)
+        end
+        -- Range and "running out" change without events; check again every second.
+        C_Timer.NewTicker(1, function()
+            if not InCombatLockdown() then RequestRefresh() end
+        end)
+        QB:Refresh()
+        if not ns.db.locked then
+            Util.Print("Quick Buff is ready. Drag the button where you want it, then type /mk lock. /mk for options.")
+        end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        QB:SetCombat(true)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        QB:SetCombat(false)
+        RequestRefresh()
+    elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
+        ns.RebuildBuffLookup()
+        RequestRefresh()
+    else
+        RequestRefresh()
+    end
+end)
+
+-- ---------------------------------------------------------------------------
+-- Slash commands
+-- ---------------------------------------------------------------------------
+
+local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
+
+local function Help()
+    local db = ns.db
+    Util.Print("commands (/mk or /magekit):")
+    print("  /mk lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
+    print("  /mk show | hide  - show or hide Quick Buff")
+    print("  /mk size <24-80>  - button size (now " .. db.size .. ")")
+    print("  /mk expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
+    print("  /mk brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
+    print("  /mk armor mage | ice | frost | off  - armor to keep up (now " .. (db.enabled.armor and db.choice.armor or "off") .. ")")
+    print("  /mk magic amplify | dampen | off  - Amplify/Dampen Magic on the group (now " .. (db.enabled.magic and db.choice.magic or "off") .. ")")
+    print("  /mk intellect on | off  - Arcane Intellect (now " .. OnOff(db.enabled.intellect) .. ")")
+    print("  /mk target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
+    print("  /mk raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
+    print("  /mk melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
+    print("  /mk autohide on | off  - hide the button when everyone is buffed (now " .. OnOff(db.hideWhenDone) .. ")")
+    print("  /mk reset  - reset position and settings")
+    print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
+end
+
+local function Flag(arg)
+    if arg == "on" then return true elseif arg == "off" then return false end
+end
+
+SLASH_MAGEKIT1 = "/mk"
+SLASH_MAGEKIT2 = "/magekit"
+SlashCmdList.MAGEKIT = function(msg)
+    local db = ns.db
+    if not db or not QB.button then
+        Util.Print("Quick Buff only runs on mages.")
+        return
+    end
+    if InCombatLockdown() then
+        Util.Print("Settings can't change in combat.")
+        return
+    end
+    local cmd, arg = strsplit(" ", (msg or ""):lower():trim(), 2)
+    arg = arg and arg:trim()
+
+    if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
+    elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")
+    elseif cmd == "show" then db.shown = true
+    elseif cmd == "hide" then db.shown = false
+    elseif cmd == "size" and tonumber(arg) then db.size = math.max(24, math.min(80, tonumber(arg)))
+    elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
+    elseif cmd == "brilliance" and tonumber(arg) then db.groupThreshold = math.max(0, math.floor(tonumber(arg)))
+    elseif cmd == "armor" and arg then
+        if arg == "off" then db.enabled.armor = false
+        elseif arg == "mage" or arg == "ice" or arg == "frost" then db.enabled.armor = true; db.choice.armor = arg
+        else Help() return end
+    elseif cmd == "magic" and arg then
+        if arg == "off" then db.enabled.magic = false
+        elseif arg == "amplify" or arg == "dampen" then db.enabled.magic = true; db.choice.magic = arg
+        else Help() return end
+    elseif cmd == "intellect" and Flag(arg) ~= nil then db.enabled.intellect = Flag(arg)
+    elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
+    elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
+    elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
+    elseif cmd == "autohide" and Flag(arg) ~= nil then db.hideWhenDone = Flag(arg)
+    elseif cmd == "reset" then
+        wipe(db)
+        ApplyDefaults(db, DEFAULTS)
+        Util.Print("Settings reset.")
+    else
+        Help()
+        return
+    end
+    QB:ApplyLayout()
+end

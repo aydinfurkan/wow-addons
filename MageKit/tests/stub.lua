@@ -112,8 +112,9 @@ local NAMES = {
 function GetSpellInfo(id) return NAMES[id], nil, 100 + (id % 7) end
 function IsPlayerSpell(id) return KNOWN[id] == true end
 function GetItemCount(id) return ITEMS[id] or 0 end
-function UnitAura(u, i)
-    local a = info(u) and info(u).auras and info(u).auras[i]
+function UnitAura(u, i, filter)
+    local list = info(u) and (filter == "HARMFUL" and info(u).debuffs or info(u).auras)
+    local a = list and list[i]
     if not a then return nil end
     if a == "hidden" then return SECRET, nil, 0, nil, SECRET, SECRET, nil, nil, nil, SECRET end
     return NAMES[a] or "Other", nil, 0, nil, 1800, T + 1800, nil, nil, nil, a
@@ -160,3 +161,23 @@ BIND, ZONE, SUBZONE = "Powderfuse Port", "Elwynn Forest", ""
 function GetBindLocation() return BIND end
 function GetRealZoneText() return ZONE end
 function GetSubZoneText() return SUBZONE end
+
+-- Health and mana (half by default), XP, bags and item tooltips for MK Sit and the XP bonus.
+function UnitPower(u) return info(u) and info(u).mana or 50 end
+function UnitPowerMax(u) return 100 end
+function UnitHealth(u) return info(u) and info(u).hp or 50 end
+function UnitHealthMax(u) return 100 end
+XP_MAX, RESTED = 1000, nil
+function UnitXPMax() return XP_MAX end
+function GetXPExhaustion() return RESTED end
+function GetMaxPlayerLevel() return 60 end
+BAGS = {}      -- item ids in bag 0
+TOOLTIPS = {}  -- itemId -> tooltip text
+REQ = {}       -- itemId -> required level
+ITEM_NAMES = {}
+function GetContainerNumSlots(bag) return bag == 0 and #BAGS or 0 end
+function GetContainerItemID(bag, slot) return bag == 0 and BAGS[slot] or nil end
+C_TooltipInfo = { GetItemByID = function(id)
+    if TOOLTIPS[id] then return { lines = { { leftText = ITEM_NAMES[id] or "Item" }, { leftText = TOOLTIPS[id] } } } end
+end }
+function GetItemInfo(id) if type(id) == "number" then return ITEM_NAMES[id], nil, 1, 1, REQ[id] or 0 end end

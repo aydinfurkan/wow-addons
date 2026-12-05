@@ -19,7 +19,18 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
 - On the **Supplies** page, mana gems are a table like the buffs one (None / Solo / Group / Dungeon / Raid per gem, all on by default). Set how many to keep (0 turns one off) for water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Supplies page or with `/magekit city off`.
+- While you level, it then reminds you of **XP bonuses** (see below).
 - Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
+
+## XP bonus
+
+Below max level, once your buffs and supplies are done, Quick Buff keeps your XP buffs up. One click uses the item:
+
+- **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills for 15 minutes). It picks the highest level food in your bags whose tooltip says it makes you well fed, so conjured food never counts. It waits while you are eating.
+- **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
+- **Camp Tent**: at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
+
+Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (None / Solo / Group / Dungeon / Raid) on the **XP bonus** options page, or turn them all on or off with `/magekit xp on|off`.
 
 ## Portal ring
 
@@ -41,7 +52,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 
 ## Sit macro
 
-**MK Sit** eats and drinks in one click: your best water and your best food, so you sit and get mana and health back together.
+**MK Sit** sits down and eats and drinks in one click: your best water and your best food, so you get mana and health back together. It skips the water when your mana is full and the food when your health is full, and shows the Basic Campfire Kit as its icon.
 At the same level, conjured water and food go first, before anything you bought. With only one of them in your bags it uses that one, and with neither it just sits.
 The icon shows the water it will drink. Like eating, it works out of combat only.
 
@@ -60,6 +71,7 @@ The icon shows the water it will drink. Like eating, it works out of combat only
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
+| `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health, MK Mana and MK Sit macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

@@ -74,13 +74,29 @@ local function Held(list, all)
     return out
 end
 
+-- True when a player resource is below its max (or can't be read: then MK Sit uses the item).
+local function Missing(cur, max)
+    if not (cur and max) then return true end
+    local c, m = cur("player"), max("player")
+    if not Util.Readable(c) or not Util.Readable(m) or not c or not m then return true end
+    return c < m
+end
+function C.ManaMissing()
+    return Missing(UnitPower and function(u) return UnitPower(u, 0) end,
+                   UnitPowerMax and function(u) return UnitPowerMax(u, 0) end)
+end
+function C.HealthMissing()
+    return Missing(UnitHealth, UnitHealthMax)
+end
+
 -- The item ids the macro steps through, in order. Exposed for tests.
--- For MK Sit: the best water, then the best food (either may be missing).
+-- For MK Sit: the best water unless your mana is full, then the best food unless
+-- your health is full (either may be missing).
 function C.Sequence(def)
     if def.water then
         local seq = {}
-        seq[#seq + 1] = Held(def.water, false)[1]
-        seq[#seq + 1] = Held(def.food, false)[1]
+        if C.ManaMissing() then seq[#seq + 1] = Held(def.water, false)[1] end
+        if C.HealthMissing() then seq[#seq + 1] = Held(def.food, false)[1] end
         return seq
     end
     local free = Held(def.free, def.freeAll)
@@ -101,11 +117,12 @@ end
 
 -- The macro text for a sequence. Extra potions at the end keep the button on potions
 -- once the free items are used up in a long fight.
--- MK Sit uses both at once (food and drink share no cooldown), and just sits with neither.
+-- MK Sit shows the Basic Campfire Kit, sits, and uses both at once (food and drink share
+-- no cooldown); with neither, or mana and health full, it just sits.
+C.SIT_TOOLTIP = "Basic Campfire Kit"
 function C.Body(def, seq)
     if def.water then
-        if #seq == 0 then return "/sit" end
-        local lines = { "#showtooltip" }
+        local lines = { "#showtooltip " .. C.SIT_TOOLTIP, "/sit" }
         for _, id in ipairs(seq) do lines[#lines + 1] = "/use item:" .. id end
         return table.concat(lines, "\n")
     end
@@ -200,7 +217,12 @@ function C:Icon(key)
     for _, def in ipairs(C.MACROS) do
         if def.key == key then
             local seq = C.Sequence(def)
-            if def.water then return ItemIcon(seq[1] or def.water[1]) end
+            if def.water then
+                -- The Basic Campfire Kit's icon, like the macro's #showtooltip.
+                local icon = GetItemInfo and select(10, GetItemInfo(C.SIT_TOOLTIP))
+                if not icon then icon = select(2, Util.SpellNameIcon(818)) end   -- Basic Campfire
+                return icon or ItemIcon(seq[1] or def.water[1])
+            end
             return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
         end
     end
@@ -212,8 +234,13 @@ function C:Init()
         "PLAYER_ENTERING_WORLD", "UPDATE_MACROS" }) do
         pcall(f.RegisterEvent, f, e)
     end
+    -- MK Sit drops water at full mana and food at full health.
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }) do
+        if f.RegisterUnitEvent then pcall(f.RegisterUnitEvent, f, e, "player") else pcall(f.RegisterEvent, f, e) end
+    end
     local pending = false
-    f:SetScript("OnEvent", function()
+    f:SetScript("OnEvent", function(_, event, unit)
+        if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
         if pending then return end
         pending = true
         C_Timer.After(0.2, function()

@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -24,7 +24,7 @@ local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
 local ARMOR = 22783
 local function reset()
-    wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
+    wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS) wipe(BAGS) wipe(TOOLTIPS) wipe(REQ) wipe(ITEM_NAMES) RESTED = nil
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
@@ -406,19 +406,19 @@ test("sit: best water and best food, conjured first at the same level", function
     ITEMS[8766], ITEMS[8078], ITEMS[1179] = 10, 5, 3        -- Morning Glory Dew, Sparkling Water, Ice Cold Milk
     ITEMS[8950], ITEMS[22895] = 4, 2                        -- Cherry Pie, Cinnamon Roll
     eq(table.concat(Cons.Sequence(sit), ","), "8078,22895", "sequence")
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:8078\n/use item:22895", "body")
-    eq(ns.Consumables:Icon("sit"), 9000 + 8078, "icon shows the water")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8078\n/use item:22895", "body")
+    eq(ns.Consumables:Icon("sit"), 100 + (818 % 7), "icon: the campfire")
 end)
 
 test("sit: only water, only food, or nothing", function()
     reset()
     local sit = Cons.MACROS[3]
     ITEMS[159] = 1
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:159", "water only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:159", "water only")
     ITEMS[159], ITEMS[4540] = nil, 2
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip\n/use item:4540", "food only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:4540", "food only")
     ITEMS[4540] = nil
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "nothing: just sit")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit", "nothing: just sit")
 end)
 
 test("sit: the macro is made from the options page and follows your bags", function()
@@ -426,10 +426,22 @@ test("sit: the macro is made from the options page and follows your bags", funct
     ITEMS[8079] = 20
     ns.PickupMacro("sit")
     eq(CURSOR, "MK Sit", "on the cursor")
-    eq(body("MK Sit"), "#showtooltip\n/use item:8079", "water only")
+    eq(body("MK Sit"), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079", "water only")
     ITEMS[8076] = 20
     Cons:Update()
-    eq(body("MK Sit"), "#showtooltip\n/use item:8079\n/use item:8076", "food added after a bag change")
+    eq(body("MK Sit"), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079\n/use item:8076", "food added after a bag change")
+end)
+
+test("sit: no water at full mana, no food at full health", function()
+    reset()
+    local sit = Cons.MACROS[3]
+    ITEMS[8079], ITEMS[8076] = 20, 20
+    UNITS.player.mana = 100
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8076", "full mana: food only")
+    UNITS.player.mana, UNITS.player.hp = 40, 100
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079", "full health: water only")
+    UNITS.player.mana = 100
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit", "both full: just sit")
 end)
 
 test("portal ring: known spells only, closes after a cast", function()
@@ -721,8 +733,94 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 3, "MageKit, Buffs, Supplies")
+    eq(#panels, 4, "MageKit, Buffs, Supplies, XP bonus")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
+end)
+
+-- XP bonus: cooked food, sleeping bag, camp tent while leveling
+local PIE, BAG, TENT = 8950, 211527, 279978
+local function leveling()
+    supplied()
+    UNITS.player.level = 40
+    UNITS.player.auras = { ARMOR, 10157 }
+    RESTED = 500
+    ITEMS[PIE] = 5 BAGS[1] = PIE REQ[PIE] = 35 ITEM_NAMES[PIE] = "Cherry Pie"
+    TOOLTIPS[PIE] = "Use: Restores health. If you spend at least 10 seconds eating you will become well fed."
+end
+
+test("xp: no Well Fed, cooked food in bags: eat it", function()
+    leveling()
+    local attr, a = act()
+    eq(attr.type, "item", "type") eq(attr.item, "item:" .. PIE, "item")
+    eq(a.xp.xp.key, "food", "food")
+    eq(button.more._text, "XP bonus: +5% kill XP", "text")
+end)
+
+test("xp: Well Fed up, or eating, or at max level: nothing", function()
+    leveling()
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    eq(act().type, nil, "well fed")
+    leveling()
+    UNITS.player.level = 60
+    eq(act().type, nil, "max level")
+end)
+
+test("xp: conjured food never counts, and the highest level food you can eat wins", function()
+    leveling()
+    ITEMS[8076] = 20 BAGS[2] = 8076 TOOLTIPS[8076] = "Use: Restores health."
+    ITEMS[13931] = 2 BAGS[3] = 13931 REQ[13931] = 45 TOOLTIPS[13931] = "well fed"
+    ITEMS[3220] = 2 BAGS[4] = 3220 REQ[3220] = 20 TOOLTIPS[3220] = "well fed"
+    eq(act().item, "item:" .. PIE, "pie (35) over 20, not the level 45 one")
+end)
+
+test("xp: supplies come first, then XP", function()
+    leveling()
+    ITEMS[8079] = 0
+    eq(act().spell, "Conjure Water", "water first")
+end)
+
+test("xp: sleeping bag when its buff is missing and it is ready", function()
+    leveling()
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    ITEMS[BAG] = 1 BAGS[2] = BAG
+    eq(act().item, "item:" .. BAG, "bag")
+    COOLDOWNS[BAG] = 600
+    eq(act().type, nil, "cooling down")
+end)
+
+test("xp: camp tent only at a campfire, with low rested XP and no Boosted Rest", function()
+    leveling()
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    ITEMS[TENT] = 1 BAGS[2] = TENT
+    RESTED = 10
+    eq(act().type, nil, "no campfire")
+    UNITS.player.auras[4] = 7353
+    eq(act().item, "item:" .. TENT, "at the fire")
+    UNITS.player.debuffs = { 1229451 }
+    eq(act().type, nil, "boosted rest")
+    UNITS.player.debuffs = nil
+    RESTED = 900
+    eq(act().type, nil, "plenty rested")
+end)
+
+test("xp: table per place and /magekit xp off", function()
+    leveling()
+    INSTANCE = "raid"
+    eq(act().type, nil, "off in raids by default")
+    INSTANCE = nil
+    SlashCmdList.MAGEKIT("xp off")
+    eq(act().type, nil, "all off")
+    SlashCmdList.MAGEKIT("xp on")
+    eq(act().item, "item:" .. PIE, "back on")
+end)
+
+test("xp: tooltip lists the bonuses", function()
+    leveling()
+    act()
+    QB.ShowTooltip(button)
+    local text = table.concat(GameTooltip.lines, "\n")
+    assert(text:find("XP bonus:"), text)
+    assert(text:find("Well Fed %(cooked food%): |cffff5555missing"), text)
 end)
 
 test("options button on a non-mage: a message, no error", function()

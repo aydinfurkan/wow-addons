@@ -12,6 +12,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Keeps your **armor** up (Mage Armor by default, falls back to Ice or Frost Armor if you haven't learned it yet).
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/mk expire`).
+- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/mk anchor free` lets you drag it anywhere.
 - Works out of combat only (the button turns red in combat).
 
 ## Commands
@@ -20,7 +21,9 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 | Command | What it does |
 | --- | --- |
-| `/mk lock` / `/mk unlock` | Lock the button, or unlock it to drag it |
+| `/mk anchor party\|free` | Pin under the bottom party frame, or move it yourself |
+| `/mk offset 0 -6` | Nudge the pinned button |
+| `/mk lock` / `/mk unlock` | Lock the button, or unlock it to drag it (free mode) |
 | `/mk brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/mk armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/mk magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |

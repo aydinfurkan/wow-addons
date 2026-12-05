@@ -13,6 +13,9 @@ local DEFAULTS = {
     fadeWhenDone = true,
     size = 40,
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
+    anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
+    anchorX = 0,
+    anchorY = -6,
     expireMinutes = 5,      -- a buff with less time than this counts as missing
     groupThreshold = 3,     -- use Arcane Brilliance when this many party members need it (0 = never)
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
@@ -84,9 +87,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
-        if not ns.db.locked then
-            Util.Print("Quick Buff is ready. Drag the button where you want it, then type /mk lock. /mk for options.")
-        end
+        Util.Print("Quick Buff is ready under your party frames. /mk for options.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -111,6 +112,8 @@ local function Help()
     Util.Print("commands (/mk or /magekit):")
     print("  /mk lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
     print("  /mk show | hide  - show or hide Quick Buff")
+    print("  /mk anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
+    print("  /mk offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
     print("  /mk size <24-80>  - button size (now " .. db.size .. ")")
     print("  /mk expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /mk brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
@@ -146,6 +149,12 @@ SlashCmdList.MAGEKIT = function(msg)
 
     if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
     elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")
+    elseif cmd == "anchor" and (arg == "party" or arg == "free") then
+        db.anchor = arg
+        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Drag it, then /mk lock.") end
+    elseif cmd == "offset" and arg then
+        local x, y = strsplit(" ", arg)
+        if tonumber(x) and tonumber(y) then db.anchorX, db.anchorY = tonumber(x), tonumber(y) else Help() return end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
     elseif cmd == "size" and tonumber(arg) then db.size = math.max(24, math.min(80, tonumber(arg)))

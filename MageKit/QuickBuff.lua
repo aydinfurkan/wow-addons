@@ -154,6 +154,54 @@ end
 
 local button, lastScan, lastAction
 
+-- ---------------------------------------------------------------------------
+-- Anchoring under the bottom party frame
+-- ---------------------------------------------------------------------------
+
+local function PartyFrameCandidates()
+    local list = {}
+    for i = 1, 5 do list[#list + 1] = _G["CompactPartyFrameMember" .. i] end           -- raid-style party frames
+    if PartyFrame and PartyFrame.MemberFrame1 then                                       -- newer party frames
+        for i = 1, 4 do list[#list + 1] = PartyFrame["MemberFrame" .. i] end
+    end
+    for i = 1, 4 do list[#list + 1] = _G["PartyMemberFrame" .. i] end                    -- classic party frames
+    return list
+end
+
+-- The lowest visible party frame, or the player frame when solo.
+local function BottomPartyFrame()
+    local best, bestBottom
+    for _, f in ipairs(PartyFrameCandidates()) do
+        if f and f.IsVisible and f:IsVisible() then
+            local bottom = f:GetBottom()
+            if bottom and (not bestBottom or bottom < bestBottom) then
+                best, bestBottom = f, bottom
+            end
+        end
+    end
+    return best or PlayerFrame
+end
+
+local currentAnchor
+local function Reanchor(force)
+    if not button or InCombatLockdown() then return end
+    local db = ns.db
+    if db.anchor ~= "party" then
+        if currentAnchor or force then
+            currentAnchor = nil
+            button:ClearAllPoints()
+            button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
+        end
+        return
+    end
+    local frame = BottomPartyFrame()
+    if frame and (frame ~= currentAnchor or force) then
+        currentAnchor = frame
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
+    end
+end
+
 local function SetCast(action)
     if InCombatLockdown() then return end
     if action and not action.outOfRange then
@@ -175,6 +223,7 @@ function QB:Refresh()
     local a = lastAction
 
     SetCast(a)
+    Reanchor()
 
     if a then
         button.icon:SetTexture(a.icon or 134400)
@@ -228,7 +277,11 @@ function QB.ShowTooltip(self)
     end
     if not ns.db.locked then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Drag to move. /mk lock when done.", 0.6, 0.6, 0.6)
+        if ns.db.anchor == "party" then
+            GameTooltip:AddLine("Pinned under your party frames. /mk anchor free to move it yourself.", 0.6, 0.6, 0.6)
+        else
+            GameTooltip:AddLine("Drag to move. /mk lock when done.", 0.6, 0.6, 0.6)
+        end
     end
     GameTooltip:Show()
 end
@@ -275,7 +328,7 @@ function QB:Create()
     button.combat = combat
 
     button:SetScript("OnDragStart", function(self)
-        if not ns.db.locked and not InCombatLockdown() then self:StartMoving() end
+        if not ns.db.locked and ns.db.anchor ~= "party" and not InCombatLockdown() then self:StartMoving() end
     end)
     button:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
@@ -301,7 +354,6 @@ function QB:ApplyLayout()
     local db = ns.db
     button:SetSize(db.size, db.size)
     button.border:SetSize(db.size * 1.75, db.size * 1.75)
-    button:ClearAllPoints()
-    button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
+    Reanchor(true)
     self:Refresh()
 end

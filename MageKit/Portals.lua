@@ -135,6 +135,14 @@ local function Close()
 end
 P.Close = Close
 
+-- Big outlined text that reads on any ground.
+local function Bold(fs, size)
+    local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
+    if font then fs:SetFont(font, size, "OUTLINE") end
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local function SetHover(b, on)
     local size = on and SIZE * HOVER or SIZE
     b:SetSize(size, size)
@@ -210,9 +218,11 @@ local function Create()
     center.text = ring:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
     center.text:SetPoint("TOP", center, "BOTTOM", 0, -6)
     center.text:SetJustifyH("CENTER")
+    Bold(center.text, 14)
     center.hover = ring:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
     center.hover:SetPoint("BOTTOM", center, "TOP", 0, 8)
-    center.hover:SetWidth(130)
+    center.hover:SetWidth(150)
+    Bold(center.hover, 14)
     center.hover:SetJustifyH("CENTER")
     center:SetScript("PostClick", function() Close() end)
     center:SetScript("OnEnter", function(self)
@@ -289,10 +299,7 @@ local function Layout()
         local label = ring.labels[i]
         if not label then
             label = ring:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
-            if font then label:SetFont(font, 15, "OUTLINE") end  -- bigger, with a black outline
-            label:SetShadowOffset(1, -1)
-            label:SetShadowColor(0, 0, 0, 1)
+            Bold(label, 15)
             label:SetWidth(120)
             ring.labels[i] = label
         end

@@ -272,11 +272,10 @@ local function BuildBuffs()
     sub:SetJustifyH("LEFT")
     sub:SetText("Tick where Quick Buff keeps each buff up. Armors and Amplify / Dampen are pick one per column.")
 
-    -- The table: a row per buff, a column per place, and None.
+    -- The table: a row per buff, None first, then a column per place.
     local NAME_X, COL_X, COL_W, TOP, ROW_H = 20, 210, 70, -78, 28
-    local cols = {}
+    local cols = { { none = true, label = "None" } }
     for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
-    cols[#cols + 1] = { none = true, label = "None" }
     for i, c in ipairs(cols) do
         local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         h:SetPoint("TOP", p, "TOPLEFT", COL_X + (i - 1) * COL_W + 11, TOP)

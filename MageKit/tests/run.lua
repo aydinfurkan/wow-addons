@@ -193,18 +193,18 @@ test("warriors skipped when melee is off", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("combat: the button stops casting, and comes back after", function()
+test("combat: the button keeps casting what it had at the pull", function()
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     eq(act().spell, "Arcane Intellect", "before combat")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
-    eq(button._attr.type, nil, "type cleared in combat")
-    eq(button._attr.spell, nil, "spell cleared in combat")
+    eq(button._attr.type, "spell", "still casts in combat")
+    eq(button._attr.spell, "Arcane Intellect", "same spell in combat")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
-    eq(button._attr.type, nil, "still cleared")
+    eq(button._attr.spell, "Arcane Intellect", "unchanged")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
@@ -686,7 +686,7 @@ test("supplies: in combat the button stays put", function()
     act()
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
     COMBAT = true
-    eq(button._attr.type, nil, "cleared at combat start")
+    eq(button._attr.spell, "Conjure Water", "still conjures in combat")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
 end)

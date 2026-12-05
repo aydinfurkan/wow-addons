@@ -20,7 +20,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - On the **Supplies** page, mana gems are a table like the buffs one (None / Solo / Group / Dungeon / Raid per gem, all on by default). Set how many to keep (0 turns one off) for water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Supplies page or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
-- Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
+- In combat it keeps working, casting what it had ready when the fight started (the game doesn't let addons change it mid-fight, so it gets a faint red tint and catches up when combat ends).
 
 ## XP bonus
 

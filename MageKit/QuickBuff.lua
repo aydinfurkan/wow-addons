@@ -407,12 +407,12 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("MageKit Quick Buff")
     local a = lastAction
     if a and (a.conjure or a.xp) then
-        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell, 1, 1, 1)
     elseif a then
         local target = a.group and ("the group of " .. Util.UnitLabel(a.unit) .. " (" .. (a.groupSize or 0) .. " need it)")
             or Util.UnitLabel(a.unit)
-        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell .. " on " .. target, 1, 1, 1)
     else
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
@@ -438,7 +438,7 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Quick Buff works out of combat only.", 1, 0.3, 0.3)
+        GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
     end
     if not ns.db.locked then
         GameTooltip:AddLine(" ")
@@ -538,7 +538,7 @@ function QB:Create()
     local combat = button:CreateTexture(nil, "OVERLAY")
     combat:SetPoint("TOPLEFT", 1, -1)
     combat:SetPoint("BOTTOMRIGHT", -1, 1)
-    combat:SetColorTexture(0.6, 0, 0, 0.35)
+    combat:SetColorTexture(0.6, 0, 0, 0.15)
     combat:Hide()
     button.combat = combat
 
@@ -567,14 +567,12 @@ function QB:Create()
     self.button = button
 end
 
--- Combat starts: stop casting. PLAYER_REGEN_DISABLED fires just before the
--- lockdown, the last moment the button can still be changed; without this a
--- click mid-fight would cast whatever was queued before the pull, on someone
--- who may have died or run off since. Combat ends: Refresh sets it up again.
+-- In combat the game freezes the button, so it keeps casting what it had ready
+-- at the pull; a faint red tint says it can't follow changes until combat ends,
+-- when Refresh sets it up again.
 function QB:SetCombat(inCombat)
     if not button then return end
     button.combat:SetShown(inCombat)
-    if inCombat then SetCast(nil) end
 end
 
 -- Icon and text positions follow the button height.

@@ -2022,8 +2022,36 @@ function GY.LightCandle()
     GY.Refresh()
 end
 local CHUNK = 200
+local MAX_PARTS = 64         -- a full answer is about 40 parts; more is not from HordeSense
+local CANDLE_WINDOW = 900    -- a candle counts only from someone I showed my graveyard in the last 15 minutes
 local incoming = {}          -- sender -> { id, parts, got = {} }
 local asked = {}             -- who -> time asked
+local shown = {}             -- who -> time I sent them my graveyard
+
+local function Short(n) return n and n:match("^[^-]+") or n end
+
+-- Party or raid members and friends: the only ones the "Let my party and
+-- friends visit my graveyard" setting lets in. A visit comes as a whisper,
+-- so anyone could send one; check the sender here.
+function GY.MayVisit(sender)
+    local who = Short(sender)
+    if not Usable(who) or who == "" then return false end
+    if IsInGroup and IsInGroup() then
+        local raid = IsInRaid and IsInRaid()
+        for i = 1, raid and 40 or 4 do
+            local ok, n = pcall(UnitName, (raid and "raid" or "party") .. i)
+            if ok and Usable(n) and Short(n) == who then return true end
+        end
+    end
+    if C_FriendList and C_FriendList.GetNumFriends then
+        local ok, num = pcall(C_FriendList.GetNumFriends)
+        for i = 1, (ok and tonumber(num) or 0) do
+            local okI, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
+            if okI and info and Usable(info.name) and Short(info.name) == who then return true end
+        end
+    end
+    return false
+end
 
 local function Whisper(msg, to)
     return GY.Whisper(msg, to)
@@ -2075,6 +2103,7 @@ function GY.Answer(to)
         Whisper(("1;%s;gy;0;1;1;off"):format(faction), to)
         return
     end
+    shown[Short(to)] = now
     local payload = GY.Payload()
     local parts = {}
     for i = 1, #payload, CHUNK do parts[#parts + 1] = payload:sub(i, i + CHUNK - 1) end
@@ -2117,8 +2146,10 @@ function GY.OnMessage(msg, channel, sender)
     if ver ~= "1" or faction ~= db.faction then return end
     local who = sender and sender:match("^[^-]+") or sender
     if kind == "gyq" then
-        GY.Answer(sender)
+        if GY.MayVisit(sender) then GY.Answer(sender) end
     elseif kind == "gyc" then
+        -- only from a party member or friend who is looking at my graveyard
+        if not (shown[who] and GetTime() - shown[who] <= CANDLE_WINDOW and GY.MayVisit(sender)) then return end
         db.gyCandles = db.gyCandles or {}
         local c = db.gyCandles
         if c[who] and time() - c[who] < 3600 then return end   -- one an hour from each visitor
@@ -2131,14 +2162,21 @@ function GY.OnMessage(msg, channel, sender)
     elseif kind == "gy" then
         if not asked[who] then return end   -- only graveyards I asked for
         part, parts = tonumber(part), tonumber(parts)
-        if not part or not parts then return end
+        -- whole numbers in range only: anything else would leave holes in
+        -- the parts (table.concat fails on them) or grow without end
+        if not part or not parts or part ~= math.floor(part) or parts ~= math.floor(parts)
+            or parts < 1 or parts > MAX_PARTS or part < 1 or part > parts then return end
+        if payload and #payload > CHUNK then return end
         if payload == "off" then
             asked[who] = nil
             HS.Print(who .. " doesn't share their graveyard")
             return
         end
         local inc = incoming[who]
-        if not inc or inc.id ~= id then inc = { id = id, parts = parts, got = {}, n = 0 } incoming[who] = inc end
+        if not inc or inc.id ~= id or inc.parts ~= parts then
+            inc = { id = id, parts = parts, got = {}, n = 0 }
+            incoming[who] = inc
+        end
         if not inc.got[part] then inc.got[part] = payload or "" inc.n = inc.n + 1 end
         if inc.n >= inc.parts then
             incoming[who], asked[who] = nil, nil
@@ -2162,8 +2200,8 @@ function GY.Visit(name)
     HS.Print(("asking %s for their graveyard..."):format(who))
     C_Timer.After(8, function()
         if asked[who] and GetTime() - asked[who] >= 7.9 then
-            asked[who] = nil
-            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, and to be online"):format(who))
+            asked[who], incoming[who] = nil, nil
+            HS.Print(("%s didn't answer: they need HordeSense with the graveyard, to be online, and to have you in their group or friends list"):format(who))
         end
     end)
 end

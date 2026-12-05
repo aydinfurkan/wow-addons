@@ -322,6 +322,21 @@ SENT = {}
 local sentTo = {}
 C_ChatInfo.SendAddonMessage = function(p, m, ch, to) if ch == "WHISPER" then SENT[#SENT+1] = m sentTo[#sentTo+1] = ch .. ":" .. tostring(to) end end
 runTimers(GetTime())
+-- a stranger's whisper gets nothing: only party members and friends may visit
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Eve")
+advance(10) runTimers(GetTime())
+assert(#SENT == 0, "stranger visit refused")
+HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Eve")
+assert(not (HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Eve), "stranger candle refused")
+-- a friend may (Bob is a party member below)
+C_FriendList = { GetNumFriends = function() return 1 end,
+  GetFriendInfoByIndex = function() return { name = "Fren", connected = true } end }
+HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Fren-Realm")
+advance(10) runTimers(GetTime())
+assert(#SENT >= 1 and sentTo[1] == "WHISPER:Fren-Realm", "friend visit")
+C_FriendList = nil
+SENT, sentTo = {}, {}
+STUB_UNITS.party1 = { name = "Bob" }
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
 advance(10) runTimers(GetTime())
 assert(#SENT >= 1 and sentTo[1] == "WHISPER:Bob" and SENT[1]:find("^1;Horde;gy;"), SENT[1])
@@ -332,6 +347,12 @@ assert(not GY.visit)
 SENT = {}
 slash("gy visit Bob")
 assert(SENT[1] == "1;Horde;gyq")
+-- malformed parts are dropped: out of range, not whole numbers, too many
+for _, bad in ipairs({ "1;Horde;gy;5;0;1;x", "1;Horde;gy;5;2;1;x", "1;Horde;gy;5;1.5;2;x",
+    "1;Horde;gy;5;1;999;x", "1;Horde;gy;5;-1;2;x" }) do
+  HS.OnAddonMessage("HordeSense", bad, "WHISPER", "Bob")
+end
+assert(not GY.visit, "bad parts")
 for i = #answer, 1, -1 do HS.OnAddonMessage("HordeSense", answer[i], "WHISPER", "Bob") end
 assert(GY.visit and GY.visit.who == "Bob" and GY.visit.graves.Gorzak and GY.visit.graves.Gorzak.k == 1, "visit")
 GY.frame._scripts.OnUpdate(GY.frame, 0.05)
@@ -375,6 +396,7 @@ end
 -- a visitor lights a candle; it stands by my gate
 HS.OnAddonMessage("HordeSense", "1;Horde;gyc", "WHISPER", "Bob")
 assert(HordeSenseDB.gyCandles and HordeSenseDB.gyCandles.Bob, "candle kept")
+STUB_UNITS.party1 = nil
 GY.Open(true) GY.Refresh()
 assert(GY.ui.candles[1] and GY.ui.candles[1]:IsShown() and GY.ui.candles[1].who == "Bob", "candle shown")
 -- a new era: the scene dims, then the set piece arrives and the light comes back; a click skips

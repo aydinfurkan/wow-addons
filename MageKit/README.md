@@ -9,12 +9,14 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Shows the buff it will cast, who gets it, and how many buffs are still missing (the number in the corner).
 - Hover it to see everyone in your party who is missing each buff, and who is out of range.
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
+- In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
+- Low-level players get the highest rank they can take (the game refuses a buff more than 10 levels above them), for Arcane Intellect and Amplify / Dampen Magic.
 - Keeps your **armor** up (Mage Armor by default, falls back to Ice or Frost Armor if you haven't learned it yet).
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/magekit anchor free` lets you drag it anywhere.
 - Right-click the button to open the options. Pick your buffs on the Buffs page by clicking their icons.
-- Works out of combat only (the button turns red in combat).
+- Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
 
 ## Commands
 
@@ -33,6 +35,10 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 | `/magekit reset` | Reset settings and position |
 
 Keybind: Esc > Options > Keybindings > AddOns > MageKit > Quick Buff.
+
+## Tests
+
+`tests/` checks what Quick Buff casts and on whom, against a stubbed game API in Lua 5.1: `pip install lupa`, then `python3 tests/run.py`. They run on every push and pull request. The folder is left out of the packaged addon.
 
 ## Install
 

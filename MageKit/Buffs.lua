@@ -8,14 +8,17 @@ local Util = ns.Util
 --   ranks       spell ids of the single-target spell, lowest rank first
 --   groupRanks  spell ids of the group version (optional)
 --   reagent     item id the group version needs (optional)
+--   levels      level each rank is learned at (same order as ranks): used to pick a
+--               rank a low-level target can take (target level >= rank level - 10)
 --   family      every spell id that counts as "has this buff"
---   choices     for self buffs where you pick one of several (armors)
+--   choices     for buffs where you pick one of several (armors, magic)
 ns.BUFFS = {
     {
         key = "intellect",
         label = "Arcane Intellect",
         scope = "group",
         ranks = { 1459, 1460, 1461, 10156, 10157 },
+        levels = { 1, 14, 28, 42, 56 },
         groupRanks = { 23028 },          -- Arcane Brilliance
         reagent = 17020,                 -- Arcane Powder
         family = { 1459, 1460, 1461, 10156, 10157, 23028 },
@@ -40,8 +43,8 @@ ns.BUFFS = {
         label = "Amplify / Dampen Magic",
         scope = "group",
         choices = {
-            amplify = { label = "Amplify Magic", ranks = { 1008, 8455, 10169, 10170 } },
-            dampen  = { label = "Dampen Magic",  ranks = { 604, 8450, 8451, 10173, 10174 } },
+            amplify = { label = "Amplify Magic", ranks = { 1008, 8455, 10169, 10170 }, levels = { 18, 30, 42, 54 } },
+            dampen  = { label = "Dampen Magic",  ranks = { 604, 8450, 8451, 10173, 10174 }, levels = { 12, 24, 36, 48, 60 } },
         },
         defaultOn = false,
     },
@@ -87,7 +90,7 @@ function ns.ResolveSpell(b, db)
             local def = b.choices[c]
             if def and Util.KnowsAny(def.ranks) then
                 local name, icon = Util.SpellNameIcon(def.ranks[1])
-                return name or def.label, icon, b.key .. ":" .. c
+                return name or def.label, icon, b.key .. ":" .. c, def
             end
             if not b.fallbackOrder then break end
         end
@@ -95,8 +98,28 @@ function ns.ResolveSpell(b, db)
     end
     if Util.KnowsAny(b.ranks) then
         local name, icon = Util.SpellNameIcon(b.ranks[1])
-        return name or b.label, icon, b.key
+        return name or b.label, icon, b.key, b
     end
+end
+
+-- The spell to cast on a unit: the highest rank you know that the unit's level
+-- can take. The game refuses a buff whose rank is more than 10 levels above
+-- the target, so a level 20 gets Arcane Intellect rank 3, not rank 5.
+-- Returns "Name(Rank N)" (what the cast button understands), or the plain name
+-- when every rank fits or the level can't be read.
+function ns.SpellForUnit(name, def, unit)
+    if not (name and def and def.levels and unit) then return name end
+    local level = UnitLevel(unit)
+    if not Util.Readable(level) or not level or level <= 0 then return name end
+    local best, highestKnown
+    for i, id in ipairs(def.ranks) do
+        if Util.KnowsAny({ id }) then
+            highestKnown = i
+            if (def.levels[i] or 0) - 10 <= level then best = i end
+        end
+    end
+    if not best or best == highestKnown then return name end
+    return name .. "(" .. Util.RankText(def.ranks[best], best) .. ")"
 end
 
 function ns.ResolveGroupSpell(b)

@@ -117,12 +117,15 @@ end
 
 -- The macro text for a sequence. Extra potions at the end keep the button on potions
 -- once the free items are used up in a long fight.
--- MK Sit shows the Basic Campfire Kit, sits, and uses both at once (food and drink share
--- no cooldown); with neither, or mana and health full, it just sits.
-C.SIT_TOOLTIP = "Basic Campfire Kit"
+-- MK Sit sits and uses both at once (food and drink share no cooldown); with neither,
+-- or mana and health full, it just sits. Its icon is what it uses first: the water,
+-- or the food when your mana is full (your best water when it uses nothing).
+function C.SitShows(def, seq)
+    return seq[1] or Held(def.water, false)[1] or Held(def.food, false)[1] or def.water[1]
+end
 function C.Body(def, seq)
     if def.water then
-        local lines = { "#showtooltip " .. C.SIT_TOOLTIP, "/sit" }
+        local lines = { "#showtooltip item:" .. C.SitShows(def, seq), "/sit" }
         for _, id in ipairs(seq) do lines[#lines + 1] = "/use item:" .. id end
         return table.concat(lines, "\n")
     end
@@ -217,12 +220,7 @@ function C:Icon(key)
     for _, def in ipairs(C.MACROS) do
         if def.key == key then
             local seq = C.Sequence(def)
-            if def.water then
-                -- The Basic Campfire Kit's icon, like the macro's #showtooltip.
-                local icon = GetItemInfo and select(10, GetItemInfo(C.SIT_TOOLTIP))
-                if not icon then icon = select(2, Util.SpellNameIcon(818)) end   -- Basic Campfire
-                return icon or ItemIcon(seq[1] or def.water[1])
-            end
+            if def.water then return ItemIcon(C.SitShows(def, seq)) end
             return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
         end
     end

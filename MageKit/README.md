@@ -52,7 +52,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 
 ## Sit macro
 
-**MK Sit** sits down and eats and drinks in one click: your best water and your best food, so you get mana and health back together. It skips the water when your mana is full and the food when your health is full, and shows the Basic Campfire Kit as its icon.
+**MK Sit** sits down and eats and drinks in one click: your best water and your best food, so you get mana and health back together. It skips the water when your mana is full and the food when your health is full, and its icon is the water it drinks (the food when your mana is full).
 At the same level, conjured water and food go first, before anything you bought. With only one of them in your bags it uses that one, and with neither it just sits.
 The icon shows the water it will drink. Like eating, it works out of combat only.
 

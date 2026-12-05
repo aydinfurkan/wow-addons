@@ -191,7 +191,7 @@ local function Build()
     for i, m in ipairs(ns.MACRO_LIST) do
         local b = CreateFrame("Button", nil, p)
         b:SetSize(ICON_SIZE, ICON_SIZE)
-        b:SetPoint("TOPLEFT", R + (i - 1) * 90 + 20, -116)
+        b:SetPoint("TOPLEFT", R + (i - 1) * 72 + 20, -116)
         b:RegisterForDrag("LeftButton")
         b:RegisterForClicks("LeftButtonUp")
         local tex = b:CreateTexture(nil, "ARTWORK")

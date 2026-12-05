@@ -130,6 +130,8 @@ ns.MACRO_LIST = {
       icon = function() return ns.Consumables:Icon("health") end },
     { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
       icon = function() return ns.Consumables:Icon("mana") end },
+    { key = "sit", name = "MK Sit", desc = "Sits down and eats and drinks your best food and water in one click, conjured first.",
+      icon = function() return ns.Consumables:Icon("sit") end },
 }
 
 -- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
@@ -153,7 +155,7 @@ function ns.PickupMacro(key)
     PickupMacro(index)
 end
 
--- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
+-- Creates the MK Portals, MK Health, MK Mana and MK Sit character macros, then opens the macro window.
 function ns.CreateMacros()
     if InCombatLockdown() then
         Util.Print("Macros can be made after combat.")
@@ -200,7 +202,7 @@ local function Help()
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
-    print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
+    print("  /magekit macros  - create the MK Portals, MK Health, MK Mana and MK Sit macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")

@@ -39,6 +39,12 @@ Gems and Healthstones are on a different cooldown from potions. Out of combat Ma
 In combat the game doesn't let addons edit macros, so the button alternates: free item, potion, free item, potion.
 You used the free item first, so its cooldown ends first. It starts over when combat ends.
 
+## Sit macro
+
+**MK Sit** eats and drinks in one click: your best water and your best food, so you sit and get mana and health back together.
+At the same level, conjured water and food go first, before anything you bought. With only one of them in your bags it uses that one, and with neither it just sits.
+The icon shows the water it will drink. Like eating, it works out of combat only.
+
 ## Commands
 
 `/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
@@ -55,7 +61,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
-| `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
+| `/magekit macros` | Create the MK Portals, MK Health, MK Mana and MK Sit macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |
 | `/magekit reset` | Reset settings and position |
 

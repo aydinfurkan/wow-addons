@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -24,7 +24,7 @@ local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
 local ARMOR = 22783
 local function reset()
-    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT)
+    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
@@ -228,6 +228,105 @@ test("slash: brilliance threshold and armor choice", function()
     eq(ns.db.useBrilliance, false, "off")
     SlashCmdList.MAGEKIT("armor ice")
     eq(ns.db.choice.armor, "ice", "armor")
+end)
+
+-- ---------------------------------------------------------------------------
+-- Potion macros and the portal ring
+-- ---------------------------------------------------------------------------
+local Cons = ns.Consumables
+local function mana() return Cons.MACROS[2] end
+local function health() return Cons.MACROS[1] end
+local function body(name) return MACROS[GetMacroIndexByName(name)].body end
+
+test("mana: biggest gem, then biggest potion, alternating", function()
+    reset()
+    ITEMS[8008], ITEMS[5513], ITEMS[13443], ITEMS[3827] = 1, 1, 3, 5
+    local seq = Cons.Sequence(mana())
+    eq(table.concat(seq, ","), "8008,13443,5513,13443", "sequence")
+    local b = Cons.Body(mana(), seq)
+    assert(b:find("^#showtooltip\n/castsequence reset=combat item:8008, item:13443, item:5513, item:13443"), b)
+    assert(#b <= 255, "fits in a macro")
+end)
+
+test("mana: gem on cooldown out of combat, potion goes first", function()
+    reset()
+    ITEMS[8008], ITEMS[13444] = 1, 2
+    COOLDOWNS[8008] = 60
+    eq(table.concat(Cons.Sequence(mana()), ","), "13444,8008,13444", "sequence")
+end)
+
+test("mana: only potions, or nothing at all", function()
+    reset()
+    ITEMS[3827] = 4
+    eq(Cons.Body(mana(), Cons.Sequence(mana())), "#showtooltip\n/use item:3827", "potion only")
+    ITEMS[3827] = nil
+    eq(Cons.Body(mana(), Cons.Sequence(mana())), "#showtooltip item:13444\n/use item:13444", "empty")
+end)
+
+test("health: one Healthstone (the best) then the best potion", function()
+    reset()
+    ITEMS[5509], ITEMS[19012], ITEMS[929], ITEMS[13446] = 1, 1, 5, 2
+    eq(table.concat(Cons.Sequence(health()), ","), "19012,13446", "sequence")
+end)
+
+test("macros: created once, rewritten on bag changes, never in combat", function()
+    reset()
+    ITEMS[13444] = 1
+    SlashCmdList.MAGEKIT("macros")
+    eq(#MACROS, 3, "three macros")
+    assert(GetMacroIndexByName("MK Portals") > 0, "portals macro")
+    eq(body("MK Portals"), "/magekit portals", "portals body")
+    eq(body("MK Mana"), "#showtooltip\n/use item:13444", "mana body")
+    SlashCmdList.MAGEKIT("macros")
+    eq(#MACROS, 3, "no duplicates")
+    ITEMS[8008] = 1
+    Cons:Update()
+    assert(body("MK Mana"):find("item:8008, item:13444"), body("MK Mana"))
+    EDITS = 0
+    Cons:Update()
+    eq(EDITS, 0, "no edit without a change")
+    COMBAT = true
+    ITEMS[8008] = nil
+    Cons:Update()  -- must not error
+    COMBAT = false
+end)
+
+test("macros: no room left, a message instead of an error", function()
+    reset()
+    for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
+    SlashCmdList.MAGEKIT("macros")
+    local said = table.concat(CHAT, "\n")
+    assert(said:find("No room for MK Portals, MK Health, MK Mana"), said)
+end)
+
+test("portal ring: known spells only, closes after a cast", function()
+    reset()
+    KNOWN[3567], KNOWN[11417], KNOWN[3563] = true, true, true
+    ITEMS[17031], ITEMS[17032] = 5, 0
+    SlashCmdList.MAGEKIT("portals")
+    local ring = MageKitPortalRing
+    assert(ring and ring:IsShown(), "ring open")
+    eq(MageKitPortalButton1._attr.spell1, "Teleport: Orgrimmar", "first")
+    eq(MageKitPortalButton2._attr.spell1, "Portal: Orgrimmar", "second")
+    eq(MageKitPortalButton3._attr.spell1, "Teleport: Undercity", "third")
+    assert(MageKitPortalButton2.noRune, "no Rune of Portals")
+    assert(not MageKitPortalButton1.noRune, "has Rune of Teleportation")
+    MageKitPortalButton1._scripts.PostClick(MageKitPortalButton1)
+    assert(not ring:IsShown(), "closed after a click")
+    SlashCmdList.MAGEKIT("portals")
+    SlashCmdList.MAGEKIT("portals")
+    assert(not ring:IsShown(), "macro toggles it shut")
+end)
+
+test("portal ring: not in combat, and nothing known", function()
+    reset()
+    COMBAT = true
+    SlashCmdList.MAGEKIT("portals")
+    assert((CHAT[#CHAT] or ""):find("out of combat"), CHAT[#CHAT])
+    COMBAT = false
+    SlashCmdList.MAGEKIT("portals")
+    assert((CHAT[#CHAT] or ""):find("don't know any"), CHAT[#CHAT])
+    assert(not MageKitPortalRing:IsShown(), "stays shut")
 end)
 
 test("options button on a non-mage: a message, no error", function()

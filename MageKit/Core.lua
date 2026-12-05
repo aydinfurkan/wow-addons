@@ -85,6 +85,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.RebuildBuffLookup()
         QB:Create()
         ns.Options:Init()
+        ns.Consumables:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -112,6 +113,28 @@ f:SetScript("OnEvent", function(self, event, arg1)
     end
 end)
 
+-- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
+function ns.CreateMacros()
+    if InCombatLockdown() then
+        Util.Print("Macros can be made after combat.")
+        return
+    end
+    local made, full = ns.Consumables:CreateMacros()
+    local portal = ns.Portals:CreateMacro()
+    if portal then table.insert(made, 1, ns.Portals.MACRO) elseif portal == false then table.insert(full, 1, ns.Portals.MACRO) end
+    if #made > 0 then
+        Util.Print("Made " .. table.concat(made, ", ") .. ". Drag them from the macro window (Character Macros) to your bars.")
+    end
+    if #full > 0 then
+        Util.Print("No room for " .. table.concat(full, ", ") .. ". Delete a character macro and try again.")
+    end
+    if #made == 0 and #full == 0 then
+        Util.Print("The macros already exist. Find them under Character Macros in the macro window.")
+    end
+    ns.Consumables:Update()
+    if ShowMacroFrame then pcall(ShowMacroFrame) end
+end
+
 -- ---------------------------------------------------------------------------
 -- Slash commands
 -- ---------------------------------------------------------------------------
@@ -134,6 +157,8 @@ local function Help()
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
+    print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
+    print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
 end
@@ -149,12 +174,20 @@ SlashCmdList.MAGEKIT = function(msg)
         Util.Print("Quick Buff only runs on mages.")
         return
     end
+    local cmd, arg = strsplit(" ", (msg or ""):lower():trim(), 2)
+    arg = arg and arg:trim()
+    if cmd == "portals" then
+        ns.Portals:Toggle()
+        return
+    end
     if InCombatLockdown() then
         Util.Print("Settings can't change in combat.")
         return
     end
-    local cmd, arg = strsplit(" ", (msg or ""):lower():trim(), 2)
-    arg = arg and arg:trim()
+    if cmd == "macros" then
+        ns.CreateMacros()
+        return
+    end
 
     if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
     elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")

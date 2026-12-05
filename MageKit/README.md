@@ -18,6 +18,24 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Right-click the button to open the options. Pick your buffs on the Buffs page by clicking their icons.
 - Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
 
+## Portal ring
+
+Run `/magekit macros` (or press **Create macros** on the options page) and drag **MK Portals** from your Character Macros to a bar.
+Clicking it opens a ring of the teleports and portals you know around your mouse: teleports inside, portals outside.
+The center shows your Rune of Teleportation and Rune of Portals counts, and spells you have no rune for are greyed out.
+Click a spell to cast it. Esc, right-click, the center or the macro again closes the ring. It works out of combat only.
+
+## Potion macros
+
+The same command makes **MK Health** and **MK Mana**. Each shows the icon and count of the best item in your bags, and one click uses it.
+
+- **MK Mana**: your biggest mana gem (Ruby, Citrine, Jade, Agate), then your biggest mana potion.
+- **MK Health**: your best Healthstone, then your biggest healing potion.
+
+Gems and Healthstones are on a different cooldown from potions. Out of combat MageKit checks the cooldowns and puts whatever is ready first.
+In combat the game doesn't let addons edit macros, so the button alternates: free item, potion, free item, potion.
+You used the free item first, so its cooldown ends first. It starts over when combat ends.
+
 ## Commands
 
 `/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
@@ -32,6 +50,8 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
+| `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
+| `/magekit portals` | Open the portal ring (what MK Portals does) |
 | `/magekit reset` | Reset settings and position |
 
 Keybind: Esc > Options > Keybindings > AddOns > MageKit > Quick Buff.

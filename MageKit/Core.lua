@@ -40,6 +40,12 @@ local function ApplyDefaults(db, defaults)
     end
 end
 
+function ns.ResetSettings()
+    local db = ns.db
+    wipe(db)
+    ApplyDefaults(db, DEFAULTS)
+end
+
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
 local pending = false
 local function RequestRefresh()
@@ -74,6 +80,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         end
         ns.RebuildBuffLookup()
         QB:Create()
+        ns.Options:Init()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -87,7 +94,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
-        Util.Print("Quick Buff is ready under your party frames. /magekit for options.")
+        Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -109,7 +116,7 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 
 local function Help()
     local db = ns.db
-    Util.Print("commands (/magekit):")
+    Util.Print("/magekit opens the options page. Commands:")
     print("  /magekit lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
     print("  /magekit show | hide  - show or hide Quick Buff")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
@@ -173,12 +180,15 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "autohide" and Flag(arg) ~= nil then db.hideWhenDone = Flag(arg)
     elseif cmd == "reset" then
-        wipe(db)
-        ApplyDefaults(db, DEFAULTS)
+        ns.ResetSettings()
         Util.Print("Settings reset.")
+    elseif cmd == "" or cmd == "options" or cmd == "config" then
+        ns.Options:Open()
+        return
     else
         Help()
         return
     end
     QB:ApplyLayout()
+    ns.Options:Refresh()
 end

@@ -17,7 +17,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 ## Commands
 
-`/magekit` lists everything. The main ones:
+`/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
 
 | Command | What it does |
 | --- | --- |

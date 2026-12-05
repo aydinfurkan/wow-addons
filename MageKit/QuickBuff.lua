@@ -87,6 +87,8 @@ function QB:Scan()
     local db = ns.db
     local threshold = (db.expireMinutes or 0) * 60
     local units = UnitList(db)
+    local active = ns.Active(db)
+    self.active = active
 
     local extraTarget
     if db.buffTarget and UnitExists("target") and Buffable("target")
@@ -104,10 +106,11 @@ function QB:Scan()
 
     local result = {}
     for _, b in ipairs(ns.BUFFS) do
-        if db.enabled[b.key] then
-            local spell, icon, tag, def = ns.ResolveSpell(b, db)
+        if active.enabled[b.key] then
+            local spell, icon, tag, def = ns.ResolveSpell(b, active)
             if spell then
-                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {} }
+                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
+                                single = active.single[b.key] ~= false, brilliance = active.brilliance }
                 entry.groupSpell, entry.groupIcon = ns.ResolveGroupSpell(b)
                 local list = (b.scope == "self") and { "player" } or units
                 for _, u in ipairs(list) do
@@ -146,7 +149,7 @@ function QB:PickBuff(scan)
     local firstOutOfRange
     for _, e in ipairs(scan) do
         if #e.missing > 0 then
-            if e.groupSpell and db.useBrilliance and db.groupThreshold > 0 then
+            if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
                 local groups, order = {}, {}
                 for _, m in ipairs(e.missing) do
                     if not m.outside and m.inRange ~= false then
@@ -174,15 +177,18 @@ function QB:PickBuff(scan)
                              group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
                 end
             end
-            for _, m in ipairs(e.missing) do
-                if m.inRange ~= false then
-                    return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
-                             entry = e, waiting = waiting }
+            -- Only Arcane Brilliance ticked here: never fall back to the single version.
+            if e.single then
+                for _, m in ipairs(e.missing) do
+                    if m.inRange ~= false then
+                        return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
+                                 entry = e, waiting = waiting }
+                    end
                 end
+                local m1 = e.missing[1]
+                firstOutOfRange = firstOutOfRange or { spell = ns.SpellForUnit(e.spell, e.def, m1.unit), icon = e.icon,
+                                                       unit = m1.unit, entry = e, waiting = waiting, outOfRange = true }
             end
-            local m1 = e.missing[1]
-            firstOutOfRange = firstOutOfRange or { spell = ns.SpellForUnit(e.spell, e.def, m1.unit), icon = e.icon,
-                                                   unit = m1.unit, entry = e, waiting = waiting, outOfRange = true }
         end
     end
     return firstOutOfRange, waiting

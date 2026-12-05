@@ -24,7 +24,7 @@ local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
 local ARMOR = 22783
 local function reset()
-    wipe(UNITS) RAID = nil TARGET = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
+    wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS)
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
@@ -171,7 +171,8 @@ end)
 
 test("Amplify Magic is downranked too", function()
     reset()
-    ns.db.enabled.intellect, ns.db.enabled.magic = false, true
+    ns.SetWhenAll(ns.db, "intellect", false) ns.SetWhenAll(ns.db, "brilliance", false)
+    ns.SetWhenAll(ns.db, "amplify", true)
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 25 }
     UNITS.player.auras = { ARMOR, 10170 }
     eq(act().spell, "Amplify Magic(Rank 2)", "level 25")
@@ -225,9 +226,76 @@ test("slash: brilliance threshold and armor choice", function()
     SlashCmdList.MAGEKIT("brilliance 4")
     eq(ns.db.groupThreshold, 4, "threshold")
     SlashCmdList.MAGEKIT("brilliance 0")
-    eq(ns.db.useBrilliance, false, "off")
+    eq(ns.db.when.brilliance.raid, nil, "off")
     SlashCmdList.MAGEKIT("armor ice")
-    eq(ns.db.choice.armor, "ice", "armor")
+    eq(ns.db.when.ice.solo, true, "ice on") eq(ns.db.when.mage.solo, nil, "mage off")
+end)
+
+-- Buffs table: each buff on per Solo / Group / Dungeon / Raid
+test("buff table: defaults are on everywhere", function()
+    reset()
+    for _, ctx in ipairs(ns.CONTEXTS) do
+        eq(ns.db.when.intellect[ctx], true, "intellect " .. ctx)
+        eq(ns.db.when.mage[ctx], true, "mage armor " .. ctx)
+    end
+    eq(ns.db.when.amplify, nil, "amplify off")
+end)
+
+test("buff table: old settings carry over", function()
+    local db = { enabled = { intellect = false, armor = true, magic = true }, choice = { armor = "ice", magic = "dampen" } }
+    ns.MigrateWhen(db)
+    eq(db.when.intellect, nil, "intellect off")
+    eq(db.when.ice.dungeon, true, "ice") eq(db.when.dampen.raid, true, "dampen")
+    eq(db.when.mage, nil, "mage armor not picked")
+end)
+
+test("buff table: context follows the group", function()
+    reset()
+    eq(ns.Context(), "solo", "solo")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    eq(ns.Context(), "group", "group")
+    INSTANCE = "party"
+    eq(ns.Context(), "dungeon", "dungeon")
+    INSTANCE = nil
+    RAID = { { unit = "player", subgroup = 1 } }
+    eq(ns.Context(), "raid", "raid")
+end)
+
+test("buff table: Amplify Magic only in dungeons", function()
+    reset()
+    ns.SetWhen(ns.db, "amplify", "dungeon", true)
+    UNITS.player.auras = { ARMOR, 10157 }
+    eq(act().type, nil, "solo: off")
+    INSTANCE = "party"
+    eq(act().spell, "Amplify Magic", "dungeon: on")
+    INSTANCE = nil
+end)
+
+test("buff table: a different armor per column", function()
+    reset()
+    ns.SetWhen(ns.db, "ice", "solo", true)
+    eq(ns.db.when.mage.solo, nil, "picking Ice clears Mage in that column")
+    eq(ns.db.when.mage.group, true, "other columns untouched")
+    UNITS.player.auras = { 10157 }
+    eq(act().spell, "Ice Armor", "solo: Ice Armor")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    eq(act().spell, "Mage Armor", "group: Mage Armor")
+end)
+
+test("buff table: Brilliance only never casts single Arcane Intellect", function()
+    reset()
+    ns.SetWhenAll(ns.db, "intellect", false)
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    eq(act().type, nil, "2 missing, threshold 3: nothing")
+    UNITS.party2 = { name = "B", class = "PRIEST", level = 60 }
+    eq(act().spell, "Arcane Brilliance", "3 missing: Brilliance")
+end)
+
+test("buff table: none in this column means no buff", function()
+    reset()
+    for _, k in ipairs({ "intellect", "brilliance", "mage" }) do ns.SetWhen(ns.db, k, "solo", false) end
+    eq(act().type, nil, "nothing solo")
 end)
 
 -- ---------------------------------------------------------------------------

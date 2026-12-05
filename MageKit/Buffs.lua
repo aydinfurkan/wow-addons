@@ -128,3 +128,91 @@ function ns.ResolveGroupSpell(b)
     local name, icon = Util.SpellNameIcon(b.groupRanks[1])
     return name, icon
 end
+
+-- ---------------------------------------------------------------------------
+-- When each buff is on: a table of rows (buffs) and columns (where you are).
+-- db.when[row][context] = true. Rows that share a buff (the armors, Amplify and
+-- Dampen) are "pick one" per column.
+-- ---------------------------------------------------------------------------
+
+ns.CONTEXTS = { "solo", "group", "dungeon", "raid" }
+ns.CONTEXT_LABELS = { solo = "Solo", group = "Group", dungeon = "Dungeon", raid = "Raid" }
+
+ns.ROWS = {
+    { key = "intellect",  buff = "intellect", spell = 10157, label = "Arcane Intellect" },
+    { key = "brilliance", buff = "intellect", spell = 23028, label = "Arcane Brilliance" },
+    { key = "mage",    buff = "armor", choice = "mage",    spell = 22783, label = "Mage Armor" },
+    { key = "ice",     buff = "armor", choice = "ice",     spell = 10220, label = "Ice Armor" },
+    { key = "frost",   buff = "armor", choice = "frost",   spell = 7301,  label = "Frost Armor" },
+    { key = "amplify", buff = "magic", choice = "amplify", spell = 10170, label = "Amplify Magic" },
+    { key = "dampen",  buff = "magic", choice = "dampen",  spell = 10174, label = "Dampen Magic" },
+}
+
+local function RowByKey(key)
+    for _, r in ipairs(ns.ROWS) do if r.key == key then return r end end
+end
+ns.RowByKey = RowByKey
+
+-- Where you are now: raid, dungeon (a party instance), group, or solo.
+function ns.Context()
+    if IsInRaid and IsInRaid() then return "raid" end
+    local inInstance, kind
+    if IsInInstance then inInstance, kind = IsInInstance() end
+    if inInstance and kind == "raid" then return "raid" end
+    if inInstance and kind == "party" then return "dungeon" end
+    if (IsInGroup and IsInGroup()) or UnitExists("party1") then return "group" end
+    return "solo"
+end
+
+-- Turns a row on or off in one column; turning on a "pick one" row clears its siblings there.
+function ns.SetWhen(db, key, ctx, on)
+    local row = RowByKey(key)
+    if not row then return end
+    db.when[key] = db.when[key] or {}
+    if on and row.choice then
+        for _, r in ipairs(ns.ROWS) do
+            if r.buff == row.buff and r.choice and r.key ~= key and db.when[r.key] then db.when[r.key][ctx] = nil end
+        end
+    end
+    db.when[key][ctx] = on or nil
+end
+
+-- The same in every column.
+function ns.SetWhenAll(db, key, on)
+    for _, ctx in ipairs(ns.CONTEXTS) do ns.SetWhen(db, key, ctx, on) end
+end
+
+-- Builds db.when the first time, from the old on/off settings (so upgrades keep your picks).
+function ns.MigrateWhen(db)
+    if type(db.when) == "table" then return end
+    db.when = {}
+    local en, choice = db.enabled or {}, db.choice or {}
+    if en.intellect ~= false then
+        ns.SetWhenAll(db, "intellect", true)
+        if db.useBrilliance ~= false then ns.SetWhenAll(db, "brilliance", true) end
+    end
+    if en.armor ~= false then ns.SetWhenAll(db, choice.armor or "mage", true) end
+    if en.magic then ns.SetWhenAll(db, choice.magic or "amplify", true) end
+end
+
+-- What is on right now: { enabled = {buff=true}, choice = {buff=choice},
+-- brilliance = bool, single = {buff=bool} }. single.intellect is false when
+-- only Arcane Brilliance is ticked: then Quick Buff never casts the single version.
+function ns.Active(db, ctx)
+    ctx = ctx or ns.Context()
+    local a = { context = ctx, enabled = {}, choice = {}, single = {}, brilliance = false }
+    for _, r in ipairs(ns.ROWS) do
+        if db.when[r.key] and db.when[r.key][ctx] then
+            a.enabled[r.buff] = true
+            if r.choice then
+                a.choice[r.buff] = a.choice[r.buff] or r.choice
+            elseif r.key == "brilliance" then
+                a.brilliance = true
+            else
+                a.single[r.buff] = true
+            end
+        end
+    end
+    if a.enabled.intellect and not a.single.intellect then a.single.intellect = false end
+    return a
+end

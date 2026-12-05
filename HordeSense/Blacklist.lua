@@ -483,4 +483,3 @@ function HS.BLSlash(rest)
         Print("/hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
     end
 end
-HS.InitBlacklist()

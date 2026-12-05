@@ -9,6 +9,20 @@ for line in io.lines(REPO .. "/HordeSense.toc") do
     if f then assert(loadfile(REPO .. "/" .. f))("HordeSense", NS) end
 end
 local HS = HordeSenseFrame
+-- the stub frame answers any method name, so a call to an HS function
+-- that no longer exists would pass here and fail in the game: check the
+-- top-level HS.Name(...) calls in every file against what is defined
+for line in io.lines(REPO .. "/HordeSense.toc") do
+  local f = line:match("^([%w_]+%.lua)%s*$")
+  if f then
+    local n = 0
+    for code in io.lines(REPO .. "/" .. f) do
+      n = n + 1
+      local name = code:match("^HS%.([%w_]+)%(")
+      if name then assert(type(rawget(HS, name)) == "function", f .. ":" .. n .. " calls undefined HS." .. name) end
+    end
+  end
+end
 local onEvent = HS._scripts.OnEvent
 onEvent(HS, "ADDON_LOADED", "HordeSense")
 onEvent(HS, "PLAYER_ENTERING_WORLD")

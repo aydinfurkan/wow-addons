@@ -180,7 +180,6 @@ function HS.OpenBlacklist()
         ns.OpenSettings()
     end
 end
-HS.InitBlacklistPage()
 
 ----------------------------------------------------------------------
 -- History: every Horde player you met, newest first. One line per
@@ -386,7 +385,6 @@ function HS.OpenHistory()
         ns.OpenSettings()
     end
 end
-HS.InitHistory()
 
 
 ----------------------------------------------------------------------

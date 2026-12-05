@@ -90,37 +90,78 @@ end
 -- (secret) number into "" when it is 0 and a secret string otherwise, so a plain
 -- "" means nothing is missing and a secret string means something is.
 -- Returns true/false, or nil when it can't tell.
-local function AboveZero(v)
+-- If even that string is secret, put it in a hidden font string and measure it:
+-- an empty text has no width.
+local probe
+local function Probe()
+    if not probe and CreateFrame then
+        probe = CreateFrame("Frame", nil, UIParent)
+        probe:SetSize(1, 1)
+        probe:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -500, 500)
+        probe:SetAlpha(0)
+        probe.text = probe:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        probe.text:SetPoint("LEFT")
+        probe.bar = CreateFrame("StatusBar", nil, probe)
+        probe.bar:SetSize(100, 4)
+        probe.bar:SetPoint("LEFT")
+        probe.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    end
+    return probe
+end
+C.how = {}
+local function AboveZero(v, tag)
     if v == nil then return nil end
-    if Util.Readable(v) then return v > 0 end
+    if Util.Readable(v) then C.how[tag] = "number" return v > 0 end
     local trunc = C_StringUtil and C_StringUtil.TruncateWhenZero
     if not trunc then return nil end
     local ok, s = pcall(trunc, v)
     if not ok or s == nil then return nil end
-    if not Util.Readable(s) then return true end
-    return s ~= ""
+    if Util.Readable(s) then C.how[tag] = "string" return s ~= "" end
+    local p = Probe()
+    if not p then return nil end
+    local ok2, w = pcall(function() p.text:SetText(s) return p.text:GetStringWidth() end)
+    if ok2 and w ~= nil and Util.Readable(w) then C.how[tag] = "text width" return w > 0 end
+    return nil
+end
+
+-- Last try: fill a hidden status bar with the secret value and measure the fill.
+local function BarFull(cur, max, tag)
+    local p = Probe()
+    if not (p and p.bar) then return nil end
+    local ok, full = pcall(function()
+        p.bar:SetMinMaxValues(0, max)
+        p.bar:SetValue(cur)
+        local w = p.bar:GetStatusBarTexture():GetWidth()
+        if w == nil or not Util.Readable(w) then return nil end
+        return w >= 99.5
+    end)
+    if ok and full ~= nil then C.how[tag] = "bar width" return full end
+    return nil
 end
 C.AboveZero = AboveZero
 
 -- True when a player resource is below its max (or can't be read: then MK Sit uses the item).
 -- Tries the plain numbers, then the game's own "missing" amount through AboveZero.
-local function Missing(cur, max, missing)
+local function Missing(cur, max, missing, tag)
     local c, m = cur and cur("player"), max and max("player")
-    if c ~= nil and m ~= nil and Util.Readable(c) and Util.Readable(m) then return c < m end
+    if c ~= nil and m ~= nil and Util.Readable(c) and Util.Readable(m) then C.how[tag] = "number" return c < m end
     if missing then
         local ok, v = pcall(missing, "player")
         if ok then
-            local r = AboveZero(v)
+            local r = AboveZero(v, tag)
             if r ~= nil then return r end
         end
     end
     if c ~= nil and m ~= nil and Util.Readable(m) then
         local ok, v = pcall(function() return m - c end)
         if ok then
-            local r = AboveZero(v)
+            local r = AboveZero(v, tag)
             if r ~= nil then return r end
         end
+        local full = BarFull(c, m, tag)
+        if full ~= nil then return not full end
     end
+    C.how[tag] = "can't read"
     return true
 end
 -- Mana from UnitPower, or UnitMana on clients that only have that.
@@ -135,10 +176,10 @@ local function ManaMax(u)
     return v
 end
 function C.ManaMissing()
-    return Missing(Mana, ManaMax, UnitPowerMissing and function(u) return UnitPowerMissing(u, 0) end)
+    return Missing(Mana, ManaMax, UnitPowerMissing and function(u) return UnitPowerMissing(u, 0) end, "mana")
 end
 function C.HealthMissing()
-    return Missing(UnitHealth, UnitHealthMax, UnitHealthMissing)
+    return Missing(UnitHealth, UnitHealthMax, UnitHealthMissing, "health")
 end
 
 -- The item ids the macro steps through, in order. Exposed for tests.
@@ -270,7 +311,9 @@ function C:Debug()
     p("  Hidden: mana " .. sec(UnitPower, "player", 0) .. ", health " .. sec(UnitHealth, "player")
         .. ", UnitPowerMissing " .. (UnitPowerMissing and "yes" or "no")
         .. ", TruncateWhenZero " .. ((C_StringUtil and C_StringUtil.TruncateWhenZero) and "yes" or "no"))
-    p("  Mana missing: " .. tostring(C.ManaMissing()) .. ", health missing: " .. tostring(C.HealthMissing())
+    local mm, hm = C.ManaMissing(), C.HealthMissing()
+    p("  Read by: mana " .. tostring(C.how.mana) .. ", health " .. tostring(C.how.health))
+    p("  Mana missing: " .. tostring(mm) .. ", health missing: " .. tostring(hm)
         .. (InCombatLockdown() and " (in combat: macro can't change)" or ""))
     for _, def in ipairs(C.MACROS) do
         if def.key == "sit" then

@@ -341,12 +341,12 @@ test("macros: created once, rewritten on bag changes, never in combat", function
     reset()
     ITEMS[13444] = 1
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 4, "four macros")
+    eq(#MACROS, 3, "three macros")
     assert(GetMacroIndexByName("MK Portals") > 0, "portals macro")
     eq(body("MK Portals"), "/magekit portals", "portals body")
     eq(body("MK Mana"), "#showtooltip\n/use item:13444", "mana body")
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 4, "no duplicates")
+    eq(#MACROS, 3, "no duplicates")
     ITEMS[8008] = 1
     Cons:Update()
     assert(body("MK Mana"):find("item:8008, item:13444"), body("MK Mana"))
@@ -396,115 +396,7 @@ test("macros: no room left, a message instead of an error", function()
     for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
     SlashCmdList.MAGEKIT("macros")
     local said = table.concat(CHAT, "\n")
-    assert(said:find("No room for MK Portals, MK Health, MK Mana, MK Sit"), said)
-end)
-
-test("sit: best water and best food, conjured first at the same level", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    eq(sit.name, "MK Sit", "third macro")
-    ITEMS[8766], ITEMS[8078], ITEMS[1179] = 10, 5, 3        -- Morning Glory Dew, Sparkling Water, Ice Cold Milk
-    ITEMS[8950], ITEMS[22895] = 4, 2                        -- Cherry Pie, Cinnamon Roll
-    eq(table.concat(Cons.Sequence(sit), ","), "8078,22895", "sequence")
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8078\n/use item:22895", "body")
-    eq(ns.Consumables:Icon("sit"), "Interface\\Icons\\Spell_Nature_Sleep", "icon: fixed sit icon")
-    eq(Cons.SitIcon(), "Spell_Nature_Sleep", "macro icon")
-end)
-
-test("sit: only water, only food, or nothing", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[159] = 1
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:159", "water only")
-    ITEMS[159], ITEMS[4540] = nil, 2
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:4540", "food only")
-    ITEMS[4540] = nil
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "nothing: just sit (shows the best water)")
-end)
-
-test("sit: reads mana from UnitMana when UnitPower has nothing", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[8079], ITEMS[8076] = 20, 20
-    UNITS.player.hp = 100
-    local up, upm = UnitPower, UnitPowerMax
-    UnitPower, UnitPowerMax = function() return nil end, function() return nil end
-    UnitMana, UnitManaMax = function() return 100 end, function() return 100 end
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "full: just sit")
-    UnitMana = function() return 30 end
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "low mana: drink")
-    UnitPower, UnitPowerMax, UnitMana, UnitManaMax = up, upm, nil, nil
-end)
-
-test("sit: every macro named MK Sit is kept up to date, and /magekit sit reports", function()
-    reset()
-    ITEMS[8079] = 20
-    UNITS.player.hp = 100
-    MACROS[1] = { name = "MK Sit", body = "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079" }
-    MACROS[2] = { name = "MK Sit", body = "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079" }
-    GetMacroInfo = function(i) return MACROS[i] and MACROS[i].name end
-    UNITS.player.mana = 100
-    Cons.last = {}
-    Cons:Update()
-    eq(MACROS[1].body, "/sit", "first copy")
-    eq(MACROS[2].body, "/sit", "second copy")
-    SlashCmdList.MAGEKIT("sit")
-    local all = table.concat(CHAT, "\n")
-    assert(all:find("Mana missing: false") and all:find("Macro #2"), all)
-    GetMacroInfo = nil
-end)
-
-test("sit: hidden (secret) mana and health still drop water and food when full", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[8079], ITEMS[8076] = 20, 20
-    local S = {}
-    local function secret(v) return setmetatable({ v = v }, S) end
-    S.__sub = function(a, b)   -- the game allows arithmetic on secrets; the result is secret too
-        local x = type(a) == "table" and a.v or a
-        local y = type(b) == "table" and b.v or b
-        return secret(x - y)
-    end
-    issecretvalue = function(x) return getmetatable(x) == S end
-    C_StringUtil = { TruncateWhenZero = function(x) if x.v == 0 then return "" end return secret(tostring(x.v)) end }
-    local up, uh = UnitPower, UnitHealth
-    local mana, hp = 100, 100
-    UnitPower = function() return secret(mana) end
-    UnitHealth = function() return secret(hp) end
-    UnitPowerMissing = function() return secret(100 - mana) end
-    UnitHealthMissing = function() return secret(100 - hp) end
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "both full: just sit")
-    mana = 40
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "low mana: drink")
-    hp = 50
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079\n/use item:8076", "both low")
-    UnitPowerMissing, UnitHealthMissing = nil, nil
-    mana, hp = 100, 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "no Missing API: max minus current, still full")
-    UnitPower, UnitHealth, issecretvalue, C_StringUtil = up, uh, nil, nil
-end)
-
-test("sit: the macro is made from the options page and follows your bags", function()
-    reset()
-    ITEMS[8079] = 20
-    ns.PickupMacro("sit")
-    eq(CURSOR, "MK Sit", "on the cursor")
-    eq(body("MK Sit"), "/sit\n/use item:8079", "water only")
-    ITEMS[8076] = 20
-    Cons:Update()
-    eq(body("MK Sit"), "/sit\n/use item:8079\n/use item:8076", "food added after a bag change")
-end)
-
-test("sit: no water at full mana, no food at full health", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[8079], ITEMS[8076] = 20, 20
-    UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8076", "full mana: food only")
-    UNITS.player.mana, UNITS.player.hp = 40, 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "full health: water only")
-    UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "both full: just sit (shows your water)")
+    assert(said:find("No room for MK Portals, MK Health, MK Mana"), said)
 end)
 
 test("portal ring: known spells only, closes after a cast", function()

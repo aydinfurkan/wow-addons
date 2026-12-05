@@ -222,7 +222,7 @@ local function Build()
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. In combat Quick Buff casts what it had ready at the pull.")
 
     p:SetScript("OnShow", RefreshAll)
     return p

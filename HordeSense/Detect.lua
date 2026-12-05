@@ -309,7 +309,7 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         -- not in DEFAULTS, so "Reset to default settings" never empties it
         if type(db.blacklist) ~= "table" then db.blacklist = {} end
         if type(db.history) ~= "table" then db.history = {} end
-        db.gyChat, db.gyQuiet, db.gyButton = nil, nil, nil   -- removed graveyard options
+        db.gyChat, db.gyQuiet, db.gyButton, db.gyShare = nil, nil, nil, nil   -- removed graveyard options
         if not db.recent30 then   -- one-time: the old 60 s default becomes the new 30 s
             if db.recentTime == 60 then db.recentTime = 30 end
             db.recent30 = true

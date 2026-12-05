@@ -2111,10 +2111,6 @@ function GY.Answer(to)
     if busy >= 3 then return end
     answered[key] = now
     local faction = db.faction
-    if not db.gyShare then
-        Whisper(("1;%s;gy;0;1;1;off"):format(faction), to)
-        return
-    end
     shown[key] = now
     local parts = GY.Chunks(GY.Payload())
     while #parts > MAX_PARTS do table.remove(parts) end   -- never happens with 250 graves; cut, not refused
@@ -2241,7 +2237,7 @@ function GY.Visit(name)
     asked[key] = GetTime()
     incoming[key] = nil
     Whisper(("1;%s;gyq"):format(db.faction), name)
-    HS.Print(("asking %s for their graveyard..."):format(who))
+    HS.Print(("opening %s's graveyard..."):format(who))
     WaitFor(key, who)
 end
 

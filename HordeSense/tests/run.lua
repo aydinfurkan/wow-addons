@@ -425,11 +425,10 @@ do
   C_ChatInfo.SendAddonMessage = old
 end
 advance(31)
-HordeSenseDB.gyShare = false
+-- every graveyard can be visited: there is no option to say no
 SENT = {}
 HS.OnAddonMessage("HordeSense", "1;Horde;gyq", "WHISPER", "Bob")
-assert(SENT[1]:find(";off$"))
-HordeSenseDB.gyShare = true
+assert(SENT[1] and not SENT[1]:find(";off$") and HordeSenseDB.gyShare == nil, "always shared")
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- shift + left-click on the counter opens the graveyard; a plain left-click does not
 if GY.frame:IsShown() then slash("gy") end

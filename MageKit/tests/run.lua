@@ -500,17 +500,29 @@ test("supplies: mana gem first, the biggest one you don't have", function()
     local attr = act()
     eq(attr.spell, "Conjure Mana Ruby", "spell")
     ITEMS[8008] = 1
-    ns.db.keep.gem = 2
     attr = act()
     eq(attr.spell, "Conjure Mana Citrine", "second gem")
 end)
 
-test("supplies: gem threshold above the gems you know doesn't nag", function()
+test("supplies: gems you don't know never nag", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
-    ns.db.keep.gem = 4
     local attr = act()
-    eq(attr.type, nil, "two known, two held")
+    eq(attr.type, nil, "Ruby and Citrine held, Jade and Agate not known")
+end)
+
+test("supplies: gem table per place", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8008] = 0 ITEMS[8007] = 0
+    ns.db.gemWhen.ruby.solo = nil
+    eq(act().spell, "Conjure Mana Citrine", "solo: Ruby unticked")
+    ns.db.gemWhen.citrine.solo = nil
+    eq(act().type, nil, "solo: no gems wanted")
+    INSTANCE = "party"
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    eq(act().spell, "Conjure Mana Ruby", "dungeon: Ruby still ticked")
+    INSTANCE = nil
 end)
 
 test("supplies: threshold 0 turns it off", function()
@@ -636,6 +648,16 @@ test("/magekit keep sets a threshold", function()
     eq(ns.db.keep.water, 35, "water")
     SlashCmdList.MAGEKIT("keep portal 99")
     eq(ns.db.keep.portal, 20, "capped")
+end)
+
+test("options pages: every page draws without errors", function()
+    supplied()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    eq(#panels, 3, "MageKit, Buffs, Supplies")
+    for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
 test("options button on a non-mage: a message, no error", function()

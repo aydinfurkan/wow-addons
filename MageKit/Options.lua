@@ -233,13 +233,18 @@ end
 -- ---------------------------------------------------------------------------
 
 
--- A small spell icon with its name, for a row of the buffs table.
+-- A small spell (or item) icon with its name, for a row of a table.
 local function RowLabel(parent, row, x, y)
     local b = CreateFrame("Frame", nil, parent)
     b:SetSize(170, 24)
     b:SetPoint("TOPLEFT", x, y)
     b:EnableMouse(true)
-    local name, icon = Util.SpellNameIcon(row.spell)
+    local name, icon
+    if row.item then
+        icon = ns.Supplies.ItemIcon(row.item)
+    else
+        name, icon = Util.SpellNameIcon(row.spell)
+    end
     local tex = b:CreateTexture(nil, "ARTWORK")
     tex:SetSize(22, 22)
     tex:SetPoint("LEFT", 0, 0)
@@ -250,11 +255,66 @@ local function RowLabel(parent, row, x, y)
     fs:SetText(name or row.label)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell) else GameTooltip:AddLine(name or row.label) end
+        if row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
+        elseif not row.item and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
+        else GameTooltip:AddLine(name or row.label) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return tex
+end
+
+-- A table of rows by None / Solo / Group / Dungeon / Raid.
+--   get(row, ctx) -> bool, set(row, ctx, on). None clears the row.
+--   row.group: rows with different groups get a small gap between them.
+-- Returns the y below the last row.
+local function ContextTable(p, rows, top, get, set)
+    local NAME_X, COL_X, COL_W, ROW_H = 20, 210, 70, 28
+    local cols = { { none = true, label = "None" } }
+    for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
+    for i, c in ipairs(cols) do
+        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h:SetPoint("TOP", p, "TOPLEFT", COL_X + (i - 1) * COL_W + 11, top)
+        h:SetText(c.label)
+    end
+    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    here:SetPoint("TOPLEFT", NAME_X, top)
+    OnRefresh(function() here:SetText("You are now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
+
+    local function any(row)
+        for _, ctx in ipairs(ns.CONTEXTS) do if get(row, ctx) then return true end end
+        return false
+    end
+
+    local y, lastGroup = top - 22, nil
+    for _, row in ipairs(rows) do
+        if lastGroup and row.group ~= lastGroup then y = y - 8 end
+        lastGroup = row.group
+        local icon = RowLabel(p, row, NAME_X, y)
+        for i, c in ipairs(cols) do
+            local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+            cb:SetSize(24, 24)
+            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+            if c.none then
+                cb:SetScript("OnClick", function()
+                    if InCombatLockdown() then return end
+                    for _, ctx in ipairs(ns.CONTEXTS) do set(row, ctx, false) end
+                    Changed()
+                end)
+                OnRefresh(function() cb:SetChecked(not any(row)) end)
+            else
+                cb:SetScript("OnClick", function(self)
+                    if InCombatLockdown() then return end
+                    set(row, c.ctx, self:GetChecked() and true or false)
+                    Changed()
+                end)
+                OnRefresh(function() cb:SetChecked(get(row, c.ctx) and true or false) end)
+            end
+        end
+        OnRefresh(function() icon:SetDesaturated(not any(row)) end)
+        y = y - ROW_H
+    end
+    return y
 end
 
 local function BuildBuffs()
@@ -272,55 +332,13 @@ local function BuildBuffs()
     sub:SetJustifyH("LEFT")
     sub:SetText("Tick where Quick Buff keeps each buff up. Armors and Amplify / Dampen are pick one per column.")
 
-    -- The table: a row per buff, None first, then a column per place.
-    local NAME_X, COL_X, COL_W, TOP, ROW_H = 20, 210, 70, -78, 28
-    local cols = { { none = true, label = "None" } }
-    for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
-    for i, c in ipairs(cols) do
-        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        h:SetPoint("TOP", p, "TOPLEFT", COL_X + (i - 1) * COL_W + 11, TOP)
-        h:SetText(c.label)
+    local rows = {}
+    for _, r in ipairs(ns.ROWS) do
+        rows[#rows + 1] = { key = r.key, spell = r.spell, label = r.label, group = r.buff }
     end
-    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    here:SetPoint("TOPLEFT", NAME_X, TOP)
-    OnRefresh(function() here:SetText("You are now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
-
-    local y, lastBuff = TOP - 22, nil
-    for _, row in ipairs(ns.ROWS) do
-        if lastBuff and row.buff ~= lastBuff then y = y - 8 end  -- a gap between buff groups
-        lastBuff = row.buff
-        local icon = RowLabel(p, row, NAME_X, y)
-        for i, c in ipairs(cols) do
-            local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
-            cb:SetSize(24, 24)
-            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-            if c.none then
-                cb:SetScript("OnClick", function()
-                    if InCombatLockdown() then return end
-                    ns.SetWhenAll(db(), row.key, false)
-                    Changed()
-                end)
-                OnRefresh(function()
-                    local any = false
-                    for _, ctx in ipairs(ns.CONTEXTS) do any = any or (db().when[row.key] and db().when[row.key][ctx]) or false end
-                    cb:SetChecked(not any)
-                end)
-            else
-                cb:SetScript("OnClick", function(self)
-                    if InCombatLockdown() then return end
-                    ns.SetWhen(db(), row.key, c.ctx, self:GetChecked() and true or false)
-                    Changed()
-                end)
-                OnRefresh(function() cb:SetChecked(db().when[row.key] and db().when[row.key][c.ctx] or false) end)
-            end
-        end
-        OnRefresh(function()
-            local any = false
-            for _, ctx in ipairs(ns.CONTEXTS) do any = any or (db().when[row.key] and db().when[row.key][ctx]) or false end
-            icon:SetDesaturated(not any)
-        end)
-        y = y - ROW_H
-    end
+    local y = ContextTable(p, rows, -78,
+        function(row, ctx) return db().when[row.key] and db().when[row.key][ctx] end,
+        function(row, ctx, on) ns.SetWhen(db(), row.key, ctx, on) end)
 
     -- Details
     local D = y - 16
@@ -358,7 +376,7 @@ local function BuildSupplies()
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetWidth(600)
     sub:SetJustifyH("LEFT")
-    sub:SetText("Once everyone has their buffs, Quick Buff conjures what you have less of than this, and shows your counts when all is set. 0 = off.")
+    sub:SetText("Once everyone has their buffs, Quick Buff conjures the mana gems ticked for where you are, then water and food below their amount, and shows your counts when all is set. 0 = off.")
 
     local function keepSlider(key, label, x, y, step)
         local S = ns.Supplies
@@ -368,16 +386,28 @@ local function BuildSupplies()
             function(v) return v == 0 and "off" or tostring(v) end)
     end
 
-    Header(p, "Conjure below", 16, -84)
-    keepSlider("gem", "Mana gems", 20, -112, 1)
-    keepSlider("water", "Water", 20, -160, 5)
-    keepSlider("food", "Food", 20, -208, 5)
+    Header(p, "Mana gems", 16, -84)
+    local gemRows = {}
+    for _, g in ipairs(ns.Supplies.CONJURE[1].gems) do
+        gemRows[#gemRows + 1] = { key = g.key, item = g.item, label = g.label }
+    end
+    local y = ContextTable(p, gemRows, -110,
+        function(row, ctx) return ns.Supplies.GemWanted(row.key, ctx) end,
+        function(row, ctx, on)
+            db().gemWhen[row.key] = db().gemWhen[row.key] or {}
+            db().gemWhen[row.key][ctx] = on or nil
+        end)
 
-    Header(p, "Buy below", 330, -84)
-    keepSlider("powder", "Arcane Powder", 334, -112, 5)
-    keepSlider("teleport", "Rune of Teleportation", 334, -160, 1)
-    keepSlider("portal", "Rune of Portals", 334, -208, 1)
-    Check(p, "Remind me in cities", "When you enter a capital with a reagent below its amount, once per visit.", 330, -262,
+    local Y = y - 14
+    Header(p, "Conjure below", 16, Y)
+    keepSlider("water", "Water", 20, Y - 28, 5)
+    keepSlider("food", "Food", 20, Y - 76, 5)
+
+    Header(p, "Buy below", 330, Y)
+    keepSlider("powder", "Arcane Powder", 334, Y - 28, 5)
+    keepSlider("teleport", "Rune of Teleportation", 334, Y - 76, 1)
+    keepSlider("portal", "Rune of Portals", 334, Y - 124, 1)
+    Check(p, "Remind me in cities", "When you enter a capital with a reagent below its amount, once per visit.", 16, Y - 128,
         function() return db().cityReminder end, function(v) db().cityReminder = v end)
 
     p:SetScript("OnShow", RefreshAll)

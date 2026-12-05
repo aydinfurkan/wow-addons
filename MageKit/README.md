@@ -16,8 +16,8 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. `/magekit anchor free` lets you drag it anywhere.
 - Right-click the button to open the options. The Buffs page is a table: tick each buff **None**, or for **Solo**, **Group**, **Dungeon** and **Raid**. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
-- Once everyone has their buffs, it **conjures what you're low on**: a mana gem (the biggest one you don't have yet), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- Set how many to keep on the **Supplies** page (0 turns one off): mana gems, water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
+- Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
+- On the **Supplies** page, mana gems are a table like the buffs one (None / Solo / Group / Dungeon / Raid per gem, all on by default). Set how many to keep (0 turns one off) for water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Supplies page or with `/magekit city off`.
 - Works out of combat only: the button turns red and stops casting when combat starts, and picks up again when it ends.
 
@@ -53,7 +53,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
-| `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `gem`, `powder`, `teleport`, `portal` (0 = off) |
+| `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

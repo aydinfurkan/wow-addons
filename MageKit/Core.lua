@@ -46,6 +46,7 @@ function ns.ResetSettings()
     wipe(db)
     ApplyDefaults(db, DEFAULTS)
     ns.MigrateWhen(db)
+    ns.Supplies.MigrateGems(db)
 end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
@@ -78,6 +79,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
             MageKitDB.suppliesVersion = 1
         end
+        ns.Supplies.MigrateGems(MageKitDB)
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")
@@ -196,7 +198,7 @@ local function Help()
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
-    print("  /magekit keep <water|food|gem|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")

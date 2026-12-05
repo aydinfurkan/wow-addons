@@ -13,11 +13,12 @@ S.CONJURE = {
     {
         key = "gem", label = "Mana gem",
         -- Each gem is its own spell and you can carry one of each: biggest first.
+        -- Which gems to keep is a table like the buffs one: db.gemWhen[gem][context].
         gems = {
-            { spell = 10054, item = 8008 },   -- Mana Ruby
-            { spell = 10053, item = 8007 },   -- Mana Citrine
-            { spell = 3552,  item = 5513 },   -- Mana Jade
-            { spell = 759,   item = 5514 },   -- Mana Agate
+            { key = "ruby",    label = "Mana Ruby",    spell = 10054, item = 8008 },
+            { key = "citrine", label = "Mana Citrine", spell = 10053, item = 8007 },
+            { key = "jade",    label = "Mana Jade",    spell = 3552,  item = 5513 },
+            { key = "agate",   label = "Mana Agate",   spell = 759,   item = 5514 },
         },
     },
     {
@@ -41,8 +42,8 @@ S.REAGENTS = {
       needs = { 11417, 11418, 11420, 10059, 11416, 11419 } },
 }
 
-S.DEFAULT_KEEP = { gem = 1, water = 20, food = 20, powder = 0, teleport = 5, portal = 5 }
-S.MAX_KEEP = { gem = 4, water = 100, food = 100, powder = 100, teleport = 20, portal = 20 }
+S.DEFAULT_KEEP = { water = 20, food = 20, powder = 0, teleport = 5, portal = 5 }
+S.MAX_KEEP = { water = 100, food = 100, powder = 100, teleport = 20, portal = 20 }
 
 local function ItemIcon(id)
     if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
@@ -75,22 +76,25 @@ function S.Conjured(def)
     local keep = Keep(def.key)
     local r = { key = def.key, label = def.label, keep = keep }
     if def.gems then
-        r.count = 0
+        -- keep = how many of the gems ticked for where you are now you know how to make.
+        local ctx = ns.Context and ns.Context() or "solo"
+        r.count, r.keep = 0, 0
         local known, nextGem = 0, nil
         for _, g in ipairs(def.gems) do
             local held = Util.ItemCount(g.item) > 0
             if held then r.count = r.count + 1 end
             if Util.KnowsAny({ g.spell }) then
                 known = known + 1
-                if not held and not nextGem then nextGem = g end
+                if S.GemWanted(g.key, ctx) then
+                    r.keep = r.keep + 1
+                    if not held and not nextGem then nextGem = g end
+                end
             end
         end
         r.known = known > 0
+        r.missing = nextGem ~= nil
         r.icon = ItemIcon((nextGem or def.gems[1]).item)
-        -- You can't carry more gems than you know how to make.
-        if r.known and r.count < math.min(keep, known) and nextGem then
-            r.spell = Util.SpellNameIcon(nextGem.spell)
-        end
+        if nextGem then r.spell = Util.SpellNameIcon(nextGem.spell) end
         return r
     end
     r.count = SumItems(def.items)
@@ -102,6 +106,21 @@ function S.Conjured(def)
         r.spell = Util.SpellNameIcon(spell)
     end
     return r
+end
+
+function S.GemWanted(key, ctx)
+    local w = ns.db.gemWhen and ns.db.gemWhen[key]
+    return w and w[ctx] or false
+end
+
+-- Default: every gem everywhere (only the ones you know count).
+function S.MigrateGems(db)
+    if type(db.gemWhen) == "table" then return end
+    db.gemWhen = {}
+    for _, g in ipairs(S.CONJURE[1].gems) do
+        db.gemWhen[g.key] = {}
+        for _, ctx in ipairs(ns.CONTEXTS) do db.gemWhen[g.key][ctx] = true end
+    end
 end
 
 -- All three, in the order Quick Buff conjures them.
@@ -139,7 +158,8 @@ function S.InfoLine()
     local parts = {}
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then
-            local color = (r.keep > 0 and r.count < r.keep) and "|cffff5555" or "|cffffffff"
+            local low = r.missing or (r.keep > 0 and r.count < r.keep and r.key ~= "gem")
+            local color = low and "|cffff5555" or "|cffffffff"
             parts[#parts + 1] = "|T" .. (r.icon or 134400) .. ":0|t" .. color .. r.count .. "|r"
         end
     end
@@ -157,7 +177,7 @@ function S.AddTooltip(tt)
     tt:AddLine(" ")
     tt:AddLine("Supplies (have / keep):", 1, 0.82, 0)
     for _, r in ipairs(lines) do
-        local low = r.keep > 0 and r.count < r.keep
+        local low = r.missing or (r.key ~= "gem" and r.keep > 0 and r.count < r.keep)
         local keep = r.keep > 0 and (" / " .. r.keep) or " |cff999999(off)|r"
         tt:AddLine("  |T" .. (r.icon or 134400) .. ":0|t " .. r.label .. ": "
             .. (low and "|cffff5555" or "|cffffffff") .. r.count .. "|r" .. keep)

@@ -50,6 +50,17 @@ C.MACROS = {
 local MAX_BODY = 255
 local QUESTION_MARK = 134400  -- icon chosen by #showtooltip
 
+-- MK Sit has a fixed icon: the resting "Zzz".
+C.SIT_ICON = "Interface\\Icons\\Spell_Nature_Sleep"
+function C.SitIcon()
+    local id = GetFileIDFromPath and GetFileIDFromPath(C.SIT_ICON)
+    return id or "Spell_Nature_Sleep"
+end
+local function MacroIcon(def)
+    if def.water then return C.SitIcon() end
+    return QUESTION_MARK
+end
+
 local function CooldownLeft(itemID)
     local start, duration
     if C_Container and C_Container.GetItemCooldown then
@@ -127,15 +138,11 @@ end
 
 -- The macro text for a sequence. Extra potions at the end keep the button on potions
 -- once the free items are used up in a long fight.
--- MK Sit sits and uses both at once (food and drink share no cooldown); with neither,
--- or mana and health full, it just sits. Its icon is what it uses first: the water,
--- or the food when your mana is full (your best water when it uses nothing).
-function C.SitShows(def, seq)
-    return seq[1] or Held(def.water, false)[1] or Held(def.food, false)[1] or def.water[1]
-end
+-- MK Sit always sits, then uses water and food only when mana or health is missing
+-- (food and drink share no cooldown). No #showtooltip: it keeps its fixed sit icon.
 function C.Body(def, seq)
     if def.water then
-        local lines = { "#showtooltip item:" .. C.SitShows(def, seq), "/sit" }
+        local lines = { "/sit" }
         for _, id in ipairs(seq) do lines[#lines + 1] = "/use item:" .. id end
         return table.concat(lines, "\n")
     end
@@ -204,7 +211,7 @@ function C:Update()
                 local key = def.key .. ":" .. index
                 local last = self.last[key]
                 if body ~= current and not (last and last.body == body and now - last.at < 3) then
-                    EditMacro(index, def.name, QUESTION_MARK, body)
+                    EditMacro(index, def.name, MacroIcon(def), body)
                     self.last[key] = { body = body, at = now }
                 end
             end
@@ -246,7 +253,7 @@ function C:CreateMacros(only)
     for _, def in ipairs(C.MACROS) do
         if (not only or only == def.key) and not MacroIndex(def.name) then
             local body = C.Body(def, C.Sequence(def))
-            local ok, index = pcall(CreateMacro, def.name, QUESTION_MARK, body, true)
+            local ok, index = pcall(CreateMacro, def.name, MacroIcon(def), body, true)
             if ok and index then
                 made[#made + 1] = def.name
             else
@@ -267,7 +274,7 @@ function C:Icon(key)
     for _, def in ipairs(C.MACROS) do
         if def.key == key then
             local seq = C.Sequence(def)
-            if def.water then return ItemIcon(C.SitShows(def, seq)) end
+            if def.water then return (GetFileIDFromPath and GetFileIDFromPath(C.SIT_ICON)) or C.SIT_ICON end
             return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
         end
     end

@@ -406,19 +406,20 @@ test("sit: best water and best food, conjured first at the same level", function
     ITEMS[8766], ITEMS[8078], ITEMS[1179] = 10, 5, 3        -- Morning Glory Dew, Sparkling Water, Ice Cold Milk
     ITEMS[8950], ITEMS[22895] = 4, 2                        -- Cherry Pie, Cinnamon Roll
     eq(table.concat(Cons.Sequence(sit), ","), "8078,22895", "sequence")
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8078\n/sit\n/use item:8078\n/use item:22895", "body")
-    eq(ns.Consumables:Icon("sit"), 9000 + 8078, "icon: the water it drinks")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8078\n/use item:22895", "body")
+    eq(ns.Consumables:Icon("sit"), "Interface\\Icons\\Spell_Nature_Sleep", "icon: fixed sit icon")
+    eq(Cons.SitIcon(), "Spell_Nature_Sleep", "macro icon")
 end)
 
 test("sit: only water, only food, or nothing", function()
     reset()
     local sit = Cons.MACROS[3]
     ITEMS[159] = 1
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:159\n/sit\n/use item:159", "water only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:159", "water only")
     ITEMS[159], ITEMS[4540] = nil, 2
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:4540\n/sit\n/use item:4540", "food only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:4540", "food only")
     ITEMS[4540] = nil
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit", "nothing: just sit (shows the best water)")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "nothing: just sit (shows the best water)")
 end)
 
 test("sit: reads mana from UnitMana when UnitPower has nothing", function()
@@ -429,9 +430,9 @@ test("sit: reads mana from UnitMana when UnitPower has nothing", function()
     local up, upm = UnitPower, UnitPowerMax
     UnitPower, UnitPowerMax = function() return nil end, function() return nil end
     UnitMana, UnitManaMax = function() return 100 end, function() return 100 end
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit", "full: just sit")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "full: just sit")
     UnitMana = function() return 30 end
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit\n/use item:8079", "low mana: drink")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "low mana: drink")
     UnitPower, UnitPowerMax, UnitMana, UnitManaMax = up, upm, nil, nil
 end)
 
@@ -445,8 +446,8 @@ test("sit: every macro named MK Sit is kept up to date, and /magekit sit reports
     UNITS.player.mana = 100
     Cons.last = {}
     Cons:Update()
-    eq(MACROS[1].body, "#showtooltip item:8079\n/sit", "first copy")
-    eq(MACROS[2].body, "#showtooltip item:8079\n/sit", "second copy")
+    eq(MACROS[1].body, "/sit", "first copy")
+    eq(MACROS[2].body, "/sit", "second copy")
     SlashCmdList.MAGEKIT("sit")
     local all = table.concat(CHAT, "\n")
     assert(all:find("Mana missing: false") and all:find("Macro #2"), all)
@@ -458,10 +459,10 @@ test("sit: the macro is made from the options page and follows your bags", funct
     ITEMS[8079] = 20
     ns.PickupMacro("sit")
     eq(CURSOR, "MK Sit", "on the cursor")
-    eq(body("MK Sit"), "#showtooltip item:8079\n/sit\n/use item:8079", "water only")
+    eq(body("MK Sit"), "/sit\n/use item:8079", "water only")
     ITEMS[8076] = 20
     Cons:Update()
-    eq(body("MK Sit"), "#showtooltip item:8079\n/sit\n/use item:8079\n/use item:8076", "food added after a bag change")
+    eq(body("MK Sit"), "/sit\n/use item:8079\n/use item:8076", "food added after a bag change")
 end)
 
 test("sit: no water at full mana, no food at full health", function()
@@ -469,11 +470,11 @@ test("sit: no water at full mana, no food at full health", function()
     local sit = Cons.MACROS[3]
     ITEMS[8079], ITEMS[8076] = 20, 20
     UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8076\n/sit\n/use item:8076", "full mana: food only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8076", "full mana: food only")
     UNITS.player.mana, UNITS.player.hp = 40, 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit\n/use item:8079", "full health: water only")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit\n/use item:8079", "full health: water only")
     UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip item:8079\n/sit", "both full: just sit (shows your water)")
+    eq(Cons.Body(sit, Cons.Sequence(sit)), "/sit", "both full: just sit (shows your water)")
 end)
 
 test("portal ring: known spells only, closes after a cast", function()

@@ -255,13 +255,13 @@ local function RowLabel(parent, row, x, y)
     return tex
 end
 
--- A table of rows by None / Solo / Group / Dungeon / Raid.
---   get(row, ctx) -> bool, set(row, ctx, on). None clears the row.
+-- A table of rows by Off / Solo / Group / Dungeon / Raid.
+--   get(row, ctx) -> bool, set(row, ctx, on). Off clears the row.
 --   row.group: rows with different groups get a small gap between them.
 -- Returns the y below the last row.
 local function ContextTable(p, rows, top, get, set)
     local NAME_X, COL_X, COL_W, ROW_H = 20, 210, 70, 28
-    local cols = { { none = true, label = "None" } }
+    local cols = { { none = true, label = "Off" } }
     for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
     for i, c in ipairs(cols) do
         local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")

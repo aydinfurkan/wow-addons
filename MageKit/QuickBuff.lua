@@ -7,10 +7,10 @@ local QB = {}
 ns.QuickBuff = QB
 
 local BUTTON_NAME = "MageKitQuickBuff"
-local HEIGHT = 36             -- fixed button height
+local HEIGHT = 36             -- button height in a group
+local SOLO_HEIGHT = 32        -- smaller when solo, under your name/health bars
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
-local COUNT_H = 22                 -- height of the All set supplies strip under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -402,9 +402,10 @@ end
 -- ---------------------------------------------------------------------------
 
 local button, lastScan, lastAction
+local SoloBar
 
-local BRONZE = { 0.72, 0.56, 0.26 }
-local GREEN = { 0.25, 0.88, 0.25 }
+local Glass = ns.Glass
+local TXT = Glass.text
 
 -- ---------------------------------------------------------------------------
 -- Anchoring under the bottom party frame
@@ -434,7 +435,32 @@ local function BottomPartyFrame()
     return best or PlayerFrame
 end
 
-local currentAnchor
+-- Your health bar on the player frame (classic and newer frames).
+SoloBar = function()
+    local pf = PlayerFrame
+    local function T(v) return type(v) == "table" and v or nil end
+    local c = pf and T(pf.PlayerFrameContent)
+    c = c and T(c.PlayerFrameContentMain)
+    local bar = T(PlayerFrameHealthBar) or (pf and T(pf.healthbar))
+        or (c and (T(c.HealthBarsContainer) or T(c.HealthBarArea)))
+    if bar and bar.GetWidth and (bar:GetWidth() or 0) > 0 then return bar end
+end
+
+-- Solo span: from your portrait's left edge to your health bar's right edge.
+-- Returns left and right in the player frame's coordinates, or nil.
+local function SoloSpan()
+    local pf = PlayerFrame
+    local bar = SoloBar()
+    if not (pf and bar and bar.GetRight and bar:GetRight()) then return end
+    local function T(v) return type(v) == "table" and v or nil end
+    local pc = T(pf.PlayerFrameContainer)
+    local portrait = T(PlayerPortrait) or T(pf.portrait) or (pc and T(pc.PlayerPortrait))
+    local left = portrait and portrait.GetLeft and portrait:GetLeft() or pf:GetLeft()
+    if not left then return end
+    return left, bar:GetRight()
+end
+
+local currentAnchor, currentX
 local function Reanchor(force)
     if not button or InCombatLockdown() then return end
     local db = ns.db
@@ -452,20 +478,47 @@ local function Reanchor(force)
         return
     end
     local frame = BottomPartyFrame()
-    if frame and (frame ~= currentAnchor or force) then
-        currentAnchor = frame
+    if not frame then return end
+    local left = frame == PlayerFrame and SoloSpan()
+    local x = OFFSET_X
+    if left and frame:GetLeft() then
+        -- Solo: start under your portrait's left edge.
+        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
+        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
+        x = math.floor((left - frame:GetLeft()) * (fs or 1) / (bs or 1) + 0.5)
+    end
+    if frame ~= currentAnchor or force or x ~= currentX then
+        currentAnchor, currentX = frame, x
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
+        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", x, OFFSET_Y)
     end
 end
 
--- Always as wide as the party frame (your player frame when solo), pinned or
--- not. Long names are cut with "..." rather than widening the box.
+-- Always as wide as the party frame, pinned or not; solo from your portrait
+-- to the end of your health bar, and a bit shorter. Long names are cut with "...".
+local function IsSolo()
+    return not ((IsInGroup and IsInGroup()) or UnitExists("party1"))
+end
+
 local function FitWidth()
     if not button or InCombatLockdown() then return end
     local frame = currentAnchor or BottomPartyFrame()
     local w = ns.db.width
-    if frame and frame.GetWidth and frame:GetWidth() then
+    local h = IsSolo() and SOLO_HEIGHT or HEIGHT
+    if button.h ~= h then
+        button.h = h
+        button:SetHeight(h)
+        QB:LayoutInner()
+        QB:SetLook(button.look)
+    end
+    local left, right
+    if frame == PlayerFrame then left, right = SoloSpan() end
+    if left then
+        -- Solo: portrait's left edge to the health bar's right edge.
+        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
+        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
+        w = (right - left) * (fs or 1) / (bs or 1)
+    elseif frame and frame.GetWidth and frame:GetWidth() then
         local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
         w = frame:GetWidth() * (fs or 1) / (bs or 1)
@@ -511,13 +564,13 @@ function QB:Refresh()
     if a and a.xp then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(false)
-        button.who:SetText("|cffffd100" .. a.spell .. "|r")
+        button.who:SetText(TXT.gold .. a.spell .. "|r")
         button.more:SetText("XP bonus: " .. a.xp.note)
     elseif a and a.conjure then
         local c = a.conjure
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(false)
-        button.who:SetText("|cffffd100" .. a.spell .. "|r")
+        button.who:SetText(TXT.gold .. a.spell .. "|r")
         if c.key == "gem" then
             button.more:SetText(c.count == 0 and "No mana gem" or (c.count .. (c.count == 1 and " gem" or " gems")))
         else
@@ -526,35 +579,28 @@ function QB:Refresh()
     elseif a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
-        local who = a.group and ("|cffffd100" .. a.spell .. "|r"
-            .. ((a.subgroup or 0) > 0 and (" |cffaaaaaa(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
-        if a.outOfRange then who = who .. " |cffff5555(far)|r" end
+        local who = a.group and (TXT.gold .. a.spell .. "|r"
+            .. ((a.subgroup or 0) > 0 and (" " .. TXT.grey .. "(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
+        if a.outOfRange then who = who .. " " .. TXT.far .. "(far)|r" end
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        -- All set: the words on the box, your supplies in a strip under it.
+        -- All set: only your supplies, inside a grey outline.
         button.who:SetText("")
         button.more:SetText("")
         QB:ShowCounts(ns.Supplies and ns.Supplies.InfoItems() or {})
     end
     button.icon:SetShown(a and true or false)
-    button.iconBorder:SetShown(a and true or false)
     button.who:SetShown(a and true or false)
     button.more:SetShown(a and true or false)
     button.counts:SetShown(not a)
-    button.allset:SetShown(not a)
+    button.allset:Hide()
     button:SetAlpha(1)
 
     -- Box under the button with the icons of what comes next.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
     QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
-    local c = a and BRONZE or GREEN
-    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
-    -- All set: a dark green background.
-    if button.SetBackdropColor then
-        if a then button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-        else button:SetBackdropColor(0.05, 0.20, 0.07, 0.9) end
-    end
+    QB:SetLook(a and "normal" or "set")
 
     Reanchor()
     FitWidth()
@@ -614,6 +660,7 @@ function QB:Create()
     button = CreateFrame("Button", BUTTON_NAME, UIParent,
         BackdropTemplateMixin and "SecureActionButtonTemplate, BackdropTemplate" or "SecureActionButtonTemplate")
     button:SetSize(db.width, HEIGHT)
+    button.h = HEIGHT
     button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
     button:SetFrameStrata("MEDIUM")
     -- Up only, and useOnKeyDown=false so newer clients do not wait for a key-down click.
@@ -626,50 +673,35 @@ function QB:Create()
     button:SetClampedToScreen(true)
     button:RegisterForDrag("LeftButton")
 
-    -- Dark panel with a bronze trim (green when all set), spell icon on the left,
-    -- what to cast on the first line and who or how many on the second.
-    if button.SetBackdrop then
-        button:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8x8",
-            edgeFile = "Interface\\Buttons\\WHITE8x8",
-            edgeSize = 1,
-        })
-        button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-        button:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
-    else
-        local bg = button:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.04, 0.04, 0.05, 0.85)
-    end
+    -- Glass: a rounded, see-through panel with a soft shadow, no outline.
+    -- All set and In combat tint it and turn the shadow into a soft glow.
+    button.panel = Glass.Panel(button)
+    button.sheen = button:CreateTexture(nil, "BORDER")      -- faint light along the top edge
+    button.sheen:SetTexture("Interface\\Buttons\\WHITE8x8")
+    button.sheen:SetPoint("TOPLEFT", Glass.RADIUS, 0)
+    button.sheen:SetPoint("TOPRIGHT", -Glass.RADIUS, 0)
+    button.sheen:SetHeight(1)
+    button.sheen:SetVertexColor(1, 1, 1, 0.14)
+    button.halo = Glass.Halo(button)
+    button.outline = Glass.Outline(button)
+    button.hover = Glass.Panel(button, "HIGHLIGHT")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button.icon = icon
-
-    local iconBorder = button:CreateTexture(nil, "BORDER")
-    iconBorder:SetColorTexture(0.72, 0.56, 0.26, 1)
-    iconBorder:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)
-    iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
-    button.iconBorder = iconBorder
+    Glass.RoundIcon(button, icon)
 
     -- All set: the words in the middle of the box...
     local allset = button:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     allset:SetPoint("CENTER")
     allset:SetText("All set")
-    allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    allset:SetTextColor(TXT.set[1], TXT.set[2], TXT.set[3])
     allset:Hide()
     button.allset = allset
 
-    -- ...and a strip under it, Gem | Water | Food, each part a button (see ShowCounts).
+    -- All set shows Gem | Water | Food in the box, each part a button (see ShowCounts).
     local counts = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    counts:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
-    counts:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
-    counts:SetHeight(COUNT_H)
-    if counts.SetBackdrop then
-        counts:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-        counts:SetBackdropColor(0.05, 0.20, 0.07, 0.9)
-        counts:SetBackdropBorderColor(GREEN[1], GREEN[2], GREEN[3], 1)
-    end
+    counts:SetAllPoints(button)
     counts:Hide()
     counts.slots = {}
     button.counts = counts
@@ -682,38 +714,31 @@ function QB:Create()
     local more = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     more:SetJustifyH("LEFT")
     more:SetWordWrap(false)
-    more:SetTextColor(0.85, 0.85, 0.85)
+    more:SetTextColor(TXT.sub[1], TXT.sub[2], TXT.sub[3])
     button.more = more
 
     -- Small box under the button: how many more things are waiting.
     local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
-    queue:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+    queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, 0)
+    queue:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, 0)
     queue:SetHeight(QUEUE_ICON + 4)
-    if queue.SetBackdrop then
-        queue:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-        queue:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-        queue:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
-    end
+    queue.panel = Glass.Panel(queue)
+    queue.panel:SetRound(false, true)
+    queue.panel:SetColors(Glass.colors.under, nil, QUEUE_ICON + 4)
+    queue.line = queue:CreateTexture(nil, "BORDER")        -- thin line where it joins the box
+    queue.line:SetTexture("Interface\\Buttons\\WHITE8x8")
+    queue.line:SetPoint("TOPLEFT")
+    queue.line:SetPoint("TOPRIGHT")
+    queue.line:SetHeight(1)
+    queue.line:SetVertexColor(1, 1, 1, 0.08)
     queue.text = queue:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    queue.text:SetTextColor(0.75, 0.75, 0.75)
+    queue.text:SetTextColor(TXT.queue[1], TXT.queue[2], TXT.queue[3])
     queue.icons = {}
     queue:Hide()
     button.queue = queue
 
-    local hl = button:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", 1, -1)
-    hl:SetPoint("BOTTOMRIGHT", -1, 1)
-    hl:SetColorTexture(1, 0.82, 0.4, 0.12)
-
-    local combat = button:CreateTexture(nil, "OVERLAY")
-    combat:SetPoint("TOPLEFT", 1, -1)
-    combat:SetPoint("BOTTOMRIGHT", -1, 1)
-    combat:SetColorTexture(0.6, 0, 0, 0.15)
-    combat:Hide()
-    button.combat = combat
-
     QB:LayoutInner()
+    QB:SetLook("normal")
 
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.
@@ -753,7 +778,7 @@ function QB:ShowQueue(list, extra)
     local q = button.queue
     q.list = list
     for _, ic in ipairs(q.icons) do ic:Hide(); ic.count:Hide() end
-    if #list == 0 or (extra or 0) <= 0 then q:Hide() return end
+    if #list == 0 or (extra or 0) <= 0 then q:Hide() QB:FitHalo() return end
     q.text:SetText("+" .. extra .. " more")
     local width = button:GetWidth() or 100
     local textW = (q.text:GetStringWidth() or 40) + 6
@@ -765,21 +790,23 @@ function QB:ShowQueue(list, extra)
             ic = q:CreateTexture(nil, "ARTWORK")
             ic:SetSize(QUEUE_ICON, QUEUE_ICON)
             ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            Glass.RoundIcon(q, ic)
             ic.count = q:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
             ic.count:SetPoint("BOTTOMRIGHT", ic, "BOTTOMRIGHT", 1, -1)
             q.icons[i] = ic
         end
         ic:ClearAllPoints()
-        ic:SetPoint("LEFT", q, "LEFT", 2 + (i - 1) * (QUEUE_ICON + 2), 0)
+        ic:SetPoint("LEFT", q, "LEFT", 3 + (i - 1) * (QUEUE_ICON + 2), 0)
         ic:SetTexture(list[i].icon or 134400)
         ic:Show()
         ic.count:SetText(list[i].count > 1 and list[i].count or "")
         ic.count:Show()
     end
     q.text:ClearAllPoints()
-    q.text:SetPoint("LEFT", q, "LEFT", 4 + shown * (QUEUE_ICON + 2), 0)
+    q.text:SetPoint("LEFT", q, "LEFT", 5 + shown * (QUEUE_ICON + 2), 0)
     q.text:Show()
     q:Show()
+    QB:FitHalo()
 end
 
 -- In combat the game freezes the button, so it keeps casting what it had ready
@@ -796,16 +823,18 @@ local function NewSlot(counts)
     slot:RegisterForDrag("LeftButton")
     slot.icon = slot:CreateTexture(nil, "ARTWORK")
     slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    Glass.RoundIcon(slot, slot.icon)
     slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 3, 0)
     local hl = slot:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.08)
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    slot.hl = hl
     slot.divider = slot:CreateTexture(nil, "OVERLAY")
     slot.divider:SetPoint("TOPLEFT", 0, -3)
     slot.divider:SetPoint("BOTTOMLEFT", 0, 3)
     slot.divider:SetWidth(1)
-    slot.divider:SetColorTexture(GREEN[1], GREEN[2], GREEN[3], 0.5)
+    slot.divider:SetColorTexture(1, 1, 1, 0.07)
     -- Right-click, Shift+drag and the tooltip work like on the rest of the box.
     slot:SetScript("PostClick", function(_, mouseButton)
         if mouseButton == "RightButton" then ns.Options:Open() return end
@@ -823,7 +852,7 @@ function QB:ShowCounts(items)
     local counts = button.counts
     local width = button:GetWidth() or 100
     local slotW = width / math.max(#items, 1)
-    local size = COUNT_H - 6
+    local size = math.min(button.h or HEIGHT, HEIGHT) - 12
     for i, it in ipairs(items) do
         local slot = counts.slots[i]
         if not slot then
@@ -837,14 +866,17 @@ function QB:ShowCounts(items)
         slot.divider:SetShown(i > 1)
         slot.icon:SetSize(size, size)
         slot.text:SetText(tostring(it.count))
-        if it.low then slot.text:SetTextColor(1, 0.33, 0.33) else slot.text:SetTextColor(1, 1, 1) end
+        if it.low then slot.text:SetTextColor(TXT.low[1], TXT.low[2], TXT.low[3]) else slot.text:SetTextColor(TXT.main[1], TXT.main[2], TXT.main[3]) end
         -- Icon and number centered together in the part.
         local pair = size + 3 + (slot.text:GetStringWidth() or 0)
         slot.icon:ClearAllPoints()
         slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
         slot.icon:SetTexture(it.icon)
-        slot:SetAttribute("type", it.spell and "spell" or nil)
-        slot:SetAttribute("spell", it.spell)
+        -- Water and food conjure on click; the gem only shows its count.
+        local spell = it.key ~= "gem" and it.spell or nil
+        slot:SetAttribute("type", spell and "spell" or nil)
+        slot:SetAttribute("spell", spell)
+        slot.hl:SetShown(spell and true or false)
         slot.key = it.key
         slot:Show()
     end
@@ -858,10 +890,9 @@ end
 -- button can still be changed.
 function QB:SetCombat(inCombat)
     if not button then return end
-    button.combat:SetShown(inCombat and lastAction and true or false)
     if not inCombat then
         button.allset:SetText("All set")
-        button.allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+        button.allset:SetTextColor(TXT.set[1], TXT.set[2], TXT.set[3])
         return   -- Refresh after combat sets everything up again
     end
     if not lastAction then return end
@@ -870,35 +901,69 @@ function QB:SetCombat(inCombat)
         button.queue:Hide()
     end
     button.icon:Hide()
-    button.iconBorder:Hide()
     button.who:Hide()
     button.more:Hide()
     button.allset:SetText("In combat")
-    button.allset:SetTextColor(1, 0.45, 0.4)
+    button.allset:SetTextColor(TXT.combat[1], TXT.combat[2], TXT.combat[3])
     button.allset:Show()
-    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(0.6, 0.15, 0.12, 1) end
+    QB:SetLook("combat")
+end
+
+-- Glass look: "normal" (something to do), "set" (All set) or "combat".
+-- Normal sits on a soft shadow, In combat glows red. All set has no fill at
+-- all, only a thin grey outline around the counts.
+function QB:SetLook(look)
+    look = look or "normal"
+    local col = Glass.colors
+    local set = look == "set"
+    local c = set and col.clear or col[look] or col.normal
+    local bh = button.h or HEIGHT
+    button.panel:SetColors(c[1], c[2], bh)
+    local h = col.hover
+    button.hover:SetColors({ h[1][1], h[1][2], h[1][3], 0.35 }, { h[2][1], h[2][2], h[2][3], 0.35 }, bh)
+    local g = look == "combat" and col.glowCombat or col.shadow
+    button.halo:SetColor(g[1], g[2], g[3], g[4])
+    button.halo:SetShown(not set)
+    button.sheen:SetShown(not set)
+    local o = col.outlineSet
+    button.outline:SetColor(o[1], o[2], o[3], o[4])
+    button.outline:SetShown(set)
+    button.look = look
+    QB:FitHalo()
+end
+
+-- The box joins the row under it (waiting icons or supplies) into one panel:
+-- square corners where they meet, and the shadow / glow goes round both.
+function QB:FitHalo()
+    if not button then return end
+    local below = button.queue:IsShown() and button.queue or nil
+    button.panel:SetRound(true, not below)
+    if InCombatLockdown() then return end
+    button.halo:ClearAllPoints()
+    button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
+    button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
 end
 
 -- Icon and text positions follow the button height.
 function QB:LayoutInner()
-    local h = HEIGHT
-    local pad = 3
+    local h = button.h or HEIGHT
+    local pad = h < HEIGHT and 3 or 4
     local iconSize = h - pad * 2
     button.icon:ClearAllPoints()
     button.icon:SetPoint("LEFT", pad, 0)
     button.icon:SetSize(iconSize, iconSize)
     button.who:ClearAllPoints()
-    button.who:SetPoint("TOPLEFT", button.icon, "TOPRIGHT", 5, -1)
+    button.who:SetPoint("TOPLEFT", button.icon, "TOPRIGHT", 6, -1)
     button.who:SetPoint("RIGHT", -4, 0)
     button.more:ClearAllPoints()
-    button.more:SetPoint("BOTTOMLEFT", button.icon, "BOTTOMRIGHT", 5, 1)
+    button.more:SetPoint("BOTTOMLEFT", button.icon, "BOTTOMRIGHT", 6, 1)
     button.more:SetPoint("RIGHT", -4, 0)
 end
 
 function QB:ApplyLayout()
     if not button or InCombatLockdown() then return end
     local db = ns.db
-    button:SetHeight(HEIGHT)
+    button.h = nil   -- FitWidth sets the height for solo / group
     self:LayoutInner()
     Reanchor(true)
     self:Refresh()

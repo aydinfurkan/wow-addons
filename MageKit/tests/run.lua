@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -637,8 +637,8 @@ test("supplies: all set shows water, food and gem counts", function()
     eq(#items, 3, "gem, water, food")
     eq(items[1].count, 2, "gems") eq(items[2].count, 40, "water")
     eq(button.counts.slots[2].text._text, "40", "water slot")
-    -- each part conjures its own supply when clicked
-    eq(button.counts.slots[1]._attr.spell, "Conjure Mana Ruby", "gem part")
+    -- water and food conjure when clicked; the gem only shows its count
+    eq(button.counts.slots[1]._attr.spell, nil, "gem part: no click")
     eq(button.counts.slots[2]._attr.spell, "Conjure Water", "water part")
     eq(button.counts.slots[3]._attr.spell, "Conjure Food", "food part")
     local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
@@ -656,7 +656,7 @@ test("polished box: the box shows icons of what comes after this click", functio
     eq(button.queue.text._text, "+2 more", "text after the icons")
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.who._text, "|cffffd100Conjure Water|r", "water next")
+    eq(button.who._text, "|cfff2d27aConjure Water|r", "water next")
     eq(#button.queue.list, 1, "food after it")
     eq(button.queue.icons[2]._shown, false, "second icon hidden again")
     ITEMS[8079] = 40
@@ -665,15 +665,62 @@ test("polished box: the box shows icons of what comes after this click", functio
     button.GetWidth = nil
 end)
 
-test("polished box: all set is green with no box", function()
+test("all set: only the counts, in a grey outline, no text", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
     eq(button.who._text, "", "no spell text")
     eq(button.icon._shown, false, "no icon")
-    eq(button.allset._shown, true, "All set on the box")
-    eq(button.counts._shown, true, "counts in the strip under it")
+    eq(button.allset._shown, false, "no All set text")
+    eq(button.counts._shown, true, "counts in the box")
+    eq(button.outline.shown, true, "grey outline")
+    eq(button.halo._shown, false, "no glow or fill behind it")
+    for _, slot in ipairs(button.counts.slots) do
+        if slot._shown and slot.key == "gem" then eq(slot._attr.type, nil, "gem count is not clickable") end
+        if slot._shown and slot.key == "water" then eq(slot._attr.type, "spell", "water still conjures") end
+    end
     eq(button.queue._shown, false, "no box")
+end)
+
+test("glass: the look follows the state, and the box joins the row under it", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.look, "set", "All set: grey outline")
+    eq(button.panel.corners.BOTTOMLEFT.round, true, "counts sit inside the box: round all round")
+    reset()
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    act()
+    eq(button.look, "normal", "something to do: soft shadow")
+    eq(button.outline.shown, false, "no outline")
+    eq(button.halo._shown, true, "shadow back")
+    eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(button.look, "combat", "In combat glows red")
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+    QB:Refresh()
+    eq(button.look, "normal", "back after combat")
+end)
+
+test("solo: smaller box, from your portrait to the end of your health bar", function()
+    reset()
+    UNITS.player.auras = { ARMOR }
+    PlayerFrameHealthBar = CreateFrame("StatusBar")
+    PlayerFrameHealthBar.GetWidth = function() return 120 end
+    PlayerFrameHealthBar.GetRight = function() return 230 end
+    PlayerPortrait = CreateFrame("Frame")
+    PlayerPortrait.GetLeft = function() return 50 end
+    local w
+    button.SetWidth = function(_, v) w = v end
+    act()
+    eq(button.h, 32, "shorter solo")
+    eq(w, 180, "portrait left to health bar right")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    act()
+    eq(button.h, 36, "full height in a group")
+    PlayerFrameHealthBar, PlayerPortrait = nil, nil
+    button.SetWidth = nil
 end)
 
 test("polished box: buff line 2 names the spell, not the count", function()

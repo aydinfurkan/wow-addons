@@ -345,7 +345,8 @@ local function FitWidth()
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
         base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
     end
-    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0)
+    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0,
+        (button.counts:GetStringWidth() or 0) - HEIGHT)
     local need = HEIGHT + 4 + text + 6
     button:SetWidth(math.max(base, need))
 end
@@ -409,11 +410,16 @@ function QB:Refresh()
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        button.icon:SetTexture("Interface\\Icons\\Spell_Holy_MagicalSentry")
-        button.icon:SetDesaturated(true)
-        button.who:SetText("|cff40e040All set|r")
-        button.more:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
+        -- All set: no icon, no words, just your supplies (icon + count) in the middle.
+        button.who:SetText("")
+        button.more:SetText("")
+        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
     end
+    button.icon:SetShown(a and true or false)
+    button.iconBorder:SetShown(a and true or false)
+    button.who:SetShown(a and true or false)
+    button.more:SetShown(a and true or false)
+    button.counts:SetShown(not a)
     button:SetAlpha(1)
 
     -- Box under the button with the icons of what comes next, and the progress
@@ -521,6 +527,13 @@ function QB:Create()
     iconBorder:SetColorTexture(0.72, 0.56, 0.26, 1)
     iconBorder:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
+    button.iconBorder = iconBorder
+
+    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    counts:SetPoint("CENTER")
+    counts:SetWordWrap(false)
+    counts:Hide()
+    button.counts = counts
 
     local who = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     who:SetJustifyH("LEFT")

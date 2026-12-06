@@ -612,7 +612,7 @@ test("supplies: unknown conjure spells never come up", function()
     UNITS.player.auras = { ARMOR, 10157 }
     local attr = act()
     eq(attr.type, nil, "type")
-    eq(button.more._text, "", "no counts for a mage who can't conjure")
+    eq(button.counts._text, "", "no counts for a mage who can't conjure")
 end)
 
 test("supplies: all set shows water, food and gem counts", function()
@@ -620,7 +620,8 @@ test("supplies: all set shows water, food and gem counts", function()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
     local who, more = button.who._text, button.more._text
-    assert(who:find("All set"), who)
+    eq(who, "", "no words when all set")
+    more = button.counts._text
     assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
 end)
 
@@ -648,7 +649,9 @@ test("polished box: all set is green with no box", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.who._text, "|cff40e040All set|r", "green")
+    eq(button.who._text, "", "no text")
+    eq(button.icon._shown, false, "no icon")
+    eq(button.counts._shown, true, "only the counts")
     eq(button.queue._shown, false, "no box")
 end)
 

@@ -222,7 +222,7 @@ local function Build()
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
 
     p:SetScript("OnShow", RefreshAll)
     return p
@@ -240,7 +240,9 @@ local function RowLabel(parent, row, x, y)
     b:SetPoint("TOPLEFT", x, y)
     b:EnableMouse(true)
     local name, icon
-    if row.item then
+    if row.icon then
+        icon = row.icon
+    elseif row.item then
         icon = ns.Supplies.ItemIcon(row.item)
     else
         name, icon = Util.SpellNameIcon(row.spell)
@@ -255,7 +257,10 @@ local function RowLabel(parent, row, x, y)
     fs:SetText(name or row.label)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
+        if row.desc then
+            GameTooltip:AddLine(row.label)
+            GameTooltip:AddLine(row.desc, 1, 1, 1, true)
+        elseif row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
         elseif not row.item and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
         else GameTooltip:AddLine(name or row.label) end
         GameTooltip:Show()
@@ -414,23 +419,60 @@ local function BuildSupplies()
     return p
 end
 
-local buffsPanel, suppliesPanel
+-- ---------------------------------------------------------------------------
+-- XP bonus page: which XP buffs Quick Buff reminds you of while you level
+-- ---------------------------------------------------------------------------
+
+local function BuildXP()
+    local p = CreateFrame("Frame")
+    p.name = "XP bonus"
+    p.parent = "MageKit"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("MageKit XP bonus")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetWidth(600)
+    sub:SetJustifyH("LEFT")
+    sub:SetText("While you level, once your buffs and supplies are done, Quick Buff eats cooked food for Well Fed (+5% kill XP), uses your Cozy Sleeping Bag, and at a campfire places your Camp Tent for rested XP. Hover the button to see which are up.")
+
+    local rows = {}
+    for _, r in ipairs(ns.XP.ROWS) do
+        rows[#rows + 1] = { key = r.key, label = r.label, icon = r.icon, desc = r.desc }
+    end
+    ContextTable(p, rows, -84,
+        function(row, ctx) return ns.XP.Wanted(row.key, ctx) end,
+        function(row, ctx, on)
+            db().xpWhen[row.key] = db().xpWhen[row.key] or {}
+            db().xpWhen[row.key][ctx] = on or nil
+        end)
+
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+local buffsPanel, suppliesPanel, xpPanel
 
 function Options:Init()
     panel = Build()
     buffsPanel = BuildBuffs()
     suppliesPanel = BuildSupplies()
+    xpPanel = BuildXP()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
             Settings.RegisterCanvasLayoutSubcategory(category, suppliesPanel, "Supplies")
+            Settings.RegisterCanvasLayoutSubcategory(category, xpPanel, "XP bonus")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
         InterfaceOptions_AddCategory(buffsPanel)
         InterfaceOptions_AddCategory(suppliesPanel)
+        InterfaceOptions_AddCategory(xpPanel)
     end
 end
 

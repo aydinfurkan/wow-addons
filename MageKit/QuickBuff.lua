@@ -206,6 +206,14 @@ function QB:PickAction(scan)
             return { spell = c.spell, icon = c.icon, unit = "player", conjure = c.supply, waiting = waiting or 0 }, waiting
         end
     end
+    -- Then, while you level, the XP bonuses: cooked food, sleeping bag, camp tent.
+    if (not a or a.outOfRange) and ns.XP then
+        local x = ns.XP.Next()
+        if x then
+            return { item = x.item, icon = x.icon, spell = x.verb .. " " .. (x.name or "item"), xp = x,
+                     unit = "player", waiting = waiting or 0 }, waiting
+        end
+    end
     return a, waiting
 end
 
@@ -269,12 +277,19 @@ end
 
 local function SetCast(action)
     if InCombatLockdown() then return end
-    if action and not action.outOfRange then
+    if action and action.item then
+        button:SetAttribute("type", "item")
+        button:SetAttribute("item", "item:" .. action.item)
+        button:SetAttribute("spell", nil)
+        button:SetAttribute("unit", nil)
+    elseif action and not action.outOfRange then
         button:SetAttribute("type", "spell")
+        button:SetAttribute("item", nil)
         button:SetAttribute("spell", action.spell)
         button:SetAttribute("unit", action.unit)
     else
         button:SetAttribute("type", nil)
+        button:SetAttribute("item", nil)
         button:SetAttribute("spell", nil)
         button:SetAttribute("unit", nil)
     end
@@ -296,7 +311,12 @@ function QB:Refresh()
     SetCast(a)
     Reanchor()
 
-    if a and a.conjure then
+    if a and a.xp then
+        button.icon:SetTexture(a.icon or 134400)
+        button.icon:SetDesaturated(false)
+        button.who:SetText("|cffffd100" .. a.spell .. "|r")
+        button.more:SetText("XP bonus: " .. a.xp.note)
+    elseif a and a.conjure then
         local c = a.conjure
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(false)
@@ -337,7 +357,7 @@ function QB.ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("MageKit Quick Buff")
     local a = lastAction
-    if a and a.conjure then
+    if a and (a.conjure or a.xp) then
         local verb = InCombatLockdown() and "After combat: " or "Click: "
         GameTooltip:AddLine(verb .. a.spell, 1, 1, 1)
     elseif a then
@@ -348,7 +368,7 @@ function QB.ShowTooltip(self)
     else
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
     end
-    if a and a.conjure and (a.waiting or 0) == 0 then
+    if a and (a.conjure or a.xp) and (a.waiting or 0) == 0 then
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
     end
     for _, e in ipairs(lastScan or {}) do
@@ -364,6 +384,7 @@ function QB.ShowTooltip(self)
         end
     end
     if ns.Supplies then ns.Supplies.AddTooltip(GameTooltip) end
+    if ns.XP then ns.XP.AddTooltip(GameTooltip) end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then

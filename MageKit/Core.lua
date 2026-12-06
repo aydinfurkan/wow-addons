@@ -47,6 +47,7 @@ function ns.ResetSettings()
     ApplyDefaults(db, DEFAULTS)
     ns.MigrateWhen(db)
     ns.Supplies.MigrateGems(db)
+    ns.XP.Migrate(db)
 end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
@@ -80,6 +81,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.suppliesVersion = 1
         end
         ns.Supplies.MigrateGems(MageKitDB)
+        ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")
@@ -99,7 +101,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_DATA_LOAD_RESULT",
-            "PLAYER_LEVEL_UP",
+            "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION",
         }) do
             pcall(self.RegisterEvent, self, e)
         end
@@ -130,7 +132,7 @@ ns.MACRO_LIST = {
       icon = function() return ns.Consumables:Icon("health") end },
     { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
       icon = function() return ns.Consumables:Icon("mana") end },
-    { key = "sit", name = "MK Sit", desc = "Sits down and eats and drinks your best food and water in one click, conjured first.",
+    { key = "sit", name = "MK Sit", desc = "Sits down and eats and drinks your best food and water in one click, conjured first. Skips water at full mana and food at full health.",
       icon = function() return ns.Consumables:Icon("sit") end },
 }
 
@@ -201,6 +203,7 @@ local function Help()
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health, MK Mana and MK Sit macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
@@ -265,6 +268,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
+    elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "keep" and arg then
         local key, n = strsplit(" ", arg)
         local max = ns.Supplies.MAX_KEEP[key or ""]

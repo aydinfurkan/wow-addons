@@ -66,16 +66,21 @@ end
 -- Returns false when some auras could not be read (Forever hides aura data in combat),
 -- so callers can treat the unit as "unknown" instead of "missing everything".
 function Util.ForEachBuff(unit, fn)
+    return Util.ForEachAura(unit, "HELPFUL", fn)
+end
+
+-- The same for any filter ("HARMFUL" for debuffs).
+function Util.ForEachAura(unit, filter, fn)
     local complete = true
     local ok = pcall(function()
         for i = 1, 40 do
             local name, spellId, expires
             if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-                local a = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
+                local a = C_UnitAuras.GetAuraDataByIndex(unit, i, filter)
                 if not a then return end
                 name, spellId, expires = a.name, a.spellId, a.expirationTime
             elseif UnitAura then
-                local n, _, _, _, _, e, _, _, _, id = UnitAura(unit, i, "HELPFUL")
+                local n, _, _, _, _, e, _, _, _, id = UnitAura(unit, i, filter)
                 if not n then return end
                 name, spellId, expires = n, id, e
             else

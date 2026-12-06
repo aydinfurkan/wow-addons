@@ -439,11 +439,10 @@ local function Reanchor(force)
     local db = ns.db
     if db.anchor ~= "party" then
         if currentAnchor or force then
-            -- Unpinning keeps the button where it is and as wide as it is.
+            -- Unpinning keeps the button where it is.
             if currentAnchor then
                 local x, y = button:GetLeft(), button:GetTop()
                 if x and y then db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end
-                db.customWidth = db.customWidth or button:GetWidth()
             end
             currentAnchor = nil
             button:ClearAllPoints()
@@ -459,26 +458,18 @@ local function Reanchor(force)
     end
 end
 
--- The width you set with Shift + the right edge, if any. Otherwise at least as
--- wide as the party frame above it (or the default width when it is free), and
--- wider when the text needs it, so spell names are never cut off.
+-- Always as wide as the party frame (your player frame when solo), pinned or
+-- not. Long names are cut with "..." rather than widening the box.
 local function FitWidth()
     if not button or InCombatLockdown() then return end
-    local db = ns.db
-    if db.customWidth then
-        button:SetWidth(db.customWidth)
-        return
-    end
-    local base = db.width
-    if db.anchor == "party" and currentAnchor then
-        local fs = currentAnchor.GetEffectiveScale and currentAnchor:GetEffectiveScale() or 1
+    local frame = currentAnchor or BottomPartyFrame()
+    local w = ns.db.width
+    if frame and frame.GetWidth and frame:GetWidth() then
+        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
+        w = frame:GetWidth() * (fs or 1) / (bs or 1)
     end
-    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0,
-        (button.counts:GetStringWidth() or 0) - HEIGHT)
-    local need = HEIGHT + 4 + text + 6
-    button:SetWidth(math.max(base, need))
+    button:SetWidth(w)
 end
 
 local function SetCast(action)
@@ -606,7 +597,7 @@ function QB.ShowTooltip(self)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
     end
-    GameTooltip:AddLine("Shift+drag: move. Shift + right edge: width.", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine("Shift+drag: move.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
@@ -699,51 +690,6 @@ function QB:Create()
     button.combat = combat
 
     QB:LayoutInner()
-
-    -- Width: hold Shift and a handle shows on the right edge; drag it.
-    local grip = CreateFrame("Frame", nil, button)
-    grip:SetPoint("TOPRIGHT", 0, 0)
-    grip:SetPoint("BOTTOMRIGHT", 0, 0)
-    grip:SetWidth(8)
-    grip:SetFrameLevel((button:GetFrameLevel() or 1) + 5)
-    grip:EnableMouse(true)
-    local gtex = grip:CreateTexture(nil, "OVERLAY")
-    gtex:SetPoint("TOPRIGHT", -1, -1)
-    gtex:SetPoint("BOTTOMRIGHT", -1, 1)
-    gtex:SetWidth(3)
-    gtex:SetColorTexture(1, 0.82, 0.2, 0.9)
-    grip:Hide()
-    button.grip = grip
-    local function CursorX()
-        local x = GetCursorPosition and GetCursorPosition() or 0
-        return x / (button:GetEffectiveScale() or 1)
-    end
-    function QB.UpdateGrip()
-        if grip.sizing then return end
-        grip:SetShown(button:IsShown() and not InCombatLockdown() and IsShiftKeyDown and IsShiftKeyDown() or false)
-    end
-    grip:SetScript("OnMouseDown", function(self)
-        if InCombatLockdown() then return end
-        self.sizing, self.startX, self.startW = true, CursorX(), button:GetWidth()
-        self:SetScript("OnUpdate", function()
-            if InCombatLockdown() then return end
-            local w = math.max(80, math.min(500, self.startW + CursorX() - self.startX))
-            button:SetWidth(w)
-        end)
-    end)
-    grip:SetScript("OnMouseUp", function(self)
-        if not self.sizing then return end
-        self:SetScript("OnUpdate", nil)
-        self.sizing = nil
-        ns.db.customWidth = math.floor(button:GetWidth() + 0.5)
-        QB.UpdateGrip()
-    end)
-    grip:SetScript("OnEnter", function() QB.ShowTooltip(button) end)
-    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local watcher = CreateFrame("Frame")
-    watcher:RegisterEvent("MODIFIER_STATE_CHANGED")
-    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
-    watcher:SetScript("OnEvent", function() QB.UpdateGrip() end)
 
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.

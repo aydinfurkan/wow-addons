@@ -8,7 +8,7 @@ _G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
 
 local DEFAULTS = {
     shown = true,
-    width = 130,            -- smallest button width when not pinned (pinned: the party frame width); grows to fit the text
+    width = 130,            -- button width when no party or player frame can be found
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
     expireMinutes = 5,      -- a buff with less time than this counts as missing
@@ -72,6 +72,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.layoutVersion = 1
         end
         MageKitDB.size, MageKitDB.anchorX, MageKitDB.anchorY = nil, nil, nil  -- 0.10.0: fixed size and offset
+        MageKitDB.customWidth = nil  -- 0.11.0: always as wide as the party frame
         MageKitDB.locked = nil                                                 -- 0.10.0: Shift+drag always moves
         if (MageKitDB.suppliesVersion or 0) < 1 then
             MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)

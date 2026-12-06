@@ -534,7 +534,7 @@ function QB:Refresh()
         -- All set: no icon, no words, just your supplies (icon + count) in the middle.
         button.who:SetText("")
         button.more:SetText("")
-        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
+        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine(24) or "")
     end
     button.icon:SetShown(a and true or false)
     button.iconBorder:SetShown(a and true or false)
@@ -548,6 +548,11 @@ function QB:Refresh()
     QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
     local c = a and BRONZE or GREEN
     if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
+    -- All set: a dark green background.
+    if button.SetBackdropColor then
+        if a then button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+        else button:SetBackdropColor(0.05, 0.20, 0.07, 0.9) end
+    end
 
     Reanchor()
     FitWidth()
@@ -644,7 +649,7 @@ function QB:Create()
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
     button.iconBorder = iconBorder
 
-    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     counts:SetPoint("CENTER")
     counts:SetWordWrap(false)
     counts:Hide()

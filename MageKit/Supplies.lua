@@ -154,16 +154,17 @@ function S.Reagents()
 end
 
 -- One line for the button when everything is set: icon and count of each supply.
-function S.InfoLine()
+-- iconSize: pixel size of the icons (default: the text height).
+function S.InfoLine(iconSize)
     local parts = {}
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then
             local low = r.missing or (r.keep > 0 and r.count < r.keep and r.key ~= "gem")
             local color = low and "|cffff5555" or "|cffffffff"
-            parts[#parts + 1] = "|T" .. (r.icon or 134400) .. ":0|t" .. color .. r.count .. "|r"
+            parts[#parts + 1] = "|T" .. (r.icon or 134400) .. ":" .. (iconSize or 0) .. "|t " .. color .. r.count .. "|r"
         end
     end
-    return table.concat(parts, "  ")
+    return table.concat(parts, "    ")
 end
 
 -- Tooltip lines: "Water 34 / 20" and so on, red when below.

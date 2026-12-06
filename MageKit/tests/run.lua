@@ -630,7 +630,9 @@ test("supplies: all set shows water, food and gem counts", function()
     local who, more = button.who._text, button.more._text
     eq(who, "", "no words when all set")
     more = button.counts._text
-    assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
+    assert(more:find("40") and more:find(":24|t |cffffffff2|r", 1, true), more)
+    local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
+    if r then assert(g > r and g > b, "green background") end
 end)
 
 test("polished box: the box shows icons of what comes after this click", function()

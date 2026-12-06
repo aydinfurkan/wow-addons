@@ -17,11 +17,11 @@ Range.DEFAULTS = {
     style = "text",       -- "text" or "ring"
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
-    arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
+    arcPoint = { "TOP", "UIParent", "CENTER", 0, -75 },    -- half ring under your feet
     novaCount = false,    -- close range counts, each on its own (from enemy nameplates):
     aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
     coneCount = false,
-    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -152 },
+    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -140 },
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
     -- refilled row by row); Range.Bands() makes it.

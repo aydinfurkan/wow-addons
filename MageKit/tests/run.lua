@@ -1283,6 +1283,19 @@ test("range page: each row names the spell it ends at; switches grey out when of
     ns.db.range.enabled = true
     page._scripts.OnHide(page)
 end)
+test("range: split any row in two, with a color of its own", function()
+    enemyAt(15)
+    Range.ResetBands()
+    -- 8-30 can split at 20 or 28: the middle one it can (28 would be ceil(2/2)=1 -> 20).
+    eq(Range.SplitBand(2), 2)
+    local b = Range.Bands()
+    eq(#b, 5) eq(b[2].to, 20) eq(b[3].to, 30, "old row keeps its end")
+    eq(b[2].color[1] ~= b[3].color[1] or b[2].color[2] ~= b[3].color[2], true, "own color")
+    eq(Range.SplitBand(1), nil, "0-8: nothing the game can tell inside")
+    eq(Range.SplitBand(5), nil, "35+: nothing beyond Fireball")
+    eq(Range.SplitBand(3), 3) eq(Range.Bands()[3].to, 28)
+    Range.ResetBands()
+end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 
 test("options button on a non-mage: a message, no error", function()

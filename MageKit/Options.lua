@@ -860,7 +860,7 @@ local function BuildRange()
         return ""
     end
 
-    local MAX_ROWS, ROW, TOP = 8, 26, -128
+    local MAX_ROWS, ROW, TOP = Range.MAX_BANDS, 26, -128
     local cols = { { "Yards", 4 }, { "Color", 148 }, { "Up to", 182 } }
     for _, c in ipairs(cols) do
         local fs = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -871,7 +871,7 @@ local function BuildRange()
     for i = 1, MAX_ROWS do
         local y = TOP - (i - 1) * ROW
         local row = CreateFrame("Frame", nil, p)
-        row:SetSize(290, ROW)
+        row:SetSize(300, ROW)
         row:SetPoint("TOPLEFT", R, y)
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
@@ -919,12 +919,23 @@ local function BuildRange()
         Tip(row.swatch, "Color", "Click to pick the color for this distance.")
         row.means = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row.means:SetPoint("LEFT", 182, 0)
-        row.means:SetWidth(84)
+        row.means:SetWidth(74)
         row.means:SetJustifyH("LEFT")
         row.means:SetWordWrap(false)
+        row.split = CreateFrame("Button", nil, row)
+        row.split:SetSize(18, 18)
+        row.split:SetPoint("LEFT", 258, 0)
+        row.split:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
+        row.split:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
+        row.split:SetDisabledTexture("Interface\\Buttons\\UI-PlusButton-Disabled")
+        row.split:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+        row.split:SetScript("OnClick", function()
+            if Range.SplitBand(i) then Changed() end
+        end)
+        Tip(row.split, "Split", "Adds a distance inside this row, so it gets two colors. Move where it ends with the arrows.")
         row.del = CreateFrame("Button", nil, row, "UIPanelCloseButton")
         row.del:SetSize(22, 22)
-        row.del:SetPoint("LEFT", 266, 0)
+        row.del:SetPoint("LEFT", 278, 0)
         row.del:SetScript("OnClick", function()
             table.remove(Range.Bands(), i)
             Changed()
@@ -933,32 +944,12 @@ local function BuildRange()
         rows[i] = row
     end
     p.rows = rows
-    local add = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    add:SetSize(120, 22)
-    add:SetText("Add a distance")
-    Tip(add, "Add a distance", "Splits the far end into one more color.")
-    local function newEdge()
-        local bands = Range.Bands()
-        local last = bands[#bands - 1] and bands[#bands - 1].to or 0
-        for _, e in ipairs(Range.Edges()) do
-            if e.yards > last then return e.yards end
-        end
-    end
-    add:SetScript("OnClick", function()
-        local v = newEdge()
-        if not v then return end
-        local bands = Range.Bands()
-        local c = bands[#bands].color
-        table.insert(bands, #bands, { to = v, color = { c[1], c[2], c[3] } })
-        Changed()
-    end)
     local resetBands = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     resetBands:SetSize(120, 22)
-    resetBands:SetPoint("LEFT", add, "RIGHT", 8, 0)
     resetBands:SetText("Reset colors")
     Tip(resetBands, "Reset colors", "Back to blue up to 8 yd, green to 30, red to 35, grey beyond.")
     resetBands:SetScript("OnClick", function() Range.ResetBands() Changed() end)
-    local hint = Small("The game only tells addons whether a spell reaches, so a row can only end at 8, 28 or one of your spells' ranges.", R, 0, 280)
+    local hint = Small("+ splits a row in two, the arrows move where it ends, x joins it with the next. A row can only end at 8, 28 or one of your spells' ranges: the game tells addons no other distances.", R, 0, 290)
 
     OnRefresh(function()
         local bands = Range.Bands()
@@ -983,15 +974,15 @@ local function BuildRange()
                 row.fill:SetVertexColor(b.color[1], b.color[2], b.color[3])
                 row.means:SetText(meaning(b.to, from))
                 row.del:SetShown(not last and #bands > 2)
+                row.split:SetEnabled(#bands < MAX_ROWS and #Range.SplitPoints(i) > 0)
                 from = b.to or from
             end
             row:SetShown(b and true or false)
         end
-        add:ClearAllPoints()
-        add:SetPoint("TOPLEFT", R + 4, TOP - n * ROW - 10)
-        add:SetEnabled(#bands < MAX_ROWS and newEdge() ~= nil)
+        resetBands:ClearAllPoints()
+        resetBands:SetPoint("TOPLEFT", R + 4, TOP - n * ROW - 10)
         hint:ClearAllPoints()
-        hint:SetPoint("TOPLEFT", add, "BOTTOMLEFT", -4, -10)
+        hint:SetPoint("TOPLEFT", resetBands, "BOTTOMLEFT", -4, -10)
     end)
 
     p:SetScript("OnShow", function() Range:SetPreview(true) RefreshAll() end)

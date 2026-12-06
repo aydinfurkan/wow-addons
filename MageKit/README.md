@@ -42,7 +42,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
 - **Show yards** off: no yards, only the color (a small colored box, or the bare ring). **Soft glow** off: no glow.
 
-- **Colors by distance**: a table on the Range page, one row per distance with its color and the spell whose range it ends at (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each end with the arrows, add, remove, click a color to change it.
+- **Colors by distance**: a table on the Range page, one row per distance with its color and the spell whose range it ends at (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows, x joins a row with the next, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
 - Range options page, left: **Show** (Show range, then Only in combat, Show yards, Soft glow, greyed out while Show range is off), **Look** (two picture cards, Size), **Position** (Move on screen closes the options, then drag it and right-click when done, also `/magekit range move`; Reset position). Right: Colors by distance. Every button has a tooltip.

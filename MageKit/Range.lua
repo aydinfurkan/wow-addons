@@ -71,6 +71,52 @@ function Range.ResetBands()
     if d then d.bands = Copy(Range.DEFAULT_BANDS) end
 end
 
+Range.MAX_BANDS = 8
+-- Colors a new row can take, first one not already used.
+Range.SPARE_COLORS = {
+    { .95, .80, .40 },  -- yellow
+    { .75, .55, .95 },  -- purple
+    { .95, .62, .30 },  -- orange
+    { .40, .85, .85 },  -- teal
+    { .95, .55, .80 },  -- pink
+    { .85, .85, .85 },  -- white
+}
+
+-- Yards inside row `i` where it could be split (edges the game can tell).
+function Range.SplitPoints(i, edges)
+    local bands = Range.Bands()
+    local b = bands[i]
+    if not b then return {} end
+    local lo = bands[i - 1] and bands[i - 1].to or 0
+    local out = {}
+    for _, e in ipairs(edges or Range.Edges()) do
+        if e.yards > lo and (not b.to or e.yards < b.to) then out[#out + 1] = e.yards end
+    end
+    return out
+end
+
+-- Split row `i` in two: a new row ends at a yard inside it (the middle one it
+-- can, or the nearest for the open last row) and gets a color of its own.
+-- Returns the new row's index, or nil when it can't be split.
+function Range.SplitBand(i, edges)
+    local bands = Range.Bands()
+    if #bands >= Range.MAX_BANDS then return nil end
+    local pts = Range.SplitPoints(i, edges)
+    if #pts == 0 then return nil end
+    local at = bands[i].to and pts[math.ceil(#pts / 2)] or pts[1]
+    local color
+    for _, c in ipairs(Range.SPARE_COLORS) do
+        local used = false
+        for _, b in ipairs(bands) do
+            if math.abs(b.color[1] - c[1]) + math.abs(b.color[2] - c[2]) + math.abs(b.color[3] - c[3]) < 0.15 then used = true break end
+        end
+        if not used then color = c break end
+    end
+    color = color or bands[i].color
+    table.insert(bands, i, { to = at, color = { color[1], color[2], color[3] } })
+    return i
+end
+
 local function Known(id)
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
     if IsSpellKnown and IsSpellKnown(id) then return true end

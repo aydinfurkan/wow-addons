@@ -33,6 +33,15 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **Quick Buff** options page, or turn them all on or off with `/magekit xp on|off`.
 
+## Range
+
+A small glass label under your character that says how far your enemy target is.
+
+- It names the shortest-range spell that reaches, with a yard band: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
+- Green when every spell reaches, yellow when only the longer ones do, red when too close or out of range.
+- Uses your own spells and ranges (talents included), so the bands follow what you know.
+- Range options page: on/off, only in combat, show yards, the Too close warning, size, reset position. Shift+drag the label to move it while that page is open.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -65,6 +74,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
+| `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

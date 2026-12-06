@@ -20,6 +20,7 @@ local DEFAULTS = {
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
     keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
     cityReminder = true,    -- remind to buy low reagents when you enter a capital
+    range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
 }
 
 local function ApplyDefaults(db, defaults)
@@ -95,6 +96,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Consumables:Init()
         ns.Supplies:Init()
         ns.Portals:Init()
+        ns.Range:Create()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -123,6 +125,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         RequestRefresh()
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
+        ns.Range:SpellsChanged()
         RequestRefresh()
     else
         RequestRefresh()
@@ -208,6 +211,7 @@ local function Help()
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
+    print("  /magekit range on | off  - show how far your enemy target is (now " .. OnOff(db.range.enabled) .. ")")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
@@ -261,6 +265,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
+    elseif cmd == "range" and Flag(arg) ~= nil then db.range.enabled = Flag(arg)
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "keep" and arg then
         local key, n = strsplit(" ", arg)
@@ -278,5 +283,6 @@ SlashCmdList.MAGEKIT = function(msg)
         return
     end
     QB:ApplyLayout()
+    ns.Range:Apply()
     ns.Options:Refresh()
 end

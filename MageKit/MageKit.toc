@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: MageKit
-## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party. Conjures water, food and gems when you run low, reminds you to buy reagents in cities. Reminds you of XP food, sleeping bag and camp tent while leveling. Plus a portal ring and potion macros.
+## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party. Conjures water, food and gems when you run low, reminds you to buy reagents in cities. Reminds you of XP food, sleeping bag and camp tent while leveling. Shows how far your enemy target is. Plus a portal ring and potion macros.
 ## Author: Furkan
-## Version: 0.13.0
+## Version: 0.14.0
 ## SavedVariables: MageKitDB
 ## IconTexture: Interface\Icons\Spell_Holy_MagicalSentry
 ## Category: Class
@@ -17,6 +17,7 @@ QuickBuff.lua
 Consumables.lua
 Supplies.lua
 XP.lua
+Range.lua
 Portals.lua
 Options.lua
 Core.lua

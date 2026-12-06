@@ -22,6 +22,7 @@ local function RefreshAll() for _, fn in ipairs(refreshers) do fn() end end
 local function Changed()
     RefreshAll()
     if ns.QuickBuff.button then ns.QuickBuff:ApplyLayout() end
+    if ns.Range.frame then ns.Range:Apply() end
 end
 
 -- ---------------------------------------------------------------------------
@@ -661,25 +662,109 @@ local function BuildQuickBuff()
     return p
 end
 
-local qbPanel
+-- ---------------------------------------------------------------------------
+-- Range page: the label that says how far your enemy target is.
+-- ---------------------------------------------------------------------------
+
+local function BuildRange()
+    local p = CreateFrame("Frame")
+    p.name = "Range"
+    p:Hide()
+    local Range = ns.Range
+    local function rdb() return db().range end
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Range")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("How far your enemy target is. Shift+drag the label to move it.")
+
+    local L, R = 16, 330
+    Header(p, "Label", L, -70)
+    local on = Check(p, "Show range", "Under your character when you target an enemy.", L, -96,
+        function() return rdb().enabled end, function(v) rdb().enabled = v end)
+    local opts = {
+        Check(p, "Only in combat", nil, L, -122,
+            function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end),
+        Check(p, "Show yards", "The yard band next to the spell, like 20-30 yd.", L, -148,
+            function() return rdb().yards end, function(v) rdb().yards = v end),
+        Check(p, "Warn when too close", "Red Too close under 8 yd, inside Frost Nova.", L, -174,
+            function() return rdb().close end, function(v) rdb().close = v end),
+        Slider(p, "Size", L + 4, -210, 70, 150, 10,
+            function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
+            function(v) rdb().scale = v / 100 end,
+            function(v) return v .. "%" end),
+    }
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(120, 22)
+    reset:SetPoint("TOPLEFT", L + 4, -262)
+    reset:SetText("Reset position")
+    reset:SetScript("OnClick", function()
+        local d = Range.DEFAULTS.point
+        rdb().point = { d[1], d[2], d[3], d[4], d[5] }
+        Changed()
+    end)
+    opts[#opts + 1] = { SetUsable = function(_, v) reset:SetEnabled(v) end }
+    OnRefresh(function()
+        for _, w in ipairs(opts) do w:SetUsable(rdb().enabled and true or false) end
+    end)
+
+    -- What each color means, with your own spells and ranges.
+    Header(p, "Colors", R, -70)
+    local lines = {}
+    for i = 1, 6 do
+        local fs = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        fs:SetPoint("TOPLEFT", R, -96 - (i - 1) * 22)
+        lines[i] = fs
+    end
+    local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+    OnRefresh(function()
+        local rows, steps = {}, Range.Steps()
+        if rdb().close then rows[#rows + 1] = { state = "close", label = "Too close", lo = 0, hi = Range.CLOSE } end
+        local lo = rdb().close and Range.CLOSE or 0
+        for i, st in ipairs(steps) do
+            rows[#rows + 1] = { state = i == 1 and "near" or "far", label = st.name, lo = lo, hi = st.yards }
+            lo = st.yards
+        end
+        if #steps > 0 then rows[#rows + 1] = { state = "out", label = "Out of range", lo = lo } end
+        for i, fs in ipairs(lines) do
+            local b = rows[i]
+            if b then
+                fs:SetText(hex(Range.COLORS[b.state].text) .. b.label .. "|r  |cff9c96aa" .. Range.YardText(b) .. "|r")
+            end
+            fs:SetShown(b ~= nil)
+        end
+    end)
+
+    p:SetScript("OnShow", function() Range:SetPreview(true) RefreshAll() end)
+    p:SetScript("OnHide", function() Range:SetPreview(false) end)
+    return p
+end
+
+local qbPanel, rangePanel
 
 function Options:Init()
     panel = Build()
     qbPanel = BuildQuickBuff()
+    rangePanel = BuildRange()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, qbPanel, "Quick Buff")
+            Settings.RegisterCanvasLayoutSubcategory(category, rangePanel, "Range")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
         InterfaceOptions_AddCategory(qbPanel)
+        rangePanel.parent = "MageKit"
+        InterfaceOptions_AddCategory(rangePanel)
     end
 end
 
 function Options:Refresh()
-    if panel and panel:IsShown() then RefreshAll() end
+    if (panel and panel:IsShown()) or (rangePanel and rangePanel:IsShown()) then RefreshAll() end
 end
 
 function Options:Open()

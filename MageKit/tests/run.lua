@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -846,7 +846,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 2, "MageKit, Quick Buff")
+    eq(#panels, 3, "MageKit, Quick Buff, Range")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -1095,6 +1095,85 @@ test("xp: tooltip lists the bonuses", function()
     assert(text:find("XP bonus:"), text)
     assert(text:find("Well Fed %(cooked food%): |cffff5555missing"), text)
 end)
+
+-- ---------------------------------------------------------------------------
+-- Range: how far the enemy target is
+-- ---------------------------------------------------------------------------
+
+local Range = ns.Range
+local RANGE_SPELLS = { [2136] = "Fire Blast", [116] = "Frostbolt", [133] = "Fireball", [118] = "Polymorph" }
+local SPELL_YARDS = { ["Fire Blast"] = 20, ["Frostbolt"] = 30, ["Polymorph"] = 30, ["Fireball"] = 35 }
+local DIST, ENEMY = nil, true
+local realInRange, realCID, realCanAttack = IsSpellInRange, CheckInteractDistance, UnitCanAttack
+local function enemyAt(yards, opts)
+    reset()
+    for id, n in pairs(RANGE_SPELLS) do NAMES_EXTRA[id] = n KNOWN[id] = true end
+    UNITS.mob = { name = "Defias Pillager", class = "WARRIOR", level = 20 }
+    TARGET = "mob"
+    DIST, ENEMY = yards, true
+    IsSpellInRange = function(spell, u)
+        if DIST == SECRET then return SECRET end
+        return (SPELL_YARDS[spell] and DIST <= SPELL_YARDS[spell]) and 1 or 0
+    end
+    CheckInteractDistance = function(u, i) if DIST == SECRET then return SECRET end return DIST <= 8 end
+    UnitCanAttack = function() return ENEMY end
+    Range.frame._shown = false
+    Range:SetPreview(false)
+    Range:Apply()
+end
+local function shown() return Range.frame._shown and Range.frame.label._text or nil end
+local function yards() return Range.frame.yards._text end
+
+test("range: steps are your spells by range, one per range, shortest first", function()
+    enemyAt(25)
+    local st = Range.Steps()
+    eq(#st, 3, "steps") eq(st[1].name, "Fire Blast") eq(st[2].name, "Frostbolt") eq(st[3].name, "Fireball")
+    eq(st[3].yards, 35, "Fireball range")
+end)
+
+test("range: each band names the shortest spell that reaches", function()
+    enemyAt(5)  eq(shown(), "Too close") eq(yards(), "0-8 yd")
+    enemyAt(15) eq(shown(), "Fire Blast") eq(yards(), "8-20 yd") eq(Range.band.state, "near")
+    enemyAt(25) eq(shown(), "Frostbolt") eq(yards(), "20-30 yd") eq(Range.band.state, "far")
+    enemyAt(33) eq(shown(), "Fireball") eq(yards(), "30-35 yd")
+    enemyAt(50) eq(shown(), "Out of range") eq(yards(), "35+ yd") eq(Range.band.state, "out")
+end)
+
+test("range: too close warning off shows Fire Blast instead", function()
+    enemyAt(5)
+    ns.db.range.close = false
+    Range:Update()
+    eq(shown(), "Fire Blast") eq(yards(), "0-20 yd")
+    enemyAt(15) ns.db.range.close = false Range:Update() eq(yards(), "0-20 yd", "same band farther out")
+end)
+
+test("range: nothing for friendly, no target, or when the game hides range", function()
+    enemyAt(25) ENEMY = false Range:Update() eq(shown(), nil, "friendly")
+    enemyAt(25) TARGET = nil Range:Update() eq(shown(), nil, "no target")
+    enemyAt(SECRET) Range:Update() eq(shown(), nil, "secret")
+end)
+
+test("range: off, only in combat, yards hidden", function()
+    enemyAt(25) ns.db.range.enabled = false Range:Update() eq(shown(), nil, "off")
+    enemyAt(25) ns.db.range.combatOnly = true Range:Update() eq(shown(), nil, "out of combat")
+    COMBAT = true Range:Update() eq(shown(), "Frostbolt", "in combat") COMBAT = false
+    enemyAt(25) ns.db.range.yards = false Range:Update() eq(yards(), "", "no yards")
+end)
+
+test("range: options page shows a sample to move, without a target", function()
+    enemyAt(25) TARGET = nil
+    Range:SetPreview(true) eq(shown(), "Frostbolt", "sample") eq(yards(), "20-30 yd")
+    Range:SetPreview(false) eq(shown(), nil, "sample gone")
+end)
+
+test("range: /magekit range off and reset", function()
+    enemyAt(25)
+    SlashCmdList.MAGEKIT("range off") eq(ns.db.range.enabled, false)
+    SlashCmdList.MAGEKIT("range on") eq(ns.db.range.enabled, true)
+    ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
+    SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
+end)
+IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 
 test("options button on a non-mage: a message, no error", function()
     local saved = ns

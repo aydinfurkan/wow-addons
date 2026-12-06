@@ -781,7 +781,7 @@ local function BuildRange()
     local SAMPLE = { .55, .90, .60 }
 
     -- Profiles: one click fills the distance colors for your spec ---------------------
-    local prof = Card(10, -30, 620, 52, nil, "Profiles")
+    local prof = Card(10, -86, 620, 48, nil, "Profiles")
     local presets = {}
     local SCHOOL = { arcane = "Spell_Nature_WispSplode", fire = "Spell_Fire_FlameBolt", frost = "Spell_Frost_FrostBolt02" }
     for i, pr in ipairs(Range.PRESETS) do
@@ -811,14 +811,14 @@ local function BuildRange()
     p.presets = presets
 
     -- A. Show: plain checkboxes ------------------------------------------------------
-    local show = Card(10, -104, 220, 108, nil, "Show")
-    local on = Check(show, "Show range", "How far your enemy target is.", 10, -8,
+    local show = Card(10, -28, 620, 36, nil, "Show")
+    local on = Check(show, "Show range", "How far your enemy target is.", 10, -6,
         function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    local combat = Check(show, "Only in combat", "Hidden out of combat.", 28, -32,
+    local combat = Check(show, "Only in combat", "Hidden out of combat.", 160, -6,
         function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
-    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 28, -56,
+    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 320, -6,
         function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
-    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 28, -80,
+    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 470, -6,
         function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
     OnRefresh(function()
         local en = rdb().enabled and true or false
@@ -827,7 +827,7 @@ local function BuildRange()
     p.showRange, p.onlyCombat, p.showYards, p.softGlow = on, combat, yards, glow
 
     -- B. Close range: one icon switch per spell --------------------------------------
-    local cc = Card(240, -104, 390, 108, nil, "Close range")
+    local cc = Card(10, -254, 620, 72, nil, "Close range")
     local DESC = {
         novaCount = "How many enemies are within Frost Nova range (8 yd).",
         aeCount = "How many enemies are within Arcane Explosion range (10 yd).",
@@ -836,10 +836,10 @@ local function BuildRange()
     p.counts = {}
     for i, c in ipairs(Range.COUNTS) do
         local name, icon = Util.SpellNameIcon(c.spell)
-        local t = Toggle(cc, 52, icon or (ICON .. "INV_Misc_QuestionMark"), name or c.key,
+        local t = Toggle(cc, 40, icon or (ICON .. "INV_Misc_QuestionMark"), name or c.key,
             DESC[c.key] .. " Shows only when at least one is. Reads enemy nameplates.",
             function() return rdb()[c.key] end, function(v) rdb()[c.key] = v end)
-        t:SetPoint("TOPLEFT", 14 + (i - 1) * 74, -14)
+        t:SetPoint("TOPLEFT", 14 + (i - 1) * 74, -8)
         t.yd = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         t.yd:SetPoint("TOP", t, "BOTTOM", 0, -4)
         t.yd:SetText(c.yards .. " yd")
@@ -848,7 +848,7 @@ local function BuildRange()
     p.novaCount = p.counts.novaCount
     -- Shown only while enemy nameplates are off: the counts can't see anyone then.
     local warn = Framed(cc, 40)
-    warn:SetPoint("TOPLEFT", 14 + #Range.COUNTS * 74 + 10, -20)
+    warn:SetPoint("TOPLEFT", 14 + #Range.COUNTS * 74 + 10, -8)
     warn:SetFrameColor(false)
     if warn.SetBackdropBorderColor then warn:SetBackdropBorderColor(.9, .35, .3, 1) end
     warn.icon = warn:CreateTexture(nil, "ARTWORK")
@@ -870,11 +870,11 @@ local function BuildRange()
     cc:SetScript("OnEvent", function() if p:IsShown() then RefreshAll() end end)
 
     -- C. Look: style pictures, size, move, reset ------------------------------------
-    local look = Card(10, -234, 620, 84, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
+    local look = Card(10, -156, 620, 76, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
     for i, st in ipairs(Range.STYLES) do
         local card = Framed(look, 0)
-        card:SetSize(112, 68)
-        card:SetPoint("LEFT", 16 + (i - 1) * 124, 0)
+        card:SetSize(104, 62)
+        card:SetPoint("LEFT", 16 + (i - 1) * 116, 0)
         if st.value == "text" then
             local pill = CreateFrame("Frame", nil, card)
             pill:SetSize(76, 24)
@@ -890,7 +890,7 @@ local function BuildRange()
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         else
             local ring = card:CreateTexture(nil, "ARTWORK")
-            ring:SetSize(96, 26)
+            ring:SetSize(88, 24)
             ring:SetPoint("CENTER", 0, 12)
             ring:SetTexture("Interface\\AddOns\\MageKit\\Media\\Circle")
             ring:SetTexCoord(0, 1, 0.5, 1)
@@ -943,7 +943,7 @@ local function BuildRange()
     move:SetPoint("RIGHT", reset, "LEFT", -10, 0)
 
     -- D. Distance ruler ----------------------------------------------------------------
-    local dist = Card(10, -340, 620, 196, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",
+    local dist = Card(10, -348, 620, 196, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",
         "The label takes the color of the part of this ruler your target is in.")
     local help = Framed(dist, 22)
     help:SetPoint("TOPRIGHT", -10, -10)

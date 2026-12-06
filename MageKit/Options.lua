@@ -845,23 +845,8 @@ local function BuildRange()
         end
         return best
     end
-    -- What a row's far end means, in game words: the spell whose range it is.
-    local function meaning(to, from)
-        local edges = Range.Edges()
-        if not to then
-            local far = edges[#edges] and edges[#edges].yards or 0
-            return from >= far and "out of range" or "beyond"
-        end
-        for _, e in ipairs(edges) do
-            if e.yards == to and e.spell then return e.spell end
-        end
-        if to == Range.CLOSE then return "close" end
-        if to == Range.FOLLOW then return "follow range" end
-        return ""
-    end
-
     local MAX_ROWS, ROW, TOP = Range.MAX_BANDS, 26, -128
-    local cols = { { "Yards", 4 }, { "Color", 148 }, { "Up to", 182 } }
+    local cols = { { "Yards", 4 }, { "Color", 148 } }
     for _, c in ipairs(cols) do
         local fs = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         fs:SetPoint("TOPLEFT", R + c[2], TOP + 14)
@@ -871,7 +856,7 @@ local function BuildRange()
     for i = 1, MAX_ROWS do
         local y = TOP - (i - 1) * ROW
         local row = CreateFrame("Frame", nil, p)
-        row:SetSize(300, ROW)
+        row:SetSize(232, ROW)
         row:SetPoint("TOPLEFT", R, y)
         local stripe = row:CreateTexture(nil, "BACKGROUND")
         stripe:SetAllPoints()
@@ -888,10 +873,12 @@ local function BuildRange()
             b:SetDisabledTexture(PAGE:format(dir < 0 and "Prev" or "Next", "Disabled"))
             b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
             b:SetScript("OnClick", function()
-                local v = nextEdge(i, dir)
-                if v then Range.Bands()[i].to = v Changed() end
+                -- The last row has no end: its arrows move where it starts (the row above's end).
+                local j = Range.Bands()[i].to and i or i - 1
+                local v = j >= 1 and nextEdge(j, dir)
+                if v then Range.Bands()[j].to = v Changed() end
             end)
-            Tip(b, dir < 0 and "Shorter" or "Longer", "Steps to the next distance the game can tell: 8, 28 or one of your spells' ranges.")
+            Tip(b, dir < 0 and "Shorter" or "Longer", "Steps to the next distance the game can tell: 8, 28 or one of your spells' ranges. On the last row it moves where it starts.")
             return b
         end
         row.minus = arrow(-1)
@@ -917,14 +904,9 @@ local function BuildRange()
         row.fill:SetColorTexture(1, 1, 1)
         row.swatch:SetScript("OnClick", function() pick(Range.Bands()[i]) end)
         Tip(row.swatch, "Color", "Click to pick the color for this distance.")
-        row.means = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row.means:SetPoint("LEFT", 182, 0)
-        row.means:SetWidth(74)
-        row.means:SetJustifyH("LEFT")
-        row.means:SetWordWrap(false)
         row.split = CreateFrame("Button", nil, row)
         row.split:SetSize(18, 18)
-        row.split:SetPoint("LEFT", 258, 0)
+        row.split:SetPoint("LEFT", 186, 0)
         row.split:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up")
         row.split:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
         row.split:SetDisabledTexture("Interface\\Buttons\\UI-PlusButton-Disabled")
@@ -935,7 +917,7 @@ local function BuildRange()
         Tip(row.split, "Split", "Adds a distance inside this row, so it gets two colors. Move where it ends with the arrows.")
         row.del = CreateFrame("Button", nil, row, "UIPanelCloseButton")
         row.del:SetSize(22, 22)
-        row.del:SetPoint("LEFT", 278, 0)
+        row.del:SetPoint("LEFT", 206, 0)
         row.del:SetScript("OnClick", function()
             table.remove(Range.Bands(), i)
             Changed()
@@ -961,18 +943,10 @@ local function BuildRange()
                 local last = not b.to
                 row.from:SetText(last and "" or (from .. " -"))
                 row.to:SetText(last and (from .. "+") or tostring(b.to))
-                row.to:ClearAllPoints()
-                row.to:SetPoint("LEFT", last and 4 or 64, 0)
-                row.to:SetWidth(last and 34 or 30)
-                row.to:SetJustifyH(last and "RIGHT" or "CENTER")
-                row.minus:SetShown(not last)
-                row.plus:SetShown(not last)
-                row.minus:SetEnabled(not last and nextEdge(i, -1) ~= nil)
-                row.plus:SetEnabled(not last and nextEdge(i, 1) ~= nil)
-                row.yd:ClearAllPoints()
-                row.yd:SetPoint("LEFT", last and 42 or 118, 0)
+                local j = last and i - 1 or i
+                row.minus:SetEnabled(j >= 1 and nextEdge(j, -1) ~= nil)
+                row.plus:SetEnabled(j >= 1 and nextEdge(j, 1) ~= nil)
                 row.fill:SetVertexColor(b.color[1], b.color[2], b.color[3])
-                row.means:SetText(meaning(b.to, from))
                 row.del:SetShown(not last and #bands > 2)
                 row.split:SetEnabled(#bands < MAX_ROWS and #Range.SplitPoints(i) > 0)
                 from = b.to or from

@@ -1265,24 +1265,33 @@ test("range: /magekit range off and reset", function()
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
     eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
 end)
-test("range page: each row names the spell it ends at; switches grey out when off", function()
+test("range page: last row's arrows move where it starts; switches grey out when off", function()
     enemyAt(15)
+    Range.ResetBands()
     local panels = {}
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
     local page = panels[3]
     page._scripts.OnShow(page)
-    eq(page.rows[1].means._text, "close")
-    eq(page.rows[2].means._text, "Frostbolt")
-    eq(page.rows[3].means._text, "Fireball")
-    eq(page.rows[4].means._text, "out of range")
+    eq(page.rows[4].to._text, "35+")
+    table.remove(Range.Bands(), 3)   -- 0-8, 8-30, 30+
+    page._scripts.OnShow(page)
+    eq(page.rows[3].to._text, "30+")
+    page.rows[3].minus._scripts.OnClick()
+    eq(Range.Bands()[2].to, 28, "30+ moved down to 28+")
+    eq(page.rows[3].to._text, "28+")
+    page.rows[3].plus._scripts.OnClick()
+    page.rows[3].plus._scripts.OnClick()
+    eq(page.rows[3].to._text, "35+", "and up past 30 to 35")
+    Range.ResetBands()
     page.showRange._scripts.OnClick(page.showRange)
     eq(ns.db.range.enabled, false, "Show range off")
     eq(page.onlyCombat.label._font, "GameFontDisable", "Only in combat greyed out")
     ns.db.range.enabled = true
     page._scripts.OnHide(page)
 end)
+
 test("range: split any row in two, with a color of its own", function()
     enemyAt(15)
     Range.ResetBands()

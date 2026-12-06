@@ -403,18 +403,18 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
  <div style="text-align:center">${rring(RG.r[0], '30-35')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
 </div>
 <div class="label" style="left:500px;top:660px">Colors by distance</div>
-<div style="position:absolute;left:500px;top:700px;width:440px;background:rgba(12,12,16,.88);border:1px solid #3a3a44;border-radius:4px;padding:8px 12px;font-size:17px">
- <div style="display:flex;color:#ffd100;font-size:14px;margin-bottom:4px"><span style="width:190px">Yards</span><span style="width:70px">Color</span><span>Up to</span></div>
- ${[['0', '8', RG.b[0], 'close'], ['8', '30', RG.g[0], 'Frostbolt'], ['30', '35', RG.r[0], 'Fireball'], ['35+', null, RG.gr[0], 'out of range']].map(([a, b, col, m], i) => `<div style="display:flex;align-items:center;height:32px;background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.04)'}">
- <span style="width:190px;color:#fff">${b ? `${a} - <span class="gr">◀</span> <span class="y">${b}</span> <span class="gr">▶</span> yd` : `${a} yd`}</span>
+<div style="position:absolute;left:500px;top:700px;width:380px;background:rgba(12,12,16,.88);border:1px solid #3a3a44;border-radius:4px;padding:8px 12px;font-size:17px">
+ <div style="display:flex;color:#ffd100;font-size:14px;margin-bottom:4px"><span style="width:190px">Yards</span><span style="width:70px">Color</span></div>
+ ${[['0', '8', RG.b[0]], ['8', '30', RG.g[0]], ['30', '35', RG.r[0]], ['35', null, RG.gr[0]]].map(([a, b, col], i) => `<div style="display:flex;align-items:center;height:32px;background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.04)'}">
+ <span style="width:190px;color:#fff">${b ? `${a} - ` : ''}<span class="gr">◀</span> <span class="y">${b || a + '+'}</span> <span class="gr">▶</span> yd</span>
  <span style="width:70px"><span style="display:inline-block;width:30px;height:16px;background:${col};border:1px solid #888;vertical-align:middle"></span></span>
- <span style="color:#ddd;font-size:15px">${m}</span></div>`).join('')}
+ <span style="color:#9c96aa;font-size:20px">+&nbsp;&nbsp;×</span></div>`).join('')}
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
   'By default <b>blue</b> inside Frost Nova, <b>green</b> in casting range, <b>red</b> at Fireball range only, <b>grey</b> out of range.',
   '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
-  'The <b>Range page</b> lists each distance with its color and the spell it ends at.',
+  'On the <b>Range page</b>, split any row with +, move its ends with the arrows, pick each color.',
 ]);
 
 // ---------------------------------------------------------------- remove curse

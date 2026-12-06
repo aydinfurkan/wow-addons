@@ -14,11 +14,11 @@ ns.XP = X
 
 X.ROWS = {
     { key = "food", label = "Well Fed (cooked food)", icon = 133943,
-      desc = "Eats cooked food when Well Fed is missing: +5% XP from kills for 15 minutes." },
+      desc = "Eats cooked food: +5% kill XP for 15 min." },
     { key = "bag", label = "Cozy Sleeping Bag", icon = 133662,
-      desc = "Uses your Cozy Sleeping Bag when its XP buff is missing and it is ready." },
+      desc = "Uses it when its XP buff is missing." },
     { key = "tent", label = "Camp Tent", icon = 134250,
-      desc = "At a campfire: places your Camp Tent when your rested XP is below 5% of a level." },
+      desc = "At a campfire, when rested XP is under 5% of a level." },
 }
 X.DEFAULT_WHEN = {
     food = { solo = true, group = true, dungeon = true },

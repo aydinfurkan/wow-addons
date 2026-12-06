@@ -10,6 +10,7 @@ local BUTTON_NAME = "MageKitQuickBuff"
 local HEIGHT = 36             -- fixed button height
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
+local COUNT_H = 22                 -- height of the All set supplies strip under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -84,6 +85,99 @@ local function NeedsIt(tags, tag, threshold)
     return (exp - GetTime()) < threshold
 end
 
+-- ---------------------------------------------------------------------------
+-- Order: which step Quick Buff does first. One list of every buff, supply and
+-- XP bonus, set on the Order options page (db.order, step ids like "buff:armor").
+-- ---------------------------------------------------------------------------
+
+-- Every step, in the default order: buffs, then gem / water / food, then XP bonuses.
+function QB.Steps()
+    local out = {}
+    for _, b in ipairs(ns.BUFFS) do
+        out[#out + 1] = { id = "buff:" .. b.key, kind = "buff", key = b.key, label = b.label }
+    end
+    if ns.Supplies then
+        for _, def in ipairs(ns.Supplies.CONJURE) do
+            out[#out + 1] = { id = "conjure:" .. def.key, kind = "conjure", key = def.key, label = def.label }
+        end
+    end
+    if ns.XP then
+        for _, row in ipairs(ns.XP.ROWS) do
+            out[#out + 1] = { id = "xp:" .. row.key, kind = "xp", key = row.key, label = row.label, icon = row.icon }
+        end
+    end
+    return out
+end
+
+-- The steps in the player's order. Steps missing from db.order (new in a later
+-- version) keep their default place after the step before them; unknown ids are dropped.
+function QB.Order()
+    local steps = QB.Steps()
+    local byId, out, used = {}, {}, {}
+    for _, st in ipairs(steps) do byId[st.id] = st end
+    for _, id in ipairs((ns.db and ns.db.order) or {}) do
+        if byId[id] and not used[id] then out[#out + 1] = byId[id]; used[id] = true end
+    end
+    for i, st in ipairs(steps) do
+        if not used[st.id] then
+            -- right after the nearest default-order step before it that is already placed
+            local at = 1
+            for j = i - 1, 1, -1 do
+                local found
+                for k, o in ipairs(out) do
+                    if o.id == steps[j].id then found = k; break end
+                end
+                if found then at = found + 1; break end
+            end
+            table.insert(out, at, st)
+            used[st.id] = true
+        end
+    end
+    return out
+end
+
+-- Moves a step up (delta -1) or down (+1) and saves the order.
+function QB.MoveStep(id, delta)
+    local list = QB.Order()
+    for i, st in ipairs(list) do
+        if st.id == id then
+            local j = i + delta
+            if j < 1 or j > #list then return false end
+            list[i], list[j] = list[j], list[i]
+            local ids = {}
+            for _, s2 in ipairs(list) do ids[#ids + 1] = s2.id end
+            ns.db.order = ids
+            return true
+        end
+    end
+    return false
+end
+
+-- Moves a step to a place in the list (1 = first), for dragging on the Order page.
+function QB.MoveStepTo(id, index)
+    local list = QB.Order()
+    local from
+    for i, st in ipairs(list) do if st.id == id then from = i end end
+    if not from then return false end
+    index = math.max(1, math.min(#list, index))
+    if index == from then return false end
+    local st = table.remove(list, from)
+    table.insert(list, index, st)
+    local ids = {}
+    for _, s2 in ipairs(list) do ids[#ids + 1] = s2.id end
+    ns.db.order = ids
+    return true
+end
+
+function QB.ResetOrder() ns.db.order = nil end
+
+-- Rank of each step id in the current order.
+local function OrderRank()
+    local rank = {}
+    for i, st in ipairs(QB.Order()) do rank[st.id] = i end
+    return rank
+end
+
 -- Builds the full picture: for each enabled buff, who is missing it.
 -- Returns a list of { buff, spell, icon, tag, groupSpell, missing = { {unit, inRange}... } }
 function QB:Scan()
@@ -133,6 +227,13 @@ function QB:Scan()
             end
         end
     end
+    local rank = OrderRank()
+    for i, e in ipairs(result) do e.pos = i end
+    table.sort(result, function(x, y)
+        local rx, ry = rank["buff:" .. x.buff.key] or 0, rank["buff:" .. y.buff.key] or 0
+        if rx ~= ry then return rx < ry end
+        return x.pos < y.pos
+    end)
     return result
 end
 
@@ -145,77 +246,102 @@ end
 -- every subgroup counts on its own: the subgroup with the most people missing
 -- it (at least the threshold, in range) gets it, your own party first on a tie.
 function QB:PickBuff(scan)
-    local db = ns.db
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
-
     for _, e in ipairs(scan) do
-        if #e.missing > 0 then
-            if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
-                local groups, order = {}, {}
-                for _, m in ipairs(e.missing) do
-                    if not m.outside and m.inRange ~= false then
-                        local g = SubgroupOf(m.unit)
-                        local grp = groups[g]
-                        if not grp then
-                            grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
-                            groups[g] = grp
-                            order[#order + 1] = g
-                        end
-                        grp.n = grp.n + 1
-                        if InMyParty(m.unit) then grp.mine = true end
-                    end
-                end
-                local best
-                for _, g in ipairs(order) do
-                    local grp = groups[g]
-                    if grp.n >= db.groupThreshold and (not best or grp.n > best.n
-                        or (grp.n == best.n and grp.mine and not best.mine)) then
-                        best = grp
-                    end
-                end
-                if best then
-                    return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
-                             group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
-                end
-            end
-            -- Only Arcane Brilliance ticked here: never fall back to the single version.
-            if e.single then
-                for _, m in ipairs(e.missing) do
-                    if m.inRange ~= false then
-                        return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
-                                 entry = e, waiting = waiting }
-                    end
-                end
-            end
-        end
+        local a = self:PickEntry(e, waiting)
+        if a then return a end
     end
     -- Only people out of range still need something: nothing to click for them now
     -- (they still show in the box under the button and in the tooltip).
     return nil, waiting
 end
 
--- What one click should do: the next buff, or, once every buff is up (or only
--- people out of range still need one), conjure the supply that is below its
--- threshold: mana gem, then water, then food.
+-- The cast for one buff, or nil when nobody in range needs it.
+function QB:PickEntry(e, waiting)
+    local db = ns.db
+    if #e.missing == 0 then return nil end
+    if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
+        local groups, order = {}, {}
+        for _, m in ipairs(e.missing) do
+            if not m.outside and m.inRange ~= false then
+                local g = SubgroupOf(m.unit)
+                local grp = groups[g]
+                if not grp then
+                    grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
+                    groups[g] = grp
+                    order[#order + 1] = g
+                end
+                grp.n = grp.n + 1
+                if InMyParty(m.unit) then grp.mine = true end
+            end
+        end
+        local best
+        for _, g in ipairs(order) do
+            local grp = groups[g]
+            if grp.n >= db.groupThreshold and (not best or grp.n > best.n
+                or (grp.n == best.n and grp.mine and not best.mine)) then
+                best = grp
+            end
+        end
+        if best then
+            return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
+                     group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
+        end
+    end
+    -- Only Arcane Brilliance ticked here: never fall back to the single version.
+    if e.single then
+        for _, m in ipairs(e.missing) do
+            if m.inRange ~= false then
+                local spell, castId = ns.SpellForUnit(e.spell, e.def, m.unit)
+                return { spell = spell, castId = castId, icon = e.icon, unit = m.unit,
+                         entry = e, waiting = waiting }
+            end
+        end
+    end
+end
+
+local function ConjureAction(r, waiting)
+    return { spell = r.spell, icon = r.icon, unit = "player", conjure = r, waiting = waiting or 0 }
+end
+
+local function XPAction(r, waiting)
+    return { item = r.item, icon = r.icon, spell = r.verb .. " " .. (r.itemName or r.label or "item"), xp = r,
+             unit = "player", waiting = waiting or 0 }
+end
+
+-- What one click should do: the first step in your order (Order options page)
+-- that has something to do. By default the buffs, then conjure what is below its
+-- threshold (mana gem, water, food), then the XP bonuses while you level.
+--   buff actions:    see PickBuff
 --   conjure actions: { spell, icon, unit = "player", conjure = supply, waiting = buffs still waiting }
+--   XP actions:      { item, icon, spell = "Eat Bread", xp = status, unit = "player", waiting }
 function QB:PickAction(scan)
-    local a, waiting = self:PickBuff(scan)
-    if (not a or a.outOfRange) and ns.Supplies then
-        local c = ns.Supplies.NextConjure()
-        if c then
-            return { spell = c.spell, icon = c.icon, unit = "player", conjure = c.supply, waiting = waiting or 0 }, waiting
+    local waiting = 0
+    for _, e in ipairs(scan) do waiting = waiting + #e.missing end
+    local entries = {}
+    for _, e in ipairs(scan) do entries[e.buff.key] = e end
+    local conj, xp = {}, {}
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do conj[r.key] = r end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
+    end
+    for _, st in ipairs(QB.Order()) do
+        if st.kind == "buff" then
+            local e = entries[st.key]
+            local a = e and self:PickEntry(e, waiting)
+            if a then return a, waiting end
+        elseif st.kind == "conjure" then
+            local r = conj[st.key]
+            if r and r.spell and r.keep > 0 then return ConjureAction(r, waiting), waiting end
+        elseif st.kind == "xp" then
+            local r = xp[st.key]
+            if r and r.item then return XPAction(r, waiting), waiting end
         end
     end
-    -- Then, while you level, the XP bonuses: cooked food, sleeping bag, camp tent.
-    if (not a or a.outOfRange) and ns.XP then
-        local x = ns.XP.Next()
-        if x then
-            return { item = x.item, icon = x.icon, spell = x.verb .. " " .. (x.name or "item"), xp = x,
-                     unit = "player", waiting = waiting or 0 }, waiting
-        end
-    end
-    return a, waiting
+    return nil, waiting
 end
 
 -- How many things are still to do: missing buffs, supplies to conjure and XP
@@ -240,21 +366,30 @@ end
 --   { { icon, count }, ... }
 function QB.Queue(scan, a)
     local out = {}
-    for _, e in ipairs(scan or {}) do
-        local n = #e.missing
-        if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
-        if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
-    end
+    local entries, conj, xp = {}, {}, {}
+    for _, e in ipairs(scan or {}) do entries[e.buff.key] = e end
     if ns.Supplies then
-        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
-            if r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
-                out[#out + 1] = { icon = r.icon, count = 1 }
-            end
-        end
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do conj[r.key] = r end
     end
     if ns.XP then
-        for _, r in ipairs(ns.XP.Status()) do
-            if r.item and not (a and a.xp and a.xp.key == r.key) then
+        for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
+    end
+    for _, st in ipairs(QB.Order()) do
+        if st.kind == "buff" then
+            local e = entries[st.key]
+            if e then
+                local n = #e.missing
+                if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
+                if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
+            end
+        elseif st.kind == "conjure" then
+            local r = conj[st.key]
+            if r and r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        elseif st.kind == "xp" then
+            local r = xp[st.key]
+            if r and r.item and not (a and a.xp and a.xp.key == r.key) then
                 out[#out + 1] = { icon = r.icon, count = 1 }
             end
         end
@@ -267,11 +402,9 @@ end
 -- ---------------------------------------------------------------------------
 
 local button, lastScan, lastAction
-local peakPending = 0   -- most things to do since the last "All set", for the progress line
 
 local BRONZE = { 0.72, 0.56, 0.26 }
 local GREEN = { 0.25, 0.88, 0.25 }
-local PURPLE = { 0.66, 0.49, 1 }
 
 -- ---------------------------------------------------------------------------
 -- Anchoring under the bottom party frame
@@ -307,11 +440,10 @@ local function Reanchor(force)
     local db = ns.db
     if db.anchor ~= "party" then
         if currentAnchor or force then
-            -- Unpinning keeps the button where it is and as wide as it is.
+            -- Unpinning keeps the button where it is.
             if currentAnchor then
                 local x, y = button:GetLeft(), button:GetTop()
                 if x and y then db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end
-                db.customWidth = db.customWidth or button:GetWidth()
             end
             currentAnchor = nil
             button:ClearAllPoints()
@@ -327,26 +459,18 @@ local function Reanchor(force)
     end
 end
 
--- The width you set with Shift + the right edge, if any. Otherwise at least as
--- wide as the party frame above it (or the default width when it is free), and
--- wider when the text needs it, so spell names are never cut off.
+-- Always as wide as the party frame (your player frame when solo), pinned or
+-- not. Long names are cut with "..." rather than widening the box.
 local function FitWidth()
     if not button or InCombatLockdown() then return end
-    local db = ns.db
-    if db.customWidth then
-        button:SetWidth(db.customWidth)
-        return
-    end
-    local base = db.width
-    if db.anchor == "party" and currentAnchor then
-        local fs = currentAnchor.GetEffectiveScale and currentAnchor:GetEffectiveScale() or 1
+    local frame = currentAnchor or BottomPartyFrame()
+    local w = ns.db.width
+    if frame and frame.GetWidth and frame:GetWidth() then
+        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
+        w = frame:GetWidth() * (fs or 1) / (bs or 1)
     end
-    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0,
-        (button.counts:GetStringWidth() or 0) - HEIGHT)
-    local need = HEIGHT + 4 + text + 6
-    button:SetWidth(math.max(base, need))
+    button:SetWidth(w)
 end
 
 local function SetCast(action)
@@ -359,7 +483,7 @@ local function SetCast(action)
     elseif action and not action.outOfRange then
         button:SetAttribute("type", "spell")
         button:SetAttribute("item", nil)
-        button:SetAttribute("spell", action.spell)
+        button:SetAttribute("spell", action.castId or action.spell)
         button:SetAttribute("unit", action.unit)
     else
         button:SetAttribute("type", nil)
@@ -408,32 +532,33 @@ function QB:Refresh()
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        -- All set: no icon, no words, just your supplies (icon + count) in the middle.
+        -- All set: the words on the box, your supplies in a strip under it.
         button.who:SetText("")
         button.more:SetText("")
-        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
+        QB:ShowCounts(ns.Supplies and ns.Supplies.InfoItems() or {})
     end
     button.icon:SetShown(a and true or false)
     button.iconBorder:SetShown(a and true or false)
     button.who:SetShown(a and true or false)
     button.more:SetShown(a and true or false)
     button.counts:SetShown(not a)
+    button.allset:SetShown(not a)
     button:SetAlpha(1)
 
-    -- Box under the button with the icons of what comes next, and the progress
-    -- line along the button's bottom.
+    -- Box under the button with the icons of what comes next.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
     QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
-    if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
-    local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
-    button.progress:SetValue(done)
     local c = a and BRONZE or GREEN
-    local bar = a and PURPLE or GREEN
-    button.progress:SetStatusBarColor(bar[1], bar[2], bar[3])
     if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
+    -- All set: a dark green background.
+    if button.SetBackdropColor then
+        if a then button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+        else button:SetBackdropColor(0.05, 0.20, 0.07, 0.9) end
+    end
 
     Reanchor()
     FitWidth()
+    if not a and button.counts.items then QB:ShowCounts(button.counts.items) end  -- spread over the final width
 
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
@@ -478,9 +603,9 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
+        GameTooltip:AddLine("In combat: back after the fight.", 1, 0.5, 0.3)
     end
-    GameTooltip:AddLine("Shift+drag: move. Shift + right edge: width.", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine("Shift+drag: move.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
@@ -527,10 +652,26 @@ function QB:Create()
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
     button.iconBorder = iconBorder
 
-    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    counts:SetPoint("CENTER")
-    counts:SetWordWrap(false)
+    -- All set: the words in the middle of the box...
+    local allset = button:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    allset:SetPoint("CENTER")
+    allset:SetText("All set")
+    allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    allset:Hide()
+    button.allset = allset
+
+    -- ...and a strip under it, Gem | Water | Food, each part a button (see ShowCounts).
+    local counts = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    counts:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+    counts:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+    counts:SetHeight(COUNT_H)
+    if counts.SetBackdrop then
+        counts:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        counts:SetBackdropColor(0.05, 0.20, 0.07, 0.9)
+        counts:SetBackdropBorderColor(GREEN[1], GREEN[2], GREEN[3], 1)
+    end
     counts:Hide()
+    counts.slots = {}
     button.counts = counts
 
     local who = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -543,16 +684,6 @@ function QB:Create()
     more:SetWordWrap(false)
     more:SetTextColor(0.85, 0.85, 0.85)
     button.more = more
-
-    -- Thin line along the bottom: how much of the to-do list is done.
-    local progress = CreateFrame("StatusBar", nil, button)
-    progress:SetPoint("BOTTOMLEFT", 1, 1)
-    progress:SetPoint("BOTTOMRIGHT", -1, 1)
-    progress:SetHeight(2)
-    progress:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
-    progress:SetMinMaxValues(0, 1)
-    progress:SetValue(0)
-    button.progress = progress
 
     -- Small box under the button: how many more things are waiting.
     local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -583,51 +714,6 @@ function QB:Create()
     button.combat = combat
 
     QB:LayoutInner()
-
-    -- Width: hold Shift and a handle shows on the right edge; drag it.
-    local grip = CreateFrame("Frame", nil, button)
-    grip:SetPoint("TOPRIGHT", 0, 0)
-    grip:SetPoint("BOTTOMRIGHT", 0, 0)
-    grip:SetWidth(8)
-    grip:SetFrameLevel((button:GetFrameLevel() or 1) + 5)
-    grip:EnableMouse(true)
-    local gtex = grip:CreateTexture(nil, "OVERLAY")
-    gtex:SetPoint("TOPRIGHT", -1, -1)
-    gtex:SetPoint("BOTTOMRIGHT", -1, 1)
-    gtex:SetWidth(3)
-    gtex:SetColorTexture(1, 0.82, 0.2, 0.9)
-    grip:Hide()
-    button.grip = grip
-    local function CursorX()
-        local x = GetCursorPosition and GetCursorPosition() or 0
-        return x / (button:GetEffectiveScale() or 1)
-    end
-    function QB.UpdateGrip()
-        if grip.sizing then return end
-        grip:SetShown(button:IsShown() and not InCombatLockdown() and IsShiftKeyDown and IsShiftKeyDown() or false)
-    end
-    grip:SetScript("OnMouseDown", function(self)
-        if InCombatLockdown() then return end
-        self.sizing, self.startX, self.startW = true, CursorX(), button:GetWidth()
-        self:SetScript("OnUpdate", function()
-            if InCombatLockdown() then return end
-            local w = math.max(80, math.min(500, self.startW + CursorX() - self.startX))
-            button:SetWidth(w)
-        end)
-    end)
-    grip:SetScript("OnMouseUp", function(self)
-        if not self.sizing then return end
-        self:SetScript("OnUpdate", nil)
-        self.sizing = nil
-        ns.db.customWidth = math.floor(button:GetWidth() + 0.5)
-        QB.UpdateGrip()
-    end)
-    grip:SetScript("OnEnter", function() QB.ShowTooltip(button) end)
-    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local watcher = CreateFrame("Frame")
-    watcher:RegisterEvent("MODIFIER_STATE_CHANGED")
-    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
-    watcher:SetScript("OnEvent", function() QB.UpdateGrip() end)
 
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.
@@ -699,9 +785,98 @@ end
 -- In combat the game freezes the button, so it keeps casting what it had ready
 -- at the pull; a faint red tint says it can't follow changes until combat ends,
 -- when Refresh sets it up again.
+-- Lays the supplies out in equal parts across the strip under the box
+-- (Gem | Water | Food): a small icon and its count. Each part is its own button: a click conjures that supply.
+local function NewSlot(counts)
+    local slot = CreateFrame("Button", nil, counts, "SecureActionButtonTemplate")
+    slot:RegisterForClicks("AnyUp")
+    slot:SetAttribute("useOnKeyDown", false)
+    slot:SetAttribute("type2", "macro")
+    slot:SetAttribute("macrotext2", "")
+    slot:RegisterForDrag("LeftButton")
+    slot.icon = slot:CreateTexture(nil, "ARTWORK")
+    slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 3, 0)
+    local hl = slot:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    slot.divider = slot:CreateTexture(nil, "OVERLAY")
+    slot.divider:SetPoint("TOPLEFT", 0, -3)
+    slot.divider:SetPoint("BOTTOMLEFT", 0, 3)
+    slot.divider:SetWidth(1)
+    slot.divider:SetColorTexture(GREEN[1], GREEN[2], GREEN[3], 0.5)
+    -- Right-click, Shift+drag and the tooltip work like on the rest of the box.
+    slot:SetScript("PostClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then ns.Options:Open() return end
+        C_Timer.After(0.3, function() QB:Refresh() end)
+    end)
+    slot:SetScript("OnDragStart", function() local f = button:GetScript("OnDragStart") if f then f(button) end end)
+    slot:SetScript("OnDragStop", function() local f = button:GetScript("OnDragStop") if f then f(button) end end)
+    slot:SetScript("OnEnter", function() QB.ShowTooltip(button) end)
+    slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return slot
+end
+
+function QB:ShowCounts(items)
+    if InCombatLockdown() then return end   -- the parts are secure buttons
+    local counts = button.counts
+    local width = button:GetWidth() or 100
+    local slotW = width / math.max(#items, 1)
+    local size = COUNT_H - 6
+    for i, it in ipairs(items) do
+        local slot = counts.slots[i]
+        if not slot then
+            slot = NewSlot(counts)
+            counts.slots[i] = slot
+        end
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", counts, "TOPLEFT", (i - 1) * slotW, 0)
+        slot:SetPoint("BOTTOMLEFT", counts, "BOTTOMLEFT", (i - 1) * slotW, 0)
+        slot:SetWidth(slotW)
+        slot.divider:SetShown(i > 1)
+        slot.icon:SetSize(size, size)
+        slot.text:SetText(tostring(it.count))
+        if it.low then slot.text:SetTextColor(1, 0.33, 0.33) else slot.text:SetTextColor(1, 1, 1) end
+        -- Icon and number centered together in the part.
+        local pair = size + 3 + (slot.text:GetStringWidth() or 0)
+        slot.icon:ClearAllPoints()
+        slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
+        slot.icon:SetTexture(it.icon)
+        slot:SetAttribute("type", it.spell and "spell" or nil)
+        slot:SetAttribute("spell", it.spell)
+        slot.key = it.key
+        slot:Show()
+    end
+    for i = #items + 1, #counts.slots do counts.slots[i]:Hide() end
+    counts.items = items
+end
+
+-- Combat: when something was still to do, the box just says "In combat" and the
+-- click does nothing until the fight ends (the game won't let it follow changes).
+-- All set stays as it is. Called from PLAYER_REGEN_DISABLED, the last moment the
+-- button can still be changed.
 function QB:SetCombat(inCombat)
     if not button then return end
-    button.combat:SetShown(inCombat)
+    button.combat:SetShown(inCombat and lastAction and true or false)
+    if not inCombat then
+        button.allset:SetText("All set")
+        button.allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+        return   -- Refresh after combat sets everything up again
+    end
+    if not lastAction then return end
+    if not InCombatLockdown() then
+        SetCast(nil)
+        button.queue:Hide()
+    end
+    button.icon:Hide()
+    button.iconBorder:Hide()
+    button.who:Hide()
+    button.more:Hide()
+    button.allset:SetText("In combat")
+    button.allset:SetTextColor(1, 0.45, 0.4)
+    button.allset:Show()
+    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(0.6, 0.15, 0.12, 1) end
 end
 
 -- Icon and text positions follow the button height.

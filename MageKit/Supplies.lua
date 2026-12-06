@@ -95,6 +95,14 @@ function S.Conjured(def)
         r.missing = nextGem ~= nil
         r.icon = ItemIcon((nextGem or def.gems[1]).item)
         if nextGem then r.spell = Util.SpellNameIcon(nextGem.spell) end
+        -- What a click on the All set box conjures: the next missing gem, else your biggest.
+        local castGem = nextGem
+        if not castGem then
+            for _, g in ipairs(def.gems) do
+                if Util.KnowsAny({ g.spell }) then castGem = g; break end
+            end
+        end
+        if castGem then r.castSpell = Util.SpellNameIcon(castGem.spell) end
         return r
     end
     r.count = SumItems(def.items)
@@ -105,6 +113,7 @@ function S.Conjured(def)
     if spell and r.count < keep then
         r.spell = Util.SpellNameIcon(spell)
     end
+    if spell then r.castSpell = Util.SpellNameIcon(spell) end
     return r
 end
 
@@ -154,16 +163,19 @@ function S.Reagents()
 end
 
 -- One line for the button when everything is set: icon and count of each supply.
-function S.InfoLine()
-    local parts = {}
+-- What the All set box shows: { { key, icon, count, low, spell }, ... } for each
+-- supply you can make or carry. low = below what you keep (red); spell = what a
+-- click on its part conjures.
+function S.InfoItems()
+    local out = {}
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then
             local low = r.missing or (r.keep > 0 and r.count < r.keep and r.key ~= "gem")
-            local color = low and "|cffff5555" or "|cffffffff"
-            parts[#parts + 1] = "|T" .. (r.icon or 134400) .. ":0|t" .. color .. r.count .. "|r"
+            out[#out + 1] = { key = r.key, icon = r.icon or 134400, count = r.count, low = low and true or false,
+                              spell = r.castSpell }
         end
     end
-    return table.concat(parts, "  ")
+    return out
 end
 
 -- Tooltip lines: "Water 34 / 20" and so on, red when below.

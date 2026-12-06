@@ -175,11 +175,12 @@ test("low-level target gets a rank it can take", function()
     reset()
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 10 }
-    local attr = act()
-    eq(attr.spell, "Arcane Intellect(Rank 2)", "level 10")
+    local attr, a = act()
+    eq(attr.spell, 1460, "level 10: cast by the rank's spell id")
+    eq(a.spell, "Arcane Intellect(Rank 2)", "shown with the rank")
     UNITS.party1.level = 20
     attr = act()
-    eq(attr.spell, "Arcane Intellect(Rank 3)", "level 20")
+    eq(attr.spell, 1461, "level 20")
     UNITS.party1.level = 46
     attr = act()
     eq(attr.spell, "Arcane Intellect", "level 46 takes the top rank")
@@ -190,7 +191,7 @@ test("downranking only uses ranks I know", function()
     KNOWN[1461] = nil  -- rank 3 not trained
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 20 }
-    eq(act().spell, "Arcane Intellect(Rank 2)", "falls back to rank 2")
+    eq(act().spell, 1460, "falls back to rank 2")
 end)
 
 test("Amplify Magic is downranked too", function()
@@ -199,7 +200,7 @@ test("Amplify Magic is downranked too", function()
     ns.SetWhenAll(ns.db, "amplify", true)
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 25 }
     UNITS.player.auras = { ARMOR, 10170 }
-    eq(act().spell, "Amplify Magic(Rank 2)", "level 25")
+    eq(act().spell, 8455, "level 25")
 end)
 
 test("unreadable auras: not counted as missing", function()
@@ -217,23 +218,27 @@ test("warriors skipped when melee is off", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("combat: the button keeps casting what it had at the pull", function()
+test("combat: something to do: the box says In combat and the click does nothing", function()
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     eq(act().spell, "Arcane Intellect", "before combat")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
-    eq(button._attr.type, "spell", "still casts in combat")
-    eq(button._attr.spell, "Arcane Intellect", "same spell in combat")
+    eq(button._attr.type, nil, "no cast in combat")
+    eq(button.allset._text, "In combat", "says so")
+    eq(button.allset._shown, true, "shown")
+    eq(button.who._shown, false, "no spell text")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
-    eq(button._attr.spell, "Arcane Intellect", "unchanged")
+    eq(button._attr.type, nil, "still nothing")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
-    eq(button._attr.spell, "Arcane Intellect", "after combat")
+    eq(button._attr.spell, "Arcane Intellect", "back after combat")
+    eq(button.allset._shown, false, "In combat gone")
 end)
+
 
 test("button: only Shift+drag moves it, and that unpins it", function()
     reset()
@@ -247,24 +252,7 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     button._scripts.OnDragStart(button)
     eq(moved, 1, "shift+drag moves")
     eq(ns.db.anchor, "free", "unpinned")
-    eq(ns.db.customWidth, 50, "keeps the width it had under the party frame")
     button._scripts.OnDragStop(button)
-    -- Shift shows the width handle; dragging it sets the width
-    QB.UpdateGrip()
-    eq(button.grip._shown, true, "handle shown with Shift")
-    local widths = {}
-    button.SetWidth = function(_, w) widths[#widths + 1] = w end
-    GetCursorPosition = function() return 100 end
-    button.grip._scripts.OnMouseDown(button.grip)
-    GetCursorPosition = function() return 160 end
-    button.grip._scripts.OnUpdate(button.grip)
-    eq(widths[#widths], 110, "50 + 60")
-    button.grip._scripts.OnMouseUp(button.grip)
-    eq(ns.db.customWidth, 50, "saved (stub width)")
-    IsShiftKeyDown = function() return false end
-    QB.UpdateGrip()
-    eq(button.grip._shown, false, "hidden without Shift")
-    button.SetWidth, GetCursorPosition = nil, nil
     IsShiftKeyDown, button.StartMoving = nil, nil
 end)
 
@@ -636,7 +624,7 @@ test("supplies: unknown conjure spells never come up", function()
     UNITS.player.auras = { ARMOR, 10157 }
     local attr = act()
     eq(attr.type, nil, "type")
-    eq(button.counts._text, "", "no counts for a mage who can't conjure")
+    eq(#button.counts.items, 0, "no counts for a mage who can't conjure")
 end)
 
 test("supplies: all set shows water, food and gem counts", function()
@@ -645,8 +633,16 @@ test("supplies: all set shows water, food and gem counts", function()
     act()
     local who, more = button.who._text, button.more._text
     eq(who, "", "no words when all set")
-    more = button.counts._text
-    assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
+    local items = button.counts.items
+    eq(#items, 3, "gem, water, food")
+    eq(items[1].count, 2, "gems") eq(items[2].count, 40, "water")
+    eq(button.counts.slots[2].text._text, "40", "water slot")
+    -- each part conjures its own supply when clicked
+    eq(button.counts.slots[1]._attr.spell, "Conjure Mana Ruby", "gem part")
+    eq(button.counts.slots[2]._attr.spell, "Conjure Water", "water part")
+    eq(button.counts.slots[3]._attr.spell, "Conjure Food", "food part")
+    local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
+    if r then assert(g > r and g > b, "green background") end
 end)
 
 test("polished box: the box shows icons of what comes after this click", function()
@@ -673,9 +669,10 @@ test("polished box: all set is green with no box", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.who._text, "", "no text")
+    eq(button.who._text, "", "no spell text")
     eq(button.icon._shown, false, "no icon")
-    eq(button.counts._shown, true, "only the counts")
+    eq(button.allset._shown, true, "All set on the box")
+    eq(button.counts._shown, true, "counts in the strip under it")
     eq(button.queue._shown, false, "no box")
 end)
 
@@ -702,14 +699,26 @@ test("supplies: out-of-range buff lets you conjure meanwhile", function()
     eq(attr.spell, "Conjure Water", "spell")
 end)
 
-test("supplies: in combat the button stays put", function()
+test("supplies: in combat no conjure click either", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     ITEMS[8079] = 0
     act()
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
     COMBAT = true
-    eq(button._attr.spell, "Conjure Water", "still conjures in combat")
+    eq(button._attr.type, nil, "no click in combat")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+end)
+
+test("combat: all set stays all set", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    COMBAT = true
+    eq(button.allset._text, "All set", "unchanged")
+    eq(button.counts._shown, true, "strip stays")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
 end)
@@ -790,8 +799,90 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 4, "MageKit, Buffs, Supplies, XP bonus")
+    eq(#panels, 5, "MageKit, Buffs, Supplies, XP bonus, Order")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
+end)
+
+-- Order page: the player sets what Quick Buff does first
+local function ids() local out = {} for _, st in ipairs(QB.Order()) do out[#out + 1] = st.id end return table.concat(out, " ") end
+
+test("order: default is buffs, supplies, then XP", function()
+    reset()
+    eq(ids(), "buff:intellect buff:armor buff:magic conjure:gem conjure:water conjure:food xp:food xp:bag xp:tent", "order")
+end)
+
+test("order: water moved to the top is conjured before buffs", function()
+    supplied()
+    ITEMS[8079] = 6
+    for _ = 1, 4 do QB.MoveStep("conjure:water", -1) end
+    eq(QB.Order()[1].id, "conjure:water", "top")
+    local attr = act()
+    eq(attr.spell, "Conjure Water", "spell")
+    QB.ResetOrder()
+    attr = act()
+    eq(attr.spell, "Arcane Intellect", "back to default")
+end)
+
+test("order: armor above intellect, and the queue follows the order", function()
+    supplied()
+    UNITS.player.auras = {}
+    ITEMS[8079] = 6
+    QB.MoveStep("buff:armor", -1)
+    local attr, a = act()
+    eq(attr.spell, "Mage Armor", "armor first")
+    local q = QB.Queue(QB:Scan(), a)
+    eq(#q >= 2, true, "queue")
+    eq(q[#q].icon, ns.Supplies.Conjured(ns.Supplies.CONJURE[2]).icon, "water last")
+end)
+
+test("order: edge moves refused, an old saved order gets new steps in place", function()
+    reset()
+    eq(QB.MoveStep("buff:intellect", -1), false, "top can't go up")
+    eq(QB.MoveStep("xp:tent", 1), false, "bottom can't go down")
+    ns.db.order = { "conjure:food", "buff:intellect", "gone:step" }
+    eq(ids(), "conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
+end)
+
+test("order: drag a row to a new place", function()
+    reset()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[5]
+    page._scripts.OnShow(page)
+    local rows = page.rows
+    eq(rows[1].step.id, "buff:intellect", "row 1")
+    GetCursorPosition = function() return 500, 400 end
+    rows[1].GetTop = function() return 600 end
+    page.GetEffectiveScale = function() return 1 end
+    IsMouseButtonDown = function() return true end
+    rows[1]._scripts.OnMouseDown(rows[1], "LeftButton")
+    page._scripts.OnUpdate(page)            -- cursor y 400: 200 px below the top = row 6
+    eq(QB.Order()[6].id, "buff:intellect", "moved while dragging")
+    eq(rows[6].step.id, "buff:intellect", "rows redrawn")
+    rows[1]._scripts.OnMouseUp(rows[1])
+    eq(page._scripts.OnUpdate, nil, "drag ended")
+    IsMouseButtonDown = nil
+    eq(QB.MoveStepTo("buff:intellect", 1), true, "back to the top")
+    eq(QB.Order()[1].id, "buff:intellect", "top")
+end)
+
+test("combat: settings still change, layout and new macros wait for combat to end", function()
+    reset()
+    COMBAT = true
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    SlashCmdList.MAGEKIT("expire 9")
+    eq(ns.db.expireMinutes, 9, "setting saved in combat")
+    local made = 0
+    local real = ns.CreateMacros
+    ns.CreateMacros = function() made = made + 1 end
+    ns.PickupMacro("portals")
+    eq(made, 0, "not made in combat")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+    eq(made, 1, "made when combat ends")
+    ns.CreateMacros = real
 end)
 
 -- XP bonus: cooked food, sleeping bag, camp tent while leveling
@@ -809,7 +900,7 @@ test("xp: no Well Fed, cooked food in bags: eat it", function()
     leveling()
     local attr, a = act()
     eq(attr.type, "item", "type") eq(attr.item, "item:" .. PIE, "item")
-    eq(a.xp.xp.key, "food", "food")
+    eq(a.xp.key, "food", "food")
     eq(button.more._text, "XP bonus: +5% kill XP", "text")
 end)
 

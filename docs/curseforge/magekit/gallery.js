@@ -378,6 +378,31 @@ slides['08-macros-city'] = page(`<div class="scene stone">
   'Walk into a capital low on <b>Arcane Powder or runes</b> and MageKit reminds you, once per visit.',
 ]);
 
+// ---------------------------------------------------------------- range label
+const rpill = (txt, col, glow, yd, big) => `<span style="display:inline-flex;align-items:center;gap:10px;padding:${big ? '10px 20px' : '7px 16px'};border-radius:13px;font-size:${big ? 24 : 19}px;font-weight:bold;
+ background:linear-gradient(180deg,rgba(52,46,66,.80) 0%,rgba(20,18,28,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 ${big ? 20 : 16}px ${glow}">
+ <span style="color:${col}">${txt}</span><span style="font-size:${big ? 17 : 15}px;color:#b6b0c4;font-weight:normal">${yd}</span></span>`;
+const RG = { r: ['#f0a094', 'rgba(220,90,80,.55)'], g: ['#a6e8b0', 'rgba(90,205,120,.5)'], y: ['#f2d27a', 'rgba(235,195,85,.5)'] };
+const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;left:${x}px;top:${y}px"><div class="pt" style="background:radial-gradient(circle at 40% 35%,#fff 0%,${color} 30%,#222 95%)"></div>
+<div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
+slides['09-range'] = page(`<div class="scene grass">
+${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
+<div style="position:absolute;left:452px;top:216px;width:76px;height:64px;border-radius:36px 36px 12px 12px;background:linear-gradient(#8b5a2b,#3b240f);box-shadow:0 0 0 2px #000"></div>
+<div style="position:absolute;left:438px;top:262px;width:104px;height:34px;border:3px solid rgba(255,60,60,.8);border-radius:50%"></div>
+<div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
+<div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
+<div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd', true)}</div>
+<div class="label" style="left:40px;top:690px">As you move</div>
+<div style="position:absolute;left:40px;top:730px;display:flex;flex-wrap:wrap;gap:14px;width:900px">
+${rpill('Too close', RG.r[0], RG.r[1], '0-8 yd')}${rpill('Fire Blast', RG.g[0], RG.g[1], '8-20 yd')}${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd')}
+${rpill('Fireball', RG.y[0], RG.y[1], '30-35 yd')}${rpill('Out of range', RG.r[0], RG.r[1], '35+ yd')}</div>
+</div>`, 'Range', 'Know your distance', [
+  'Target an enemy and a small label under you shows <b>which spell reaches</b> and the yard band.',
+  '<b>Green</b> when every spell reaches, <b>yellow</b> when only the long ones do, <b>red</b> when too close or out of range.',
+  'Bands follow <b>your own spells</b> and their real range, talents included.',
+  'Its own <b>Range</b> options page: only in combat, yards, size. Shift+drag to move.',
+]);
+
 (async () => {
   const only = process.argv[3];
   const browser = await chromium.launch();

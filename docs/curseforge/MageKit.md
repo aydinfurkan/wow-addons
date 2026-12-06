@@ -1,4 +1,4 @@
-**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses and portals.**
+**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range and portals.**
 
 ![MageKit overview](https://media.forgecdn.net/attachments/2345/525/01-overview-jpg.jpg)
 
@@ -8,6 +8,7 @@
 - **Arcane Brilliance** for parties and raids, group by group.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
+- **Range**: a small label shows which spell reaches your enemy target, with a yard band.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -54,6 +55,17 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - Turn each one on for Solo, Group, Dungeon or Raid.
 
 ![XP bonus](https://media.forgecdn.net/attachments/2345/529/05-xp-bonus-jpg.jpg)
+
+## Range
+
+Target an enemy and a small label under your character shows which spell reaches it and how far it is.
+
+- It names the shortest spell that reaches: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
+- Green when every spell reaches, yellow when only the long ones do, red when too close or out of range.
+- The bands follow the spells you know and their real range, talents included.
+- On the **Range** options page: only in combat, show yards, the Too close warning and size. Shift+drag the label to move it while that page is open.
+
+![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
 
 ## Portal ring
 
@@ -104,6 +116,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 | `/magekit brilliance 3` | Arcane Brilliance when 3 or more need it (0 = never) |
 | `/magekit keep water 20` | Conjure or buy below this many: water, food, powder, teleport, portal |
 | `/magekit xp on` / `off` | XP bonus reminders |
+| `/magekit range on` / `off` | Range label |
 | `/magekit city on` / `off` | Reagent reminder in capitals |
 | `/magekit reset` | Reset settings and position |
 
@@ -112,6 +125,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 ## Good to know
 
 - In combat, if something is still to do, the box says **In combat** and waits. The game doesn't let addons change the button mid-fight, and Forever hides buffs in combat.
+- Range works on enemy targets only, and hides when the game won't tell an addon the range.
 - Shift+drag moves the button anywhere. Tick "Pin under party frames" to put it back.
 - In combat the macros can't be rewritten, so MK Health and MK Mana alternate: free item, potion, free item, potion.
 

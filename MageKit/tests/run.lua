@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -846,7 +846,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 3, "MageKit, Quick Buff, Range")
+    eq(#panels, 4, "MageKit, Quick Buff, Range, Barrier")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -1261,6 +1261,145 @@ test("range: /magekit range off and reset", function()
     eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
+
+
+-- Barrier bar: time and absorb left on Ice Barrier, Mana Shield, Fire / Frost Ward
+local Barrier = ns.Barrier
+local bev = Barrier.events._scripts.OnEvent
+local LOG = {}
+function CombatLogGetCurrentEventInfo() return unpack(LOG) end
+function UnitGUID(u) if u == "player" then return "Player-1" end end
+Barrier.guid = "Player-1"
+local function log(...) LOG = { ... } bev(Barrier.events, "COMBAT_LOG_EVENT_UNFILTERED") end
+local function cast(id) bev(Barrier.events, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
+local function barrierReset()
+    reset()
+    for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
+    Barrier.sawAbsorbed, Barrier.logReadable = nil, nil
+    Barrier:SetPreview(false)
+    UnitGetTotalAbsorbs = nil
+end
+local function segValues()
+    local filled = 0
+    for _, s in ipairs(Barrier.frame.segs) do
+        local lo, hi = s._min, s._max
+        if s._value >= hi then filled = filled + 1 end
+    end
+    return filled
+end
+for _, s in ipairs(Barrier.frame.segs) do
+    s.SetMinMaxValues = function(self, lo, hi) self._min, self._max = lo, hi end
+    s.SetValue = function(self, v) self._value = v end
+    s.SetStatusBarColor = function(self, r, g, b) self._color = { r, g, b } end
+end
+local function timeShown()
+    local n = 0
+    for _, p in ipairs(Barrier.frame.pieces) do if p._shown then n = n + 1 end end
+    return n
+end
+
+test("barrier: Ice Barrier cast shows a full bar that drains with time", function()
+    barrierReset()
+    eq(Barrier.frame._shown, false, "nothing up: hidden")
+    cast(13033)
+    eq(Barrier.frame._shown, true, "shown")
+    eq(Barrier.Current().max, 818, "rank 4 absorb")
+    eq(segValues(), Barrier.N, "all segments full")
+    eq(timeShown(), Barrier.PIECES, "full time line")
+    advance(30) Barrier:Update()
+    eq(timeShown(), Barrier.PIECES / 2, "half the time line after 30 of 60 s")
+    advance(31) Barrier:Update()
+    eq(Barrier.frame._shown, false, "gone when it runs out")
+end)
+
+test("barrier: SPELL_ABSORBED drains the segments, breaking hides it", function()
+    barrierReset()
+    cast(13033)
+    log(1, "SWING_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0)  -- other event: ignored
+    log(1, "SPELL_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0,
+        "Player-1", "Me", 0, 0, 13033, "Ice Barrier", 16, 409, false)
+    eq(Barrier.sawAbsorbed, true, "exact")
+    Barrier:Update()
+    eq(segValues(), Barrier.N / 2, "half left")
+    log(1, "SPELL_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0,
+        133, "Fireball", 4, "Player-1", "Me", 0, 0, 13033, "Ice Barrier", 16, 500, false)
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    Barrier:Update()
+    eq(Barrier.frame._shown, false, "soaked all it can: gone")
+    COMBAT = false
+end)
+
+test("barrier: old clients' damage 'absorbed' goes to the ward of that school", function()
+    barrierReset()
+    cast(10193)  -- Mana Shield
+    advance(1)
+    cast(10225)  -- Fire Ward
+    eq(Barrier.Current().key, "fire", "newest shows")
+    -- SPELL_DAMAGE: spellId, name, school, amount, overkill, school, resisted, blocked, absorbed
+    log(1, "SPELL_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, 133, "Firebolt", 4, 0, 0, 4, 0, 0, 300)
+    eq(Barrier.shields.fire.absorbed, 300, "fire hit: Fire Ward")
+    log(1, "SWING_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, 10, 0, 1, 0, 0, 50)
+    eq(Barrier.shields.mana.absorbed, 50, "melee: Mana Shield")
+    log(1, "SWING_MISSED", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, "ABSORB", false, 25)
+    eq(Barrier.shields.mana.absorbed, 75, "fully absorbed swing")
+    log(1, "SWING_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Other-2", "You", 0, 0, 10, 0, 1, 0, 0, 999)
+    eq(Barrier.shields.mana.absorbed, 75, "someone else's hit: ignored")
+end)
+
+test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
+    barrierReset()
+    local c = ns.db.barrier.colors
+    cast(10225) eq(Barrier.frame.segs[1]._color[1], c.fire[1], "fire")
+    barrierReset()
+    cast(28609) eq(Barrier.frame.segs[1]._color[3], c.frost[3], "frost")
+    barrierReset()
+    cast(10193) eq(Barrier.frame.segs[1]._color[2], c.default[2], "Mana Shield: default")
+end)
+
+test("barrier: the game's absorb total wins, even when it's secret", function()
+    barrierReset()
+    cast(13033)
+    UnitGetTotalAbsorbs = function() return 200 end
+    Barrier:Update()
+    eq(Barrier.source, "game") eq(segValues(), 3, "200 of 818: 3 full segments")
+    UnitGetTotalAbsorbs = function() return SECRET end
+    Barrier:Update()
+    eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret goes straight to the bars")
+    eq(Barrier.frame._shown, true)
+    UnitGetTotalAbsorbs = function() return 0 end
+    Barrier:Update()
+    eq(Barrier.frame._shown, false, "broke: gone")
+    UnitGetTotalAbsorbs = nil
+end)
+
+test("barrier: a barrier already up at login shows from your buffs; gone when the buff is", function()
+    barrierReset()
+    UNITS.player.auras = { ARMOR, 13033 }
+    bev(Barrier.events, "PLAYER_ENTERING_WORLD")
+    eq(Barrier.frame._shown, true, "from the buff")
+    advance(5)
+    UNITS.player.auras = { ARMOR }
+    bev(Barrier.events, "UNIT_AURA", "player")
+    eq(Barrier.frame._shown, false, "buff gone")
+end)
+
+test("barrier: off, preview, move, slash", function()
+    barrierReset()
+    SlashCmdList.MAGEKIT("barrier off") eq(ns.db.barrier.enabled, false)
+    cast(13033) eq(Barrier.frame._shown, false, "off")
+    SlashCmdList.MAGEKIT("barrier on") eq(Barrier.frame._shown, true)
+    barrierReset()
+    Barrier:SetPreview(true) eq(Barrier.frame._shown, true, "sample on the options page")
+    Barrier:SetPreview(false) eq(Barrier.frame._shown, false)
+    SlashCmdList.MAGEKIT("barrier move") eq(Barrier.unlocked, true) eq(Barrier.frame.moveHint._shown, true)
+    Barrier.frame._scripts.OnMouseUp(Barrier.frame, "RightButton") eq(Barrier.unlocked, false)
+    wipe(CHAT)
+    SlashCmdList.MAGEKIT("barrier")
+    assert((CHAT[1] or ""):find("game absorb missing"), CHAT[1])
+    ns.db.barrier.side = "right" Barrier:Apply()
+    SlashCmdList.MAGEKIT("reset") eq(ns.db.barrier.side, "left") eq(ns.db.barrier.enabled, true)
+end)
 
 test("options button on a non-mage: a message, no error", function()
     local saved = ns

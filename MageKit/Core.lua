@@ -21,6 +21,7 @@ local DEFAULTS = {
     keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
     cityReminder = true,    -- remind to buy low reagents when you enter a capital
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
+    barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
 }
 
 local function ApplyDefaults(db, defaults)
@@ -99,6 +100,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Supplies:Init()
         ns.Portals:Init()
         ns.Range:Create()
+        ns.Barrier:Create()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -215,6 +217,9 @@ local function Help()
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit range on | off  - show how far your enemy target is (now " .. OnOff(db.range.enabled) .. ")")
     print("  /magekit range move  - drag the range label or ring on screen (right-click when done)")
+    print("  /magekit barrier on | off  - the barrier bar for Ice Barrier, Mana Shield and wards (now " .. OnOff(db.barrier.enabled) .. ")")
+    print("  /magekit barrier move  - drag the barrier bar on screen (right-click when done)")
+    print("  /magekit barrier  - what the game tells the barrier bar")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
@@ -270,6 +275,9 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
     elseif cmd == "range" and arg == "move" then ns.Range:SetUnlocked(not ns.Range.unlocked) return
     elseif cmd == "range" and Flag(arg) ~= nil then db.range.enabled = Flag(arg)
+    elseif cmd == "barrier" and arg == "move" then ns.Barrier:SetUnlocked(not ns.Barrier.unlocked) return
+    elseif cmd == "barrier" and Flag(arg) ~= nil then db.barrier.enabled = Flag(arg)
+    elseif cmd == "barrier" then ns.Barrier.Report() return
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "keep" and arg then
         local key, n = strsplit(" ", arg)
@@ -288,5 +296,6 @@ SlashCmdList.MAGEKIT = function(msg)
     end
     QB:ApplyLayout()
     ns.Range:Apply()
+    ns.Barrier:Apply()
     ns.Options:Refresh()
 end

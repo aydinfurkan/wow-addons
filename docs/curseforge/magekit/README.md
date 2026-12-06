@@ -15,6 +15,7 @@ Upload in this order. Title / description:
 | 10-remove-curse.jpg | Remove curses | Casts Remove Lesser Curse on whoever in your party is cursed, before anything else. |
 | 04-conjure-all-set.jpg | Conjure and supplies | Conjures gems, water and food when you run low, then shows All set. |
 | 05-xp-bonus.jpg | XP bonus | Keeps Well Fed, your sleeping bag and your camp tent up while you level. |
+| 11-barrier.jpg | Barrier | Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up beside you. |
 | 06-portal-ring.jpg | Portal ring | Every teleport and portal you know in one wheel. |
 | 07-options.jpg | Options | Every Quick Buff step sits in one table, top to bottom in the order Quick Buff does them. |
 | 08-macros-city.jpg | Macros | MK Health, MK Mana and MK Portals, plus reagent reminders in cities. |

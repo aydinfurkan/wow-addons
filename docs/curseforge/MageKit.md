@@ -1,4 +1,4 @@
-**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range and portals.**
+**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range, barriers and portals.**
 
 ![MageKit overview](https://media.forgecdn.net/attachments/2345/525/01-overview-jpg.jpg)
 
@@ -10,6 +10,7 @@
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
 - **Range**: shows how far your enemy target is in yards, as text or a half ring under your feet.
+- **Barrier bar**: a curved bar beside you with the time and damage left on Ice Barrier, Mana Shield and your wards.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -80,6 +81,17 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
 
+## Barrier
+
+Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up beside you.
+
+- The thin **outer line** is the time left. The **segments** are the damage the barrier can still take.
+- **Fire Ward** turns the bar orange and **Frost Ward** blue. Ice Barrier and Mana Shield use your default color.
+- The number under it is the absorb left, next to the spell's icon.
+- On the **Barrier** options page: pick which way it curves, its size and colors, hide the number, or **Move on screen**.
+
+![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/11-barrier.jpg)
+
 ## Portal ring
 
 Click the **MK Portals** macro and a ring with every teleport and portal you know opens in the middle of your screen.
@@ -130,6 +142,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 | `/magekit keep water 20` | Conjure or buy below this many: water, food, powder, teleport, portal |
 | `/magekit xp on` / `off` | XP bonus reminders |
 | `/magekit range on` / `off` | Range label |
+| `/magekit barrier on` / `off` | Barrier bar |
 | `/magekit city on` / `off` | Reagent reminder in capitals |
 | `/magekit reset` | Reset settings and position |
 
@@ -140,6 +153,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 - Remove Lesser Curse works between pulls, not mid-fight, like every Quick Buff step.
 - In combat, if something is still to do, the box says **In combat** and waits. The game doesn't let addons change the button mid-fight, and Forever hides buffs in combat.
 - Range works on enemy targets only, and hides when the game won't tell an addon the range.
+- Classic gives addons no "absorb left" number. The barrier bar uses the game's absorb total when Forever has one, else your rank's absorb minus what the combat log says it soaked.
 - Shift+drag moves the button anywhere. Tick "Pin under party frames" to put it back.
 - In combat the macros can't be rewritten, so MK Health and MK Mana alternate: free item, potion, free item, potion.
 

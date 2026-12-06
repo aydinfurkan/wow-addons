@@ -47,6 +47,15 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - The half ring pulses when the target is within 8 yd.
 - Range options page: style (two picture cards at the top), on/off, only in combat, size, reset position, Move on screen (closes the options, then drag it; right-click when done, also `/magekit range move`), yard ranges.
 
+## Barrier
+
+A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up (Barrier.lua):
+
+- **Outer line**: time left. **Segments**: damage the barrier can still take, with the number and spell icon under it.
+- Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
+- Classic has no absorb-left API. The bar uses `UnitGetTotalAbsorbs` when the client has it (secret values go straight to the status bars), else the rank's absorb (Ice Barrier + 10% frost spell power) minus `SPELL_ABSORBED` from the combat log, or the `absorbed` part of hits on old clients.
+- Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -80,6 +89,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
+| `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

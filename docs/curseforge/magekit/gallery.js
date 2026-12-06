@@ -434,6 +434,48 @@ ${dpf('Aldrin', 'mage', 'mpb', ['ma', 'ai'], false)}${dpf('Brakka', 'warrior', '
   'Tick it for <b>Solo, Group, Dungeon and Raid</b>. Works between pulls, like the rest of the button.',
 ]);
 
+// ---------------------------------------------------------------- barrier bar
+// Same shape as Barrier.lua: 16 segments on a curve, 60 pieces of time line outside.
+const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * t)); return `rgb(${c.join(',')})`; };
+const barrier = (col, time, left, num, icon, k = 1, side = 'left') => {
+  const H = 150, N = 16, P = 60, BULGE = 14, SEG = 14, W = 60;
+  const cx = (t) => { const bow = BULGE * (1 - (2 * t - 1) ** 2); const x = BULGE / 2 - bow; return side === 'right' ? -x : x; };
+  const out = side === 'right' ? 1 : -1;
+  let h = `<div style="position:relative;width:${W * k}px;height:${(H + 30) * k}px">`;
+  for (let i = 1; i <= N; i++) {
+    const t = (i - 0.5) / N, x = W / 2 + cx(t), y = H - t * H, hh = H / N - 2;
+    const f = Math.max(0, Math.min(1, left * N - (i - 1)));
+    h += `<div style="position:absolute;left:${(x - SEG / 2) * k}px;top:${(y - hh / 2) * k}px;width:${SEG * k}px;height:${hh * k}px;background:rgba(0,0,0,.45);border-radius:${1.5 * k}px;overflow:hidden">
+<div style="position:absolute;${side === 'right' ? 'right' : 'left'}:0;top:0;bottom:0;width:${f * 100}%;background:${col};opacity:.92;box-shadow:0 0 ${4 * k}px ${col}"></div></div>`;
+  }
+  for (let j = 1; j <= P; j++) {
+    const t = (j - 0.5) / P; if (t > time) break;
+    const x = W / 2 + cx(t) + out * (SEG / 2 + 5), y = H - t * H, hh = H / P + 0.6;
+    h += `<div style="position:absolute;left:${(x - 1.25) * k}px;top:${(y - hh / 2) * k}px;width:${2.5 * k}px;height:${hh * k}px;background:${mix(col, .45)};opacity:.9"></div>`;
+  }
+  const ix = W / 2 + cx(0) - out * 10;
+  h += `<div style="position:absolute;left:${(ix - 8) * k}px;top:${(H + 6) * k}px;display:flex;align-items:center;gap:${3 * k}px"><span class="ic ${icon}" style="width:${16 * k}px;height:${16 * k}px;border:none;border-radius:50%"></span><span style="font-size:${11 * k}px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${num}</span></div>`;
+  return h + '</div>';
+};
+slides['11-barrier'] = page(`<div class="scene night">
+${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Blackrock Sorcerer', '#ff5555')}
+<div style="position:absolute;left:470px;top:330px;width:62px;height:124px;border-radius:31px 31px 12px 12px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000, 0 0 40px rgba(125,211,252,.35)"></div>
+<div style="position:absolute;left:330px;top:250px">${barrier('#9ee6a8', .7, .6, 491, 'ice', 2)}</div>
+<div class="cap" style="left:90px;top:300px">Time left</div>
+<div class="cap" style="left:96px;top:420px">Damage it can still take</div>
+<div class="label" style="left:40px;top:640px">Wards get their own color</div>
+<div style="position:absolute;left:40px;top:680px;display:flex;gap:70px;align-items:flex-end">
+ <div style="text-align:center">${barrier('#ff8c40', .45, .8, 700, 'fed', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Fire Ward</div></div>
+ <div style="text-align:center">${barrier('#73bfff', .9, .35, 306, 'ice', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Frost Ward</div></div>
+ <div style="text-align:center">${barrier('#9ee6a8', .5, .5, 285, 'ma', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Mana Shield</div></div>
+</div>
+</div>`, 'Barrier', 'See your shield hold', [
+  'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up beside you.',
+  'The <b>outer line</b> is the time left. The <b>segments</b> are the damage it can still take.',
+  '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. Pick your own colors on the Barrier page.',
+  'Drag it anywhere, flip which way it curves, or hide the number.',
+]);
+
 (async () => {
   const only = process.argv[3];
   const browser = await chromium.launch();

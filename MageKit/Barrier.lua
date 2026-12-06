@@ -1,0 +1,442 @@
+-- MageKit Barrier: a curved bar beside your character while Ice Barrier, Mana Shield,
+-- Fire Ward or Frost Ward is up. The thin outer line is the time left; the
+-- segments are how much damage the barrier can still take.
+-- Classic has no "absorb left" for addons, so the bar uses, in order: the game's
+-- own absorb total (UnitGetTotalAbsorbs, shown even when Forever keeps it secret),
+-- else the rank's absorb minus what the combat log says it soaked.
+local _, ns = ...
+local Util = ns.Util
+local Readable = Util.Readable
+
+local Barrier = {}
+ns.Barrier = Barrier
+
+Barrier.DEFAULTS = {
+    enabled = true,
+    showNumber = true,    -- absorb left under the bar, with the spell icon
+    side = "left",        -- "left": curves like ( ; "right": curves like )
+    scale = 1,
+    point = { "CENTER", "UIParent", "CENTER", -130, -40 },
+    colors = {
+        default = { .62, .90, .66 },  -- Ice Barrier, Mana Shield
+        fire = { 1, .55, .25 },       -- Fire Ward
+        frost = { .45, .75, 1 },      -- Frost Ward
+    },
+}
+
+-- Each barrier: its ranks { spell id, absorb }, how long it lasts, the school it
+-- stops (nil = all damage) and its spell power share.
+Barrier.SPELLS = {
+    { key = "ice", color = "default", duration = 60, coef = 0.1, sp = 5,
+      ranks = { { 11426, 438 }, { 13031, 549 }, { 13032, 678 }, { 13033, 818 } } },
+    { key = "mana", color = "default", duration = 60,
+      ranks = { { 1463, 120 }, { 8494, 210 }, { 8495, 300 }, { 10191, 390 }, { 10192, 480 }, { 10193, 570 } } },
+    { key = "fire", color = "fire", duration = 30, school = 4,
+      ranks = { { 543, 165 }, { 8457, 290 }, { 8458, 470 }, { 10223, 675 }, { 10225, 875 } } },
+    { key = "frost", color = "frost", duration = 30, school = 16,
+      ranks = { { 6143, 165 }, { 8461, 290 }, { 8462, 470 }, { 10177, 675 }, { 28609, 875 } } },
+}
+local BY_ID, BY_KEY = {}, {}
+for _, s in ipairs(Barrier.SPELLS) do
+    BY_KEY[s.key] = s
+    for _, r in ipairs(s.ranks) do BY_ID[r[1]] = { spell = s, absorb = r[2] } end
+end
+Barrier.BY_ID = BY_ID
+
+local function db() return ns.db and ns.db.barrier end
+
+-- shields[key] = { key, id, start, expires, max, absorbed }: barriers up now.
+local shields = {}
+Barrier.shields = shields
+
+local function Now() return GetTime() end
+
+-- Most a rank can take, with your spell power where the spell gets it.
+function Barrier.MaxAbsorb(id)
+    local r = BY_ID[id]
+    if not r then return 0 end
+    local amount = r.absorb
+    if r.spell.coef and GetSpellBonusDamage then
+        local ok, sp = pcall(GetSpellBonusDamage, r.spell.sp)
+        if ok and Readable(sp) and type(sp) == "number" and sp > 0 then
+            amount = amount + math.floor(sp * r.spell.coef)
+        end
+    end
+    return amount
+end
+
+local function Start(id, expires)
+    local r = BY_ID[id]
+    local now = Now()
+    expires = expires or (now + r.spell.duration)
+    shields[r.spell.key] = {
+        key = r.spell.key, id = id, start = expires - r.spell.duration, expires = expires,
+        max = Barrier.MaxAbsorb(id), absorbed = 0, made = now,
+    }
+end
+
+-- You cast a barrier: start its bar.
+function Barrier:OnCast(spellId)
+    if not Readable(spellId) or not BY_ID[spellId] then return end
+    Start(spellId)
+    self:Update()
+end
+
+-- What your buffs say: start bars for barriers already up (login, reload) and
+-- drop the ones that are gone. Forever hides buffs in combat: then the bars
+-- run on their own timers.
+function Barrier:ScanAuras()
+    local found = {}
+    local complete = Util.ForEachBuff("player", function(_, spellId, expires)
+        local r = spellId and BY_ID[spellId]
+        if not r then return end
+        local key = r.spell.key
+        found[key] = true
+        local s = shields[key]
+        if not s or s.id ~= spellId then
+            Start(spellId, expires)
+        elseif expires and math.abs(expires - s.expires) > 1 then
+            -- cast again: a fresh barrier
+            Start(spellId, expires)
+        end
+    end)
+    if complete then
+        for key, s in pairs(shields) do
+            -- (a barrier cast this moment may not be on you yet)
+            if not found[key] and Now() - s.made > 1 then shields[key] = nil end
+        end
+    end
+end
+
+-- The combat log: damage a barrier soaked.
+local function Soak(key, amount)
+    local s = shields[key]
+    if not s or type(amount) ~= "number" or amount <= 0 then return end
+    s.absorbed = math.min(s.max, s.absorbed + amount)
+end
+
+local function HasSchool(mask, school)
+    if not mask or not school then return false end
+    if bit and bit.band then return bit.band(mask, school) ~= 0 end
+    return mask == school
+end
+
+-- Old clients give only "absorbed N" on the hit: the ward of that school takes
+-- it first, then the newest Ice Barrier or Mana Shield.
+local function SoakBySchool(school, amount)
+    for _, key in ipairs({ "fire", "frost" }) do
+        if shields[key] and HasSchool(school, BY_KEY[key].school) then return Soak(key, amount) end
+    end
+    local best
+    for _, key in ipairs({ "ice", "mana" }) do
+        local s = shields[key]
+        if s and (not best or s.start > best.start) then best = s end
+    end
+    if best then Soak(best.key, amount) end
+end
+
+function Barrier:OnLog(...)
+    local info = { ... }
+    if #info == 0 then return end
+    local sub, dst = info[2], info[8]
+    if not Readable(sub) or not Readable(dst) or not self.guid or dst ~= self.guid then return end
+    self.logReadable = true
+    if not next(shields) then return end
+    if sub == "SPELL_ABSORBED" then
+        -- (spell hit: 3 more fields before the absorbing spell)
+        local id, amount
+        if type(info[12]) == "number" then id, amount = info[19], info[22]
+        else id, amount = info[16], info[19] end
+        if Readable(id) and Readable(amount) and BY_ID[id] then
+            self.sawAbsorbed = true
+            Soak(BY_ID[id].spell.key, amount)
+        end
+        return
+    end
+    if self.sawAbsorbed then return end  -- SPELL_ABSORBED tells it exactly
+    local school, amount
+    if sub == "SWING_DAMAGE" then school, amount = 1, info[17]
+    elseif sub == "ENVIRONMENTAL_DAMAGE" then school, amount = info[15], info[18]
+    elseif sub == "SWING_MISSED" then
+        if info[12] == "ABSORB" then school, amount = 1, info[14] end
+    elseif type(sub) == "string" and sub:find("_MISSED$") then
+        if info[15] == "ABSORB" then school, amount = info[14], info[17] end
+    elseif type(sub) == "string" and sub:find("_DAMAGE$") then school, amount = info[17], info[20]
+    end
+    if Readable(school) and Readable(amount) and amount then SoakBySchool(school, amount) end
+end
+
+-- How much the barrier `s` can still take: a number (maybe one Forever keeps
+-- secret, which the bars can still show) and where it came from.
+function Barrier.Left(s)
+    if UnitGetTotalAbsorbs then
+        local ok, v = pcall(UnitGetTotalAbsorbs, "player")
+        if ok and v ~= nil then
+            if not Readable(v) then return v, "game" end
+            if type(v) == "number" and (v > 0 or s.gameSeen) then
+                s.gameSeen = true
+                return math.min(v, s.max), "game"
+            end
+        end
+    end
+    return math.max(0, s.max - s.absorbed), Barrier.logReadable and "log" or "full"
+end
+
+-- The barrier the bar shows: the newest one up.
+function Barrier.Current()
+    local best
+    for _, s in pairs(shields) do
+        if not best or s.start > best.start then best = s end
+    end
+    return best
+end
+
+function Barrier.ColorOf(key)
+    local d = db()
+    local spell = BY_KEY[key]
+    local which = spell and spell.color or "default"
+    local c = d and d.colors and d.colors[which] or Barrier.DEFAULTS.colors[which]
+    return c
+end
+
+-- ---------------------------------------------------------------------------
+-- The bar: N segments along a gentle curve, a thin time line on the outside.
+-- ---------------------------------------------------------------------------
+
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+Barrier.H, Barrier.N, Barrier.PIECES = 150, 16, 60
+local H, N, PIECES = Barrier.H, Barrier.N, Barrier.PIECES
+local BULGE, SEG_W, GAP, LINE_GAP, LINE_W = 14, 14, 2, 5, 2.5
+local W = SEG_W + BULGE + LINE_GAP + LINE_W + 8
+
+-- x (from the frame's middle) of the curve at height t (0 bottom .. 1 top).
+-- side "left" bows out to the left, like (.
+function Barrier.CurveX(t, side)
+    local bow = BULGE * (1 - (2 * t - 1) ^ 2)
+    local x = BULGE / 2 - bow
+    if side == "right" then x = -x end
+    return x
+end
+
+local function Mix(c, t) return c[1] + (1 - c[1]) * t, c[2] + (1 - c[2]) * t, c[3] + (1 - c[3]) * t end
+
+function Barrier:Create()
+    if self.frame then return end
+    local f = CreateFrame("Frame", "MageKitBarrier", UIParent)
+    f:SetSize(W, H + 22)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(false)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(fr) if Barrier.unlocked or IsShiftKeyDown() then fr:StartMoving() end end)
+    f:SetScript("OnDragStop", function(fr)
+        fr:StopMovingOrSizing()
+        local d = db()
+        if d then d.point = Barrier.PointOf(fr) end
+        Barrier:Apply()
+        if ns.Options then ns.Options:Refresh() end
+    end)
+    f:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and Barrier.unlocked then Barrier:SetUnlocked(false) end
+    end)
+    f.segs, f.pieces = {}, {}
+    for i = 1, N do
+        local s = CreateFrame("StatusBar", nil, f)
+        s:SetSize(SEG_W, H / N - GAP)
+        s:SetStatusBarTexture(WHITE)
+        s.bg = s:CreateTexture(nil, "BACKGROUND")
+        s.bg:SetAllPoints()
+        s.bg:SetTexture(WHITE)
+        s.bg:SetVertexColor(0, 0, 0, .45)
+        f.segs[i] = s
+    end
+    for j = 1, PIECES do
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(WHITE)
+        t:SetSize(LINE_W, H / PIECES + 0.6)
+        f.pieces[j] = t
+    end
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(16, 16)
+    if ns.Glass then ns.Glass.RoundIcon(f, f.icon) end
+    f.number = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -4)
+    f.moveHint:SetText("Drag to move. Right-click when done.")
+    f.moveHint:Hide()
+    f:Hide()
+    self.frame = f
+
+    local ev = CreateFrame("Frame")
+    if ev.RegisterUnitEvent then
+        pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
+        pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+    else
+        pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
+        pcall(ev.RegisterEvent, ev, "UNIT_AURA")
+    end
+    pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
+        if event == "COMBAT_LOG_EVENT_UNFILTERED" then
+            if CombatLogGetCurrentEventInfo then
+                pcall(Barrier.OnLog, Barrier, CombatLogGetCurrentEventInfo())
+            end
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            if unit == "player" then Barrier:OnCast(spellId) end
+        elseif event == "UNIT_AURA" then
+            if unit == "player" then Barrier:ScanAuras() Barrier:Update() end
+        else
+            Barrier.guid = UnitGUID and UnitGUID("player")
+            Barrier:ScanAuras()
+            Barrier:Update()
+        end
+    end)
+    self.guid = UnitGUID and UnitGUID("player")
+    local wait = 0
+    ev:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait - (elapsed or 0)
+        if wait > 0 then return end
+        wait = 0.05
+        if next(shields) or Barrier.preview or Barrier.unlocked then Barrier:Update() end
+    end)
+    self.events = ev
+    self:Apply()
+end
+
+-- Where the bar sits, as an offset from the middle of the screen.
+function Barrier.PointOf(f)
+    local def = Barrier.DEFAULTS.point
+    local fs = f:GetEffectiveScale() or 1
+    local us = UIParent:GetEffectiveScale() or 1
+    local ux, uy = UIParent:GetCenter()
+    local x, y = f:GetCenter()
+    if not (x and y and ux and uy) then return { def[1], def[2], def[3], def[4], def[5] } end
+    ux, uy = ux * us / fs, uy * us / fs
+    return { "CENTER", "UIParent", "CENTER", math.floor(x - ux + 0.5), math.floor(y - uy + 0.5) }
+end
+
+-- Settings changed: position, size, side.
+function Barrier:Apply()
+    local d, f = db(), self.frame
+    if not f or not d then return end
+    f:SetScale(d.scale or 1)
+    f:ClearAllPoints()
+    local p = d.point or Barrier.DEFAULTS.point
+    f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+    f:EnableMouse((self.preview or self.unlocked) and true or false)
+    local side = d.side == "right" and "right" or "left"
+    local outer = side == "right" and 1 or -1
+    for i, s in ipairs(f.segs) do
+        local t = (i - 0.5) / N
+        s:ClearAllPoints()
+        s:SetPoint("CENTER", f, "CENTER", Barrier.CurveX(t, side), (t - 0.5) * H + 11)
+        if s.SetReverseFill then s:SetReverseFill(side == "right") end
+    end
+    for j, piece in ipairs(f.pieces) do
+        local t = (j - 0.5) / PIECES
+        piece:ClearAllPoints()
+        piece:SetPoint("CENTER", f, "CENTER",
+            Barrier.CurveX(t, side) + outer * (SEG_W / 2 + LINE_GAP), (t - 0.5) * H + 11)
+    end
+    f.icon:ClearAllPoints()
+    f.icon:SetPoint("TOP", f, "BOTTOM", Barrier.CurveX(0, side) - outer * 10, 22)
+    f.number:ClearAllPoints()
+    f.number:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
+    self:Update()
+end
+
+-- While the Barrier options page is open, a sample shows so you can see it.
+function Barrier:SetPreview(on)
+    self.preview = on and true or false
+    if self.frame then self.frame:EnableMouse(self.preview or self.unlocked) end
+    self:Update()
+end
+
+function Barrier:SetUnlocked(on)
+    self.unlocked = on and true or false
+    if self.frame then
+        self.frame:EnableMouse(self.preview or self.unlocked)
+        self.frame.moveHint:SetShown(self.unlocked)
+    end
+    if not self.unlocked then Util.Print("Barrier position saved.") end
+    self:Update()
+end
+
+Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
+
+-- Paints the bar: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
+function Barrier:Paint(key, id, timeFrac, left, max)
+    local f = self.frame
+    local d = db() or Barrier.DEFAULTS
+    local c = Barrier.ColorOf(key)
+    local per = max / N
+    for i, s in ipairs(f.segs) do
+        s:SetMinMaxValues((i - 1) * per, i * per)
+        s:SetValue(left)   -- the bar fills from the value itself, secret or not
+        s:SetStatusBarColor(c[1], c[2], c[3], .92)
+    end
+    local lr, lg, lb = Mix(c, .45)
+    for j, piece in ipairs(f.pieces) do
+        local on = (j - 0.5) / PIECES <= timeFrac
+        piece:SetShown(on)
+        piece:SetVertexColor(lr, lg, lb, .9)
+    end
+    local _, icon = Util.SpellNameIcon(id)
+    f.icon:SetTexture(icon)
+    local show = d.showNumber ~= false
+    f.icon:SetShown(show)
+    f.number:SetShown(show)
+    if show then
+        local ok = pcall(f.number.SetFormattedText, f.number, "%d", left)
+        if not ok then f.number:SetText("") end
+        f.number:SetTextColor(c[1], c[2], c[3])
+    end
+end
+
+function Barrier:Update()
+    local f, d = self.frame, db()
+    if not f or not d then return end
+    local now = Now()
+    for key, s in pairs(shields) do
+        if s.expires <= now then shields[key] = nil end
+    end
+    local s = Barrier.Current()
+    if s and d.enabled then
+        local left, source = Barrier.Left(s)
+        self.source = source
+        -- The combat log says it soaked all it can (its aura hidden in combat): gone.
+        if (source == "log" and s.absorbed >= s.max)
+            or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
+            shields[s.key] = nil
+            return self:Update()
+        end
+        self:Paint(s.key, s.id, (s.expires - now) / BY_ID[s.id].spell.duration, left, s.max)
+        f:Show()
+    elseif self.preview or self.unlocked then
+        local smp = Barrier.SAMPLE
+        local max = Barrier.MaxAbsorb(smp.id)
+        self:Paint(smp.key, smp.id, smp.time, max * smp.left, max)
+        f:Show()
+    else
+        f:Hide()
+    end
+end
+
+-- /magekit barrier: what this client tells the bar (for checking in game).
+function Barrier.Report()
+    local game = "missing"
+    if UnitGetTotalAbsorbs then
+        local ok, v = pcall(UnitGetTotalAbsorbs, "player")
+        if not ok then game = "error"
+        elseif v == nil then game = "nil"
+        elseif not Readable(v) then game = "secret"
+        else game = tostring(v) end
+    end
+    local s = Barrier.Current()
+    Util.Print(("Barrier: game absorb %s, combat log %s%s, now %s."):format(game,
+        Barrier.logReadable and "readable" or "not seen",
+        Barrier.sawAbsorbed and " (exact)" or "",
+        s and (s.key .. " " .. math.floor(s.expires - Now()) .. "s, soaked " .. s.absorbed .. "/" .. s.max) or "no barrier"))
+end

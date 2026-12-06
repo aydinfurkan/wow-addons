@@ -15,12 +15,12 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
-- Right-click the button to open the options. The Buffs page is a table: tick each buff for **Solo**, **Group**, **Dungeon** and **Raid** (nothing ticked = off). Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
+- Right-click the button to open the options. The **Quick Buff** page is one table of every step (buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step (or use its up / down arrows) to move it. "Reset order" puts it back.
+- Each row has **Solo**, **Group**, **Dungeon** and **Raid** ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- On the **Supplies** page, mana gems are a table like the buffs one (Solo / Group / Dungeon / Raid per gem, all on by default). Set how many to keep (0 turns one off) for water, food, and the reagents Arcane Powder, Rune of Teleportation and Rune of Portals.
-- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Supplies page or with `/magekit city off`.
+- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the main MageKit page.
+- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the main MageKit page or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
-- On the **Order** page, drag a step (or use its up / down arrows) to choose what Quick Buff does first (buffs, mana gem, water, food, XP bonuses). By default: buffs, then supplies, then XP bonuses. "Reset order" puts it back.
 - In combat, if something was still to do, the box says **In combat** and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
 ## XP bonus
@@ -31,7 +31,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 
-Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **XP bonus** options page, or turn them all on or off with `/magekit xp on|off`.
+Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **Quick Buff** options page, or turn them all on or off with `/magekit xp on|off`.
 
 ## Portal ring
 

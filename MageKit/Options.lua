@@ -147,7 +147,7 @@ local function Build()
     title:SetText("MageKit")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Quick Buff: one button for your missing buffs. Right-click it for options.")
+    sub:SetText("Quick Buff: one button for your missing buffs. Steps and order: Quick Buff page.")
 
     local L = 16
 
@@ -205,8 +205,23 @@ local function Build()
         OnRefresh(function() tex:SetTexture(m.icon() or 134400) end)
     end
 
+    -- Reagents: how many to carry; reminded in capitals when low.
+    Header(p, "Reagents", L, -206)
+    local function keepSlider(key, label, x, y, step)
+        local S = ns.Supplies
+        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
+            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
+            function(v) db().keep[key] = v end,
+            function(v) return v == 0 and "off" or tostring(v) end)
+    end
+    keepSlider("powder", "Arcane Powder", L + 4, -234, 5)
+    keepSlider("teleport", "Rune of Teleportation", L + 4, -282, 1)
+    keepSlider("portal", "Rune of Portals", R, -234, 1)
+    Check(p, "Remind me in cities", "In a capital, when a reagent is low. Once per visit.", R, -284,
+        function() return db().cityReminder end, function(v) db().cityReminder = v end)
+
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", L, -200)
+    note:SetPoint("TOPLEFT", L, -340)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
 
     p:SetScript("OnShow", RefreshAll)
@@ -214,14 +229,15 @@ local function Build()
 end
 
 -- ---------------------------------------------------------------------------
--- Buffs page: a table of buffs by Solo / Group / Dungeon / Raid
+-- Quick Buff page: one table of every step. Each box is a step, in the order
+-- Quick Buff does them (drag a box or use its arrows). Inside a box: where it
+-- runs (Solo / Group / Dungeon / Raid) and its setting.
 -- ---------------------------------------------------------------------------
 
-
--- A small spell (or item) icon with its name, for a row of a table.
+-- A small spell (or item) icon with its name, for a row of the table.
 local function RowLabel(parent, row, x, y)
     local b = CreateFrame("Frame", nil, parent)
-    b:SetSize(170, 24)
+    b:SetSize(150, 24)
     b:SetPoint("TOPLEFT", x, y)
     b:EnableMouse(true)
     local name, icon
@@ -239,230 +255,69 @@ local function RowLabel(parent, row, x, y)
     tex:SetTexture(icon or 134400)
     local fs = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     fs:SetPoint("LEFT", tex, "RIGHT", 6, 0)
-    fs:SetText(name or row.label)
+    fs:SetText(row.short or name or row.label)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if row.desc then
             GameTooltip:AddLine(row.label)
             GameTooltip:AddLine(row.desc, 1, 1, 1, true)
         elseif row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
-        elseif not row.item and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
+        elseif not row.item and row.spell and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
         else GameTooltip:AddLine(name or row.label) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return tex
+    return tex, b
 end
 
--- A table of rows by Solo / Group / Dungeon / Raid (nothing ticked = off).
---   get(row, ctx) -> bool, set(row, ctx, on).
---   row.group: rows with different groups get a small gap between them.
--- Returns the y below the last row.
-local function ContextTable(p, rows, top, get, set)
-    local NAME_X, COL_X, COL_W, ROW_H = 20, 210, 70, 28
-    local cols = {}
-    for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
-    for i, c in ipairs(cols) do
-        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        h:SetPoint("TOP", p, "TOPLEFT", COL_X + (i - 1) * COL_W + 11, top)
-        h:SetText(c.label)
-    end
-    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    here:SetPoint("TOPLEFT", NAME_X, top)
-    OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
-
-    local function any(row)
-        for _, ctx in ipairs(ns.CONTEXTS) do if get(row, ctx) then return true end end
-        return false
-    end
-
-    local y, lastGroup = top - 22, nil
-    for _, row in ipairs(rows) do
-        if lastGroup and row.group ~= lastGroup then y = y - 8 end
-        lastGroup = row.group
-        local icon = RowLabel(p, row, NAME_X, y)
-        for i, c in ipairs(cols) do
-            local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
-            cb:SetSize(24, 24)
-            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-            cb:SetScript("OnClick", function(self)
-                set(row, c.ctx, self:GetChecked() and true or false)
-                Changed()
+-- "<  20  >": a small number picker that fits in a table row.
+local PAGE = "Interface\\Buttons\\UI-SpellbookIcon-%sPage-%s"
+local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(112, 24)
+    holder:SetPoint("TOPLEFT", x, y)
+    local value = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    value:SetPoint("CENTER", 0, 0)
+    value:SetWidth(72)
+    local function button(dir, delta)
+        local b = CreateFrame("Button", nil, holder)
+        b:SetSize(22, 22)
+        b:SetNormalTexture(PAGE:format(dir, "Up"))
+        b:SetPushedTexture(PAGE:format(dir, "Down"))
+        b:SetDisabledTexture(PAGE:format(dir, "Disabled"))
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        b:SetScript("OnClick", function()
+            local v = math.max(minV, math.min(maxV, get() + delta * step))
+            if v ~= get() then set(v); Changed() end
+        end)
+        if tip then
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(tip, 1, 1, 1, true)
+                GameTooltip:Show()
             end)
-            OnRefresh(function() cb:SetChecked(get(row, c.ctx) and true or false) end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         end
-        OnRefresh(function() icon:SetDesaturated(not any(row)) end)
-        y = y - ROW_H
+        return b
     end
-    return y
+    holder.minus = button("Prev", -1)
+    holder.minus:SetPoint("LEFT", 0, 0)
+    holder.plus = button("Next", 1)
+    holder.plus:SetPoint("RIGHT", 0, 0)
+    OnRefresh(function()
+        local v = get()
+        value:SetText(fmt and fmt(v) or tostring(v))
+        holder.minus:SetEnabled(v > minV)
+        holder.plus:SetEnabled(v < maxV)
+    end)
+    holder.value = value
+    return holder
 end
-
-local function BuildBuffs()
-    local p = CreateFrame("Frame")
-    p.name = "Buffs"
-    p.parent = "MageKit"
-    p:Hide()
-
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit Buffs")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetWidth(600)
-    sub:SetJustifyH("LEFT")
-    sub:SetText("Where to keep each buff up. Armor, Amplify / Dampen: one per column.")
-
-    local rows = {}
-    for _, r in ipairs(ns.ROWS) do
-        rows[#rows + 1] = { key = r.key, spell = r.spell, label = r.label, group = r.buff }
-    end
-    local y = ContextTable(p, rows, -70,
-        function(row, ctx) return db().when[row.key] and db().when[row.key][ctx] end,
-        function(row, ctx, on) ns.SetWhen(db(), row.key, ctx, on) end)
-
-    -- Details
-    local D = y - 16
-    Header(p, "Details", 16, D)
-    Slider(p, "Brilliance at", 20, D - 28, 1, 5, 1,
-        function() return db().groupThreshold end, function(v) db().groupThreshold = v end,
-        function(v) return v .. " missing" end)
-    Slider(p, "Rebuff under", 20, D - 76, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "when gone" or (v .. " min") end)
-    Check(p, "Intellect on warriors, rogues", nil, 330, D - 26,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(p, "Buff my target", "Outside your group, once the group is done.", 330, D - 52,
-        function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(p, "Buff the whole raid", "Off: only your own party.", 330, D - 78,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-
-    p:SetScript("OnShow", RefreshAll)
-    return p
-end
-
--- ---------------------------------------------------------------------------
--- Supplies page: how many to keep of each conjured item and reagent
--- ---------------------------------------------------------------------------
-
-local function BuildSupplies()
-    local p = CreateFrame("Frame")
-    p.name = "Supplies"
-    p.parent = "MageKit"
-    p:Hide()
-
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit Supplies")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetWidth(600)
-    sub:SetJustifyH("LEFT")
-    sub:SetText("Conjured when below. 0 = off.")
-
-    local function keepSlider(key, label, x, y, step)
-        local S = ns.Supplies
-        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
-            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
-            function(v) db().keep[key] = v end,
-            function(v) return v == 0 and "off" or tostring(v) end)
-    end
-
-    Header(p, "Mana gems", 16, -70)
-    local gemRows = {}
-    for _, g in ipairs(ns.Supplies.CONJURE[1].gems) do
-        gemRows[#gemRows + 1] = { key = g.key, item = g.item, label = g.label }
-    end
-    local y = ContextTable(p, gemRows, -96,
-        function(row, ctx) return ns.Supplies.GemWanted(row.key, ctx) end,
-        function(row, ctx, on)
-            db().gemWhen[row.key] = db().gemWhen[row.key] or {}
-            db().gemWhen[row.key][ctx] = on or nil
-        end)
-
-    local Y = y - 16
-    Header(p, "Keep conjured", 16, Y)
-    keepSlider("water", "Water", 20, Y - 28, 5)
-    keepSlider("food", "Food", 20, Y - 76, 5)
-
-    Header(p, "Keep reagents", 330, Y)
-    keepSlider("powder", "Arcane Powder", 334, Y - 28, 5)
-    keepSlider("teleport", "Rune of Teleportation", 334, Y - 76, 1)
-    keepSlider("portal", "Rune of Portals", 334, Y - 124, 1)
-    Check(p, "Remind me in cities", "In a capital, when a reagent is low. Once per visit.", 16, Y - 124,
-        function() return db().cityReminder end, function(v) db().cityReminder = v end)
-
-    p:SetScript("OnShow", RefreshAll)
-    return p
-end
-
--- ---------------------------------------------------------------------------
--- XP bonus page: which XP buffs Quick Buff reminds you of while you level
--- ---------------------------------------------------------------------------
-
-local function BuildXP()
-    local p = CreateFrame("Frame")
-    p.name = "XP bonus"
-    p.parent = "MageKit"
-    p:Hide()
-
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit XP bonus")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetWidth(600)
-    sub:SetJustifyH("LEFT")
-    sub:SetText("While leveling.")
-
-    local rows = {}
-    for _, r in ipairs(ns.XP.ROWS) do
-        rows[#rows + 1] = { key = r.key, label = r.label, icon = r.icon, desc = r.desc }
-    end
-    ContextTable(p, rows, -70,
-        function(row, ctx) return ns.XP.Wanted(row.key, ctx) end,
-        function(row, ctx, on)
-            db().xpWhen[row.key] = db().xpWhen[row.key] or {}
-            db().xpWhen[row.key][ctx] = on or nil
-        end)
-
-    p:SetScript("OnShow", RefreshAll)
-    return p
-end
-
--- ---------------------------------------------------------------------------
--- Order page: what Quick Buff does first, moved with up / down arrows
--- ---------------------------------------------------------------------------
 
 local ARROW = "Interface\\Buttons\\UI-ScrollBar-Scroll%sButton-%s"
-
-local function StepIcon(st)
-    if st.icon then return st.icon end
-    if st.kind == "buff" then
-        for _, b in ipairs(ns.BUFFS) do
-            if b.key == st.key then
-                local id = b.ranks and b.ranks[1]
-                if not id and b.choices then
-                    local c = b.choices[db().choice and db().choice[b.key]] or b.choices[b.fallbackOrder and b.fallbackOrder[1]]
-                    if not c then for _, any in pairs(b.choices) do c = any; break end end
-                    id = c and c.ranks[1]
-                end
-                local _, icon = Util.SpellNameIcon(id)
-                return icon
-            end
-        end
-    elseif st.kind == "conjure" and ns.Supplies then
-        for _, def in ipairs(ns.Supplies.CONJURE) do
-            if def.key == st.key then
-                local item = def.gems and def.gems[1].item or def.items[1]
-                return ns.Supplies.ItemIcon(item)
-            end
-        end
-    end
-end
-
 local function Arrow(parent, dir, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(30, 30)
+    b:SetSize(28, 28)
     b:SetNormalTexture(ARROW:format(dir, "Up"))
     b:SetPushedTexture(ARROW:format(dir, "Down"))
     b:SetDisabledTexture(ARROW:format(dir, "Disabled"))
@@ -477,46 +332,152 @@ local ROW_BACKDROP = {
     edgeSize = 1,
 }
 
-local function BuildOrder()
+-- Table geometry (x inside a step box).
+local W = 600                 -- box width
+local ROW_H, PAD, GAP = 26, 3, 4
+local NUM_X, NAME_X = 4, 40
+local COL_X, COL_W = 214, 52  -- Solo / Group / Dungeon / Raid checkboxes
+local SET_X = 424             -- the setting (threshold)
+
+local function gemSet(key, ctx, on)
+    db().gemWhen[key] = db().gemWhen[key] or {}
+    db().gemWhen[key][ctx] = on or nil
+end
+local function xpSet(key, ctx, on)
+    db().xpWhen[key] = db().xpWhen[key] or {}
+    db().xpWhen[key][ctx] = on or nil
+end
+
+local function keepStepper(key, step)
+    local S = ns.Supplies
+    return function(box, y)
+        return Stepper(box, SET_X, y, 0, S.MAX_KEEP[key], step,
+            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
+            function(v) db().keep[key] = v end,
+            function(v) return v == 0 and "off" or ("keep " .. v) end,
+            "Conjured when you have fewer. 0 = off.")
+    end
+end
+
+-- The rows inside each step's box. A row has get(ctx) / set(ctx, on) for the
+-- columns (none = runs everywhere) and an optional setting(box, y).
+local function StepRows(st)
+    local rows = {}
+    if st.kind == "buff" then
+        for _, r in ipairs(ns.ROWS) do
+            if r.buff == st.key then
+                local row = { spell = r.spell, label = r.label,
+                    get = function(ctx) return db().when[r.key] and db().when[r.key][ctx] end,
+                    set = function(ctx, on) ns.SetWhen(db(), r.key, ctx, on) end }
+                if r.key == "brilliance" then
+                    row.setting = function(box, y)
+                        return Stepper(box, SET_X, y, 1, 5, 1,
+                            function() return db().groupThreshold end,
+                            function(v) db().groupThreshold = v end,
+                            function(v) return "at " .. v .. " missing" end,
+                            "Cast when this many in your party need it.")
+                    end
+                end
+                rows[#rows + 1] = row
+            end
+        end
+    elseif st.kind == "conjure" then
+        local def
+        for _, d in ipairs(ns.Supplies.CONJURE) do if d.key == st.key then def = d end end
+        if def and def.gems then
+            for _, g in ipairs(def.gems) do
+                rows[#rows + 1] = { item = g.item, label = g.label,
+                    get = function(ctx) return ns.Supplies.GemWanted(g.key, ctx) end,
+                    set = function(ctx, on) gemSet(g.key, ctx, on) end }
+            end
+        elseif def then
+            rows[1] = { item = def.items[1], label = def.label, short = "Conjure " .. def.label:lower(),
+                setting = keepStepper(def.key, 5) }
+        end
+    elseif st.kind == "xp" then
+        for _, r in ipairs(ns.XP.ROWS) do
+            if r.key == st.key then
+                rows[1] = { icon = r.icon, label = r.label, desc = r.desc,
+                    short = r.key == "food" and "Well Fed food" or nil,
+                    get = function(ctx) return ns.XP.Wanted(r.key, ctx) end,
+                    set = function(ctx, on) xpSet(r.key, ctx, on) end }
+            end
+        end
+    end
+    return rows
+end
+
+local function BuildQuickBuff()
     local p = CreateFrame("Frame")
-    p.name = "Order"
+    p.name = "Quick Buff"
     p.parent = "MageKit"
     p:Hide()
 
     local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit Order")
+    title:SetText("MageKit Quick Buff")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Drag to reorder. Top goes first.")
+    sub:SetText("Top goes first. Drag a step to move it. Tick where it runs.")
+
+    -- Column headers stay put; the table scrolls under them.
+    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    here:SetPoint("TOPLEFT", 16 + NAME_X, -66)
+    OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
+    for i, ctx in ipairs(ns.CONTEXTS) do
+        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h:SetPoint("TOP", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, -66)
+        h:SetText(ns.CONTEXT_LABELS[ctx])
+    end
+
+    local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 16, -84)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 8)
+    local c = CreateFrame("Frame", nil, scroll)
+    c:SetSize(W, 10)
+    scroll:SetScrollChild(c)
+    p.content = c
 
     local QB = ns.QuickBuff
-    local ROW_H, TOP = 38, -70
-    local rows = {}
-    local dragging   -- step id being dragged
+    local boxes = {}    -- [step id] = box
+    local dragging      -- step id being dragged
 
-    local function Paint(row)
-        local held = dragging and row.step and row.step.id == dragging
-        local hover = row:IsMouseOver() and not dragging
+    local function Paint(box)
+        if not box.SetBackdropColor then return end
+        local held = dragging == box.step.id
+        local hover = box:IsMouseOver() and not dragging
         if held then
-            row:SetBackdropColor(0.66, 0.49, 1, 0.35)
-            row:SetBackdropBorderColor(0.66, 0.49, 1, 1)
+            box:SetBackdropColor(0.66, 0.49, 1, 0.30)
+            box:SetBackdropBorderColor(0.66, 0.49, 1, 1)
         elseif hover then
-            row:SetBackdropColor(1, 1, 1, 0.10)
-            row:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+            box:SetBackdropColor(1, 1, 1, 0.07)
+            box:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
         else
-            row:SetBackdropColor(0, 0, 0, 0.35)
-            row:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+            box:SetBackdropColor(0, 0, 0, 0.35)
+            box:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
         end
     end
 
-    -- Which place the cursor is over (1..#rows).
-    local function CursorIndex()
+    -- While dragging: move one place up when the cursor is above the middle of
+    -- the step above, one down when below the middle of the step below. (Using
+    -- the middle keeps a short step from flipping back and forth over a tall one.)
+    local function DragStep()
         local _, y = GetCursorPosition()
         y = y / (p:GetEffectiveScale() or 1)
-        local top = rows[1]:GetTop()
-        if not top then return nil end
-        return math.max(1, math.min(#rows, math.floor((top - y) / ROW_H) + 1))
+        local list = QB.Order()
+        local at
+        for i, st in ipairs(list) do if st.id == dragging then at = i end end
+        if not at then return false end
+        local function mid(b)
+            local t, bo = b:GetTop(), b:GetBottom()
+            return t and bo and (t + bo) / 2
+        end
+        local above, below = list[at - 1], list[at + 1]
+        local m = above and mid(boxes[above.id])
+        if m and y > m then return QB.MoveStep(dragging, -1) end
+        m = below and mid(boxes[below.id])
+        if m and y < m then return QB.MoveStep(dragging, 1) end
+        return false
     end
 
     local function StopDrag()
@@ -526,100 +487,141 @@ local function BuildOrder()
         Changed()
     end
 
-    for i = 1, #QB.Steps() do
-        local row = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-        row:SetSize(380, ROW_H - 4)
-        row:SetPoint("TOPLEFT", 16, TOP - (i - 1) * ROW_H)
-        if row.SetBackdrop then row:SetBackdrop(ROW_BACKDROP) end
-        row:EnableMouse(true)
-        row.grip = row:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
-        row.grip:SetPoint("LEFT", 8, 0)
-        row.grip:SetText("=")
-        row.num = row:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        row.num:SetPoint("LEFT", 22, 0)
-        row.num:SetWidth(22)
-        row.num:SetJustifyH("RIGHT")
-        row.num:SetText(i .. ".")
-        row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(28, 28)
-        row.icon:SetPoint("LEFT", 50, 0)
-        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
-        row.label:SetPoint("LEFT", row.icon, "RIGHT", 10, 0)
-        row.down = Arrow(row, "Down", function()
-            if row.step and QB.MoveStep(row.step.id, 1) then Changed() end
-        end)
-        row.down:SetPoint("RIGHT", -4, 0)
-        row.up = Arrow(row, "Up", function()
-            if row.step and QB.MoveStep(row.step.id, -1) then Changed() end
-        end)
-        row.up:SetPoint("RIGHT", row.down, "LEFT", 0, 0)
+    for _, st in ipairs(QB.Steps()) do
+        local rows = StepRows(st)
+        local box = CreateFrame("Frame", nil, c, BACKDROP_TEMPLATE)
+        box.step = st
+        box.h = #rows * ROW_H + PAD * 2
+        box:SetSize(W, box.h)
+        if box.SetBackdrop then box:SetBackdrop(ROW_BACKDROP) end
+        box:EnableMouse(true)
 
-        row:SetScript("OnEnter", function() Paint(row) end)
-        row:SetScript("OnLeave", function() Paint(row) end)
-        row:SetScript("OnMouseDown", function(_, btn)
-            if btn ~= "LeftButton" or not row.step then return end
-            dragging = row.step.id
+        box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        box.num:SetPoint("TOPLEFT", NUM_X, -PAD - 5)
+        box.num:SetWidth(28)
+        box.num:SetJustifyH("RIGHT")
+
+        local icons, labels = {}, {}
+        for r, row in ipairs(rows) do
+            local y = -PAD - (r - 1) * ROW_H - 1
+            icons[r], labels[r] = RowLabel(box, row, NAME_X, y)
+            if row.get then
+                for i, ctx in ipairs(ns.CONTEXTS) do
+                    local cb = CreateFrame("CheckButton", nil, box, "UICheckButtonTemplate")
+                    cb:SetSize(24, 24)
+                    cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+                    cb:SetScript("OnClick", function(self)
+                        row.set(ctx, self:GetChecked() and true or false)
+                        Changed()
+                    end)
+                    OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
+                end
+            else
+                local any = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+                any:SetPoint("TOPLEFT", COL_X, y - 6)
+                any:SetWidth(COL_W * 4 - 28)
+                any:SetText("everywhere")
+            end
+            if row.setting then row.setting(box, y) end
+            OnRefresh(function()
+                local on
+                if row.get then
+                    for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then on = true end end
+                else
+                    on = (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) > 0
+                end
+                icons[r]:SetDesaturated(not on)
+            end)
+        end
+
+        box.down = Arrow(box, "Down", function()
+            if QB.MoveStep(st.id, 1) then Changed() end
+        end)
+        box.down:SetPoint("RIGHT", -2, 0)
+        box.up = Arrow(box, "Up", function()
+            if QB.MoveStep(st.id, -1) then Changed() end
+        end)
+        box.up:SetPoint("RIGHT", box.down, "LEFT", 2, 0)
+
+        box:SetScript("OnEnter", function() Paint(box) end)
+        box:SetScript("OnLeave", function() Paint(box) end)
+        function box._down(btn)
+            if btn ~= "LeftButton" then return end
+            dragging = st.id
             RefreshAll()
-            -- The list reorders live while the cursor moves over other rows.
             p:SetScript("OnUpdate", function()
                 if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then return StopDrag() end
-                local at = CursorIndex()
-                if at and QB.MoveStepTo(dragging, at) then RefreshAll() end
+                if DragStep() then RefreshAll() end
             end)
-        end)
-        row:SetScript("OnMouseUp", StopDrag)
-        rows[i] = row
+        end
+        box:SetScript("OnMouseDown", function(_, btn) box._down(btn) end)
+        box:SetScript("OnMouseUp", StopDrag)
+        -- Grabbing a step by its name drags it too.
+        for _, l in ipairs(labels) do
+            l:SetScript("OnMouseDown", function(_, btn) box._down(btn) end)
+            l:SetScript("OnMouseUp", StopDrag)
+        end
+        boxes[st.id] = box
     end
     p:SetScript("OnHide", StopDrag)
+    p.boxes = boxes
 
-    OnRefresh(function()
-        local list = QB.Order()
-        for i, row in ipairs(rows) do
-            local st = list[i]
-            row.step = st
-            row.icon:SetTexture(st and StepIcon(st) or 134400)
-            row.label:SetText(st and st.label or "")
-            row.up:SetEnabled(i > 1)
-            row.down:SetEnabled(i < #list)
-            Paint(row)
-        end
-    end)
-
-    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(120, 24)
-    reset:SetPoint("TOPLEFT", 16, TOP - #rows * ROW_H - 6)
+    -- Below the table: settings for every buff.
+    local more = CreateFrame("Frame", nil, c)
+    more:SetSize(W, 150)
+    Header(more, "All buffs", 0, -4)
+    Slider(more, "Rebuff under", 4, -32, 0, 30, 1,
+        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
+        function(v) return v == 0 and "when gone" or (v .. " min") end)
+    local reset = CreateFrame("Button", nil, more, "UIPanelButtonTemplate")
+    reset:SetSize(120, 22)
+    reset:SetPoint("TOPLEFT", 4, -84)
     reset:SetText("Reset order")
     reset:SetScript("OnClick", function() QB.ResetOrder(); Changed() end)
+    Check(more, "Intellect on warriors, rogues", nil, 300, -28,
+        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
+    Check(more, "Buff my target", "Outside your group, once the group is done.", 300, -54,
+        function() return db().buffTarget end, function(v) db().buffTarget = v end)
+    Check(more, "Buff the whole raid", "Off: only your own party.", 300, -80,
+        function() return db().scanRaid end, function(v) db().scanRaid = v end)
+
+    -- Lay the boxes out in your order.
+    OnRefresh(function()
+        local y = 0
+        for i, st in ipairs(QB.Order()) do
+            local box = boxes[st.id]
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", 0, -y)
+            box.index = i
+            box.num:SetText(i .. ".")
+            box.up:SetEnabled(i > 1)
+            box.down:SetEnabled(i < #QB.Steps())
+            Paint(box)
+            y = y + box.h + GAP
+        end
+        more:ClearAllPoints()
+        more:SetPoint("TOPLEFT", 0, -(y + 10))
+        c:SetHeight(y + 10 + 120)
+    end)
 
     p:SetScript("OnShow", RefreshAll)
-    p.rows = rows
     return p
 end
 
-local buffsPanel, suppliesPanel, xpPanel, orderPanel
+local qbPanel
 
 function Options:Init()
     panel = Build()
-    buffsPanel = BuildBuffs()
-    suppliesPanel = BuildSupplies()
-    xpPanel = BuildXP()
-    orderPanel = BuildOrder()
+    qbPanel = BuildQuickBuff()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
-            Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
-            Settings.RegisterCanvasLayoutSubcategory(category, suppliesPanel, "Supplies")
-            Settings.RegisterCanvasLayoutSubcategory(category, xpPanel, "XP bonus")
-            Settings.RegisterCanvasLayoutSubcategory(category, orderPanel, "Order")
+            Settings.RegisterCanvasLayoutSubcategory(category, qbPanel, "Quick Buff")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
-        InterfaceOptions_AddCategory(buffsPanel)
-        InterfaceOptions_AddCategory(suppliesPanel)
-        InterfaceOptions_AddCategory(xpPanel)
-        InterfaceOptions_AddCategory(orderPanel)
+        InterfaceOptions_AddCategory(qbPanel)
     end
 end
 

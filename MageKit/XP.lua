@@ -23,7 +23,7 @@ X.ROWS = {
 X.DEFAULT_WHEN = {
     food = { solo = true, group = true, dungeon = true },
     bag = { solo = true, group = true },
-    tent = {},   -- off by default: tick it on the XP bonus page
+    tent = {},   -- off by default: tick it on the Quick Buff options page
 }
 
 -- Ids and names. Names are a fallback for ids that differ on Forever (English client).

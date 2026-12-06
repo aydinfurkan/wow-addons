@@ -799,7 +799,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 5, "MageKit, Buffs, Supplies, XP bonus, Order")
+    eq(#panels, 2, "MageKit, Quick Buff")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -843,29 +843,69 @@ test("order: edge moves refused, an old saved order gets new steps in place", fu
     eq(ids(), "conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
 end)
 
-test("order: drag a row to a new place", function()
+-- The Quick Buff page lays boxes out top to bottom; give each a screen span.
+local function placeBoxes(page)
+    local top = 600
+    for _, st in ipairs(QB.Order()) do
+        local box, t = page.boxes[st.id], top
+        box.GetTop = function() return t end
+        box.GetBottom = function() return t - box.h end
+        top = top - box.h - 4
+    end
+end
+
+test("quick buff page: one box per step, laid out in your order", function()
     reset()
     local panels = {}
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[5]
+    local page = panels[2]
     page._scripts.OnShow(page)
-    local rows = page.rows
-    eq(rows[1].step.id, "buff:intellect", "row 1")
-    GetCursorPosition = function() return 500, 400 end
-    rows[1].GetTop = function() return 600 end
+    local n = 0
+    for _ in pairs(page.boxes) do n = n + 1 end
+    eq(n, #QB.Steps(), "a box per step")
+    eq(page.boxes["buff:intellect"].index, 1, "intellect first")
+    eq(page.boxes["conjure:gem"].h > page.boxes["conjure:water"].h, true, "gem box holds a row per gem")
+    page.boxes["conjure:water"].down._scripts.OnClick()
+    eq(QB.Order()[5].id, "conjure:food", "arrow moved water down")
+    eq(page.boxes["conjure:water"].index, 6, "box follows")
+    QB.ResetOrder()
+end)
+
+test("quick buff page: drag a step to a new place", function()
+    reset()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[2]
+    page._scripts.OnShow(page)
     page.GetEffectiveScale = function() return 1 end
     IsMouseButtonDown = function() return true end
-    rows[1]._scripts.OnMouseDown(rows[1], "LeftButton")
-    page._scripts.OnUpdate(page)            -- cursor y 400: 200 px below the top = row 6
-    eq(QB.Order()[6].id, "buff:intellect", "moved while dragging")
-    eq(rows[6].step.id, "buff:intellect", "rows redrawn")
-    rows[1]._scripts.OnMouseUp(rows[1])
+    local box = page.boxes["buff:intellect"]
+    box._scripts.OnMouseDown(box, "LeftButton")
+    -- drag down over the gem box (4 rows tall): moves one place per update
+    local cy = 600
+    GetCursorPosition = function() return 500, cy end
+    for _ = 1, 10 do
+        placeBoxes(page)
+        local gem = page.boxes["conjure:gem"]
+        cy = gem:GetBottom() + 5
+        page._scripts.OnUpdate(page)
+    end
+    eq(QB.Order()[4].id, "buff:intellect", "below the gem")
+    -- holding still doesn't flip it back and forth
+    placeBoxes(page)
+    local before = QB.Order()[4].id
+    cy = box:GetTop() - 5
+    page._scripts.OnUpdate(page)
+    page._scripts.OnUpdate(page)
+    eq(QB.Order()[4].id, before, "stays put")
+    box._scripts.OnMouseUp(box)
     eq(page._scripts.OnUpdate, nil, "drag ended")
     IsMouseButtonDown = nil
-    eq(QB.MoveStepTo("buff:intellect", 1), true, "back to the top")
-    eq(QB.Order()[1].id, "buff:intellect", "top")
+    QB.ResetOrder()
 end)
 
 test("combat: settings still change, layout and new macros wait for combat to end", function()

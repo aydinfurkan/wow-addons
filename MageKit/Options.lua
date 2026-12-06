@@ -44,11 +44,14 @@ local function Check(parent, text, desc, x, y, get, set)
     cb.label:SetText(text)
     cb:SetHitRectInsets(0, -math.max(cb.label:GetStringWidth() + 8, 120), 0, 0)
     if desc then
-        cb.desc = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        cb.desc:SetPoint("TOPLEFT", cb.label, "BOTTOMLEFT", 0, -2)
-        cb.desc:SetWidth(270)
-        cb.desc:SetJustifyH("LEFT")
-        cb.desc:SetText(desc)
+        -- Detail goes in a hover tooltip, to keep the page short.
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(text)
+            GameTooltip:AddLine(desc, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false); Changed() end)
     OnRefresh(function() cb:SetChecked(get() and true or false) end)
@@ -144,21 +147,21 @@ local function Build()
     title:SetText("MageKit")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Quick Buff: one button that casts your next missing mage buff on you or your party. Right-click it to open these options.")
+    sub:SetText("Quick Buff: one button for your missing buffs. Right-click it for options.")
 
     local L = 16
 
     -- Left column: the button
     Header(p, "Button", L, -70)
-    Check(p, "Show Quick Buff", nil, L, -96,
+    Check(p, "Show Quick Buff", "In combat it casts what it had ready at the pull.", L, -96,
         function() return db().shown end, function(v) db().shown = v end)
-    local pin = Check(p, "Pin under party frames", "Sits under your bottom party frame, or your player frame when solo.", L, -122,
+    local pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", L, -122,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -176)
+    reset:SetPoint("TOPLEFT", L, -156)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         if InCombatLockdown() then return end
@@ -173,7 +176,7 @@ local function Build()
     hint:SetPoint("TOPLEFT", R, -94)
     hint:SetWidth(280)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Drag an icon to your action bar.")
+    hint:SetText("Drag to an action bar.")
     for i, m in ipairs(ns.MACRO_LIST) do
         local b = CreateFrame("Button", nil, p)
         b:SetSize(ICON_SIZE, ICON_SIZE)
@@ -197,7 +200,6 @@ local function Build()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(m.name)
             GameTooltip:AddLine(m.desc, 1, 1, 1, true)
-            GameTooltip:AddLine("Drag to your action bar.", 0.5, 0.8, 1)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -205,10 +207,8 @@ local function Build()
     end
 
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", L, -412)
-    note:SetWidth(600)
-    note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. In combat Quick Buff casts what it had ready at the pull.")
+    note:SetPoint("TOPLEFT", L, -200)
+    note:SetText("Keybind: Keybindings > AddOns > MageKit.")
 
     p:SetScript("OnShow", RefreshAll)
     return p
@@ -270,7 +270,7 @@ local function ContextTable(p, rows, top, get, set)
     end
     local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     here:SetPoint("TOPLEFT", NAME_X, top)
-    OnRefresh(function() here:SetText("You are now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
+    OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
 
     local function any(row)
         for _, ctx in ipairs(ns.CONTEXTS) do if get(row, ctx) then return true end end
@@ -321,29 +321,30 @@ local function BuildBuffs()
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetWidth(600)
     sub:SetJustifyH("LEFT")
-    sub:SetText("Tick where Quick Buff keeps each buff up. Armors and Amplify / Dampen are pick one per column.")
+    sub:SetText("Where to keep each buff up. Armor, Amplify / Dampen: one per column.")
 
     local rows = {}
     for _, r in ipairs(ns.ROWS) do
         rows[#rows + 1] = { key = r.key, spell = r.spell, label = r.label, group = r.buff }
     end
-    local y = ContextTable(p, rows, -78,
+    local y = ContextTable(p, rows, -70,
         function(row, ctx) return db().when[row.key] and db().when[row.key][ctx] end,
         function(row, ctx, on) ns.SetWhen(db(), row.key, ctx, on) end)
 
     -- Details
     local D = y - 16
     Header(p, "Details", 16, D)
-    Slider(p, "Arcane Brilliance when this many need it", 20, D - 28, 1, 5, 1,
-        function() return db().groupThreshold end, function(v) db().groupThreshold = v end)
-    Slider(p, "Counts as missing with less than", 20, D - 76, 0, 30, 1,
+    Slider(p, "Brilliance at", 20, D - 28, 1, 5, 1,
+        function() return db().groupThreshold end, function(v) db().groupThreshold = v end,
+        function(v) return v .. " missing" end)
+    Slider(p, "Rebuff under", 20, D - 76, 0, 30, 1,
         function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "only when gone" or (v .. " min") end)
-    Check(p, "Arcane Intellect for warriors and rogues", nil, 330, D - 26,
+        function(v) return v == 0 and "when gone" or (v .. " min") end)
+    Check(p, "Intellect on warriors, rogues", nil, 330, D - 26,
         function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(p, "Buff my target outside the group", "Once your group has everything.", 330, D - 56,
+    Check(p, "Buff my target", "Outside your group, once the group is done.", 330, D - 52,
         function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(p, "Cover the whole raid", "Off: only your own party in a raid.", 330, D - 106,
+    Check(p, "Buff the whole raid", "Off: only your own party.", 330, D - 78,
         function() return db().scanRaid end, function(v) db().scanRaid = v end)
 
     p:SetScript("OnShow", RefreshAll)
@@ -367,7 +368,7 @@ local function BuildSupplies()
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetWidth(600)
     sub:SetJustifyH("LEFT")
-    sub:SetText("Once everyone has their buffs, Quick Buff conjures the mana gems ticked for where you are, then water and food below their amount, and shows your counts when all is set. 0 = off.")
+    sub:SetText("Conjured when below. 0 = off.")
 
     local function keepSlider(key, label, x, y, step)
         local S = ns.Supplies
@@ -377,28 +378,28 @@ local function BuildSupplies()
             function(v) return v == 0 and "off" or tostring(v) end)
     end
 
-    Header(p, "Mana gems", 16, -84)
+    Header(p, "Mana gems", 16, -70)
     local gemRows = {}
     for _, g in ipairs(ns.Supplies.CONJURE[1].gems) do
         gemRows[#gemRows + 1] = { key = g.key, item = g.item, label = g.label }
     end
-    local y = ContextTable(p, gemRows, -110,
+    local y = ContextTable(p, gemRows, -96,
         function(row, ctx) return ns.Supplies.GemWanted(row.key, ctx) end,
         function(row, ctx, on)
             db().gemWhen[row.key] = db().gemWhen[row.key] or {}
             db().gemWhen[row.key][ctx] = on or nil
         end)
 
-    local Y = y - 14
-    Header(p, "Conjure below", 16, Y)
+    local Y = y - 16
+    Header(p, "Keep conjured", 16, Y)
     keepSlider("water", "Water", 20, Y - 28, 5)
     keepSlider("food", "Food", 20, Y - 76, 5)
 
-    Header(p, "Buy below", 330, Y)
+    Header(p, "Keep reagents", 330, Y)
     keepSlider("powder", "Arcane Powder", 334, Y - 28, 5)
     keepSlider("teleport", "Rune of Teleportation", 334, Y - 76, 1)
     keepSlider("portal", "Rune of Portals", 334, Y - 124, 1)
-    Check(p, "Remind me in cities", "When you enter a capital with a reagent below its amount, once per visit.", 16, Y - 128,
+    Check(p, "Remind me in cities", "In a capital, when a reagent is low. Once per visit.", 16, Y - 124,
         function() return db().cityReminder end, function(v) db().cityReminder = v end)
 
     p:SetScript("OnShow", RefreshAll)
@@ -422,13 +423,13 @@ local function BuildXP()
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetWidth(600)
     sub:SetJustifyH("LEFT")
-    sub:SetText("While you level, once your buffs and supplies are done, Quick Buff eats cooked food for Well Fed (+5% kill XP), uses your Cozy Sleeping Bag, and at a campfire places your Camp Tent for rested XP. Hover the button to see which are up.")
+    sub:SetText("While leveling.")
 
     local rows = {}
     for _, r in ipairs(ns.XP.ROWS) do
         rows[#rows + 1] = { key = r.key, label = r.label, icon = r.icon, desc = r.desc }
     end
-    ContextTable(p, rows, -84,
+    ContextTable(p, rows, -70,
         function(row, ctx) return ns.XP.Wanted(row.key, ctx) end,
         function(row, ctx, on)
             db().xpWhen[row.key] = db().xpWhen[row.key] or {}
@@ -492,7 +493,7 @@ local function BuildOrder()
     title:SetText("MageKit Order")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Quick Buff does the top one first.")
+    sub:SetText("Top goes first.")
 
     local QB = ns.QuickBuff
     local ROW_H = 28
@@ -500,7 +501,7 @@ local function BuildOrder()
     for i = 1, #QB.Steps() do
         local row = CreateFrame("Frame", nil, p)
         row:SetSize(320, ROW_H - 2)
-        row:SetPoint("TOPLEFT", 16, -64 - (i - 1) * ROW_H)
+        row:SetPoint("TOPLEFT", 16, -70 - (i - 1) * ROW_H)
         row.num = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         row.num:SetPoint("LEFT", 0, 0)
         row.num:SetWidth(18)
@@ -536,8 +537,8 @@ local function BuildOrder()
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", 16, -64 - #rows * ROW_H - 8)
-    reset:SetText("Default order")
+    reset:SetPoint("TOPLEFT", 16, -70 - #rows * ROW_H - 8)
+    reset:SetText("Reset order")
     reset:SetScript("OnClick", function() QB.ResetOrder(); Changed() end)
 
     p:SetScript("OnShow", RefreshAll)

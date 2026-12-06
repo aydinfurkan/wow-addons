@@ -1292,14 +1292,12 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     Range.ResetBands()
     page.showRange._scripts.OnClick(page.showRange)
     eq(ns.db.range.enabled, false, "Show range off")
-    eq(page.onlyCombat.usable, false, "Only in combat greyed out")
-    page.onlyCombat._scripts.OnClick(page.onlyCombat)
-    eq(ns.db.range.combatOnly, false, "greyed toggles don't change")
-    page.showRange._scripts.OnClick(page.showRange)
-    eq(ns.db.range.enabled, true)
-    page.novaCount._scripts.OnClick(page.novaCount)
-    eq(ns.db.range.novaCount, true, "Nova and Cone count on")
-    ns.db.range.novaCount = false
+    eq(page.onlyCombat.label._font, "GameFontDisable", "Only in combat greyed out")
+    ns.db.range.enabled = true
+    page.counts.aeCount._scripts.OnClick(page.counts.aeCount)
+    eq(ns.db.range.aeCount, true, "Arcane Explosion count on by itself")
+    eq(ns.db.range.novaCount, false) eq(ns.db.range.coneCount, false)
+    ns.db.range.aeCount = false
     page._scripts.OnHide(page)
 end)
 
@@ -1361,6 +1359,7 @@ test("range: item checks add 10, 40 and 45 yd; Cone of Cold count", function()
     local lo, hi = Range.Measure("target")
     eq(lo, 35) eq(hi, 40, "38 yd: between 35 and 40")
     ns.db.range.novaCount = true
+    ns.db.range.coneCount = true
     UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
     UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
     local ue = UnitExists
@@ -1368,7 +1367,12 @@ test("range: item checks add 10, 40 and 45 yd; Cone of Cold count", function()
     CheckInteractDistance = function(u, i) local y = dist[u] or DIST return y <= (i == 2 and 8 or 28) end
     Range:Update()
     eq(Range.counter.nova, 1, "one in Nova") eq(Range.counter.cone, 2, "two in Cone")
-    eq(Range.counter.parts[2].label._text, "2")
+    eq(Range.counter.ae, nil, "Arcane Explosion off: no part")
+    eq(Range.counter.parts[3].label._text, "2")
+    ns.db.range.novaCount, ns.db.range.coneCount, ns.db.range.aeCount = false, false, true
+    Range:Update()
+    eq(Range.counter.nova, nil) eq(Range.counter.ae, 2, "only Arcane Explosion")
+    ns.db.range.aeCount = false
     UnitExists = ue
     UNITS.nameplate1, UNITS.nameplate2 = nil, nil
     C_Item = realItem

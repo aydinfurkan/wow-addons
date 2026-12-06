@@ -18,7 +18,9 @@ Range.DEFAULTS = {
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
-    novaCount = false,    -- Nova count: how many enemies are within 8 yd (from their nameplates)
+    novaCount = false,    -- close range counts, each on its own (from enemy nameplates):
+    aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
+    coneCount = false,
     novaPoint = { "CENTER", "UIParent", "CENTER", 0, -152 },
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
@@ -450,9 +452,20 @@ function Range.CountClose()
     return nova, cone
 end
 
-local FROST_NOVA, CONE_OF_COLD = 122, 120
+local FROST_NOVA, ARCANE_EXPLOSION, CONE_OF_COLD = 122, 1449, 120
+-- The parts of the count label, in order: spell, its setting, which count it shows.
+Range.COUNTS = {
+    { spell = FROST_NOVA, key = "novaCount", yards = 8 },
+    { spell = ARCANE_EXPLOSION, key = "aeCount", yards = 10 },
+    { spell = CONE_OF_COLD, key = "coneCount", yards = 10 },
+}
 
--- One glass label with two parts: [Frost Nova icon] N  [Cone of Cold icon] N.
+function Range.AnyCount(d)
+    for _, c in ipairs(Range.COUNTS) do if d[c.key] then return true end end
+    return false
+end
+
+-- One glass label, one part per switched-on spell: [icon] N  [icon] N ...
 function Range.CreateCount()
     local f = CreateFrame("Frame", "MageKitNovaCount", UIParent)
     f:SetSize(100, H)
@@ -462,8 +475,8 @@ function Range.CreateCount()
     f.halo = Glass.Halo(f)
     f.halo:SetAllPoints(f)
     f.parts = {}
-    for i, spell in ipairs({ FROST_NOVA, CONE_OF_COLD }) do
-        local part = { spell = spell }
+    for i, c in ipairs(Range.COUNTS) do
+        local part = { spell = c.spell }
         part.icon = f:CreateTexture(nil, "ARTWORK")
         part.icon:SetSize(H - 8, H - 8)
         part.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -476,13 +489,15 @@ function Range.CreateCount()
     return f
 end
 
-local FALLBACK_ICON = { [FROST_NOVA] = "Interface\\Icons\\Spell_Frost_FrostNova", [CONE_OF_COLD] = "Interface\\Icons\\Spell_Frost_Glacier" }
+local FALLBACK_ICON = { [FROST_NOVA] = "Interface\\Icons\\Spell_Frost_FrostNova", [CONE_OF_COLD] = "Interface\\Icons\\Spell_Frost_Glacier",
+    [ARCANE_EXPLOSION] = "Interface\\Icons\\Spell_Nature_WispSplode" }
 
-function Range.PaintCount(f, nova, cone, d)
+-- counts[i]: the number for Range.COUNTS[i], or nil to leave that part out.
+function Range.PaintCount(f, counts, d)
     local c = Range.Bands()[1].color
     local x = 6
     for i, part in ipairs(f.parts) do
-        local n = i == 1 and nova or cone
+        local n = counts[i]
         local show = n ~= nil and n > 0
         part.icon:SetShown(show)
         part.label:SetShown(show)
@@ -499,7 +514,8 @@ function Range.PaintCount(f, nova, cone, d)
     f:SetWidth(math.floor(x - 10 + PAD - 6 + 6 + 0.5))
     f.halo:SetColor(c[1], c[2], c[3], .45)
     f.halo:SetShown(d.glow ~= false)
-    f.nova, f.cone = nova, cone
+    f.counts = counts
+    f.nova, f.ae, f.cone = counts[1], counts[2], counts[3]
 end
 
 -- ---------------------------------------------------------------------------
@@ -572,7 +588,7 @@ function Range:SetUnlocked(on)
             f.moveHint:SetShown(self.unlocked)
         end
         self.counter:EnableMouse(self.preview or self.unlocked)
-        self.counter.moveHint:SetShown(self.unlocked and db() and db().novaCount and true or false)
+        self.counter.moveHint:SetShown(self.unlocked and db() and Range.AnyCount(db()) and true or false)
     end
     if not self.unlocked then Util.Print("Range position saved.") end
     self:Update()
@@ -609,13 +625,22 @@ function Range:Update()
     -- (a sample of 2 while the options page is open or you move it).
     local cf = self.counter
     if cf then
-        local nova, cone = 0, nil
-        if d.novaCount then
-            nova, cone = Range.CountClose()
-            if nova == 0 and (cone or 0) == 0 and (self.preview or self.unlocked) then nova, cone = 2, 3 end
+        local counts, any = {}, false
+        if Range.AnyCount(d) then
+            local eight, ten = Range.CountClose()
+            local sample = (self.preview or self.unlocked) and eight == 0 and (ten or 0) == 0
+            for i, c in ipairs(Range.COUNTS) do
+                if d[c.key] then
+                    local n
+                    if sample then n = c.yards == 8 and 2 or 3
+                    elseif c.yards == 8 then n = eight
+                    else n = ten end
+                    if n and n > 0 then counts[i] = n any = true end
+                end
+            end
         end
-        if nova > 0 or (cone or 0) > 0 then
-            Range.PaintCount(cf, nova, cone, d)
+        if any then
+            Range.PaintCount(cf, counts, d)
             cf:Show()
         else
             cf:Hide()

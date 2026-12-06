@@ -16,7 +16,7 @@
 Press one key over and over and everyone gets buffed: MageKit picks the next missing buff and the person who needs it.
 
 - Sits right under your party frames, as wide as they are, and follows them as people join or leave.
-- Shows the spell and the target. The small box under it shows what comes next.
+- Shows the spell and the target on a soft, rounded glass panel. The row under it shows what comes next.
 - Covers **Arcane Intellect**, your armor (Mage, Ice or Frost Armor) and, if you want, **Amplify** or **Dampen Magic** and your target outside the group.
 - Low-level players get the highest rank they can take. A buff with less than 5 minutes left counts as missing.
 - Hover it to see who is missing what, and who is out of range.
@@ -37,7 +37,7 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 
 Once everyone has their buffs, the same button conjures what you are low on: mana gem, then water, then food.
 
-- When there is nothing left to do the box turns green and says **All set**, with your gem, water and food counts under it.
+- When there is nothing left to do the panel glows green and says **All set**, with your gem, water and food counts under it.
 - Click Gem, Water or Food on that strip to conjure more of it.
 - Hover it to see every supply and reagent you carry against the amount you want to keep.
 - Walk into a capital low on Arcane Powder, Rune of Teleportation or Rune of Portals and MageKit reminds you to buy them, once per visit.

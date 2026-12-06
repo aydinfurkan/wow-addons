@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" xmlns:c2pa="http://c2pa.org/manifest">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="72%"><stop offset="0" stop-color="#4f2c94"/><stop offset=".6" stop-color="#23144d"/><stop offset="1" stop-color="#0d0720"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#e3b24c"/><stop offset="1" stop-color="#8a5a18"/></linearGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#c4b5fd" stop-opacity=".75"/><stop offset=".55" stop-color="#8b5cf6" stop-opacity=".25"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+<linearGradient id="cone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c4b0ff"/><stop offset=".45" stop-color="#8b5cf6"/><stop offset="1" stop-color="#3b1680"/></linearGradient>
+<linearGradient id="brim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9f7bff"/><stop offset="1" stop-color="#3a1678"/></linearGradient>
+<radialGradient id="sg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff7d1"/><stop offset=".3" stop-color="#ffd76a" stop-opacity=".7"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="8" y="8" width="384" height="384" rx="56" fill="url(#bg)"/>
+<circle cx="200" cy="205" r="175" fill="url(#glow)"/>
+<ellipse cx="200" cy="300" rx="140" ry="16" fill="#000" opacity=".35"/>
+<!-- brim back -->
+<ellipse cx="200" cy="272" rx="156" ry="38" fill="url(#brim)" stroke="#170838" stroke-width="5"/>
+<!-- cone with bent tip -->
+<path d="M110 268 C135 205 160 140 178 95 C188 70 205 52 232 46 C252 42 270 52 282 66 C262 62 246 66 236 82 C246 140 268 205 290 268 Z" fill="url(#cone)" stroke="#170838" stroke-width="5" stroke-linejoin="round"/>
+<path d="M178 95 C160 140 138 205 118 262" stroke="#e4dbff" stroke-width="5" fill="none" opacity=".55" stroke-linecap="round"/>
+<!-- band -->
+<path d="M118 238 Q200 262 282 238 L292 268 Q200 296 108 268 Z" fill="url(#gold)" stroke="#4a2a08" stroke-width="4" stroke-linejoin="round"/>
+<g fill="#4a2a08"><polygon points="200.0,256.0 202.1,262.9 209.0,265.0 202.1,267.1 200.0,274.0 197.9,267.1 191.0,265.0 197.9,262.9"/></g>
+<!-- brim front lip -->
+<path d="M44 272 Q200 330 356 272 Q200 318 44 272 Z" fill="#c4b0ff" opacity=".55"/>
+<!-- main star -->
+<circle cx="202" cy="168" r="48" fill="url(#sg)"/>
+<g fill="#fff3c4" stroke="#8a5a18" stroke-width="2"><polygon points="202.0,128.0 208.4,161.6 242.0,168.0 208.4,174.4 202.0,208.0 195.6,174.4 162.0,168.0 195.6,161.6"/></g>
+<!-- sparkles -->
+<g fill="#fff"><polygon points="86.0,84.0 88.8,101.2 106.0,104.0 88.8,106.8 86.0,124.0 83.2,106.8 66.0,104.0 83.2,101.2"/><polygon points="318.0,135.0 320.1,147.9 333.0,150.0 320.1,152.1 318.0,165.0 315.9,152.1 303.0,150.0 315.9,147.9"/><polygon points="300.0,320.0 301.4,328.6 310.0,330.0 301.4,331.4 300.0,340.0 298.6,331.4 290.0,330.0 298.6,328.6"/></g>
+<circle cx="300" cy="104" r="4" fill="#fff" opacity=".8"/>
+<circle cx="74" cy="196" r="3" fill="#fff" opacity=".7"/>
+<rect x="8" y="8" width="384" height="384" rx="56" fill="none" stroke="url(#gold)" stroke-width="10"/>

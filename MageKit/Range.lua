@@ -1,5 +1,5 @@
 -- MageKit Range: shows how far your enemy target is, as one of your yard ranges
--- (db.range.bands: 0-8, 8-20, 20-30, 30-35, 35+ by default), each with its color.
+-- (db.range.bands: 0-8 blue, 8-30 green, 30-35 red, 35+ grey by default), each with its color.
 -- The game only tells addons "in range or not" for a spell or an interact check,
 -- so distance is known at those edges: 8 and 28 yd, and each mage spell's range.
 local _, ns = ...
@@ -36,13 +36,12 @@ Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowe
 Range.FOLLOW = 28 -- CheckInteractDistance(unit, 4): follow range, 28 yards
 Range.INTERACT = { [Range.CLOSE] = 2, [Range.FOLLOW] = 4 }
 
-local RED, GREEN, YELLOW = { .94, .45, .40 }, { .55, .90, .60 }, { .95, .82, .45 }
+local BLUE, GREEN, RED, GREY = { .45, .70, 1 }, { .55, .90, .60 }, { .94, .45, .40 }, { .62, .60, .66 }
 Range.DEFAULT_BANDS = {
-    { to = 8,  color = RED },
-    { to = 20, color = GREEN },
-    { to = 30, color = YELLOW },
-    { to = 35, color = YELLOW },
-    { color = RED },
+    { to = 8,  color = BLUE },   -- inside Frost Nova
+    { to = 30, color = GREEN },  -- every main spell reaches
+    { to = 35, color = RED },    -- only Fireball reaches
+    { color = GREY },            -- out of range
 }
 
 local function db() return ns.db and ns.db.range end
@@ -57,7 +56,11 @@ end
 function Range.Bands()
     local d = db()
     if not d then return Range.DEFAULT_BANDS end
-    if type(d.bands) ~= "table" or #d.bands == 0 then d.bands = Copy(Range.DEFAULT_BANDS) end
+    -- bandsVersion 1: the final defaults (earlier test builds had other ones).
+    if type(d.bands) ~= "table" or #d.bands == 0 or (d.bandsVersion or 0) < 1 then
+        d.bands = Copy(Range.DEFAULT_BANDS)
+        d.bandsVersion = 1
+    end
     return d.bands
 end
 

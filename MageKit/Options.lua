@@ -684,7 +684,7 @@ local function BuildRange()
 
     -- Style: two picture cards, click one.
     local CARD_W, CARD_H = 220, 86
-    local SAMPLE = { .95, .82, .45 }
+    local SAMPLE = { .55, .90, .60 }
     for i, st in ipairs(Range.STYLES) do
         local card = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
         card:SetSize(CARD_W, CARD_H)
@@ -705,7 +705,7 @@ local function BuildRange()
             halo:SetColor(SAMPLE[1], SAMPLE[2], SAMPLE[3], .45)
             local t = pill:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             t:SetPoint("CENTER")
-            t:SetText("20-30 yd")
+            t:SetText("8-30 yd")
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         else
             local ring = card:CreateTexture(nil, "ARTWORK")
@@ -716,7 +716,7 @@ local function BuildRange()
             ring:SetVertexColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
             local t = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             t:SetPoint("TOP", ring, "BOTTOM", 0, 2)
-            t:SetText("20-30")
+            t:SetText("8-30")
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         end
         local name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

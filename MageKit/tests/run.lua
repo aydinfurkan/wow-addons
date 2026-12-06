@@ -1133,9 +1133,9 @@ end)
 
 test("range: text shows your yard range in its color", function()
     enemyAt(5)  eq(shown(), "0-8 yd") eq(Range.band.close, true, "close")
-    enemyAt(15) eq(shown(), "8-20 yd") eq(Range.band.color[2], Range.DEFAULT_BANDS[2].color[2], "green")
-    enemyAt(25) eq(shown(), "20-30 yd")
-    enemyAt(29) eq(shown(), "20-30 yd")
+    enemyAt(15) eq(shown(), "8-30 yd") eq(Range.band.color[2], Range.DEFAULT_BANDS[2].color[2], "green")
+    enemyAt(25) eq(shown(), "8-30 yd")
+    enemyAt(29) eq(shown(), "8-30 yd")
     enemyAt(33) eq(shown(), "30-35 yd")
     enemyAt(50) eq(shown(), "35+ yd") eq(Range.band.hi, nil)
 end)
@@ -1151,12 +1151,12 @@ test("range: your own ranges and colors", function()
     Range:Update() eq(shown(), "20+ yd")
     enemyAt(15) ns.db.range.bands = { { to = 12, color = { 1, 0, 0 } }, { to = 25, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }
     Range:Update() eq(shown(), "12-25 yd", "any yards: rounds up to the next edge the game tells (20)")
-    Range.ResetBands() eq(#ns.db.range.bands, 5, "reset") eq(ns.db.range.bands[1].to, 8)
+    Range.ResetBands() eq(#ns.db.range.bands, 4, "reset") eq(ns.db.range.bands[1].to, 8)
 end)
 
 test("range: reset settings brings the default ranges back", function()
     enemyAt(25) ns.db.range.bands = { { color = { 1, 1, 1 } } }
-    ns.ResetSettings() eq(#Range.Bands(), 5)
+    ns.ResetSettings() eq(#Range.Bands(), 4)
 end)
 
 test("range: nothing for friendly, no target, or when the game hides range", function()
@@ -1168,12 +1168,12 @@ end)
 test("range: off, only in combat", function()
     enemyAt(25) ns.db.range.enabled = false Range:Update() eq(shown(), nil, "off")
     enemyAt(25) ns.db.range.combatOnly = true Range:Update() eq(shown(), nil, "out of combat")
-    COMBAT = true Range:Update() eq(shown(), "20-30 yd", "in combat") COMBAT = false
+    COMBAT = true Range:Update() eq(shown(), "8-30 yd", "in combat") COMBAT = false
 end)
 
 test("range: options page shows a sample to move, without a target", function()
     enemyAt(25) TARGET = nil
-    Range:SetPreview(true) eq(shown(), "20-30 yd", "sample")
+    Range:SetPreview(true) eq(shown(), "8-30 yd", "sample")
     Range:SetPreview(false) eq(shown(), nil, "sample gone")
 end)
 
@@ -1181,7 +1181,7 @@ test("range: half ring style colors by band and pulses when too close", function
     enemyAt(25) ns.db.range.style = "ring" Range:Update()
     local ring = Range.frames.ring
     eq(ring._shown, true, "ring shown") eq(Range.frame._shown, false, "text hidden")
-    eq(ring.label._text, "20-30") eq(ring.pulse, false)
+    eq(ring.label._text, "8-30") eq(ring.pulse, false)
     enemyAt(5) ns.db.range.style = "ring" Range:Update()
     eq(ring.label._text, "0-8") eq(ring.pulse, true, "pulses")
     enemyAt(50) ns.db.range.style = "ring" Range:Update() eq(ring.label._text, "35+") eq(ring.pulse, false)

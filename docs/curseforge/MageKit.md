@@ -61,7 +61,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 Target an enemy and MageKit shows how far it is, in yards, colored your way.
 
 - Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
-- Set **your own yard ranges and colors** in a table: by default 0-8 red, 8-20 green, 20-30 and 30-35 yellow, 35+ red.
+- Set **your own yard ranges and colors** in a table: by default 0-8 blue, 8-30 green, 30-35 red, 35+ grey.
 - Type any yards. The game only tells addons 8, 28 and your spells' ranges, so in between MageKit rounds up to the next of those.
 - Shift+drag to move it while the **Range** options page is open.
 

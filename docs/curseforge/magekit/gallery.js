@@ -382,7 +382,7 @@ slides['08-macros-city'] = page(`<div class="scene stone">
 const rpill = (txt, col, glow, yd, big) => `<span style="display:inline-flex;align-items:center;gap:10px;padding:${big ? '10px 20px' : '7px 16px'};border-radius:13px;font-size:${big ? 24 : 19}px;font-weight:bold;
  background:linear-gradient(180deg,rgba(52,46,66,.80) 0%,rgba(20,18,28,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 ${big ? 20 : 16}px ${glow}">
  <span style="color:${col}">${txt}</span>${yd ? `<span style="font-size:${big ? 17 : 15}px;color:#b6b0c4;font-weight:normal">${yd}</span>` : ''}</span>`;
-const RG = { r: ['#f0a094', 'rgba(220,90,80,.55)'], g: ['#a6e8b0', 'rgba(90,205,120,.5)'], y: ['#f2d27a', 'rgba(235,195,85,.5)'] };
+const RG = { r: ['#f0a094', 'rgba(220,90,80,.55)'], g: ['#a6e8b0', 'rgba(90,205,120,.5)'], y: ['#f2d27a', 'rgba(235,195,85,.5)'], b: ['#8cbcff', 'rgba(110,160,255,.5)'], gr: ['#a8a4b0', 'rgba(150,145,160,.4)'] };
 const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;left:${x}px;top:${y}px"><div class="pt" style="background:radial-gradient(circle at 40% 35%,#fff 0%,${color} 30%,#222 95%)"></div>
 <div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
 const rring = (col, txt) => `<div style="position:relative;width:170px;height:78px;margin:0 auto;overflow:hidden">
@@ -394,15 +394,15 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 <div style="position:absolute;left:438px;top:262px;width:104px;height:34px;border:3px solid rgba(255,60,60,.8);border-radius:50%"></div>
 <div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
 <div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
-<div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('20-30 yd', RG.y[0], RG.y[1], '', true)}</div>
+<div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('8-30 yd', RG.g[0], RG.g[1], '', true)}</div>
 <div class="label" style="left:40px;top:680px">Pick a style</div>
 <div style="position:absolute;left:40px;top:720px;display:flex;align-items:center;gap:34px">
- <div style="text-align:center">${rpill('0-8 yd', RG.r[0], RG.r[1], '')}${'&nbsp;'}${rpill('8-20 yd', RG.g[0], RG.g[1], '')}${'&nbsp;'}${rpill('35+ yd', RG.r[0], RG.r[1], '')}<div class="gr" style="font-size:16px;margin-top:12px">Range text</div></div>
- <div style="text-align:center">${rring(RG.y[0], '20-30')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
+ <div style="text-align:center">${rpill('0-8 yd', RG.b[0], RG.b[1], '')}${'&nbsp;'}${rpill('30-35 yd', RG.r[0], RG.r[1], '')}${'&nbsp;'}${rpill('35+ yd', RG.gr[0], RG.gr[1], '')}<div class="gr" style="font-size:16px;margin-top:12px">Range text</div></div>
+ <div style="text-align:center">${rring(RG.g[0], '8-30')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
-  'By default <b>red</b> when too close or out of range, <b>green</b> close up, <b>yellow</b> at casting range.',
+  'By default <b>blue</b> inside Frost Nova, <b>green</b> in casting range, <b>red</b> at Fireball range only, <b>grey</b> out of range.',
   '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
   'Set <b>your own yard ranges and colors</b> in one table on the Range page.',
 ]);

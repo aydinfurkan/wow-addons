@@ -105,11 +105,14 @@ end
 -- One-click tables for each spec (Range page). 10 yd needs the item check.
 local PURPLE, ORANGE, YELLOW, TEAL = { .75, .55, .95 }, { .95, .62, .30 }, { .95, .80, .40 }, { .40, .85, .85 }
 Range.PRESETS = {
-    { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond.",
+    { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond. Close range: Arcane Explosion count.",
+      counts = { aeCount = true },
       bands = { { to = 10, color = PURPLE }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
-    { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond.",
+    { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond. Close range: all counts off.",
+      counts = {},
       bands = { { to = 10, color = ORANGE }, { to = 20, color = YELLOW }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
-    { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova), teal to 10 (Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond.",
+    { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova), teal to 10 (Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond. Close range: Frost Nova and Cone of Cold counts.",
+      counts = { novaCount = true, coneCount = true },
       bands = { { to = 8, color = BLUE }, { to = 10, color = TEAL }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
 }
 
@@ -117,7 +120,13 @@ function Range.ApplyPreset(key)
     local d = db()
     if not d then return end
     for _, pr in ipairs(Range.PRESETS) do
-        if pr.key == key then d.bands = Copy(pr.bands) d.bandsVersion = 1 return true end
+        if pr.key == key then
+            d.bands = Copy(pr.bands)
+            d.bandsVersion = 1
+            -- The profile also picks its close range counts.
+            for _, c in ipairs(Range.COUNTS or {}) do d[c.key] = pr.counts and pr.counts[c.key] or false end
+            return true
+        end
     end
 end
 

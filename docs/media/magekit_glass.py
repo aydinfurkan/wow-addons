@@ -6,11 +6,12 @@ Corner      64x64  top-left quarter of a rounded box (filled, anti-aliased).
 IconMask    64x64  rounded square used to round the spell icons.
 GlowCorner  64x64  top-left corner of the soft shadow/glow around the box.
 GlowEdge    64x64  top edge of that glow (fades along y only).
+Ring        64x64  top-left quarter of the rounded outline, OUTLINE units thick.
 Glow sizes match QuickBuff.lua: RADIUS units of rounding inside, GLOW units of fade outside.
 """
 import math, os, struct, sys
 
-RADIUS, GLOW = 7, 10          # keep in sync with Glass.lua
+RADIUS, GLOW, OUTLINE = 7, 10, 1.5   # keep in sync with Glass.lua
 N = 64
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "MageKit", "Media")
 
@@ -60,9 +61,16 @@ def glow_edge(x, y):
     return fade(GLOW - y / S)
 
 
+def ring(x, y):
+    d = math.hypot(N - x, N - y)
+    t = OUTLINE * N / RADIUS
+    return min(aa(d - N), aa((N - t) - d))
+
+
 os.makedirs(OUT, exist_ok=True)
 tga("Corner", corner)
 tga("IconMask", icon_mask)
 tga("GlowCorner", glow_corner)
 tga("GlowEdge", glow_edge)
+tga("Ring", ring)
 print("written to", os.path.abspath(OUT))

@@ -400,11 +400,9 @@ end
 -- ---------------------------------------------------------------------------
 
 local button, lastScan, lastAction
-local peakPending = 0   -- most things to do since the last "All set", for the progress line
 
 local BRONZE = { 0.72, 0.56, 0.26 }
 local GREEN = { 0.25, 0.88, 0.25 }
-local PURPLE = { 0.66, 0.49, 1 }
 
 -- ---------------------------------------------------------------------------
 -- Anchoring under the bottom party frame
@@ -553,16 +551,10 @@ function QB:Refresh()
     button.counts:SetShown(not a)
     button:SetAlpha(1)
 
-    -- Box under the button with the icons of what comes next, and the progress
-    -- line along the button's bottom.
+    -- Box under the button with the icons of what comes next.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
     QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
-    if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
-    local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
-    button.progress:SetValue(done)
     local c = a and BRONZE or GREEN
-    local bar = a and PURPLE or GREEN
-    button.progress:SetStatusBarColor(bar[1], bar[2], bar[3])
     if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
 
     Reanchor()
@@ -676,16 +668,6 @@ function QB:Create()
     more:SetWordWrap(false)
     more:SetTextColor(0.85, 0.85, 0.85)
     button.more = more
-
-    -- Thin line along the bottom: how much of the to-do list is done.
-    local progress = CreateFrame("StatusBar", nil, button)
-    progress:SetPoint("BOTTOMLEFT", 1, 1)
-    progress:SetPoint("BOTTOMRIGHT", -1, 1)
-    progress:SetHeight(2)
-    progress:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
-    progress:SetMinMaxValues(0, 1)
-    progress:SetValue(0)
-    button.progress = progress
 
     -- Small box under the button: how many more things are waiting.
     local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)

@@ -1366,7 +1366,7 @@ local function Header()
     ui.level:SetText(tostring(level))
     local v = GY.visit
     ui.who:SetText(v and v.who or "")
-    ui.visitBtn.text:SetText(v and "Back" or "Visit")
+    ui.visitBtn:SetShown(v and true or false)
     ui.candleBtn:SetShown(v and not v.candled and true or false)
     GY.ShowCandles()
     ui.kills.num:SetText(kills)
@@ -1823,10 +1823,13 @@ local function Build()
     end)
     kdaHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    local visit = FlatButton(win, 70, 22, "Visit", function(self)
-        if GY.visit then GY.visit = nil GY.Refresh() else GY.VisitMenu(self) end
+    -- while visiting (from the leaderboard, Leaderboard.lua): back to my own graveyard
+    local visit = FlatButton(win, 70, 22, "Back", function()
+        GY.visit = nil
+        GY.Refresh()
     end)
     visit:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE - 32, -EDGE - 16)
+    visit:Hide()
     ui.visitBtn = visit
     local cb = FlatButton(win, 26, 22, "", function() GY.LightCandle() end)
     cb:SetPoint("RIGHT", visit, "LEFT", -6, 0)
@@ -1980,7 +1983,6 @@ local function Build()
         GY.openedAt = time()
         local db = DB()
         if db then db.gyOpenedAt = GY.openedAt end
-        if GY.menu then GY.menu:Hide() end
     end)
 end
 
@@ -2029,7 +2031,7 @@ local asked = {}             -- who -> time asked
 local shown = {}             -- who -> time I sent them my graveyard
 
 local function Short(n) return n and n:match("^[^-]+") or n end
--- one key per player whatever the spelling: "/hs gy visit bob" gets Bob's answer
+-- one key per player whatever the spelling: a visit to "bob" gets Bob's answer
 local function Key(n) n = Short(n) return n and n:lower() end
 local cache = {}             -- key -> { v = visit, t = time }: a visit seen a moment ago opens again at once
 local CACHE_TIME = 60
@@ -2249,85 +2251,6 @@ function GY.Visit(name)
     Whisper(("1;%s;gyq"):format(db.faction), name)
     HS.Print(("opening %s's graveyard..."):format(who))
     WaitFor(key, who)
-end
-
--- who can be visited: group members running HordeSense and online friends
-function GY.Visitable()
-    local me = UnitName("player")
-    local function norm(n) return (n or ""):match("^[^-]*"):gsub("%s", ""):lower() end
-    local myKey = norm(me)
-    local list, seenNames = {}, {}
-    local function isMe(n)
-        if norm(n) == myKey then return true end
-        local ok, same = pcall(UnitIsUnit, n, "player")
-        return ok and same == true
-    end
-    local function add(n, tag)
-        local short = n and n:match("^[^-]+")
-        if n and not seenNames[n] and not seenNames[short] and not isMe(n) then
-            seenNames[n] = true
-            list[#list + 1] = { name = n, tag = tag }
-        end
-    end
-    for _, n in ipairs(HS.UserList and HS.UserList() or {}) do add(n, "group") end
-    if C_FriendList and C_FriendList.GetNumFriends then
-        local ok, num = pcall(C_FriendList.GetNumFriends)
-        for i = 1, (ok and num or 0) do
-            local okI, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
-            if okI and info and info.connected and Usable(info.name) then add(info.name, "friend") end
-        end
-    end
-    return list
-end
-
-function GY.VisitMenu(anchor)
-    local m = GY.menu
-    if not m then
-        m = CreateFrame("Frame", nil, win)
-        GY.menu = m
-        m:SetFrameStrata("DIALOG")
-        m:SetWidth(170)
-        local mb = m:CreateTexture(nil, "BACKGROUND")
-        mb:SetAllPoints()
-        mb:SetColorTexture(0.05, 0.04, 0.08, 0.96)
-        local me = m:CreateTexture(nil, "BACKGROUND", nil, -1)
-        me:SetPoint("TOPLEFT", -2, 2)
-        me:SetPoint("BOTTOMRIGHT", 2, -2)
-        me:SetColorTexture(0.42, 0.36, 0.52, 1)
-        m.items = {}
-        m.note = m:CreateFontString(nil, "OVERLAY")
-        PixelFont(m.note, 9)
-        m.note:SetPoint("TOPLEFT", 6, -6)
-        m.note:SetWidth(158)
-        m.note:SetJustifyH("LEFT")
-        m.note:SetTextColor(0.7, 0.7, 0.8)
-        m:Hide()
-    end
-    if m:IsShown() then m:Hide() return end
-    local list = GY.Visitable()
-    for i = 1, math.max(#list, #m.items) do
-        local it = m.items[i]
-        if not it and list[i] then
-            it = FlatButton(m, 158, 18, "", function(self) m:Hide() GY.Visit(self.who) end)
-            it:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 20)
-            m.items[i] = it
-        end
-        if it then
-            if list[i] then
-                it.who = list[i].name
-                it.text:SetText(list[i].name .. " |cff999999(" .. list[i].tag .. ")|r")
-                it:Show()
-            else
-                it:Hide()
-            end
-        end
-    end
-    m.note:SetShown(#list == 0)
-    m.note:SetText("Nobody to visit: party members running HordeSense and online friends show up here. You can also type /hs gy visit Name")
-    m:SetHeight(#list == 0 and 54 or (#list * 20 + 10))
-    m:ClearAllPoints()
-    m:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
-    m:Show()
 end
 
 do

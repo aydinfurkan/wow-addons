@@ -353,7 +353,7 @@ local answer = SENT
 HS.OnAddonMessage("HordeSense", answer[1], "WHISPER", "Eve")
 assert(not GY.visit)
 SENT = {}
-slash("gy visit Bob")
+GY.Visit("Bob")
 assert(SENT[1] == "1;Horde;gyq")
 -- malformed parts are dropped: out of range, not whole numbers, too many
 for _, bad in ipairs({ "1;Horde;gy;5;0;1;x", "1;Horde;gy;5;2;1;x", "1;Horde;gy;5;1.5;2;x",
@@ -368,7 +368,7 @@ GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 assert(not GY.visit)
 -- visiting again within a minute opens the same graveyard without asking
 SENT = {}
-slash("gy visit bob")
+GY.Visit("bob")
 assert(#SENT == 0 and GY.visit and GY.visit.who == "Bob", "cached visit")
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- asking again right away gets nothing (no whisper spam)
@@ -386,7 +386,7 @@ do
   local said
   local oldPrint = HS.Print
   HS.Print = function(m) said = m end
-  slash("gy visit Zed")
+  GY.Visit("Zed")
   HS.OnAddonMessage("HordeSense", "1;Horde;gy;0;1;1;busy", "WHISPER", "Zed")
   HS.Print = oldPrint
   assert(said and said:find("Zed's graveyard is busy"), tostring(said))
@@ -396,7 +396,7 @@ advance(10) runTimers(GetTime())
 -- keeps the visit waiting as long as parts keep coming
 advance(61)
 SENT = {}
-slash("gy visit bob")
+GY.Visit("bob")
 assert(SENT[1] == "1;Horde;gyq", "lower-case visit asks")
 do
   local pl = GY.Payload()
@@ -494,10 +494,8 @@ slash("test graveyard 100")
 assert(GY.ui.throne:IsShown(), "throne")
 slash("test graveyard")
 assert(not GY.ui.throne:IsShown())
--- I am never in my own visit list
-HS.UserList = function() return { "Me", "Me-Realm", "M e", "Bob" } end
-local vl = GY.Visitable()
-assert(#vl == 1 and vl[1].name == "Bob", "no self in visit list")
+-- visiting only from the leaderboard: no Visit menu, only Back while visiting
+assert(GY.VisitMenu == nil and GY.Visitable == nil)
 print("GRAVEYARD OK")
 -- pause in dungeons/raids and in towns: both on by default, each its own switch
 do
@@ -552,3 +550,121 @@ do
   bar.GetCenter, bar.GetTop = oldC, oldT
 end
 print("POSITION OK")
+-- leaderboard: totals from the guild, the group and friends' whispers
+do
+  local LB = HS.LB
+  assert(LB and HordeSenseDB.lbShare == true)
+  local sent = {}
+  local oldSend = C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(p, m, ch, to) sent[#sent + 1] = { m = m, ch = ch, to = to } end
+  IsInGuild = function() return true end
+  local oldGuild = GetGuildInfo
+  GetGuildInfo = function() return "Iron Vanguard" end
+  C_FriendList = { GetNumFriends = function() return 2 end,
+    GetFriendInfoByIndex = function(i) return ({ { name = "Fren", connected = true }, { name = "Offy", connected = false } })[i] end }
+  local week = LB.WeekId()
+  local function msg(kind, k, a, d, wk, gy, c) return ("1;Horde;%s;%d;%d;%d;%d;%d;0;%d;%s"):format(kind, k, a, d, week, wk, gy, c or "") end
+  -- this week: kills since Monday
+  HordeSenseDB.lbWeek = nil
+  local m0 = LB.Mine()
+  assert(m0.wk == 0 and HordeSenseDB.lbWeek.id == week)
+  HordeSenseDB.gyAssists = HordeSenseDB.gyAssists + 2
+  assert(LB.Mine().wk == 2, "week kills " .. LB.Mine().wk)
+  HordeSenseDB.lbWeek.id = week - 1     -- a new week starts from what I have now
+  assert(LB.Mine().wk == 0)
+  -- a guild mate, a group member, a friend, and a stranger's whisper
+  HS.OnAddonMessage("HordeSense", msg("lb", 900, 384, 402, 40, 35, "W"), "GUILD", "Brannoc-Realm")
+  HS.OnAddonMessage("HordeSense", msg("lb", 600, 112, 88, 5, 26, "P"), "PARTY", "Aldren")
+  HS.OnAddonMessage("HordeSense", msg("lb", 50, 46, 33, 3, 9, "D"), "WHISPER", "Fren")
+  HS.OnAddonMessage("HordeSense", msg("lb", 99999, 0, 0, 0, 100, "R"), "WHISPER", "Stranger")
+  HS.OnAddonMessage("HordeSense", msg("lb", 5, 0, 0, 0, 1, "R"), "GUILD", "Me")      -- my own echo
+  HS.OnAddonMessage("HordeSense", "1;Horde;lb;x;1;1;1;1;1;1;R", "GUILD", "Junk")
+  HS.OnAddonMessage("HordeSense", msg("lb", 5, 0, 0, 0, 1, "R"):gsub("Horde", "Alliance"), "GUILD", "Ally")
+  assert(HordeSenseDB.lb.Brannoc and HordeSenseDB.lb.Brannoc.guild == "Iron Vanguard" and HordeSenseDB.lb.Brannoc.classTag == "WARRIOR")
+  assert(HordeSenseDB.lb.Aldren.group and HordeSenseDB.lb.Fren.friend)
+  assert(not HordeSenseDB.lb.Stranger and not HordeSenseDB.lb.Me and not HordeSenseDB.lb.Junk and not HordeSenseDB.lb.Ally)
+  -- the shared sighting code must not see these as sightings
+  assert(not HS.users.Brannoc and not HS.users.Aldren)
+  local rows = LB.Sorted(1)
+  assert(#rows == 4 and rows[1].name == "Brannoc" and rows[1].kills == 1284 and rows[2].name == "Aldren", rows[1].name)
+  assert(rows[4].me and rows[3].name == "Fren")
+  local kd = LB.Sorted(2)
+  assert(kd[1].name == "Aldren", "K/D " .. kd[1].name)     -- 712 / 88
+  local wk = LB.Sorted(3)
+  assert(wk[1].name == "Brannoc" and wk[2].name == "Aldren")
+  -- someone from an older week shows 0 this week
+  HordeSenseDB.lb.Fren.week = week - 1 HordeSenseDB.lb.Fren.wk = 99
+  for _, r in ipairs(LB.Sorted(3)) do if r.name == "Fren" then assert(r.wk == 0) end end
+  -- left the guild: guild mates are gone from the board; friends stay
+  GetGuildInfo = function() return "Other Guild" end
+  for _, r in ipairs(LB.Sorted(1)) do assert(r.name ~= "Brannoc", "old guild hidden") end
+  GetGuildInfo = function() return "Iron Vanguard" end
+  -- group members only for 7 days, everyone forgotten after 30
+  HordeSenseDB.lb.Aldren.group = time() - 8 * 86400
+  for _, r in ipairs(LB.Sorted(1)) do assert(r.name ~= "Aldren") end
+  HordeSenseDB.lb.Aldren.t = time() - 31 * 86400
+  LB.Prune() assert(not HordeSenseDB.lb.Aldren)
+  -- "send me yours": a friend's whisper gets a whisper back, once per 30 s
+  sent = {}
+  HS.OnAddonMessage("HordeSense", msg("lbq", 1, 1, 1, 1, 1, "D"), "WHISPER", "Fren")
+  HS.OnAddonMessage("HordeSense", msg("lbq", 1, 1, 1, 1, 1, "D"), "WHISPER", "Fren")
+  assert(#sent == 1 and sent[1].ch == "WHISPER" and sent[1].to == "Fren" and sent[1].m:find("^1;Horde;lb;"), #sent)
+  -- a guild "lbq": answered to the guild a moment later
+  sent = {}
+  HS.OnAddonMessage("HordeSense", msg("lbq", 1, 1, 1, 1, 1, "W"), "GUILD", "Brannoc")
+  advance(6) runTimers(GetTime())
+  assert(#sent == 1 and sent[1].ch == "GUILD", "guild answer " .. #sent)
+  -- opening the board asks the guild, the group and online friends
+  sent = {}
+  slash("lb")
+  assert(LB.frame and LB.frame:IsShown())
+  advance(1) runTimers(GetTime())
+  local ch = {}
+  for _, s in ipairs(sent) do ch[s.ch] = (ch[s.ch] or 0) + 1 assert(#s.m < 255) end
+  assert(ch.GUILD == 1 and ch.PARTY == 1 and ch.WHISPER == 1, "refresh")
+  assert(LB.frame.rows[1].row == LB.shown[1] and LB.frame.rows[1]._shown and not LB.frame.rows[4]._shown)
+  LB.frame.tabs[2]._scripts.OnClick(LB.frame.tabs[2])
+  LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
+  -- the mouse wheel flips pages (one page here: stays on 1); Ctrl + wheel resizes and keeps the spot
+  LB.frame._scripts.OnMouseWheel(LB.frame, -1)
+  local oldCtrl = IsControlKeyDown
+  IsControlKeyDown = function() return true end
+  LB.frame._scripts.OnMouseWheel(LB.frame, 1)
+  assert(math.abs(HordeSenseDB.lbScale - 1.1) < 1e-9 and type(HordeSenseDB.lbPoint) == "table", "board resize")
+  for _ = 1, 20 do LB.frame._scripts.OnMouseWheel(LB.frame, 1) end
+  assert(HordeSenseDB.lbScale == 1.6, "board scale capped")
+  IsControlKeyDown = oldCtrl
+  HordeSenseDB.lbScale, HordeSenseDB.lbPoint = nil, nil
+  slash("lb") assert(not LB.frame:IsShown())
+  -- ctrl + left-click on the counter opens it; the graveyard has no button for it
+  _G.IsShiftKeyDown = function() return false end
+  _G.IsControlKeyDown = function() return true end
+  HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+  assert(LB.frame:IsShown(), "ctrl-click opens the leaderboard")
+  HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+  assert(not LB.frame:IsShown(), "ctrl-click again closes it")
+  _G.IsControlKeyDown = function() return false end
+  assert(GY.ui.boardBtn == nil and not GY.ui.visitBtn:IsShown())
+  -- totals changed: sent again on the next tick (at most once a minute)
+  sent = {}
+  HordeSenseDB.gyKills = HordeSenseDB.gyKills + 1
+  advance(61) LB.Tick()
+  assert(#sent >= 1 and sent[1].m:find(";lb;"), "changed totals sent")
+  local n = #sent
+  LB.Tick() assert(#sent == n, "not again when nothing changed")
+  -- sharing off: nothing sent, no answers
+  HordeSenseDB.lbShare = false
+  sent = {}
+  HordeSenseDB.gyKills = HordeSenseDB.gyKills + 1
+  advance(61) LB.Tick()
+  HS.OnAddonMessage("HordeSense", msg("lbq", 1, 1, 1, 1, 1, "D"), "WHISPER", "Fren")
+  advance(31)
+  HS.OnAddonMessage("HordeSense", msg("lbq", 1, 1, 1, 1, 1, "D"), "WHISPER", "Fren")
+  advance(6) runTimers(GetTime())
+  for _, s in ipairs(sent) do assert(not s.m:find(";lbq?;"), "sharing off: " .. s.m) end
+  HordeSenseDB.lbShare = true
+  C_ChatInfo.SendAddonMessage = oldSend
+  GetGuildInfo = oldGuild
+  IsInGuild, C_FriendList = nil, nil
+end
+print("LEADERBOARD OK")

@@ -1,6 +1,6 @@
--- MageKit Range: shows how far your enemy target is. In the text style, the
--- shortest-range mage spell that reaches it plus a yard band:
--- "Too close 0-8 yd", "Fire Blast 10-20 yd", "Frostbolt 20-30 yd", "Out of range 35+ yd".
+-- MageKit Range: shows how far your enemy target is, as a yard band set by the
+-- shortest-range mage spell that reaches it: 0-8 yd (too close), 8-20 (Fire Blast),
+-- 20-30 (Frostbolt), 30-35 (Fireball), 35+ (out of range).
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
 
@@ -10,12 +10,13 @@ ns.Range = Range
 Range.DEFAULTS = {
     enabled = true,
     combatOnly = false,   -- only show in combat
-    yards = true,         -- show the yard band next to the spell
     close = true,         -- "Too close" under 8 yards (inside Frost Nova)
-    style = "text",       -- "text", "lights" or "ring"
+    style = "text",       -- "text" or "ring"
     scale = 1,
-    point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text and lights
+    point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
+    colors = {},          -- close / near / far / out -> { r, g, b }; missing = default
+    skip = {},            -- spell id -> true: this spell doesn't set a yard band
 }
 
 -- Spells that measure range, shortest first. Same range: the first one names the band.
@@ -26,7 +27,9 @@ Range.SPELLS = {
     { id = 5143, yards = 30 },  -- Arcane Missiles
     { id = 2948, yards = 30 },  -- Scorch
     { id = 118,  yards = 30 },  -- Polymorph
+    { id = 2139, yards = 30 },  -- Counterspell
     { id = 133,  yards = 35 },  -- Fireball
+    { id = 11366, yards = 35 }, -- Pyroblast
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)
 
@@ -37,8 +40,33 @@ local COLORS = {
     out   = { text = { .94, .63, .58 }, glow = { .86, .35, .31, .45 } },
 }
 Range.COLORS = COLORS
+-- The color pickers on the Range page, in order.
+Range.COLOR_KEYS = {
+    { key = "close", text = "Too close" },
+    { key = "near",  text = "Every spell reaches" },
+    { key = "far",   text = "Only long spells reach" },
+    { key = "out",   text = "Out of range" },
+}
 
 local function db() return ns.db and ns.db.range end
+
+-- Your color for a state ("close", "near", "far" or "out"): r, g, b.
+function Range.Color(key)
+    local d = db()
+    local c = d and d.colors and d.colors[key]
+    if type(c) == "table" and c[1] then return c[1], c[2], c[3] end
+    local def = COLORS[key].text
+    return def[1], def[2], def[3]
+end
+
+-- The soft glow behind a state: your color if you picked one, else the default glow.
+function Range.Glow(key)
+    local d = db()
+    local c = d and d.colors and d.colors[key]
+    if type(c) == "table" and c[1] then return c[1], c[2], c[3], .45 end
+    local g = COLORS[key].glow
+    return g[1], g[2], g[3], g[4]
+end
 
 local function Known(id)
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
@@ -68,11 +96,26 @@ local function SpellRange(id, fallback)
     return name, math.floor(maxRange + 0.5)
 end
 
--- The range steps you have: { { name, yards }, ... } shortest first, one per range.
-function Range.Steps()
-    local steps, seen = {}, {}
+-- Every range spell you know, with its real range, for the Range page.
+function Range.KnownSpells()
+    local out = {}
     for _, s in ipairs(Range.SPELLS) do
         if Known(s.id) then
+            local name, yards = SpellRange(s.id, s.yards)
+            if name then out[#out + 1] = { id = s.id, name = name, yards = yards } end
+        end
+    end
+    return out
+end
+
+-- The range steps you have: { { name, yards }, ... } shortest first, one per range.
+-- Spells you untick on the Range page are left out.
+function Range.Steps()
+    local steps, seen = {}, {}
+    local d = db()
+    local skip = d and d.skip or {}
+    for _, s in ipairs(Range.SPELLS) do
+        if Known(s.id) and not skip[s.id] then
             local name, yards = SpellRange(s.id, s.yards)
             if name and not seen[yards] then
                 seen[yards] = true
@@ -104,7 +147,7 @@ function Range.Band(unit, opts)
 
     local steps = opts.steps or Range.Steps()
     if #steps == 0 then return nil end
-    -- Every step's answer (the spell-lights style lights each one), and the close check.
+    -- Every step's answer, and the close check.
     local reach, known = {}, false
     for i, st in ipairs(steps) do
         reach[i] = Util.InRange(st.name, unit)
@@ -136,21 +179,19 @@ function Range.YardText(b)
 end
 
 -- ---------------------------------------------------------------------------
--- Three looks (db.range.style): "text" a glass label, "lights" a glass row of
--- spell icons that light up when they reach, "ring" a soft half ring under
--- your character's feet. Each is its own frame with its own saved position.
+-- Two looks (db.range.style): "text" a glass label with the yard band under
+-- your character, "ring" a soft half ring under your feet. Each is its own
+-- frame with its own saved position.
 -- ---------------------------------------------------------------------------
 
 Range.STYLES = {
-    { value = "text",   text = "Range text" },
-    { value = "lights", text = "Spell lights" },
-    { value = "ring",   text = "Half ring" },
+    { value = "text", text = "Range text" },
+    { value = "ring", text = "Half ring" },
 }
-Range.NOVA = 122  -- Frost Nova: the first light, lit when the target is close
 
 local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
-local H, PAD, GAP = 26, 12, 7
-local views = { text = {}, lights = {}, ring = {} }
+local H, PAD = 26, 12
+local views = { text = {}, ring = {} }
 Range.views = views
 
 local function Movable(f, key)
@@ -169,103 +210,26 @@ local function Movable(f, key)
     f:Hide()
 end
 
--- A: text --------------------------------------------------------------------
+-- Range text ----------------------------------------------------------------------
 function views.text.Create()
     local f = CreateFrame("Frame", "MageKitRange", UIParent)
-    f:SetSize(120, H)
+    f:SetSize(80, H)
     f:SetFrameStrata("MEDIUM")
     f.panel = Glass.Panel(f)
     f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
     f.halo = Glass.Halo(f)
     f.halo:SetAllPoints(f)
     f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.label:SetPoint("LEFT", PAD, 0)
-    f.yards = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.yards:SetPoint("LEFT", f.label, "RIGHT", GAP, 0)
-    local sub = Glass.text.sub
-    f.yards:SetTextColor(sub[1], sub[2], sub[3])
+    f.label:SetPoint("CENTER")
     Movable(f, "point")
     return f
 end
 
 function views.text.Paint(f, b, d)
-    local c = COLORS[b.state]
-    f.label:SetText(b.label)
-    f.label:SetTextColor(c.text[1], c.text[2], c.text[3])
-    local showYards = d.yards ~= false
-    f.yards:SetText(showYards and Range.YardText(b) or "")
-    f.yards:SetShown(showYards)
-    local w = PAD * 2 + (f.label:GetStringWidth() or 60)
-    if showYards then w = w + GAP + (f.yards:GetStringWidth() or 40) end
-    f:SetWidth(math.floor(w + 0.5))
-    f.halo:SetColor(c.glow[1], c.glow[2], c.glow[3], c.glow[4])
-end
-
--- B: spell lights ----------------------------------------------------------------
-local ICON, IGAP, IPAD = 30, 5, 5
-
-function views.lights.Create()
-    local f = CreateFrame("Frame", "MageKitRangeLights", UIParent)
-    f:SetSize(100, ICON + IPAD * 2)
-    f:SetFrameStrata("MEDIUM")
-    f.panel = Glass.Panel(f)
-    f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], ICON + IPAD * 2)
-    f.halo = Glass.Halo(f)
-    f.halo:SetAllPoints(f)
-    f.halo:SetColor(unpack(Glass.colors.shadow))
-    f.slots = {}
-    Movable(f, "point")
-    return f
-end
-
-local function Slot(f, i)
-    local s = f.slots[i]
-    if s then return s end
-    s = CreateFrame("Frame", nil, f)
-    s:SetSize(ICON, ICON)
-    s:SetPoint("LEFT", IPAD + (i - 1) * (ICON + IGAP), 0)
-    s.icon = s:CreateTexture(nil, "ARTWORK")
-    s.icon:SetAllPoints()
-    s.icon:SetTexCoord(.08, .92, .08, .92)
-    Glass.RoundIcon(s, s.icon)
-    s.tint = s:CreateTexture(nil, "OVERLAY")
-    s.tint:SetAllPoints()
-    s.tint:SetTexture("Interface\\Buttons\\WHITE8x8")
-    s.tint:SetVertexColor(.75, .15, .15, .35)
-    if s.icon.mask and s.tint.AddMaskTexture then s.tint:AddMaskTexture(s.icon.mask) end
-    s.yd = s:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    s.yd:SetPoint("BOTTOMRIGHT", -1, 1)
-    f.slots[i] = s
-    return s
-end
-
--- The lights: Frost Nova (if known), then one per range step.
-function Range.Lights(b, steps)
-    local out = {}
-    if Known(Range.NOVA) then
-        local _, icon = Util.SpellNameIcon(Range.NOVA)
-        out[#out + 1] = { icon = icon, yards = Range.CLOSE, lit = b.close == true }
-    end
-    for i, st in ipairs(steps) do
-        out[#out + 1] = { icon = st.icon, yards = st.yards, lit = b.reach and b.reach[i] == true }
-    end
-    return out
-end
-
-function views.lights.Paint(f, b, d)
-    local list = Range.Lights(b, Range.steps or {})
-    for i, l in ipairs(list) do
-        local s = Slot(f, i)
-        s.icon:SetTexture(l.icon or 134400)
-        s.icon:SetDesaturated(not l.lit)
-        s.icon:SetVertexColor(l.lit and 1 or .45, l.lit and 1 or .45, l.lit and 1 or .45)
-        s.tint:SetShown(not l.lit)
-        s.yd:SetText(d.yards ~= false and tostring(l.yards) or "")
-        s.lit = l.lit
-        s:Show()
-    end
-    for i = #list + 1, #f.slots do f.slots[i]:Hide() end
-    f:SetWidth(IPAD * 2 + #list * ICON + math.max(0, #list - 1) * IGAP)
+    f.label:SetText(Range.YardText(b))
+    f.label:SetTextColor(Range.Color(b.state))
+    f:SetWidth(math.floor(PAD * 2 + (f.label:GetStringWidth() or 50) + 0.5))
+    f.halo:SetColor(Range.Glow(b.state))
 end
 
 -- D: half ring under your feet ------------------------------------------------------
@@ -294,13 +258,12 @@ function views.ring.Create()
 end
 
 function views.ring.Paint(f, b, d)
-    local c = COLORS[b.state]
     local a = b.state == "out" and .45 or .85
-    f.ring:SetVertexColor(c.text[1], c.text[2], c.text[3])
+    f.ring:SetVertexColor(Range.Color(b.state))
     f.pulse = b.state == "close"
     if not f.pulse then f.ring:SetAlpha(a) end
-    f.label:SetText(d.yards ~= false and Range.YardText(b):gsub(" yd", "") or "")
-    f.label:SetTextColor(c.text[1], c.text[2], c.text[3])
+    f.label:SetText((Range.YardText(b):gsub(" yd", "")))
+    f.label:SetTextColor(Range.Color(b.state))
 end
 
 -- ---------------------------------------------------------------------------

@@ -681,27 +681,24 @@ local function BuildRange()
     sub:SetText("How far your enemy target is. Shift+drag it to move it while this page is open.")
 
     local L, R = 16, 330
-    Header(p, "Label", L, -70)
-    local on = Check(p, "Show range", "Under your character when you target an enemy.", L, -96,
+    Header(p, "Show", L, -70)
+    Check(p, "Show range", "When you target an enemy.", L, -96,
         function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    local styleY = -124
-    Radio(p, "Style", L, styleY, Range.STYLES,
+    Radio(p, "Style", L, -124, Range.STYLES,
         function() return Range.Style() end, function(v) rdb().style = v end)
     local opts = {
         Check(p, "Only in combat", nil, L, -170,
             function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end),
-        Check(p, "Show yards", "The yard band, like 20-30 yd, or each spell's range.", L, -196,
-            function() return rdb().yards end, function(v) rdb().yards = v end),
-        Check(p, "Warn when too close", "Red Too close under 8 yd, inside Frost Nova.", L, -222,
+        Check(p, "Warn when too close", "0-8 yd, inside Frost Nova.", L, -196,
             function() return rdb().close end, function(v) rdb().close = v end),
-        Slider(p, "Size", L + 4, -258, 70, 150, 10,
+        Slider(p, "Size", L + 4, -232, 70, 150, 10,
             function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
             function(v) rdb().scale = v / 100 end,
             function(v) return v .. "%" end),
     }
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, -310)
+    reset:SetPoint("TOPLEFT", L + 4, -284)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
         for _, key in ipairs({ "point", "arcPoint" }) do
@@ -715,30 +712,80 @@ local function BuildRange()
         for _, w in ipairs(opts) do w:SetUsable(rdb().enabled and true or false) end
     end)
 
-    -- What each color means, with your own spells and ranges.
+    -- Colors: click a swatch to pick.
     Header(p, "Colors", R, -70)
-    local lines = {}
-    for i = 1, 6 do
-        local fs = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        fs:SetPoint("TOPLEFT", R, -96 - (i - 1) * 22)
-        lines[i] = fs
-    end
-    local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
-    OnRefresh(function()
-        local rows, steps = {}, Range.Steps()
-        if rdb().close then rows[#rows + 1] = { state = "close", label = "Too close", lo = 0, hi = Range.CLOSE } end
-        local lo = rdb().close and Range.CLOSE or 0
-        for i, st in ipairs(steps) do
-            rows[#rows + 1] = { state = i == 1 and "near" or "far", label = st.name, lo = lo, hi = st.yards }
-            lo = st.yards
+    local function pick(key)
+        local r, g, b = Range.Color(key)
+        local function set(nr, ng, nb)
+            rdb().colors[key] = { nr, ng, nb }
+            Changed()
         end
-        if #steps > 0 then rows[#rows + 1] = { state = "out", label = "Out of range", lo = lo } end
-        for i, fs in ipairs(lines) do
-            local b = rows[i]
-            if b then
-                fs:SetText(hex(Range.COLORS[b.state].text) .. b.label .. "|r  |cff9c96aa" .. Range.YardText(b) .. "|r")
+        local function cur() return ColorPickerFrame:GetColorRGB() end
+        if ColorPickerFrame.SetupColorPickerAndShow then
+            ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
+                swatchFunc = function() set(cur()) end, cancelFunc = function() set(r, g, b) end })
+        else
+            ColorPickerFrame.hasOpacity = false
+            ColorPickerFrame.previousValues = { r, g, b }
+            ColorPickerFrame.func = function() set(cur()) end
+            ColorPickerFrame.cancelFunc = function() set(r, g, b) end
+            ColorPickerFrame:SetColorRGB(r, g, b)
+            ColorPickerFrame:Hide()
+            ColorPickerFrame:Show()
+        end
+    end
+    for i, c in ipairs(Range.COLOR_KEYS) do
+        local y = -96 - (i - 1) * 24
+        local sw = CreateFrame("Button", nil, p)
+        sw:SetSize(18, 18)
+        sw:SetPoint("TOPLEFT", R + 4, y - 2)
+        local edge = sw:CreateTexture(nil, "BACKGROUND")
+        edge:SetAllPoints()
+        edge:SetColorTexture(.5, .5, .5)
+        local fill = sw:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", -1, 1)
+        fill:SetColorTexture(1, 1, 1)
+        sw:SetScript("OnClick", function() pick(c.key) end)
+        local fs = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        fs:SetPoint("LEFT", sw, "RIGHT", 8, 0)
+        fs:SetText(c.text)
+        OnRefresh(function() fill:SetVertexColor(Range.Color(c.key)) end)
+        p["swatch_" .. c.key] = sw
+    end
+    local resetColors = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    resetColors:SetSize(120, 22)
+    resetColors:SetPoint("TOPLEFT", R + 4, -96 - #Range.COLOR_KEYS * 24 - 4)
+    resetColors:SetText("Reset colors")
+    resetColors:SetScript("OnClick", function() wipe(rdb().colors) Changed() end)
+
+    -- Yard bands: which of your spells set the edges, with their real range.
+    local bandsY = -96 - #Range.COLOR_KEYS * 24 - 44
+    Header(p, "Yard bands", R, bandsY)
+    local rows = {}
+    for i = 1, #Range.SPELLS do
+        local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", R, bandsY - 26 - (i - 1) * 24)
+        cb.label = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        cb:SetHitRectInsets(0, -160, 0, 0)
+        cb:SetScript("OnClick", function(self)
+            rdb().skip[self.spell] = (not self:GetChecked()) or nil
+            Changed()
+        end)
+        rows[i] = cb
+    end
+    OnRefresh(function()
+        local known = Range.KnownSpells()
+        for i, cb in ipairs(rows) do
+            local s = known[i]
+            if s then
+                cb.spell = s.id
+                cb.label:SetText(s.name .. "  |cff9c96aa" .. s.yards .. " yd|r")
+                cb:SetChecked(not rdb().skip[s.id])
             end
-            fs:SetShown(b ~= nil)
+            cb:SetShown(s ~= nil)
         end
     end)
 

@@ -48,7 +48,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Nova and Cone count** (off by default, Range page > Close range): a small label with the Frost Nova icon and how many living enemies are within 8 yd, and the Cone of Cold icon and how many are within 10 yd (all around you). Only shows when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
 - More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
 - **Presets** under the table: Arcane, Fire and Frost fill it in one click.
-- Range options page, left: **Show** (Show range, then Only in combat, Show yards, Soft glow, greyed out while Show range is off), **Look** (two picture cards, Size), **Position** (Move on screen closes the options, then drag it and right-click when done, also `/magekit range move`; Reset position). Right: Colors by distance. Every button has a tooltip.
+- Range options page, icon first (every icon has a tooltip): **Show** card (spyglass = Show range, then Only in combat, Show yards, Soft glow as icon toggles; gold frame + green dot = on), **Close range** card (Frost Nova + Cone of Cold icons = the count; a warning with [V] when enemy nameplates are off), **Look** card (style pictures, Size slider, Move on screen and Reset position icons), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; your spells' icons pinned at their ranges; Arcane / Fire / Frost preset icons and a reset icon).
 
 ## Portal ring
 

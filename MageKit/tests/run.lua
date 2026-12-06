@@ -1184,6 +1184,9 @@ test("range: half ring style colors by band and pulses when too close", function
     eq(ring.label._text, "8-30") eq(ring.pulse, false)
     enemyAt(5) ns.db.range.style = "ring" Range:Update()
     eq(ring.label._text, "0-8") eq(ring.pulse, true, "pulses")
+    eq(ring.label._shown, true, "text under the ring")
+    ns.db.range.showText = false Range:Update() eq(ring.label._shown, false, "Show text off")
+    ns.db.range.showText = true
     enemyAt(50) ns.db.range.style = "ring" Range:Update() eq(ring.label._text, "35+") eq(ring.pulse, false)
     ns.db.range.style = "lights" Range:Update() eq(Range.frame._shown, true, "old spell lights falls back to text")
 end)

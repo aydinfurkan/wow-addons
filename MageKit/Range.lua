@@ -11,6 +11,7 @@ ns.Range = Range
 Range.DEFAULTS = {
     enabled = true,
     combatOnly = false,   -- only show in combat
+    showText = true,      -- half ring: the yards under it
     style = "text",       -- "text" or "ring"
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
@@ -282,6 +283,7 @@ function views.ring.Paint(f, b, d)
     f.pulse = b.close
     if not f.pulse then f.ring:SetAlpha(a) end
     f.label:SetText((Range.YardText(b):gsub(" yd", "")))
+    f.label:SetShown(d.showText ~= false)
     f.label:SetTextColor(c[1], c[2], c[3])
 end
 

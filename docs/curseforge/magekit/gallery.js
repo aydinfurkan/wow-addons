@@ -185,18 +185,18 @@ function wheel(size = 640, hover = 'Undercity') {
   let clipN = 0;
   const orb = (x, y, r, col, letter, dim, icon) => { const src = ICONS[icon]; if (src) { const id = 'wc' + (clipN++) + Math.floor(size);
     return `<g opacity="${dim ? .35 : 1}"><clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${r}"/></clipPath><image href="${src}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" clip-path="url(#${id})" preserveAspectRatio="xMidYMid slice"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#d4a84a" stroke-width="4"/></g>`; }
-    return `<g opacity="${dim ? .35 : 1}"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" stroke="#d4a84a" stroke-width="4"/><circle cx="${x - r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="rgba(255,255,255,.25)"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" font-size="${r * .9}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1.2" font-family="Liberation Sans">${letter}</text></g>`; };
+    return `<g opacity="${dim ? .35 : 1}"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" stroke="#d4a84a" stroke-width="4"/><circle cx="${x - r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="rgba(255,255,255,.25)"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" font-size="${r * .9}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1.2" font-family="Liberation Sans, Arial, sans-serif">${letter}</text></g>`; };
   cities.forEach(([name, col], i) => {
     const a = (-90 + i * 60) * Math.PI / 180;
     s += orb(c + R1 * Math.cos(a), c + R1 * Math.sin(a), size * .052, col, 'T', name === 'Darnassus', 'spell_arcane_teleport' + slug(name));
     s += orb(c + R2 * Math.cos(a), c + R2 * Math.sin(a), size * .052, col, 'P', name === 'Darnassus' || name === 'Ironforge', 'spell_arcane_portal' + slug(name));
     const lx = c + (Rr + 38) * Math.cos(a), ly = c + (Rr + 38) * Math.sin(a) + 7;
-    s += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${size * .03}" fill="${name === hover ? '#fff' : '#ffd100'}" stroke="#000" stroke-width="3" paint-order="stroke" font-family="Liberation Sans" font-weight="bold">${name}</text>`;
+    s += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${size * .03}" fill="${name === hover ? '#fff' : '#ffd100'}" stroke="#000" stroke-width="3" paint-order="stroke" font-family="Liberation Sans, Arial, sans-serif" font-weight="bold">${name}</text>`;
   });
   s += `<circle cx="${c}" cy="${c}" r="${size * .11}" fill="rgba(20,16,40,.75)" stroke="#a78bfa" stroke-width="2"/>`;
   s += ICONS.inv_misc_rune_01 ? orb(c, c - size * .025, size * .045, '#555', '', false, 'inv_misc_rune_01') : `<circle cx="${c}" cy="${c - size * .025}" r="${size * .045}" fill="url(#ctr)" stroke="#d4a84a" stroke-width="3"/>`;
-  s += `<text x="${c}" y="${c + size * .055}" text-anchor="middle" font-size="${size * .024}" fill="#fff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Portal: ' + hover : 'Orgrimmar'}</text>`;
-  s += `<text x="${c}" y="${c + size * .085}" text-anchor="middle" font-size="${size * .021}" fill="#b69cff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Rune of Portals: 6' : ''}</text>`;
+  s += `<text x="${c}" y="${c + size * .055}" text-anchor="middle" font-size="${size * .024}" fill="#fff" font-family="Liberation Sans, Arial, sans-serif" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Portal: ' + hover : 'Orgrimmar'}</text>`;
+  s += `<text x="${c}" y="${c + size * .085}" text-anchor="middle" font-size="${size * .021}" fill="#b69cff" font-family="Liberation Sans, Arial, sans-serif" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Rune of Portals: 6' : ''}</text>`;
   return s + '</svg>';
 }
 
@@ -365,7 +365,7 @@ ${row('Amplify Magic', 'amp', [0, 0, 1, 0])}${row('Dampen Magic', 'damp', [0, 0,
 
 slides['08-macros-city'] = page(`<div class="scene stone">
 <div class="rw" style="top:150px">Buy reagents: Arcane Powder 3/20, Rune of Portals 0/5</div>
-<div style="position:absolute;left:0;right:0;top:240px;text-align:center;font-family:'Liberation Serif';font-size:44px;color:#ffd100;text-shadow:2px 2px 0 #000;opacity:.85">Orgrimmar</div>
+<div style="position:absolute;left:0;right:0;top:240px;text-align:center;font-family:'Liberation Serif',Georgia,serif;font-size:44px;color:#ffd100;text-shadow:2px 2px 0 #000;opacity:.85">Orgrimmar</div>
 <div class="chat" style="left:40px;top:380px;width:640px">
 <div><span class="p">[MageKit]</span> <span class="w">Buy reagents: Arcane Powder 3/20, Rune of Portals 0/5</span></div>
 <div class="gr">[General] Trade - City: WTB Arcane Powder</div></div>

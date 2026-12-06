@@ -113,12 +113,14 @@ SlashCmdList.HORDESENSE = function(msg)
         if HS.GY and who then HS.GY.Visit(who) else Print("/hs gy visit Name") end
     elseif cmd == "graveyard" or cmd == "gy" then
         if HS.OpenGraveyard then HS.OpenGraveyard() end
+    elseif cmd == "lb" or cmd == "leaderboard" or cmd == "board" then
+        if HS.OpenLeaderboard then HS.OpenLeaderboard() end
     elseif cmd == "history" or cmd == "log" then
         if HS.OpenHistory then HS.OpenHistory() end
     elseif cmd == "config" or cmd == "options" then
         ns.OpenSettings()
     else
-        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | gy visit Name | gy debug | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | gy visit Name | lb | gy debug | config | debug | faction horde or alliance")
         Print("blacklist: /hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))

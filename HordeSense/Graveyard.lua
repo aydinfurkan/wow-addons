@@ -1828,8 +1828,12 @@ local function Build()
     end)
     visit:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE - 32, -EDGE - 16)
     ui.visitBtn = visit
+    -- the leaderboard (Leaderboard.lua)
+    local board = FlatButton(win, 70, 22, "Board", function() if HS.OpenLeaderboard then HS.OpenLeaderboard(true) end end)
+    board:SetPoint("RIGHT", visit, "LEFT", -6, 0)
+    ui.boardBtn = board
     local cb = FlatButton(win, 26, 22, "", function() GY.LightCandle() end)
-    cb:SetPoint("RIGHT", visit, "LEFT", -6, 0)
+    cb:SetPoint("RIGHT", board, "LEFT", -6, 0)
     local ci = Sprite(cb, nil, "candle", 0, 0, "OVERLAY", 1)
     ci:SetPoint("CENTER", 0, 0)
     cb:SetScript("OnEnter", function(self)

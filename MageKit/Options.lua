@@ -154,25 +154,11 @@ local function Build()
         function() return db().shown end, function(v) db().shown = v end)
     local pin = Check(p, "Pin under party frames", "Sits under your bottom party frame, or your player frame when solo.", L, -122,
         function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free"; if not v then db().locked = false end end)
-    local lock = Check(p, "Lock position", "Unpin and unlock to drag the button anywhere.", L, -172,
-        function() return db().locked end, function(v) db().locked = v end)
-    Slider(p, "Button height", L + 4, -222, 20, 60, 1,
-        function() return db().size end, function(v) db().size = v end)
-    local ox = Slider(p, "Offset X (pinned)", L + 4, -268, -200, 200, 1,
-        function() return db().anchorX end, function(v) db().anchorX = v end)
-    local oy = Slider(p, "Offset Y (pinned)", L + 4, -314, -200, 200, 1,
-        function() return db().anchorY end, function(v) db().anchorY = v end)
-    OnRefresh(function()
-        local pinned = db().anchor == "party"
-        lock:SetUsable(not pinned)
-        ox:SetUsable(pinned)
-        oy:SetUsable(pinned)
-    end)
+        function(v) db().anchor = v and "party" or "free" end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -380)
+    reset:SetPoint("TOPLEFT", L, -176)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         if InCombatLockdown() then return end
@@ -222,7 +208,7 @@ local function Build()
     note:SetPoint("TOPLEFT", L, -412)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. Quick Buff works out of combat only.")
+    note:SetText("Pick your buffs on the Buffs page, and how much water, food, gems and reagents to keep on the Supplies page, and the XP bonus reminders on the XP bonus page (under MageKit in the list on the left).\nKeybind: Options > Keybindings > AddOns > MageKit > Quick Buff. In combat Quick Buff casts what it had ready at the pull.")
 
     p:SetScript("OnShow", RefreshAll)
     return p

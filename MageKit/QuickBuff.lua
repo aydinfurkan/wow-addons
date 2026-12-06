@@ -7,6 +7,9 @@ local QB = {}
 ns.QuickBuff = QB
 
 local BUTTON_NAME = "MageKitQuickBuff"
+local HEIGHT = 36             -- fixed button height
+local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
+local QUEUE_ICON = 18              -- icon size in the box under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -146,7 +149,6 @@ function QB:PickBuff(scan)
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
 
-    local firstOutOfRange
     for _, e in ipairs(scan) do
         if #e.missing > 0 then
             if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
@@ -185,13 +187,12 @@ function QB:PickBuff(scan)
                                  entry = e, waiting = waiting }
                     end
                 end
-                local m1 = e.missing[1]
-                firstOutOfRange = firstOutOfRange or { spell = ns.SpellForUnit(e.spell, e.def, m1.unit), icon = e.icon,
-                                                       unit = m1.unit, entry = e, waiting = waiting, outOfRange = true }
             end
         end
     end
-    return firstOutOfRange, waiting
+    -- Only people out of range still need something: nothing to click for them now
+    -- (they still show in the box under the button and in the tooltip).
+    return nil, waiting
 end
 
 -- What one click should do: the next buff, or, once every buff is up (or only
@@ -217,11 +218,60 @@ function QB:PickAction(scan)
     return a, waiting
 end
 
+-- How many things are still to do: missing buffs, supplies to conjure and XP
+-- bonuses to use. The box under the button shows all but the current one.
+function QB.Pending(waiting)
+    local n = waiting or 0
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
+            if r.spell and r.keep > 0 then n = n + 1 end
+        end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do
+            if r.item then n = n + 1 end
+        end
+    end
+    return n
+end
+
+-- What comes after this click, for the box under the button: one icon per buff
+-- (with how many people still need it), supply to conjure and XP bonus.
+--   { { icon, count }, ... }
+function QB.Queue(scan, a)
+    local out = {}
+    for _, e in ipairs(scan or {}) do
+        local n = #e.missing
+        if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
+        if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
+    end
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
+            if r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do
+            if r.item and not (a and a.xp and a.xp.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        end
+    end
+    return out
+end
+
 -- ---------------------------------------------------------------------------
 -- Button
 -- ---------------------------------------------------------------------------
 
 local button, lastScan, lastAction
+local peakPending = 0   -- most things to do since the last "All set", for the progress line
+
+local BRONZE = { 0.72, 0.56, 0.26 }
+local GREEN = { 0.25, 0.88, 0.25 }
+local PURPLE = { 0.66, 0.49, 1 }
 
 -- ---------------------------------------------------------------------------
 -- Anchoring under the bottom party frame
@@ -257,10 +307,15 @@ local function Reanchor(force)
     local db = ns.db
     if db.anchor ~= "party" then
         if currentAnchor or force then
+            -- Unpinning keeps the button where it is and as wide as it is.
+            if currentAnchor then
+                local x, y = button:GetLeft(), button:GetTop()
+                if x and y then db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end
+                db.customWidth = db.customWidth or button:GetWidth()
+            end
             currentAnchor = nil
             button:ClearAllPoints()
             button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
-            button:SetWidth(db.width)
         end
         return
     end
@@ -268,11 +323,30 @@ local function Reanchor(force)
     if frame and (frame ~= currentAnchor or force) then
         currentAnchor = frame
         button:ClearAllPoints()
-        -- Pin both edges so it is exactly as wide as the party frame above it,
-        -- whatever scale the party frames use.
-        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", db.anchorX, db.anchorY)
-        button:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", db.anchorX, db.anchorY)
+        button:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
     end
+end
+
+-- The width you set with Shift + the right edge, if any. Otherwise at least as
+-- wide as the party frame above it (or the default width when it is free), and
+-- wider when the text needs it, so spell names are never cut off.
+local function FitWidth()
+    if not button or InCombatLockdown() then return end
+    local db = ns.db
+    if db.customWidth then
+        button:SetWidth(db.customWidth)
+        return
+    end
+    local base = db.width
+    if db.anchor == "party" and currentAnchor then
+        local fs = currentAnchor.GetEffectiveScale and currentAnchor:GetEffectiveScale() or 1
+        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
+        base = (currentAnchor:GetWidth() or base) * (fs or 1) / (bs or 1)
+    end
+    local text = math.max(button.who:GetStringWidth() or 0, button.more:GetStringWidth() or 0,
+        (button.counts:GetStringWidth() or 0) - HEIGHT)
+    local need = HEIGHT + 4 + text + 6
+    button:SetWidth(math.max(base, need))
 end
 
 local function SetCast(action)
@@ -309,7 +383,6 @@ function QB:Refresh()
     local a = lastAction
 
     SetCast(a)
-    Reanchor()
 
     if a and a.xp then
         button.icon:SetTexture(a.icon or 134400)
@@ -333,18 +406,34 @@ function QB:Refresh()
             .. ((a.subgroup or 0) > 0 and (" |cffaaaaaa(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
         if a.outOfRange then who = who .. " |cffff5555(far)|r" end
         button.who:SetText(who)
-        if a.waiting > 1 then
-            button.more:SetText("+" .. (a.waiting - 1) .. " more")
-        else
-            button.more:SetText(a.group and "Whole party" or a.spell)
-        end
+        button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        button.icon:SetTexture("Interface\\Icons\\Spell_Holy_MagicalSentry")
-        button.icon:SetDesaturated(true)
-        button.who:SetText("|cff9d9d9dAll set|r")
-        button.more:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
+        -- All set: no icon, no words, just your supplies (icon + count) in the middle.
+        button.who:SetText("")
+        button.more:SetText("")
+        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine() or "")
     end
+    button.icon:SetShown(a and true or false)
+    button.iconBorder:SetShown(a and true or false)
+    button.who:SetShown(a and true or false)
+    button.more:SetShown(a and true or false)
+    button.counts:SetShown(not a)
     button:SetAlpha(1)
+
+    -- Box under the button with the icons of what comes next, and the progress
+    -- line along the button's bottom.
+    local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
+    QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
+    if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
+    local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
+    button.progress:SetValue(done)
+    local c = a and BRONZE or GREEN
+    local bar = a and PURPLE or GREEN
+    button.progress:SetStatusBarColor(bar[1], bar[2], bar[3])
+    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(c[1], c[2], c[3], 1) end
+
+    Reanchor()
+    FitWidth()
 
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
@@ -358,12 +447,12 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("MageKit Quick Buff")
     local a = lastAction
     if a and (a.conjure or a.xp) then
-        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell, 1, 1, 1)
     elseif a then
         local target = a.group and ("the group of " .. Util.UnitLabel(a.unit) .. " (" .. (a.groupSize or 0) .. " need it)")
             or Util.UnitLabel(a.unit)
-        local verb = InCombatLockdown() and "After combat: " or "Click: "
+        local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell .. " on " .. target, 1, 1, 1)
     else
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
@@ -389,16 +478,9 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Quick Buff works out of combat only.", 1, 0.3, 0.3)
+        GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
     end
-    if not ns.db.locked then
-        GameTooltip:AddLine(" ")
-        if ns.db.anchor == "party" then
-            GameTooltip:AddLine("Pinned under your party frames. /magekit anchor free to move it yourself.", 0.6, 0.6, 0.6)
-        else
-            GameTooltip:AddLine("Drag to move. /magekit lock when done.", 0.6, 0.6, 0.6)
-        end
-    end
+    GameTooltip:AddLine("Shift+drag: move. Shift + right edge: width.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
@@ -406,7 +488,7 @@ function QB:Create()
     local db = ns.db
     button = CreateFrame("Button", BUTTON_NAME, UIParent,
         BackdropTemplateMixin and "SecureActionButtonTemplate, BackdropTemplate" or "SecureActionButtonTemplate")
-    button:SetSize(db.width, db.size)
+    button:SetSize(db.width, HEIGHT)
     button:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
     button:SetFrameStrata("MEDIUM")
     -- Up only, and useOnKeyDown=false so newer clients do not wait for a key-down click.
@@ -419,8 +501,8 @@ function QB:Create()
     button:SetClampedToScreen(true)
     button:RegisterForDrag("LeftButton")
 
-    -- HealKit-style bar: dark panel with a bronze trim, spell icon on the left,
-    -- who gets it on the first line and how many more are waiting underneath.
+    -- Dark panel with a bronze trim (green when all set), spell icon on the left,
+    -- what to cast on the first line and who or how many on the second.
     if button.SetBackdrop then
         button:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -428,7 +510,7 @@ function QB:Create()
             edgeSize = 1,
         })
         button:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-        button:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+        button:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
     else
         local bg = button:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
@@ -443,6 +525,13 @@ function QB:Create()
     iconBorder:SetColorTexture(0.72, 0.56, 0.26, 1)
     iconBorder:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
+    button.iconBorder = iconBorder
+
+    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    counts:SetPoint("CENTER")
+    counts:SetWordWrap(false)
+    counts:Hide()
+    button.counts = counts
 
     local who = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     who:SetJustifyH("LEFT")
@@ -455,6 +544,32 @@ function QB:Create()
     more:SetTextColor(0.85, 0.85, 0.85)
     button.more = more
 
+    -- Thin line along the bottom: how much of the to-do list is done.
+    local progress = CreateFrame("StatusBar", nil, button)
+    progress:SetPoint("BOTTOMLEFT", 1, 1)
+    progress:SetPoint("BOTTOMRIGHT", -1, 1)
+    progress:SetHeight(2)
+    progress:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    progress:SetMinMaxValues(0, 1)
+    progress:SetValue(0)
+    button.progress = progress
+
+    -- Small box under the button: how many more things are waiting.
+    local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+    queue:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+    queue:SetHeight(QUEUE_ICON + 4)
+    if queue.SetBackdrop then
+        queue:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        queue:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+        queue:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
+    end
+    queue.text = queue:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    queue.text:SetTextColor(0.75, 0.75, 0.75)
+    queue.icons = {}
+    queue:Hide()
+    button.queue = queue
+
     local hl = button:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", 1, -1)
     hl:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -463,16 +578,71 @@ function QB:Create()
     local combat = button:CreateTexture(nil, "OVERLAY")
     combat:SetPoint("TOPLEFT", 1, -1)
     combat:SetPoint("BOTTOMRIGHT", -1, 1)
-    combat:SetColorTexture(0.6, 0, 0, 0.35)
+    combat:SetColorTexture(0.6, 0, 0, 0.15)
     combat:Hide()
     button.combat = combat
 
     QB:LayoutInner()
 
+    -- Width: hold Shift and a handle shows on the right edge; drag it.
+    local grip = CreateFrame("Frame", nil, button)
+    grip:SetPoint("TOPRIGHT", 0, 0)
+    grip:SetPoint("BOTTOMRIGHT", 0, 0)
+    grip:SetWidth(8)
+    grip:SetFrameLevel((button:GetFrameLevel() or 1) + 5)
+    grip:EnableMouse(true)
+    local gtex = grip:CreateTexture(nil, "OVERLAY")
+    gtex:SetPoint("TOPRIGHT", -1, -1)
+    gtex:SetPoint("BOTTOMRIGHT", -1, 1)
+    gtex:SetWidth(3)
+    gtex:SetColorTexture(1, 0.82, 0.2, 0.9)
+    grip:Hide()
+    button.grip = grip
+    local function CursorX()
+        local x = GetCursorPosition and GetCursorPosition() or 0
+        return x / (button:GetEffectiveScale() or 1)
+    end
+    function QB.UpdateGrip()
+        if grip.sizing then return end
+        grip:SetShown(button:IsShown() and not InCombatLockdown() and IsShiftKeyDown and IsShiftKeyDown() or false)
+    end
+    grip:SetScript("OnMouseDown", function(self)
+        if InCombatLockdown() then return end
+        self.sizing, self.startX, self.startW = true, CursorX(), button:GetWidth()
+        self:SetScript("OnUpdate", function()
+            if InCombatLockdown() then return end
+            local w = math.max(80, math.min(500, self.startW + CursorX() - self.startX))
+            button:SetWidth(w)
+        end)
+    end)
+    grip:SetScript("OnMouseUp", function(self)
+        if not self.sizing then return end
+        self:SetScript("OnUpdate", nil)
+        self.sizing = nil
+        ns.db.customWidth = math.floor(button:GetWidth() + 0.5)
+        QB.UpdateGrip()
+    end)
+    grip:SetScript("OnEnter", function() QB.ShowTooltip(button) end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("MODIFIER_STATE_CHANGED")
+    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    watcher:SetScript("OnEvent", function() QB.UpdateGrip() end)
+
+    -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
+    -- Moving a pinned button unpins it where you drop it.
     button:SetScript("OnDragStart", function(self)
-        if not ns.db.locked and ns.db.anchor ~= "party" and not InCombatLockdown() then self:StartMoving() end
+        if InCombatLockdown() or not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+        if ns.db.anchor == "party" then
+            ns.db.anchor = "free"
+            Reanchor(true)
+        end
+        self.moving = true
+        self:StartMoving()
     end)
     button:SetScript("OnDragStop", function(self)
+        if not self.moving then return end
+        self.moving = nil
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint()
         ns.db.point = { p, "UIParent", rp, x, y }
@@ -492,19 +662,51 @@ function QB:Create()
     self.button = button
 end
 
--- Combat starts: stop casting. PLAYER_REGEN_DISABLED fires just before the
--- lockdown, the last moment the button can still be changed; without this a
--- click mid-fight would cast whatever was queued before the pull, on someone
--- who may have died or run off since. Combat ends: Refresh sets it up again.
+-- Fills the box under the button with icons, left to right, then "+N more".
+function QB:ShowQueue(list, extra)
+    local q = button.queue
+    q.list = list
+    for _, ic in ipairs(q.icons) do ic:Hide(); ic.count:Hide() end
+    if #list == 0 or (extra or 0) <= 0 then q:Hide() return end
+    q.text:SetText("+" .. extra .. " more")
+    local width = button:GetWidth() or 100
+    local textW = (q.text:GetStringWidth() or 40) + 6
+    local fit = math.max(0, math.floor((width - 4 - textW) / (QUEUE_ICON + 2)))
+    local shown = math.min(#list, fit)
+    for i = 1, shown do
+        local ic = q.icons[i]
+        if not ic then
+            ic = q:CreateTexture(nil, "ARTWORK")
+            ic:SetSize(QUEUE_ICON, QUEUE_ICON)
+            ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            ic.count = q:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+            ic.count:SetPoint("BOTTOMRIGHT", ic, "BOTTOMRIGHT", 1, -1)
+            q.icons[i] = ic
+        end
+        ic:ClearAllPoints()
+        ic:SetPoint("LEFT", q, "LEFT", 2 + (i - 1) * (QUEUE_ICON + 2), 0)
+        ic:SetTexture(list[i].icon or 134400)
+        ic:Show()
+        ic.count:SetText(list[i].count > 1 and list[i].count or "")
+        ic.count:Show()
+    end
+    q.text:ClearAllPoints()
+    q.text:SetPoint("LEFT", q, "LEFT", 4 + shown * (QUEUE_ICON + 2), 0)
+    q.text:Show()
+    q:Show()
+end
+
+-- In combat the game freezes the button, so it keeps casting what it had ready
+-- at the pull; a faint red tint says it can't follow changes until combat ends,
+-- when Refresh sets it up again.
 function QB:SetCombat(inCombat)
     if not button then return end
     button.combat:SetShown(inCombat)
-    if inCombat then SetCast(nil) end
 end
 
 -- Icon and text positions follow the button height.
 function QB:LayoutInner()
-    local h = ns.db.size
+    local h = HEIGHT
     local pad = 3
     local iconSize = h - pad * 2
     button.icon:ClearAllPoints()
@@ -521,8 +723,7 @@ end
 function QB:ApplyLayout()
     if not button or InCombatLockdown() then return end
     local db = ns.db
-    button:SetHeight(db.size)
-    if db.anchor ~= "party" then button:SetWidth(db.width) end
+    button:SetHeight(HEIGHT)
     self:LayoutInner()
     Reanchor(true)
     self:Refresh()

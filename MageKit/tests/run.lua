@@ -147,6 +147,30 @@ test("out-of-range people don't count toward Brilliance", function()
     eq(a.group, nil, "group") eq(attr.spell, "Arcane Intellect", "spell") eq(attr.unit, "party1", "unit")
 end)
 
+test("only out-of-range people need a buff: nothing to cast on them", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Far", class = "PRIEST", level = 60, far = true }
+    local attr, a = act()
+    eq(attr.type, nil, "no cast")
+    eq(a, nil, "no action")
+end)
+
+test("range: the spell check says nothing, the party range check decides", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Far", class = "PRIEST", level = 60 }
+    local isr = IsSpellInRange
+    IsSpellInRange = function() return nil end
+    UnitInRange = function(u) return u ~= "party1", true end
+    local attr = act()
+    eq(attr.type, nil, "party1 out of range by UnitInRange")
+    UnitInRange = function() return true, true end
+    attr = act()
+    eq(attr.unit, "party1", "in range")
+    IsSpellInRange, UnitInRange = isr, nil
+end)
+
 test("low-level target gets a rank it can take", function()
     reset()
     UNITS.player.auras = { ARMOR, 10157 }
@@ -193,22 +217,55 @@ test("warriors skipped when melee is off", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("combat: the button stops casting, and comes back after", function()
+test("combat: the button keeps casting what it had at the pull", function()
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     eq(act().spell, "Arcane Intellect", "before combat")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
-    eq(button._attr.type, nil, "type cleared in combat")
-    eq(button._attr.spell, nil, "spell cleared in combat")
+    eq(button._attr.type, "spell", "still casts in combat")
+    eq(button._attr.spell, "Arcane Intellect", "same spell in combat")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
-    eq(button._attr.type, nil, "still cleared")
+    eq(button._attr.spell, "Arcane Intellect", "unchanged")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button._attr.spell, "Arcane Intellect", "after combat")
+end)
+
+test("button: only Shift+drag moves it, and that unpins it", function()
+    reset()
+    local moved = 0
+    button.StartMoving = function() moved = moved + 1 end
+    IsShiftKeyDown = function() return false end
+    button._scripts.OnDragStart(button)
+    eq(moved, 0, "plain drag does nothing")
+    eq(ns.db.anchor, "party", "still pinned")
+    IsShiftKeyDown = function() return true end
+    button._scripts.OnDragStart(button)
+    eq(moved, 1, "shift+drag moves")
+    eq(ns.db.anchor, "free", "unpinned")
+    eq(ns.db.customWidth, 50, "keeps the width it had under the party frame")
+    button._scripts.OnDragStop(button)
+    -- Shift shows the width handle; dragging it sets the width
+    QB.UpdateGrip()
+    eq(button.grip._shown, true, "handle shown with Shift")
+    local widths = {}
+    button.SetWidth = function(_, w) widths[#widths + 1] = w end
+    GetCursorPosition = function() return 100 end
+    button.grip._scripts.OnMouseDown(button.grip)
+    GetCursorPosition = function() return 160 end
+    button.grip._scripts.OnUpdate(button.grip)
+    eq(widths[#widths], 110, "50 + 60")
+    button.grip._scripts.OnMouseUp(button.grip)
+    eq(ns.db.customWidth, 50, "saved (stub width)")
+    IsShiftKeyDown = function() return false end
+    QB.UpdateGrip()
+    eq(button.grip._shown, false, "hidden without Shift")
+    button.SetWidth, GetCursorPosition = nil, nil
+    IsShiftKeyDown, button.StartMoving = nil, nil
 end)
 
 test("buff my target outside the group, after the group is done", function()
@@ -341,12 +398,12 @@ test("macros: created once, rewritten on bag changes, never in combat", function
     reset()
     ITEMS[13444] = 1
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 4, "four macros")
+    eq(#MACROS, 3, "three macros")
     assert(GetMacroIndexByName("MK Portals") > 0, "portals macro")
     eq(body("MK Portals"), "/magekit portals", "portals body")
     eq(body("MK Mana"), "#showtooltip\n/use item:13444", "mana body")
     SlashCmdList.MAGEKIT("macros")
-    eq(#MACROS, 4, "no duplicates")
+    eq(#MACROS, 3, "no duplicates")
     ITEMS[8008] = 1
     Cons:Update()
     assert(body("MK Mana"):find("item:8008, item:13444"), body("MK Mana"))
@@ -396,52 +453,7 @@ test("macros: no room left, a message instead of an error", function()
     for i = 1, MAX_MACROS do MACROS[i] = { name = "x" .. i, body = "" } end
     SlashCmdList.MAGEKIT("macros")
     local said = table.concat(CHAT, "\n")
-    assert(said:find("No room for MK Portals, MK Health, MK Mana, MK Sit"), said)
-end)
-
-test("sit: best water and best food, conjured first at the same level", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    eq(sit.name, "MK Sit", "third macro")
-    ITEMS[8766], ITEMS[8078], ITEMS[1179] = 10, 5, 3        -- Morning Glory Dew, Sparkling Water, Ice Cold Milk
-    ITEMS[8950], ITEMS[22895] = 4, 2                        -- Cherry Pie, Cinnamon Roll
-    eq(table.concat(Cons.Sequence(sit), ","), "8078,22895", "sequence")
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8078\n/use item:22895", "body")
-    eq(ns.Consumables:Icon("sit"), 100 + (818 % 7), "icon: the campfire")
-end)
-
-test("sit: only water, only food, or nothing", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[159] = 1
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:159", "water only")
-    ITEMS[159], ITEMS[4540] = nil, 2
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:4540", "food only")
-    ITEMS[4540] = nil
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit", "nothing: just sit")
-end)
-
-test("sit: the macro is made from the options page and follows your bags", function()
-    reset()
-    ITEMS[8079] = 20
-    ns.PickupMacro("sit")
-    eq(CURSOR, "MK Sit", "on the cursor")
-    eq(body("MK Sit"), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079", "water only")
-    ITEMS[8076] = 20
-    Cons:Update()
-    eq(body("MK Sit"), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079\n/use item:8076", "food added after a bag change")
-end)
-
-test("sit: no water at full mana, no food at full health", function()
-    reset()
-    local sit = Cons.MACROS[3]
-    ITEMS[8079], ITEMS[8076] = 20, 20
-    UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8076", "full mana: food only")
-    UNITS.player.mana, UNITS.player.hp = 40, 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit\n/use item:8079", "full health: water only")
-    UNITS.player.mana = 100
-    eq(Cons.Body(sit, Cons.Sequence(sit)), "#showtooltip Basic Campfire Kit\n/sit", "both full: just sit")
+    assert(said:find("No room for MK Portals, MK Health, MK Mana"), said)
 end)
 
 test("portal ring: known spells only, closes after a cast", function()
@@ -624,7 +636,7 @@ test("supplies: unknown conjure spells never come up", function()
     UNITS.player.auras = { ARMOR, 10157 }
     local attr = act()
     eq(attr.type, nil, "type")
-    eq(button.more._text, "", "no counts for a mage who can't conjure")
+    eq(button.counts._text, "", "no counts for a mage who can't conjure")
 end)
 
 test("supplies: all set shows water, food and gem counts", function()
@@ -632,8 +644,53 @@ test("supplies: all set shows water, food and gem counts", function()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
     local who, more = button.who._text, button.more._text
-    assert(who:find("All set"), who)
+    eq(who, "", "no words when all set")
+    more = button.counts._text
     assert(more:find("40") and more:find(":0|t|cffffffff2|r"), more)
+end)
+
+test("polished box: the box shows icons of what comes after this click", function()
+    button.GetWidth = function() return 200 end
+    supplied()
+    UNITS.player.auras = { 10157 }          -- armor missing
+    ITEMS[8079] = 6 ITEMS[8076] = 3         -- water and food low
+    act()
+    eq(button.queue._shown, true, "box shown")
+    eq(#button.queue.list, 2, "armor now, then water and food")
+    eq(button.queue.text._text, "+2 more", "text after the icons")
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.who._text, "|cffffd100Conjure Water|r", "water next")
+    eq(#button.queue.list, 1, "food after it")
+    eq(button.queue.icons[2]._shown, false, "second icon hidden again")
+    ITEMS[8079] = 40
+    act()
+    eq(button.queue._shown, false, "food is the last one: no box")
+    button.GetWidth = nil
+end)
+
+test("polished box: all set is green with no box", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.who._text, "", "no text")
+    eq(button.icon._shown, false, "no icon")
+    eq(button.counts._shown, true, "only the counts")
+    eq(button.queue._shown, false, "no box")
+end)
+
+test("polished box: buff line 2 names the spell, not the count", function()
+    button.GetWidth = function() return 200 end
+    reset()
+    ITEMS[17020] = 0
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    UNITS.party2 = { name = "B", class = "WARLOCK", level = 60 }
+    act()
+    eq(button.more._text, "Arcane Intellect", "spell under the name")
+    eq(#button.queue.list, 1, "one icon for the buff")
+    eq(button.queue.list[1].count, 2, "the other two people")
+    eq(button.queue.icons[1].count._text, 2, "count on the icon")
+    button.GetWidth = nil
 end)
 
 test("supplies: out-of-range buff lets you conjure meanwhile", function()
@@ -652,7 +709,7 @@ test("supplies: in combat the button stays put", function()
     act()
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
     COMBAT = true
-    eq(button._attr.type, nil, "cleared at combat start")
+    eq(button._attr.spell, "Conjure Water", "still conjures in combat")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
 end)

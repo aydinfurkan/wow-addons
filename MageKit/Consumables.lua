@@ -1,5 +1,4 @@
--- MageKit: "MK Health" and "MK Mana" macros that use the best potion, gem or Healthstone in your bags,
--- and "MK Sit", which eats and drinks the best food and water in your bags in one click.
+-- MageKit: "MK Health" and "MK Mana" macros that use the best potion, gem or Healthstone in your bags.
 --
 -- Free items (mana gems, Healthstones) and potions have separate 2-minute cooldowns.
 -- Out of combat MageKit checks the real cooldowns and writes a /castsequence that starts with
@@ -20,31 +19,9 @@ C.HEALTHSTONES = {                                         -- Major .. Minor, im
 }
 C.HEALTH_POTIONS = { 13446, 3928, 1710, 929, 858, 118 }    -- Major .. Minor Healing Potion
 
--- Water and food for MK Sit, best first. Each tier (55, 45, 35, 25, 15, 5, 1) lists the conjured
--- item before the vendor ones, so your own water and food go first when they're as good.
-C.WATER = {
-    8079,                                    -- 55 Conjured Crystal Water
-    8078, 8766,                              -- 45 Conjured Sparkling Water, Morning Glory Dew
-    8077, 1645,                              -- 35 Conjured Mineral Water, Moonberry Juice
-    3772, 1708,                              -- 25 Conjured Spring Water, Sweet Nectar
-    2136, 1205,                              -- 15 Conjured Purified Water, Melon Juice
-    2288, 1179,                              --  5 Conjured Fresh Water, Ice Cold Milk
-    5350, 159,                               --  1 Conjured Water, Refreshing Spring Water
-}
-C.FOOD = {
-    22895,                                   -- 55 Conjured Cinnamon Roll
-    8076, 8950, 8932, 8952, 8953, 8948, 21552, 8957,  -- 45 Sweet Roll, vendor breads, cheese, meat, fruit, mushrooms, fish
-    8075, 4601, 3927, 4599, 4602, 4608, 6887, -- 35
-    1487, 4544, 1707, 3771, 4539, 4607, 4594, -- 25
-    1114, 4542, 422, 3770, 4538, 4606, 4593,  -- 15
-    1113, 4541, 414, 2287, 4537, 4605, 4592,  --  5
-    5349, 4540, 2070, 117, 4536, 4604, 787,   --  1
-}
-
 C.MACROS = {
     { key = "health", name = "MK Health", free = C.HEALTHSTONES, freeAll = false, potions = C.HEALTH_POTIONS },
     { key = "mana", name = "MK Mana", free = C.MANA_GEMS, freeAll = true, potions = C.MANA_POTIONS },
-    { key = "sit", name = "MK Sit", water = C.WATER, food = C.FOOD },
 }
 
 local MAX_BODY = 255
@@ -74,31 +51,8 @@ local function Held(list, all)
     return out
 end
 
--- True when a player resource is below its max (or can't be read: then MK Sit uses the item).
-local function Missing(cur, max)
-    if not (cur and max) then return true end
-    local c, m = cur("player"), max("player")
-    if not Util.Readable(c) or not Util.Readable(m) or not c or not m then return true end
-    return c < m
-end
-function C.ManaMissing()
-    return Missing(UnitPower and function(u) return UnitPower(u, 0) end,
-                   UnitPowerMax and function(u) return UnitPowerMax(u, 0) end)
-end
-function C.HealthMissing()
-    return Missing(UnitHealth, UnitHealthMax)
-end
-
 -- The item ids the macro steps through, in order. Exposed for tests.
--- For MK Sit: the best water unless your mana is full, then the best food unless
--- your health is full (either may be missing).
 function C.Sequence(def)
-    if def.water then
-        local seq = {}
-        if C.ManaMissing() then seq[#seq + 1] = Held(def.water, false)[1] end
-        if C.HealthMissing() then seq[#seq + 1] = Held(def.food, false)[1] end
-        return seq
-    end
     local free = Held(def.free, def.freeAll)
     local potion = Held(def.potions, false)[1]
     if not potion then return free end
@@ -117,15 +71,7 @@ end
 
 -- The macro text for a sequence. Extra potions at the end keep the button on potions
 -- once the free items are used up in a long fight.
--- MK Sit shows the Basic Campfire Kit, sits, and uses both at once (food and drink share
--- no cooldown); with neither, or mana and health full, it just sits.
-C.SIT_TOOLTIP = "Basic Campfire Kit"
 function C.Body(def, seq)
-    if def.water then
-        local lines = { "#showtooltip " .. C.SIT_TOOLTIP, "/sit" }
-        for _, id in ipairs(seq) do lines[#lines + 1] = "/use item:" .. id end
-        return table.concat(lines, "\n")
-    end
     if #seq == 0 then
         return "#showtooltip item:" .. def.potions[1] .. "\n/use item:" .. def.potions[1]
     end
@@ -155,6 +101,20 @@ local function MacroIndex(name)
     if i and i > 0 then return i end
 end
 
+-- Every macro with this name: an old account-wide copy and a character copy can
+-- both exist, and the one on your bar may not be the first.
+local function MacroIndices(name)
+    local out = {}
+    if GetMacroInfo then
+        local total = (MAX_ACCOUNT_MACROS or 120) + (MAX_CHARACTER_MACROS or 18)
+        for i = 1, total do
+            if GetMacroInfo(i) == name then out[#out + 1] = i end
+        end
+    end
+    if #out == 0 then out[1] = MacroIndex(name) end
+    return out
+end
+
 local function Clean(text)
     return (text or ""):gsub("\r", ""):gsub("%s+$", "")
 end
@@ -165,18 +125,21 @@ function C:Update()
     local waiting = false
     local now = GetTime()
     for _, def in ipairs(C.MACROS) do
-        local index = MacroIndex(def.name)
-        if index then
+        local indices = MacroIndices(def.name)
+        if indices[1] then
             local seq = C.Sequence(def)
             local body = C.Body(def, seq)
-            local current = Clean(GetMacroBody and GetMacroBody(index))
-            -- Edit only on a real change (UPDATE_MACROS fires after each edit). If something put the
-            -- old text back, such as the macro window saving as it closes, write ours again, but not
-            -- the same text more than once every few seconds, so an edit can never loop.
-            local last = self.last[def.key]
-            if body ~= current and not (last and last.body == body and now - last.at < 3) then
-                EditMacro(index, def.name, QUESTION_MARK, body)
-                self.last[def.key] = { body = body, at = now }
+            for _, index in ipairs(indices) do
+                local current = Clean(GetMacroBody and GetMacroBody(index))
+                -- Edit only on a real change (UPDATE_MACROS fires after each edit). If something put the
+                -- old text back, such as the macro window saving as it closes, write ours again, but not
+                -- the same text more than once every few seconds, so an edit can never loop.
+                local key = def.key .. ":" .. index
+                local last = self.last[key]
+                if body ~= current and not (last and last.body == body and now - last.at < 3) then
+                    EditMacro(index, def.name, QUESTION_MARK, body)
+                    self.last[key] = { body = body, at = now }
+                end
             end
             for _, id in ipairs(seq) do
                 if CooldownLeft(id) > 0 then waiting = true end
@@ -217,12 +180,6 @@ function C:Icon(key)
     for _, def in ipairs(C.MACROS) do
         if def.key == key then
             local seq = C.Sequence(def)
-            if def.water then
-                -- The Basic Campfire Kit's icon, like the macro's #showtooltip.
-                local icon = GetItemInfo and select(10, GetItemInfo(C.SIT_TOOLTIP))
-                if not icon then icon = select(2, Util.SpellNameIcon(818)) end   -- Basic Campfire
-                return icon or ItemIcon(seq[1] or def.water[1])
-            end
             return ItemIcon(seq[1] or (def.free[1] and key == "mana" and def.free[1]) or def.potions[1])
         end
     end
@@ -234,13 +191,8 @@ function C:Init()
         "PLAYER_ENTERING_WORLD", "UPDATE_MACROS" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    -- MK Sit drops water at full mana and food at full health.
-    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }) do
-        if f.RegisterUnitEvent then pcall(f.RegisterUnitEvent, f, e, "player") else pcall(f.RegisterEvent, f, e) end
-    end
     local pending = false
-    f:SetScript("OnEvent", function(_, event, unit)
-        if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
+    f:SetScript("OnEvent", function()
         if pending then return end
         pending = true
         C_Timer.After(0.2, function()

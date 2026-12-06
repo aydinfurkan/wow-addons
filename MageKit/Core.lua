@@ -8,13 +8,9 @@ _G["BINDING_NAME_CLICK MageKitQuickBuff:LeftButton"] = "Quick Buff"
 
 local DEFAULTS = {
     shown = true,
-    locked = false,
-    size = 30,              -- button height
-    width = 130,            -- button width when not pinned (pinned: matches the party frame)
+    width = 130,            -- smallest button width when not pinned (pinned: the party frame width); grows to fit the text
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
-    anchorX = 0,
-    anchorY = -6,
     expireMinutes = 5,      -- a buff with less time than this counts as missing
     groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
@@ -73,9 +69,10 @@ f:SetScript("OnEvent", function(self, event, arg1)
         for k, v in pairs(ns.Supplies.DEFAULT_KEEP) do DEFAULTS.keep[k] = v end
         ApplyDefaults(MageKitDB, DEFAULTS)
         if (MageKitDB.layoutVersion or 0) < 1 then
-            MageKitDB.size = DEFAULTS.size  -- 0.3.1: square icon became a bar
             MageKitDB.layoutVersion = 1
         end
+        MageKitDB.size, MageKitDB.anchorX, MageKitDB.anchorY = nil, nil, nil  -- 0.10.0: fixed size and offset
+        MageKitDB.locked = nil                                                 -- 0.10.0: Shift+drag always moves
         if (MageKitDB.suppliesVersion or 0) < 1 then
             MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
             MageKitDB.suppliesVersion = 1
@@ -132,8 +129,6 @@ ns.MACRO_LIST = {
       icon = function() return ns.Consumables:Icon("health") end },
     { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
       icon = function() return ns.Consumables:Icon("mana") end },
-    { key = "sit", name = "MK Sit", desc = "Sits down and eats and drinks your best food and water in one click, conjured first. Skips water at full mana and food at full health.",
-      icon = function() return ns.Consumables:Icon("sit") end },
 }
 
 -- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
@@ -157,7 +152,7 @@ function ns.PickupMacro(key)
     PickupMacro(index)
 end
 
--- Creates the MK Portals, MK Health, MK Mana and MK Sit character macros, then opens the macro window.
+-- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
 function ns.CreateMacros()
     if InCombatLockdown() then
         Util.Print("Macros can be made after combat.")
@@ -188,11 +183,8 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
-    print("  /magekit lock | unlock  - lock or move the button (now " .. (db.locked and "locked" or "unlocked") .. ")")
     print("  /magekit show | hide  - show or hide Quick Buff")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
-    print("  /magekit offset <x> <y>  - nudge the pinned button (now " .. db.anchorX .. " " .. db.anchorY .. ")")
-    print("  /magekit size <20-60>  - button height (now " .. db.size .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
@@ -205,7 +197,7 @@ local function Help()
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
-    print("  /magekit macros  - create the MK Portals, MK Health, MK Mana and MK Sit macros to drag to your bars")
+    print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
     print("  Keybind: Esc > Options > Keybindings > MageKit > Quick Buff")
@@ -237,17 +229,11 @@ SlashCmdList.MAGEKIT = function(msg)
         return
     end
 
-    if cmd == "lock" then db.locked = true; Util.Print("Button locked.")
-    elseif cmd == "unlock" then db.locked = false; Util.Print("Button unlocked. Drag it to move.")
-    elseif cmd == "anchor" and (arg == "party" or arg == "free") then
+    if cmd == "anchor" and (arg == "party" or arg == "free") then
         db.anchor = arg
-        if arg == "free" then db.locked = false; Util.Print("Button unpinned. Drag it, then /magekit lock.") end
-    elseif cmd == "offset" and arg then
-        local x, y = strsplit(" ", arg)
-        if tonumber(x) and tonumber(y) then db.anchorX, db.anchorY = tonumber(x), tonumber(y) else Help() return end
+        if arg == "free" then Util.Print("Button unpinned. Shift+drag it to move.") end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
-    elseif cmd == "size" and tonumber(arg) then db.size = math.max(20, math.min(60, tonumber(arg)))
     elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
     elseif cmd == "brilliance" and tonumber(arg) then
         local n = math.floor(tonumber(arg))

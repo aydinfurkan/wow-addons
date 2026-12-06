@@ -6,6 +6,7 @@
 
 - **Quick Buff**: one click or keybind casts your next missing buff on the right person.
 - **Arcane Brilliance** for parties and raids, group by group.
+- **Remove curses**: casts Remove Lesser Curse on whoever in your party is cursed, before anything else.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
 - **Range**: shows how far your enemy target is in yards, as text or a half ring under your feet.
@@ -33,6 +34,17 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 - Tick only Arcane Brilliance for a situation and it never casts single Arcane Intellect there.
 
 ![Parties and raids](https://media.forgecdn.net/attachments/2345/527/03-raid-brilliance-jpg.jpg)
+
+## Remove curses
+
+When you or someone in your party has a curse, Quick Buff casts **Remove Lesser Curse** on them first.
+
+- The button shows who gets it and the name of the curse. The row under it counts who else is cursed.
+- Hover it to see everyone who is cursed, and who is out of range.
+- It is a step in your Quick Buff order, at the top by default. Drag it lower if buffs matter more to you.
+- Tick it for Solo, Group, Dungeon or Raid. With "Buff the whole raid" on, it covers the whole raid.
+
+![Remove curses](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-remove-curse.jpg)
 
 ## Conjure and supplies
 
@@ -84,7 +96,7 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 Every Quick Buff step sits in one table, top to bottom in the order Quick Buff does them.
 
 - Drag a step, or use its arrows, to choose what comes first. Water before buffs? Move it up.
-- Tick each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
+- Tick Remove Lesser Curse and each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
 - Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep (0 turns one off).
 - Reagent amounts and the city reminder are on the main MageKit page.
 
@@ -125,6 +137,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 
 ## Good to know
 
+- Remove Lesser Curse works between pulls, not mid-fight, like every Quick Buff step.
 - In combat, if something is still to do, the box says **In combat** and waits. The game doesn't let addons change the button mid-fight, and Forever hides buffs in combat.
 - Range works on enemy targets only, and hides when the game won't tell an addon the range.
 - Shift+drag moves the button anywhere. Tick "Pin under party frames" to put it back.

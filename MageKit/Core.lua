@@ -45,6 +45,7 @@ function ns.ResetSettings()
     ns.MigrateWhen(db)
     ns.Supplies.MigrateGems(db)
     ns.XP.Migrate(db)
+    ns.Decurse.Migrate(db)
 end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
@@ -81,6 +82,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         end
         ns.Supplies.MigrateGems(MageKitDB)
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
+        ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")

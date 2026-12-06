@@ -395,6 +395,10 @@ local function StepRows(st)
             rows[1] = { item = def.items[1], label = def.label, short = "Conjure " .. def.label:lower(),
                 setting = keepStepper(def.key, 5) }
         end
+    elseif st.kind == "decurse" then
+        rows[1] = { spell = ns.Decurse.SPELL, label = ns.Decurse.LABEL,
+            get = function(ctx) return ns.Decurse.Wanted(ctx) end,
+            set = function(ctx, on) ns.Decurse.Set(db(), ctx, on) end }
     elseif st.kind == "xp" then
         for _, r in ipairs(ns.XP.ROWS) do
             if r.key == st.key then

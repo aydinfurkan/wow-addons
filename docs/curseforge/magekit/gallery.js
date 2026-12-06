@@ -52,6 +52,8 @@ li b { color: #fff; }
 .port { background: radial-gradient(circle at 50% 50%, #fff 0%, #a78bfa 25%, #4c1d95 60%, #12062b 100%); }
 .powder { background: radial-gradient(circle at 45% 40%, #ffe4f2 0%, #e879f9 40%, #581c87 85%); }
 .rune { background: radial-gradient(circle at 45% 40%, #e0e7ff 0%, #818cf8 40%, #1e1b4b 85%); }
+.decurse { background: radial-gradient(circle at 45% 40%, #eaffd9 0%, #7ed957 35%, #2f6b1c 70%, #0f2408 100%); }
+.cursed { background: radial-gradient(circle at 50% 45%, #f5d0ff 0%, #a21caf 40%, #3b0742 85%); }
 .healthstone { background: radial-gradient(circle at 45% 40%, #dcfce7 0%, #22c55e 40%, #14532d 85%); }
 
 /* Quick Buff box */
@@ -405,6 +407,31 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
   'By default <b>blue</b> inside Frost Nova, <b>green</b> in casting range, <b>red</b> at Fireball range only, <b>grey</b> out of range.',
   '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
   'Set <b>your own yard ranges and colors</b> in one table on the Range page.',
+]);
+
+// ---------------------------------------------------------------- remove curse
+const dpf = (name, cls, pw, buffs, curse, hp = 100) => pf(name, cls, pw, buffs, hp).replace('<div class="bf">',
+  `<div class="bf">${curse ? `<span class="ic cursed" style="width:14px;height:14px;border:1px solid #c040ff;box-shadow:0 0 6px #c040ff"></span>` : ''}`);
+slides['10-remove-curse'] = page(`<div class="scene night">
+<div style="position:absolute;left:60px;top:70px">
+${dpf('Aldrin', 'mage', 'mpb', ['ma', 'ai'], false)}${dpf('Brakka', 'warrior', 'rb', ['ai'], true, 76)}${dpf('Lunessa', 'priest', 'mpb', ['ai'], false)}${dpf('Vex', 'rogue', 'eb', ['ai'], true, 64)}${dpf('Torvald', 'hunter', 'mpb', ['ai'], false)}
+<div style="margin-top:6px">${qb('decurse', '<span style="color:#c79c6e">Brakka</span>', 'Curse of Recklessness')}${queue([['decurse', 1], ['amp', 5]])}</div></div>
+<div class="tt" style="left:410px;top:120px">
+<div class="t">MageKit Quick Buff</div><div class="w">Click: Remove Lesser Curse on Brakka</div><div class="sp"></div>
+<div class="y">Cursed (2):</div><div>&nbsp;&nbsp;<span style="color:#c79c6e">Brakka</span> <span class="gr">Curse of Recklessness</span></div><div>&nbsp;&nbsp;<span style="color:#fff569">Vex</span> <span class="gr">Curse of Weakness</span></div><div class="sp"></div>
+<div class="gr">Right-click: options</div></div>
+<div class="win" style="left:410px;top:470px;width:530px;padding:16px 18px">
+<div class="hdr" style="margin-top:0">Quick Buff order</div>
+<table style="width:100%"><tr><th></th><th>Solo</th><th>Group</th><th>Dungeon</th><th>Raid</th></tr>
+<tr><td><span class="gr">1.</span> ${ic('decurse', '', 22)} Remove Lesser Curse</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
+<tr><td><span class="gr">2.</span> ${ic('ai', '', 22)} Arcane Intellect</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
+<tr><td><span class="gr">3.</span> ${ic('ma', '', 22)} Mage Armor</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
+</table></div>
+</div>`, 'Remove curses', 'Curses off first', [
+  'When you or a party member has a <b>curse</b>, Quick Buff casts <b>Remove Lesser Curse</b> on them.',
+  'The button names the person and the curse. The row under it counts who else is cursed.',
+  'It is a step in your <b>Quick Buff order</b>: first by default, drag it lower if you like.',
+  'Tick it for <b>Solo, Group, Dungeon and Raid</b>. Works between pulls, like the rest of the button.',
 ]);
 
 (async () => {

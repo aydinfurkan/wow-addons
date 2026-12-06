@@ -119,7 +119,9 @@ function ns.SpellForUnit(name, def, unit)
         end
     end
     if not best or best == highestKnown then return name end
-    return name .. "(" .. Util.RankText(def.ranks[best], best) .. ")"
+    -- The cast goes by spell id: the "Name(Rank N)" form doesn't cast on newer
+    -- clients (the click did nothing on low-level party members).
+    return name .. "(" .. Util.RankText(def.ranks[best], best) .. ")", def.ranks[best]
 end
 
 function ns.ResolveGroupSpell(b)

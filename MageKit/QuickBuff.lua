@@ -292,7 +292,8 @@ function QB:PickEntry(e, waiting)
     if e.single then
         for _, m in ipairs(e.missing) do
             if m.inRange ~= false then
-                return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
+                local spell, castId = ns.SpellForUnit(e.spell, e.def, m.unit)
+                return { spell = spell, castId = castId, icon = e.icon, unit = m.unit,
                          entry = e, waiting = waiting }
             end
         end
@@ -490,7 +491,7 @@ local function SetCast(action)
     elseif action and not action.outOfRange then
         button:SetAttribute("type", "spell")
         button:SetAttribute("item", nil)
-        button:SetAttribute("spell", action.spell)
+        button:SetAttribute("spell", action.castId or action.spell)
         button:SetAttribute("unit", action.unit)
     else
         button:SetAttribute("type", nil)

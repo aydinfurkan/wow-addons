@@ -175,11 +175,12 @@ test("low-level target gets a rank it can take", function()
     reset()
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 10 }
-    local attr = act()
-    eq(attr.spell, "Arcane Intellect(Rank 2)", "level 10")
+    local attr, a = act()
+    eq(attr.spell, 1460, "level 10: cast by the rank's spell id")
+    eq(a.spell, "Arcane Intellect(Rank 2)", "shown with the rank")
     UNITS.party1.level = 20
     attr = act()
-    eq(attr.spell, "Arcane Intellect(Rank 3)", "level 20")
+    eq(attr.spell, 1461, "level 20")
     UNITS.party1.level = 46
     attr = act()
     eq(attr.spell, "Arcane Intellect", "level 46 takes the top rank")
@@ -190,7 +191,7 @@ test("downranking only uses ranks I know", function()
     KNOWN[1461] = nil  -- rank 3 not trained
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 20 }
-    eq(act().spell, "Arcane Intellect(Rank 2)", "falls back to rank 2")
+    eq(act().spell, 1460, "falls back to rank 2")
 end)
 
 test("Amplify Magic is downranked too", function()
@@ -199,7 +200,7 @@ test("Amplify Magic is downranked too", function()
     ns.SetWhenAll(ns.db, "amplify", true)
     UNITS.party1 = { name = "Lowbie", class = "PRIEST", level = 25 }
     UNITS.player.auras = { ARMOR, 10170 }
-    eq(act().spell, "Amplify Magic(Rank 2)", "level 25")
+    eq(act().spell, 8455, "level 25")
 end)
 
 test("unreadable auras: not counted as missing", function()

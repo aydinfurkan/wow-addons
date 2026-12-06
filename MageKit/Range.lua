@@ -1,7 +1,8 @@
 -- MageKit Range: shows how far your enemy target is, as one of your yard ranges
 -- (db.range.bands: 0-8 blue, 8-30 green, 30-35 red, 35+ grey by default), each with its color.
--- The game only tells addons "in range or not" for a spell or an interact check,
--- so distance is known at those edges: 8 and 28 yd, and each mage spell's range.
+-- The game only tells addons "in range or not" for a spell, an interact check or
+-- an item, so distance is known at those edges: 8 and 28 yd, each mage spell's
+-- range, and the ranges of some items (5 to 45 yd; you don't need to carry them).
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
 
@@ -17,6 +18,10 @@ Range.DEFAULTS = {
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
+    novaCount = false,    -- close range counts, each on its own (from enemy nameplates):
+    aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
+    coneCount = false,
+    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -152 },
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
     -- refilled row by row); Range.Bands() makes it.
@@ -33,10 +38,36 @@ Range.SPELLS = {
     { id = 2139, yards = 30 },  -- Counterspell
     { id = 133,  yards = 35 },  -- Fireball
     { id = 11366, yards = 35 }, -- Pyroblast
+    { id = 10,   yards = 30 },  -- Blizzard
+    { id = 2120, yards = 30 },  -- Flamestrike
+    { id = 2855, yards = 30 },  -- Detect Magic
+}
+-- Spells that hit around you (no target): shown on the Range page ruler only.
+Range.AROUND = {
+    { id = 122,   yards = 8 },   -- Frost Nova
+    { id = 1449,  yards = 10 },  -- Arcane Explosion
+    { id = 120,   yards = 10 },  -- Cone of Cold
+    { id = 11113, yards = 10 },  -- Blast Wave
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)
 Range.FOLLOW = 28 -- CheckInteractDistance(unit, 4): follow range, 28 yards
 Range.INTERACT = { [Range.CLOSE] = 2, [Range.FOLLOW] = 4 }
+Range.CONE = 10  -- Cone of Cold
+
+-- Items whose use range the game will check on an enemy, by yards (the same
+-- list LibRangeCheck uses for Classic). Any one of a range whose data the
+-- client has loaded will do; the player doesn't need to own it.
+Range.ITEMS = {
+    [5]  = { 8149, 15826, 16308, 17117, 22259, 22432 },
+    [10] = { 9606, 9618, 9619, 9620, 9621, 10699, 17626, 17689 },
+    [15] = { 4559 },
+    [20] = { 1191, 4388, 10645, 13892, 17757, 18209, 22048 },
+    [25] = { 13289 },
+    [30] = { 835, 1404, 1434, 2091, 3434, 4479, 4941, 17202, 21038, 22206 },
+    [35] = { 1399, 1402, 18904 },
+    [40] = { 4945, 8348 },
+    [45] = { 221316 },
+}
 
 local BLUE, GREEN, RED, GREY = { .45, .70, 1 }, { .55, .90, .60 }, { .94, .45, .40 }, { .62, .60, .66 }
 Range.DEFAULT_BANDS = {
@@ -71,6 +102,80 @@ function Range.ResetBands()
     if d then d.bands = Copy(Range.DEFAULT_BANDS) end
 end
 
+-- One-click tables for each spec (Range page). 10 yd needs the item check.
+local PURPLE, ORANGE, YELLOW, TEAL = { .75, .55, .95 }, { .95, .62, .30 }, { .95, .80, .40 }, { .40, .85, .85 }
+Range.PRESETS = {
+    { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond. Close range: Arcane Explosion count.",
+      counts = { aeCount = true },
+      bands = { { to = 10, color = PURPLE }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
+    { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond. Close range: all counts off.",
+      counts = {},
+      bands = { { to = 10, color = ORANGE }, { to = 20, color = YELLOW }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
+    { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova), teal to 10 (Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond. Close range: Frost Nova and Cone of Cold counts.",
+      counts = { novaCount = true, coneCount = true },
+      bands = { { to = 8, color = BLUE }, { to = 10, color = TEAL }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
+}
+
+function Range.ApplyPreset(key)
+    local d = db()
+    if not d then return end
+    for _, pr in ipairs(Range.PRESETS) do
+        if pr.key == key then
+            d.bands = Copy(pr.bands)
+            d.bandsVersion = 1
+            -- The profile also picks its close range counts.
+            for _, c in ipairs(Range.COUNTS or {}) do d[c.key] = pr.counts and pr.counts[c.key] or false end
+            return true
+        end
+    end
+end
+
+Range.MAX_BANDS = 8
+-- Colors a new row can take, first one not already used.
+Range.SPARE_COLORS = {
+    { .95, .80, .40 },  -- yellow
+    { .75, .55, .95 },  -- purple
+    { .95, .62, .30 },  -- orange
+    { .40, .85, .85 },  -- teal
+    { .95, .55, .80 },  -- pink
+    { .85, .85, .85 },  -- white
+}
+
+-- Yards inside row `i` where it could be split (edges the game can tell).
+function Range.SplitPoints(i, edges)
+    local bands = Range.Bands()
+    local b = bands[i]
+    if not b then return {} end
+    local lo = bands[i - 1] and bands[i - 1].to or 0
+    local out = {}
+    for _, e in ipairs(edges or Range.Edges()) do
+        if e.yards > lo and (not b.to or e.yards < b.to) then out[#out + 1] = e.yards end
+    end
+    return out
+end
+
+-- Split row `i` in two: a new row ends at a yard inside it (the middle one it
+-- can, or the nearest for the open last row) and gets a color of its own.
+-- Returns the new row's index, or nil when it can't be split.
+function Range.SplitBand(i, edges)
+    local bands = Range.Bands()
+    if #bands >= Range.MAX_BANDS then return nil end
+    local pts = Range.SplitPoints(i, edges)
+    if #pts == 0 then return nil end
+    local at = bands[i].to and pts[math.ceil(#pts / 2)] or pts[1]
+    local color
+    for _, c in ipairs(Range.SPARE_COLORS) do
+        local used = false
+        for _, b in ipairs(bands) do
+            if math.abs(b.color[1] - c[1]) + math.abs(b.color[2] - c[2]) + math.abs(b.color[3] - c[3]) < 0.15 then used = true break end
+        end
+        if not used then color = c break end
+    end
+    color = color or bands[i].color
+    table.insert(bands, i, { to = at, color = { color[1], color[2], color[3] } })
+    return i
+end
+
 local function Known(id)
     if IsPlayerSpell and IsPlayerSpell(id) then return true end
     if IsSpellKnown and IsSpellKnown(id) then return true end
@@ -99,14 +204,33 @@ local function SpellRange(id, fallback)
     return name, math.floor(maxRange + 0.5)
 end
 
--- The yards where distance can be told: 8 and 28 (interact checks) and the
--- range of every mage spell you know. Sorted, each once: { { yards, spell } }.
+-- An item of `yards` the client knows, so it can check range with it. Asks
+-- for the data of unknown ones and re-reads the edges a moment later.
+local asked = {}
+function Range.ItemFor(yards)
+    local list = Range.ITEMS[yards]
+    if not (list and C_Item and C_Item.IsItemInRange) then return nil end
+    for _, id in ipairs(list) do
+        local cached = (C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(id)) or (C_Item.GetItemInfo and C_Item.GetItemInfo(id))
+        if cached then return id end
+    end
+    if not asked[yards] and C_Item.RequestLoadItemDataByID then
+        asked[yards] = true
+        for _, id in ipairs(list) do C_Item.RequestLoadItemDataByID(id) end
+        if C_Timer then C_Timer.After(2, function() Range.edges = nil end) end
+    end
+    return nil
+end
+
+-- The yards where distance can be told: 8 and 28 (interact checks), the
+-- range of every mage spell you know and the item ranges.
+-- Sorted, each once: { { yards, spell or item } }.
 function Range.Edges()
     local edges, seen = {}, {}
-    local function add(yards, spell)
+    local function add(yards, spell, item)
         if seen[yards] then return end
         seen[yards] = true
-        edges[#edges + 1] = { yards = yards, spell = spell }
+        edges[#edges + 1] = { yards = yards, spell = spell, item = item }
     end
     if CheckInteractDistance then add(Range.CLOSE) add(Range.FOLLOW) end
     for _, s in ipairs(Range.SPELLS) do
@@ -115,12 +239,23 @@ function Range.Edges()
             if name then add(yards, name) end
         end
     end
+    for yards in pairs(Range.ITEMS) do
+        local id = Range.ItemFor(yards)
+        if id then add(yards, nil, id) end
+    end
     table.sort(edges, function(a, b) return a.yards < b.yards end)
     return edges
 end
 
+local function ItemInRange(item, unit)
+    local ok, v = pcall(C_Item.IsItemInRange, item, unit)
+    if not ok or not Util.Readable(v) or v == nil then return nil end
+    return v and true or false
+end
+
 local function Check(unit, e)
     if e.spell then return Util.InRange(e.spell, unit) end
+    if e.item then return ItemInRange(e.item, unit) end
     local ok, v = pcall(CheckInteractDistance, unit, Range.INTERACT[e.yards])
     if not ok or not Util.Readable(v) then return nil end
     return v and true or false
@@ -301,6 +436,97 @@ function views.ring.Paint(f, b, d)
     f.label:SetTextColor(c[1], c[2], c[3])
 end
 
+-- Close range count -----------------------------------------------------------------
+-- How many enemies are within Frost Nova and Cone of Cold range, read from
+-- their nameplates: the game only gives addons enemies it shows a nameplate for.
+Range.NAMEPLATES = 40
+
+-- Living enemy nameplates within Frost Nova (8 yd) and Cone of Cold (10 yd)
+-- range. cone is nil when the game gives no 10 yd check. Cone of Cold is a
+-- cone in front of you: this counts all around.
+function Range.CountClose()
+    local nova, cone = 0, nil
+    local coneItem = Range.ItemFor(Range.CONE)
+    if coneItem then cone = 0 end
+    for i = 1, Range.NAMEPLATES do
+        local u = "nameplate" .. i
+        if UnitExists(u) and UnitCanAttack("player", u) and not UnitIsDeadOrGhost(u) then
+            if CheckInteractDistance then
+                local ok, near = pcall(CheckInteractDistance, u, Range.INTERACT[Range.CLOSE])
+                if ok and Util.Readable(near) and near then nova = nova + 1 end
+            end
+            if coneItem and ItemInRange(coneItem, u) then cone = cone + 1 end
+        end
+    end
+    return nova, cone
+end
+
+local FROST_NOVA, ARCANE_EXPLOSION, CONE_OF_COLD = 122, 1449, 120
+-- The parts of the count label, in order: spell, its setting, which count it shows.
+Range.COUNTS = {
+    { spell = FROST_NOVA, key = "novaCount", yards = 8 },
+    { spell = ARCANE_EXPLOSION, key = "aeCount", yards = 10 },
+    { spell = CONE_OF_COLD, key = "coneCount", yards = 10 },
+}
+
+function Range.AnyCount(d)
+    for _, c in ipairs(Range.COUNTS) do if d[c.key] then return true end end
+    return false
+end
+
+-- One glass label, one part per switched-on spell: [icon] N  [icon] N ...
+function Range.CreateCount()
+    local f = CreateFrame("Frame", "MageKitNovaCount", UIParent)
+    f:SetSize(100, H)
+    f:SetFrameStrata("MEDIUM")
+    f.panel = Glass.Panel(f)
+    f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
+    f.halo = Glass.Halo(f)
+    f.halo:SetAllPoints(f)
+    f.parts = {}
+    for i, c in ipairs(Range.COUNTS) do
+        local part = { spell = c.spell }
+        part.icon = f:CreateTexture(nil, "ARTWORK")
+        part.icon:SetSize(H - 8, H - 8)
+        part.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        Glass.RoundIcon(f, part.icon)
+        part.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        part.label:SetPoint("LEFT", part.icon, "RIGHT", 4, 0)
+        f.parts[i] = part
+    end
+    Movable(f, "novaPoint")
+    return f
+end
+
+local FALLBACK_ICON = { [FROST_NOVA] = "Interface\\Icons\\Spell_Frost_FrostNova", [CONE_OF_COLD] = "Interface\\Icons\\Spell_Frost_Glacier",
+    [ARCANE_EXPLOSION] = "Interface\\Icons\\Spell_Nature_WispSplode" }
+
+-- counts[i]: the number for Range.COUNTS[i], or nil to leave that part out.
+function Range.PaintCount(f, counts, d)
+    local c = Range.Bands()[1].color
+    local x = 6
+    for i, part in ipairs(f.parts) do
+        local n = counts[i]
+        local show = n ~= nil and n > 0
+        part.icon:SetShown(show)
+        part.label:SetShown(show)
+        if show then
+            local _, icon = Util.SpellNameIcon(part.spell)
+            part.icon:SetTexture(icon or FALLBACK_ICON[part.spell])
+            part.icon:ClearAllPoints()
+            part.icon:SetPoint("LEFT", f, "LEFT", x, 0)
+            part.label:SetText(tostring(n))
+            part.label:SetTextColor(c[1], c[2], c[3])
+            x = x + (H - 8) + 4 + (part.label:GetStringWidth() or 10) + 10
+        end
+    end
+    f:SetWidth(math.floor(x - 10 + PAD - 6 + 6 + 0.5))
+    f.halo:SetColor(c[1], c[2], c[3], .45)
+    f.halo:SetShown(d.glow ~= false)
+    f.counts = counts
+    f.nova, f.ae, f.cone = counts[1], counts[2], counts[3]
+end
+
 -- ---------------------------------------------------------------------------
 
 function Range:Create()
@@ -308,6 +534,7 @@ function Range:Create()
     self.frames = {}
     for _, st in ipairs(Range.STYLES) do self.frames[st.value] = views[st.value].Create() end
     self.frame = self.frames.text
+    self.counter = Range.CreateCount()
     local driver = CreateFrame("Frame")
     local wait = 0
     driver:SetScript("OnUpdate", function(_, elapsed)
@@ -337,6 +564,14 @@ function Range:Apply()
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
         f:EnableMouse((self.preview or self.unlocked) and true or false)
     end
+    local cf = self.counter
+    if cf then
+        local p = d.novaPoint or Range.DEFAULTS.novaPoint
+        cf:SetScale(d.scale or 1)
+        cf:ClearAllPoints()
+        cf:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+        cf:EnableMouse((self.preview or self.unlocked) and true or false)
+    end
     Range.edges = nil
     self:Update()
 end
@@ -348,6 +583,7 @@ function Range:SetPreview(on)
     self.preview = on and true or false
     if self.frames then
         for _, f in pairs(self.frames) do f:EnableMouse(self.preview or self.unlocked) end
+        self.counter:EnableMouse(self.preview or self.unlocked)
     end
     self:Update()
 end
@@ -360,6 +596,8 @@ function Range:SetUnlocked(on)
             f:EnableMouse(self.preview or self.unlocked)
             f.moveHint:SetShown(self.unlocked)
         end
+        self.counter:EnableMouse(self.preview or self.unlocked)
+        self.counter.moveHint:SetShown(self.unlocked and db() and Range.AnyCount(db()) and true or false)
     end
     if not self.unlocked then Util.Print("Range position saved.") end
     self:Update()
@@ -390,6 +628,31 @@ function Range:Update()
             f:Show()
         else
             f:Hide()
+        end
+    end
+    -- Nova count: its own switch; shows only when something is within 8 yd
+    -- (a sample of 2 while the options page is open or you move it).
+    local cf = self.counter
+    if cf then
+        local counts, any = {}, false
+        if Range.AnyCount(d) then
+            local eight, ten = Range.CountClose()
+            local sample = (self.preview or self.unlocked) and eight == 0 and (ten or 0) == 0
+            for i, c in ipairs(Range.COUNTS) do
+                if d[c.key] then
+                    local n
+                    if sample then n = c.yards == 8 and 2 or 3
+                    elseif c.yards == 8 then n = eight
+                    else n = ten end
+                    if n and n > 0 then counts[i] = n any = true end
+                end
+            end
+        end
+        if any then
+            Range.PaintCount(cf, counts, d)
+            cf:Show()
+        else
+            cf:Hide()
         end
     end
 end

@@ -696,8 +696,13 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     eq(button.outline.shown, false, "no outline")
     eq(button.halo._shown, true, "shadow back")
     eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
+    local haloSet = button.halo.SetColor
+    local glowColor
+    button.halo.SetColor = function(self, r, g, b, a) glowColor = { r, g, b, a } return haloSet(self, r, g, b, a) end
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
-    eq(button.look, "combat", "In combat glows red")
+    button.halo.SetColor = haloSet
+    eq(button.look, "combat", "In combat: red tint")
+    eq(glowColor[1] + glowColor[2] + glowColor[3], 0, "In combat: plain dark shadow, no red glow")
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button.look, "normal", "back after combat")
@@ -1259,6 +1264,144 @@ test("range: /magekit range off and reset", function()
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
     eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
+end)
+test("range page: ruler markers step and snap; switches grey out when off", function()
+    enemyAt(15)
+    Range.ResetBands()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    eq(page.markers[1].label._text, "8") eq(page.markers[3].label._text, "35")
+    eq(page.markers[4]._shown, false, "no marker at the open end")
+    page.markers[2]._scripts.OnMouseWheel(page.markers[2], -1)
+    eq(Range.Bands()[2].to, 28, "wheel down: 30 -> 28")
+    page.markers[2]._scripts.OnMouseWheel(page.markers[2], 1)
+    eq(Range.Bands()[2].to, 30, "and back")
+    page.markers[3]._scripts.OnClick(page.markers[3], "RightButton")
+    eq(#Range.Bands(), 3, "right-click joins two parts")
+    eq(page.segs[3]._shown, true) eq(page.segs[4]._shown, false)
+    page.segs[2].split._scripts.OnClick()
+    eq(#Range.Bands(), 4, "+ splits")
+    local at = {}
+    for _, pin in ipairs(page.pins) do if pin._shown then at[#at + 1] = pin.yards .. ":" .. #pin.spells end end
+    eq(table.concat(at, " "), "8:1 20:1 30:2 35:1", "one pin per range; Frostbolt + Polymorph share 30")
+    for _, pin in ipairs(page.pins) do if pin.yards == 30 then eq(pin.more._text, "+1") end end
+    Range.ResetBands()
+    page.showRange._scripts.OnClick(page.showRange)
+    eq(ns.db.range.enabled, false, "Show range off")
+    eq(page.onlyCombat.label._font, "GameFontDisable", "Only in combat greyed out")
+    ns.db.range.enabled = true
+    page.counts.aeCount._scripts.OnClick(page.counts.aeCount)
+    eq(ns.db.range.aeCount, true, "Arcane Explosion count on by itself")
+    eq(ns.db.range.novaCount, false) eq(ns.db.range.coneCount, false)
+    ns.db.range.aeCount = false
+    page._scripts.OnHide(page)
+end)
+
+test("range: split any row in two, with a color of its own", function()
+    enemyAt(15)
+    Range.ResetBands()
+    -- 8-30 can split at 20 or 28: the middle one it can (28 would be ceil(2/2)=1 -> 20).
+    eq(Range.SplitBand(2), 2)
+    local b = Range.Bands()
+    eq(#b, 5) eq(b[2].to, 20) eq(b[3].to, 30, "old row keeps its end")
+    eq(b[2].color[1] ~= b[3].color[1] or b[2].color[2] ~= b[3].color[2], true, "own color")
+    eq(Range.SplitBand(1), nil, "0-8: nothing the game can tell inside")
+    eq(Range.SplitBand(5), nil, "35+: nothing beyond Fireball")
+    eq(Range.SplitBand(3), 3) eq(Range.Bands()[3].to, 28)
+    Range.ResetBands()
+end)
+test("range: Nova count shows how many enemies are within 8 yd", function()
+    enemyAt(15)
+    ns.db.range.novaCount = true
+    local dist = { nameplate1 = 5, nameplate2 = 7, nameplate3 = 20, nameplate4 = 3 }
+    UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
+    UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
+    UNITS.nameplate3 = { name = "C", class = "WARRIOR", level = 20 }
+    UNITS.nameplate4 = { name = "D", class = "WARRIOR", level = 20, dead = true }
+    local ue = UnitExists
+    UnitExists = function(u) return UNITS[u] ~= nil end
+    CheckInteractDistance = function(u, i) local y = dist[u] or DIST if y == nil then return false end return y <= (i == 2 and 8 or 28) end
+    Range:Update()
+    eq(Range.counter._shown, true) eq(Range.counter.nova, 2, "two alive within 8 yd")
+    eq(Range.counter.parts[1].label._text, "2")
+    eq(Range.counter.cone, nil, "no 10 yd check: no Cone part")
+    eq(Range.counter.parts[2].icon._shown, false)
+    dist.nameplate1, dist.nameplate2 = 12, 12 Range:Update()
+    eq(Range.counter._shown, false, "none close: hidden")
+    Range:SetPreview(true) eq(Range.counter._shown, true, "sample on the options page") Range:SetPreview(false)
+    ns.db.range.novaCount = false dist.nameplate1 = 5 Range:Update()
+    eq(Range.counter._shown, false, "off")
+    UnitExists = ue
+    for k in pairs(dist) do UNITS[k] = nil end
+end)
+test("range: item checks add 10, 40 and 45 yd; Cone of Cold count", function()
+    enemyAt(38)
+    local realItem = C_Item
+    local dist = { nameplate1 = 5, nameplate2 = 9 }
+    C_Item = {
+        IsItemDataCachedByID = function() return true end,
+        IsItemInRange = function(id, u)
+            for yards, list in pairs(Range.ITEMS) do
+                for _, x in ipairs(list) do
+                    if x == id then local y = dist[u] or DIST return y <= yards end
+                end
+            end
+        end,
+    }
+    Range.edges = nil
+    local ys = {}
+    for _, e in ipairs(Range.Edges()) do ys[#ys + 1] = e.yards end
+    eq(table.concat(ys, " "), "5 8 10 15 20 25 28 30 35 40 45")
+    local lo, hi = Range.Measure("target")
+    eq(lo, 35) eq(hi, 40, "38 yd: between 35 and 40")
+    ns.db.range.novaCount = true
+    ns.db.range.coneCount = true
+    UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
+    UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
+    local ue = UnitExists
+    UnitExists = function(u) return UNITS[u] ~= nil end
+    CheckInteractDistance = function(u, i) local y = dist[u] or DIST return y <= (i == 2 and 8 or 28) end
+    Range:Update()
+    eq(Range.counter.nova, 1, "one in Nova") eq(Range.counter.cone, 2, "two in Cone")
+    eq(Range.counter.ae, nil, "Arcane Explosion off: no part")
+    eq(Range.counter.parts[3].label._text, "2")
+    ns.db.range.novaCount, ns.db.range.coneCount, ns.db.range.aeCount = false, false, true
+    Range:Update()
+    eq(Range.counter.nova, nil) eq(Range.counter.ae, 2, "only Arcane Explosion")
+    ns.db.range.aeCount = false
+    UnitExists = ue
+    UNITS.nameplate1, UNITS.nameplate2 = nil, nil
+    C_Item = realItem
+    Range.edges = nil
+end)
+test("range page: Arcane, Fire and Frost presets fill the table", function()
+    enemyAt(15)
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    eq(#page.presets, 3)
+    page.presets[3]._scripts.OnClick()
+    local b = Range.Bands()
+    eq(#b, 5) eq(b[1].to, 8) eq(b[2].to, 10) eq(b[3].to, 30)
+    eq(page.markers[2].label._text, "10")
+    eq(ns.db.range.novaCount, true, "Frost: Nova count") eq(ns.db.range.coneCount, true) eq(ns.db.range.aeCount, false)
+    page.presets[2]._scripts.OnClick()
+    eq(Range.Bands()[2].to, 20, "Fire: Fire Blast step")
+    eq(ns.db.range.novaCount, false, "Fire: counts off") eq(ns.db.range.coneCount, false)
+    page.presets[1]._scripts.OnClick()
+    eq(Range.Bands()[1].to, 10, "Arcane: Arcane Explosion")
+    eq(ns.db.range.aeCount, true, "Arcane: Arcane Explosion count") eq(ns.db.range.novaCount, false)
+    Range.Bands()[1].color[1] = 0
+    eq(Range.PRESETS[1].bands[1].color[1] ~= 0, true, "presets are copied, not shared")
+    Range.ResetBands()
+    page._scripts.OnHide(page)
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 

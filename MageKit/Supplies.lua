@@ -154,17 +154,17 @@ function S.Reagents()
 end
 
 -- One line for the button when everything is set: icon and count of each supply.
--- iconSize: pixel size of the icons (default: the text height).
-function S.InfoLine(iconSize)
-    local parts = {}
+-- What the All set box shows: { { icon, count, low }, ... } for each supply you
+-- can make or carry. low = below what you keep (red).
+function S.InfoItems()
+    local out = {}
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then
             local low = r.missing or (r.keep > 0 and r.count < r.keep and r.key ~= "gem")
-            local color = low and "|cffff5555" or "|cffffffff"
-            parts[#parts + 1] = "|T" .. (r.icon or 134400) .. ":" .. (iconSize or 0) .. "|t " .. color .. r.count .. "|r"
+            out[#out + 1] = { icon = r.icon or 134400, count = r.count, low = low and true or false }
         end
     end
-    return table.concat(parts, "    ")
+    return out
 end
 
 -- Tooltip lines: "Water 34 / 20" and so on, red when below.

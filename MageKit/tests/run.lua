@@ -620,7 +620,7 @@ test("supplies: unknown conjure spells never come up", function()
     UNITS.player.auras = { ARMOR, 10157 }
     local attr = act()
     eq(attr.type, nil, "type")
-    eq(button.counts._text, "", "no counts for a mage who can't conjure")
+    eq(#button.counts.items, 0, "no counts for a mage who can't conjure")
 end)
 
 test("supplies: all set shows water, food and gem counts", function()
@@ -629,8 +629,10 @@ test("supplies: all set shows water, food and gem counts", function()
     act()
     local who, more = button.who._text, button.more._text
     eq(who, "", "no words when all set")
-    more = button.counts._text
-    assert(more:find("40") and more:find(":24|t |cffffffff2|r", 1, true), more)
+    local items = button.counts.items
+    eq(#items, 3, "gem, water, food")
+    eq(items[1].count, 2, "gems") eq(items[2].count, 40, "water")
+    eq(button.counts.slots[2].text._text, "40", "water slot")
     local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
     if r then assert(g > r and g > b, "green background") end
 end)

@@ -531,10 +531,10 @@ function QB:Refresh()
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        -- All set: no icon, no words, just your supplies (icon + count) in the middle.
+        -- All set: no icon, no words, just your supplies (icon + count) across the box.
         button.who:SetText("")
         button.more:SetText("")
-        button.counts:SetText(ns.Supplies and ns.Supplies.InfoLine(24) or "")
+        QB:ShowCounts(ns.Supplies and ns.Supplies.InfoItems() or {})
     end
     button.icon:SetShown(a and true or false)
     button.iconBorder:SetShown(a and true or false)
@@ -556,6 +556,7 @@ function QB:Refresh()
 
     Reanchor()
     FitWidth()
+    if not a and button.counts.items then QB:ShowCounts(button.counts.items) end  -- spread over the final width
 
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
@@ -649,10 +650,12 @@ function QB:Create()
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
     button.iconBorder = iconBorder
 
-    local counts = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    counts:SetPoint("CENTER")
-    counts:SetWordWrap(false)
+    -- All set: one slot per supply, spread over the whole box (see ShowCounts).
+    local counts = CreateFrame("Frame", nil, button)
+    counts:SetPoint("TOPLEFT", 3, -3)
+    counts:SetPoint("BOTTOMRIGHT", -3, 3)
     counts:Hide()
+    counts.slots = {}
     button.counts = counts
 
     local who = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -766,6 +769,40 @@ end
 -- In combat the game freezes the button, so it keeps casting what it had ready
 -- at the pull; a faint red tint says it can't follow changes until combat ends,
 -- when Refresh sets it up again.
+-- Lays the supplies out in equal slots across the box: a big icon and its count.
+function QB:ShowCounts(items)
+    local counts = button.counts
+    local width = (button:GetWidth() or 100) - 6
+    local slotW = width / math.max(#items, 1)
+    local size = HEIGHT - 8
+    for i, it in ipairs(items) do
+        local slot = counts.slots[i]
+        if not slot then
+            slot = CreateFrame("Frame", nil, counts)
+            slot.icon = slot:CreateTexture(nil, "ARTWORK")
+            slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+            slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
+            counts.slots[i] = slot
+        end
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", counts, "TOPLEFT", (i - 1) * slotW, 0)
+        slot:SetPoint("BOTTOMLEFT", counts, "BOTTOMLEFT", (i - 1) * slotW, 0)
+        slot:SetWidth(slotW)
+        slot.icon:SetSize(size, size)
+        slot.text:SetText(tostring(it.count))
+        if it.low then slot.text:SetTextColor(1, 0.33, 0.33) else slot.text:SetTextColor(1, 1, 1) end
+        -- Icon and number centered together in the slot.
+        local pair = size + 4 + (slot.text:GetStringWidth() or 0)
+        slot.icon:ClearAllPoints()
+        slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
+        slot.icon:SetTexture(it.icon)
+        slot:Show()
+    end
+    for i = #items + 1, #counts.slots do counts.slots[i]:Hide() end
+    counts.items = items
+end
+
 function QB:SetCombat(inCombat)
     if not button then return end
     button.combat:SetShown(inCombat)

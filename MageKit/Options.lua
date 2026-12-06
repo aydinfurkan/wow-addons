@@ -704,7 +704,7 @@ local function BuildRange()
     reset:SetPoint("TOPLEFT", L + 4, -310)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
-        for _, key in ipairs({ "point", "ringPoint" }) do
+        for _, key in ipairs({ "point", "arcPoint" }) do
             local d = Range.DEFAULTS[key]
             rdb()[key] = { d[1], d[2], d[3], d[4], d[5] }
         end

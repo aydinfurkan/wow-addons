@@ -15,7 +15,7 @@ Range.DEFAULTS = {
     style = "text",       -- "text", "lights" or "ring"
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text and lights
-    ringPoint = { "CENTER", "UIParent", "CENTER", 0, 0 },
+    arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
 }
 
 -- Spells that measure range, shortest first. Same range: the first one names the band.
@@ -137,14 +137,14 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Three looks (db.range.style): "text" a glass label, "lights" a glass row of
--- spell icons that light up when they reach, "ring" a soft ring in the middle
--- of the screen. Each is its own frame with its own saved position.
+-- spell icons that light up when they reach, "ring" a soft half ring under
+-- your character's feet. Each is its own frame with its own saved position.
 -- ---------------------------------------------------------------------------
 
 Range.STYLES = {
     { value = "text",   text = "Range text" },
     { value = "lights", text = "Spell lights" },
-    { value = "ring",   text = "Screen ring" },
+    { value = "ring",   text = "Half ring" },
 }
 Range.NOVA = 122  -- Frost Nova: the first light, lit when the target is close
 
@@ -268,19 +268,22 @@ function views.lights.Paint(f, b, d)
     f:SetWidth(IPAD * 2 + #list * ICON + math.max(0, #list - 1) * IGAP)
 end
 
--- D: screen ring -----------------------------------------------------------------
-local RING = 140
+-- D: half ring under your feet ------------------------------------------------------
+-- The bottom half of the Circle texture, squashed flat so it lies on the ground.
+-- The frame's top edge is the ring's middle line; the yards sit under the arc.
+local ARC_W, ARC_H = 170, 46
 
 function views.ring.Create()
     local f = CreateFrame("Frame", "MageKitRangeRing", UIParent)
-    f:SetSize(RING, RING)
+    f:SetSize(ARC_W, ARC_H)
     f:SetFrameStrata("LOW")
     f.ring = f:CreateTexture(nil, "ARTWORK")
     f.ring:SetAllPoints()
     f.ring:SetTexture(MEDIA .. "Circle")
-    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, RING * 0.12)
-    Movable(f, "ringPoint")
+    f.ring:SetTexCoord(0, 1, 0.5, 1)
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.label:SetPoint("TOP", f, "BOTTOM", 0, 4)
+    Movable(f, "arcPoint")
     -- Pulses while the target is too close.
     f:SetScript("OnUpdate", function(self, elapsed)
         if not self.pulse then return end

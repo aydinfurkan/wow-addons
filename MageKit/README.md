@@ -39,7 +39,7 @@ Shows how far your enemy target is, in one of three styles (Range options page):
 
 - **Range text**: a small glass label under your character.
 - **Spell lights**: a glass row of Frost Nova, Fire Blast, Frostbolt and Fireball icons. Each lights up when it reaches; Frost Nova lights when the target is close.
-- **Screen ring**: a soft ring in the middle of your screen, colored by band, pulsing red when too close.
+- **Half ring**: a soft half ring under your character's feet, colored by band, pulsing red when too close.
 
 - The text names the shortest-range spell that reaches, with a yard band: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
 - Green when every spell reaches, yellow when only the longer ones do, red when too close or out of range.

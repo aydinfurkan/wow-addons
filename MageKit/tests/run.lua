@@ -1184,7 +1184,7 @@ test("range: spell lights style lights each spell that reaches, Frost Nova when 
     eq(Range.frames.lights.slots[3].yd._text, "30", "range on the icon")
 end)
 
-test("range: screen ring style colors by band and pulses when too close", function()
+test("range: half ring style colors by band and pulses when too close", function()
     enemyAt(25) ns.db.range.style = "ring" Range:Update()
     local ring = Range.frames.ring
     eq(ring._shown, true, "ring shown") eq(Range.frame._shown, false, "text hidden")
@@ -1201,7 +1201,7 @@ test("range: /magekit range off and reset", function()
     ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
-    eq(ns.db.range.ringPoint[5], 0) eq(ns.db.range.style, "text")
+    eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 

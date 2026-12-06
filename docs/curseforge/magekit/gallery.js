@@ -387,8 +387,9 @@ const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;
 <div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
 const rlights = (on) => `<span style="display:inline-flex;gap:6px;padding:6px;border-radius:12px;background:linear-gradient(180deg,rgba(52,46,66,.80) 0%,rgba(20,18,28,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.55)">${
   [['ice', 8], ['citrine', 20], ['water', 30], ['ruby', 35]].map(([c, y], i) => `<span class="ic ${c}" style="width:40px;height:40px;border:none;border-radius:8px;${on[i] ? '' : 'filter:grayscale(1) brightness(.45)'}"><span class="n">${y}</span></span>`).join('')}</span>`;
-const rring = (col, txt) => `<div style="position:relative;width:110px;height:110px;margin:0 auto"><div style="position:absolute;inset:6px;border-radius:50%;border:3px solid ${col};box-shadow:0 0 14px ${col},inset 0 0 10px ${col};opacity:.8"></div>
-<span style="position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:18px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${txt}</span></div>`;
+const rring = (col, txt) => `<div style="position:relative;width:170px;height:78px;margin:0 auto;overflow:hidden">
+<div style="position:absolute;left:10px;top:-42px;width:150px;height:84px;border-radius:50%;border:3px solid ${col};box-shadow:0 0 14px ${col},inset 0 0 10px ${col};opacity:.85"></div></div>
+<div style="text-align:center;margin-top:-30px;font-size:18px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${txt}</div>`;
 slides['09-range'] = page(`<div class="scene grass">
 ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
 <div style="position:absolute;left:452px;top:216px;width:76px;height:64px;border-radius:36px 36px 12px 12px;background:linear-gradient(#8b5a2b,#3b240f);box-shadow:0 0 0 2px #000"></div>
@@ -400,12 +401,12 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 <div style="position:absolute;left:40px;top:720px;display:flex;align-items:center;gap:34px">
  <div style="text-align:center">${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd')}<div class="gr" style="font-size:16px;margin-top:12px">Range text</div></div>
  <div style="text-align:center">${rlights([0, 0, 1, 1])}<div class="gr" style="font-size:16px;margin-top:12px">Spell lights</div></div>
- <div style="text-align:center">${rring(RG.y[0], '20-30')}<div class="gr" style="font-size:16px;margin-top:6px">Screen ring</div></div>
+ <div style="text-align:center">${rring(RG.y[0], '20-30')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>which spell reaches</b> and the yard band.',
   '<b>Green</b> when every spell reaches, <b>yellow</b> when only the long ones do, <b>red</b> when too close or out of range.',
-  '<b>Three styles</b>: a text label, spell icons that light up, or a ring in the middle of your screen that pulses when too close.',
+  '<b>Three styles</b>: a text label, spell icons that light up, or a half ring under your feet that pulses when too close.',
   'Bands follow <b>your own spells</b> and their real range, talents included.',
 ]);
 

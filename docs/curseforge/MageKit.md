@@ -8,7 +8,7 @@
 - **Arcane Brilliance** for parties and raids, group by group.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
-- **Range**: shows which spells reach your enemy target, as text, spell lights or a screen ring.
+- **Range**: shows which spells reach your enemy target, as text, spell lights or a half ring under your feet.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -60,7 +60,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 Target an enemy and MageKit shows which spells reach it and how far it is.
 
-- Pick a style: **Range text** under your character, **Spell lights** that light up per spell, or a **Screen ring** that pulses when too close.
+- Pick a style: **Range text** under your character, **Spell lights** that light up per spell, or a **Half ring** under your feet that pulses when too close.
 - The text names the shortest spell that reaches: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
 - Green when every spell reaches, yellow when only the long ones do, red when too close or out of range.
 - The bands follow the spells you know and their real range, talents included.

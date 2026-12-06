@@ -637,8 +637,8 @@ test("supplies: all set shows water, food and gem counts", function()
     eq(#items, 3, "gem, water, food")
     eq(items[1].count, 2, "gems") eq(items[2].count, 40, "water")
     eq(button.counts.slots[2].text._text, "40", "water slot")
-    -- each part conjures its own supply when clicked
-    eq(button.counts.slots[1]._attr.spell, "Conjure Mana Ruby", "gem part")
+    -- water and food conjure when clicked; the gem only shows its count
+    eq(button.counts.slots[1]._attr.spell, nil, "gem part: no click")
     eq(button.counts.slots[2]._attr.spell, "Conjure Water", "water part")
     eq(button.counts.slots[3]._attr.spell, "Conjure Food", "food part")
     local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
@@ -675,6 +675,10 @@ test("all set: only the counts, in a green outline, no text", function()
     eq(button.counts._shown, true, "counts in the box")
     eq(button.outline.shown, true, "green outline")
     eq(button.halo._shown, false, "no glow or fill behind it")
+    for _, slot in ipairs(button.counts.slots) do
+        if slot._shown and slot.key == "gem" then eq(slot._attr.type, nil, "gem count is not clickable") end
+        if slot._shown and slot.key == "water" then eq(slot._attr.type, "spell", "water still conjures") end
+    end
     eq(button.queue._shown, false, "no box")
 end)
 

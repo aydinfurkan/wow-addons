@@ -829,6 +829,7 @@ local function NewSlot(counts)
     local hl = slot:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.06)
+    slot.hl = hl
     slot.divider = slot:CreateTexture(nil, "OVERLAY")
     slot.divider:SetPoint("TOPLEFT", 0, -3)
     slot.divider:SetPoint("BOTTOMLEFT", 0, 3)
@@ -871,8 +872,11 @@ function QB:ShowCounts(items)
         slot.icon:ClearAllPoints()
         slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
         slot.icon:SetTexture(it.icon)
-        slot:SetAttribute("type", it.spell and "spell" or nil)
-        slot:SetAttribute("spell", it.spell)
+        -- Water and food conjure on click; the gem only shows its count.
+        local spell = it.key ~= "gem" and it.spell or nil
+        slot:SetAttribute("type", spell and "spell" or nil)
+        slot:SetAttribute("spell", spell)
+        slot.hl:SetShown(spell and true or false)
         slot.key = it.key
         slot:Show()
     end

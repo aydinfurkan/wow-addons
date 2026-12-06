@@ -261,7 +261,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
 <div class="qbw" style="left:60px;top:240px">${qb('water', '<span class="y">Conjure Water</span>', '12 left (keep 20)')}</div>
 <div class="label" style="left:60px;top:370px">Done</div>
 <div class="qbw" style="left:60px;top:410px">${allset(1, 40, 20)}</div>
-<div class="cap" style="left:60px;top:530px">Click Gem, Water or Food to conjure more of it</div>
+<div class="cap" style="left:60px;top:530px">Click Water or Food to conjure more of it</div>
 <div class="label" style="left:60px;top:610px">In combat</div>
 <div class="qbw" style="left:60px;top:650px"><div class="qb combat" style="justify-content:center"><span style="font-size:22px;font-weight:bold;color:#f0a89c;position:relative;z-index:2">In combat</span></div></div>
 <div class="tt" style="left:450px;top:110px"><div class="t">MageKit Quick Buff</div><div class="g">Everyone has their buffs.</div><div class="sp"></div>
@@ -272,7 +272,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
 <div class="sp"></div><div class="gr">Right-click: options</div></div>
 </div>`, 'Conjure and supplies', 'Never run dry again', [
   'Once everyone is buffed, it <b>conjures what you are low on</b>: mana gem, then water, then food.',
-  'When all is done you see just your <b>gem, water and food counts</b> in a <span class="g">green outline</span>. Click a part to make more.',
+  'When all is done you see just your <b>gem, water and food counts</b> in a <span class="g">green outline</span>. Click water or food to make more.',
   'Hover for every <b>reagent</b> you carry against the amount you want to keep.',
   'In combat it says so and waits, then picks up right after the fight.',
 ]);

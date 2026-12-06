@@ -918,17 +918,19 @@ local function BuildRange()
     big:SetText("A")
     size:EnableMouse(true)
     Tip(size, "Size", "How big the label (or ring) is.")
-    local move = IconButton(look, 40, "Interface\\CURSOR\\UI-Cursor-Move", "Move on screen",
-        "Closes the options. Drag the label (and the count) where you like, then right-click to lock. You can also drag the sample while this page is open.",
-        function()
-            if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
-            elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
-            Range:SetUnlocked(true)
-        end)
-    move:SetPoint("RIGHT", -64, 0)
-    move.icon:SetTexCoord(0, 1, 0, 1)
+    local move = CreateFrame("Button", nil, look, "UIPanelButtonTemplate")
+    move:SetSize(124, 24)
+    move:SetText("Move on screen")
+    Tip(move, "Move on screen",
+        "Closes the options. Drag the label (and the count) where you like, then right-click to lock. You can also drag the sample while this page is open.")
+    move:SetScript("OnClick", function()
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
+        elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
+        Range:SetUnlocked(true)
+    end)
+    move:SetPoint("TOPRIGHT", -14, -10)
     local reset = CreateFrame("Button", nil, look, "UIPanelButtonTemplate")
-    reset:SetSize(112, 24)
+    reset:SetSize(124, 24)
     reset:SetText("Reset position")
     Tip(reset, "Reset position", "Puts the label (and the count) back under your character.")
     reset:SetScript("OnClick", function()
@@ -938,9 +940,7 @@ local function BuildRange()
         end
         Changed()
     end)
-    reset:SetPoint("RIGHT", -14, 0)
-    move:ClearAllPoints()
-    move:SetPoint("RIGHT", reset, "LEFT", -10, 0)
+    reset:SetPoint("TOPRIGHT", move, "BOTTOMRIGHT", 0, -6)
 
     -- D. Distance ruler ----------------------------------------------------------------
     local dist = Card(10, -348, 620, 196, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",

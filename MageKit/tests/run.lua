@@ -1149,6 +1149,8 @@ test("range: your own ranges and colors", function()
     Range:Update() eq(shown(), "0-20 yd")
     enemyAt(31) ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { color = { 0, 0, 1 } } }
     Range:Update() eq(shown(), "20+ yd")
+    enemyAt(15) ns.db.range.bands = { { to = 12, color = { 1, 0, 0 } }, { to = 25, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "12-25 yd", "any yards: rounds up to the next edge the game tells (20)")
     Range.ResetBands() eq(#ns.db.range.bands, 5, "reset") eq(ns.db.range.bands[1].to, 8)
 end)
 

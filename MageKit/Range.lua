@@ -241,14 +241,14 @@ function views.ring.Create()
     f:SetScript("OnUpdate", function(self, elapsed)
         if not self.pulse then return end
         self.t = (self.t or 0) + (elapsed or 0)
-        self.ring:SetAlpha(.55 + .45 * math.abs(math.sin(self.t * 4)))
+        self.ring:SetAlpha(.35 + .3 * (0.5 + 0.5 * math.sin(self.t * 3)))
     end)
     return f
 end
 
 function views.ring.Paint(f, b, d)
     local c = b.color
-    local a = b.hi and .85 or .5
+    local a = b.hi and .6 or .35
     f.ring:SetVertexColor(c[1], c[2], c[3])
     f.pulse = b.close
     if not f.pulse then f.ring:SetAlpha(a) end

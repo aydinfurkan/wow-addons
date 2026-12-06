@@ -7,7 +7,7 @@ IconMask    64x64  rounded square used to round the spell icons.
 GlowCorner  64x64  top-left corner of the soft shadow/glow around the box.
 GlowEdge    64x64  top edge of that glow (fades along y only).
 Ring        64x64  top-left quarter of the rounded outline, OUTLINE units thick.
-Circle     128x128 a thin ring with a soft glow on both sides (Range screen ring).
+Circle     256x256 a soft thin ring with a faint haze on both sides (Range half ring).
 Glow sizes match QuickBuff.lua: RADIUS units of rounding inside, GLOW units of fade outside.
 """
 import math, os, struct, sys
@@ -69,11 +69,15 @@ def ring(x, y):
     return min(aa(d - N), aa((N - t) - d))
 
 
-def circle(x, y, n=128):
+def circle(x, y, n=256):
+    # A soft line: no hard core, a gentle falloff, then a faint wide haze.
     d = abs(math.hypot(x - n / 2, y - n / 2) - n * 0.40)  # px from the ring's middle line
-    core = aa(d - 1.6)
-    glow = max(0.0, 1 - d / 12) ** 2 * 0.55
-    return max(core, glow)
+    line = math.exp(-(d / 3.2) ** 2) * 0.70
+    haze = math.exp(-(d / 14) ** 2) * 0.22
+    # The ends of the half ring (near the middle row) fade out instead of being cut off.
+    t = max(0.0, min(1.0, abs(y - n / 2) / (n * 0.16)))
+    ends = t * t * (3 - 2 * t)
+    return min(1.0, line + haze) * ends
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -82,5 +86,5 @@ tga("IconMask", icon_mask)
 tga("GlowCorner", glow_corner)
 tga("GlowEdge", glow_edge)
 tga("Ring", ring)
-tga("Circle", circle, 128)
+tga("Circle", circle, 256)
 print("written to", os.path.abspath(OUT))

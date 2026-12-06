@@ -627,6 +627,16 @@ do
   assert(LB.frame.rows[1].row == LB.shown[1] and LB.frame.rows[1]._shown and not LB.frame.rows[4]._shown)
   LB.frame.tabs[2]._scripts.OnClick(LB.frame.tabs[2])
   LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
+  -- the mouse wheel flips pages (one page here: stays on 1); Ctrl + wheel resizes and keeps the spot
+  LB.frame._scripts.OnMouseWheel(LB.frame, -1)
+  local oldCtrl = IsControlKeyDown
+  IsControlKeyDown = function() return true end
+  LB.frame._scripts.OnMouseWheel(LB.frame, 1)
+  assert(math.abs(HordeSenseDB.lbScale - 1.1) < 1e-9 and type(HordeSenseDB.lbPoint) == "table", "board resize")
+  for _ = 1, 20 do LB.frame._scripts.OnMouseWheel(LB.frame, 1) end
+  assert(HordeSenseDB.lbScale == 1.6, "board scale capped")
+  IsControlKeyDown = oldCtrl
+  HordeSenseDB.lbScale, HordeSenseDB.lbPoint = nil, nil
   slash("lb") assert(not LB.frame:IsShown())
   -- totals changed: sent again on the next tick (at most once a minute)
   sent = {}

@@ -322,9 +322,24 @@ end
 local PER_PAGE = 15
 local ROW_H = 18
 local W = 500
+local PAD = 16                -- left and right margin of the table
+local RANK_R = 36             -- right edge of the rank numbers
+local NAME_X = 46             -- left edge of the names
+local TABS_Y = -62
+local HEAD_Y = -94            -- column headers
+local ROWS_Y = HEAD_Y - 20    -- top of the first row
+local FOOT = 36               -- the hint and "updated" line at the bottom
+local PAGER = 22              -- the "< 1 / 3 >" line, only when there is more than one page
 local COLS = {   -- header, right edge (x from the window's left)
-    { "Kills", 280 }, { "Deaths", 338 }, { "K/D", 386 }, { "Week", 436 }, { "GY", 482 },
+    { "Kills", 280 }, { "Deaths", 338 }, { "K/D", 386 }, { "Week", 436 }, { "GY", W - PAD - 4 },
 }
+-- names stop short of the widest kills number ("12,345")
+local NAME_W = COLS[1][2] - 50 - NAME_X
+local GREY_HEAD = { 0.6, 0.56, 0.48 }
+local TAB_OFF = { 0.54, 0.5, 0.44 }
+local TAB_HOVER = { 0.85, 0.8, 0.7 }
+local GOLD = { 1, 0.82, 0 }
+
 local function Fmt(n)
     local s = tostring(math.floor(n))
     while true do
@@ -342,31 +357,104 @@ local function Ago(t)
 end
 LB.Ago = Ago
 
+-- the game's own font file, so names in other alphabets still show
+local function FontFile()
+    local ok, file = pcall(function() return GameFontNormal:GetFont() end)
+    return ok and type(file) == "string" and file or FONT
+end
+
 local function Text(parent, size, r, g, b, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    if not pcall(fs.SetFont, fs, FONT, size, "") then fs:SetFontObject(GameFontNormal) end
+    if not pcall(fs.SetFont, fs, FontFile(), size, "") then fs:SetFontObject(GameFontNormal) end
     if fs.SetShadowOffset then fs:SetShadowOffset(1, -1) fs:SetShadowColor(0, 0, 0, 1) end
     fs:SetTextColor(r, g, b)
     if justify then fs:SetJustifyH(justify) end
     return fs
 end
+local function Color(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
 local tab, page = 1, 1
 local f
 
+-- size and place: Ctrl + mouse wheel resizes, like the graveyard. The
+-- spot is kept as the window's top centre in UIParent units, so a resize
+-- grows the window from where it is.
+local function Scale()
+    return math.max(0.7, math.min(1.6, tonumber(db.lbScale) or 1))
+end
+local function Place()
+    local s = Scale()
+    f:SetScale(s)
+    f:ClearAllPoints()
+    local p = db.lbPoint
+    if type(p) == "table" and tonumber(p[1]) and tonumber(p[2]) then
+        f:SetPoint("TOP", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
+    else
+        f:SetPoint("TOP", UIParent, "CENTER", 0, 250 / s)
+    end
+end
+local function SavePlace()
+    local x, top, s = (f:GetCenter()), f:GetTop(), f:GetScale() or 1
+    if x and top then db.lbPoint = { x * s, top * s } end
+end
+local function Resize(step)
+    SavePlace()
+    db.lbScale = math.floor((Scale() + step) * 20 + 0.5) / 20
+    db.lbScale = Scale()
+    Place()
+end
+
+local function PaintTabs()
+    for i, b in ipairs(f.tabs) do
+        Color(b.text, i == tab and GOLD or TAB_OFF)
+        b.line:SetShown(i == tab)
+    end
+end
+
+-- a word that turns white under the mouse
+local function Arrow(label, onClick)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(24, 18)
+    b.text = Text(b, 14, GOLD[1], GOLD[2], GOLD[3])
+    b.text:SetPoint("CENTER")
+    b.text:SetText(label)
+    b:SetScript("OnEnter", function() b.text:SetTextColor(1, 1, 1) end)
+    b:SetScript("OnLeave", function() Color(b.text, GOLD) end)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
 local function Build()
     f = CreateFrame("Frame", "HordeSenseLeaderboard", UIParent)
     LB.frame = f
-    f:SetSize(W, 118 + PER_PAGE * ROW_H + 34)
-    f:SetPoint("CENTER", 0, 40)
+    f:SetSize(W, -ROWS_Y + PER_PAGE * ROW_H + FOOT + 6)
     f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)        -- comes in front of the graveyard when clicked
     f:SetClampedToScreen(true)
+    if f.SetDontSavePosition then pcall(f.SetDontSavePosition, f, true) end
+    Place()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    if UISpecialFrames then table.insert(UISpecialFrames, "HordeSenseLeaderboard") end
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
+        SavePlace()
+        Place()
+    end)
+    -- mouse wheel: pages; Ctrl + wheel: size
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta)
+        if IsControlKeyDown and IsControlKeyDown() then Resize(delta * 0.1)
+        else page = page - delta LB.Update() end
+    end)
+    -- keep "updated 2m ago" and the list fresh while it is open
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.tick = (self.tick or 0) + (elapsed or 0)
+        if self.tick >= 30 then self.tick = 0 LB.Update() end
+    end)
+    if UISpecialFrames then table.insert(UISpecialFrames, "HordeSenseLeaderboard") end   -- Esc closes it
     local edge = f:CreateTexture(nil, "BACKGROUND", nil, -2)
     edge:SetAllPoints()
     edge:SetColorTexture(0.42, 0.35, 0.23, 1)
@@ -379,70 +467,81 @@ local function Build()
     close:SetPoint("TOPRIGHT", -1, -1)
     close:SetScript("OnClick", function() f:Hide() end)
 
-    f.title = Text(f, 20, 1, 0.82, 0)
+    f.title = Text(f, 20, GOLD[1], GOLD[2], GOLD[3])
     f.title:SetPoint("TOP", 0, -14)
     f.title:SetText("Leaderboard")
-    f.sub = Text(f, 11, 0.6, 0.56, 0.48)
-    f.sub:SetPoint("TOP", f.title, "BOTTOM", 0, -4)
+    f.sub = Text(f, 12, 0.6, 0.56, 0.48)
+    f.sub:SetPoint("TOP", f.title, "BOTTOM", 0, -5)
+    f.sub:SetWidth(W - 80)
+    f.sub:SetWordWrap(false)
 
-    -- tabs: a word each, underlined when on
+    -- tabs: a word each, underlined when on; each as wide as its word, the
+    -- row centred
     f.tabs = {}
-    local x = 0
-    local widths = { 56, 46, 84, 90 }
+    local GAP = 26
     local total = 0
-    for i = 1, #widths do total = total + widths[i] end
     for i, s in ipairs(LB.SORTS) do
         local b = CreateFrame("Button", nil, f)
-        b:SetSize(widths[i], 20)
-        b:SetPoint("TOPLEFT", f, "TOP", -total / 2 + x, -58)
-        x = x + widths[i]
-        b.text = Text(b, 13, 0.54, 0.5, 0.44)
-        b.text:SetPoint("CENTER")
+        b.text = Text(b, 14, TAB_OFF[1], TAB_OFF[2], TAB_OFF[3])
+        b.text:SetPoint("CENTER", 0, 1)
         b.text:SetText(s[1])
+        b.w = math.ceil(tonumber(b.text:GetStringWidth()) or 50) + GAP
+        b:SetSize(b.w, 24)
+        total = total + b.w
         b.line = b:CreateTexture(nil, "ARTWORK")
         b.line:SetHeight(2)
-        b.line:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
-        b.line:SetPoint("TOPRIGHT", b.text, "BOTTOMRIGHT", 0, -2)
-        b.line:SetColorTexture(1, 0.82, 0, 1)
+        b.line:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -3)
+        b.line:SetPoint("TOPRIGHT", b.text, "BOTTOMRIGHT", 0, -3)
+        b.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
         b:SetScript("OnClick", function() tab, page = i, 1 LB.Update() end)
+        b:SetScript("OnEnter", function() if i ~= tab then Color(b.text, TAB_HOVER) end end)
+        b:SetScript("OnLeave", PaintTabs)
         f.tabs[i] = b
     end
+    local x = -total / 2
+    for _, b in ipairs(f.tabs) do
+        b:SetPoint("TOPLEFT", f, "TOP", x, TABS_Y)
+        x = x + b.w
+    end
 
-    -- column headers and the line under them
-    local top = -90
+    -- column headers (each lined up with the right edge of its numbers) and
+    -- the line under them
     f.heads = {}
-    local h = Text(f, 10, 0.6, 0.56, 0.48, "LEFT")
-    h:SetPoint("TOPLEFT", 18, top) h:SetText("#")
-    h = Text(f, 10, 0.6, 0.56, 0.48, "LEFT")
-    h:SetPoint("TOPLEFT", 44, top) h:SetText("Player")
+    local h = Text(f, 11, GREY_HEAD[1], GREY_HEAD[2], GREY_HEAD[3], "RIGHT")
+    h:SetPoint("TOPRIGHT", f, "TOPLEFT", RANK_R, HEAD_Y) h:SetText("#")
+    h = Text(f, 11, GREY_HEAD[1], GREY_HEAD[2], GREY_HEAD[3], "LEFT")
+    h:SetPoint("TOPLEFT", NAME_X, HEAD_Y) h:SetText("Player")
     for i, c in ipairs(COLS) do
-        h = Text(f, 10, 0.6, 0.56, 0.48, "RIGHT")
-        h:SetPoint("TOPRIGHT", f, "TOPLEFT", c[2], top)
+        h = Text(f, 11, GREY_HEAD[1], GREY_HEAD[2], GREY_HEAD[3], "RIGHT")
+        h:SetPoint("TOPRIGHT", f, "TOPLEFT", c[2], HEAD_Y)
         h:SetText(c[1])
         f.heads[i] = h
     end
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", 14, top - 14)
-    line:SetPoint("TOPRIGHT", -14, top - 14)
+    line:SetPoint("TOPLEFT", PAD, HEAD_Y - 15)
+    line:SetPoint("TOPRIGHT", -PAD, HEAD_Y - 15)
     line:SetColorTexture(0.23, 0.19, 0.13, 1)
 
     f.rows = {}
     for i = 1, PER_PAGE do
         local r = CreateFrame("Button", nil, f)
-        r:SetSize(W - 24, ROW_H)
-        r:SetPoint("TOPLEFT", 12, top - 18 - (i - 1) * ROW_H)
+        r:SetSize(W - PAD * 2, ROW_H)
+        r:SetPoint("TOPLEFT", PAD, ROWS_Y - (i - 1) * ROW_H)
+        -- a faint glow under the mouse, so the rows read as clickable
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(1, 0.82, 0, 0.07)
-        r.rank = Text(r, 13, 1, 0.82, 0, "RIGHT")
-        r.rank:SetPoint("RIGHT", r, "LEFT", 22, 0)
+        hl:SetColorTexture(1, 0.82, 0, 0.06)
+        r.rank = Text(r, 13, GOLD[1], GOLD[2], GOLD[3], "RIGHT")
+        r.rank:SetPoint("RIGHT", r, "LEFT", RANK_R - PAD, 0)
         r.name = Text(r, 13, 1, 1, 1, "LEFT")
-        r.name:SetPoint("LEFT", 32, 0)
+        r.name:SetPoint("LEFT", NAME_X - PAD, 0)
+        r.name:SetWidth(NAME_W)       -- a long name ends in "..." instead of running into Kills
+        r.name:SetWordWrap(false)
         r.cols = {}
         for c, col in ipairs(COLS) do
             local fs = Text(r, 13, 1, 1, 1, "RIGHT")
-            fs:SetPoint("RIGHT", r, "LEFT", col[2] - 12, 0)
+            fs:SetPoint("RIGHT", r, "LEFT", col[2] - PAD, 0)
             r.cols[c] = fs
         end
         r:SetScript("OnClick", function(self)
@@ -469,27 +568,23 @@ local function Build()
         f.rows[i] = r
     end
     f.empty = Text(f, 12, 0.6, 0.56, 0.48)
-    f.empty:SetPoint("TOP", 0, top - 18 - 2 * ROW_H)
-    f.empty:SetWidth(W - 60)
+    f.empty:SetPoint("TOP", 0, ROWS_Y - ROW_H - 10)
+    f.empty:SetWidth(W - 80)
     f.empty:SetText("No one else yet. Guild mates, friends and group members show up here once they run HordeSense 2.3.0 or later.")
 
-    f.hint = Text(f, 10, 0.53, 0.53, 0.53, "LEFT")
-    f.hint:SetPoint("BOTTOMLEFT", 16, 12)
+    -- footer: the hint on the left, "updated" on the right, and the pages
+    -- on their own line above, so nothing overlaps
+    f.hint = Text(f, 11, 0.53, 0.53, 0.53, "LEFT")
+    f.hint:SetPoint("BOTTOMLEFT", PAD, 13)
     f.hint:SetText("Click a name to visit their graveyard")
-    f.updated = Text(f, 10, 0.53, 0.53, 0.53, "RIGHT")
-    f.updated:SetPoint("BOTTOMRIGHT", -16, 12)
-    f.prev = CreateFrame("Button", nil, f)
-    f.prev:SetSize(20, 16)
-    f.prev:SetPoint("BOTTOM", -34, 10)
-    f.prev.text = Text(f.prev, 13, 1, 0.82, 0) f.prev.text:SetPoint("CENTER") f.prev.text:SetText("<")
-    f.prev:SetScript("OnClick", function() page = page - 1 LB.Update() end)
-    f.next = CreateFrame("Button", nil, f)
-    f.next:SetSize(20, 16)
-    f.next:SetPoint("BOTTOM", 34, 10)
-    f.next.text = Text(f.next, 13, 1, 0.82, 0) f.next.text:SetPoint("CENTER") f.next.text:SetText(">")
-    f.next:SetScript("OnClick", function() page = page + 1 LB.Update() end)
-    f.pageText = Text(f, 10, 0.53, 0.53, 0.53)
-    f.pageText:SetPoint("BOTTOM", 0, 12)
+    f.updated = Text(f, 11, 0.53, 0.53, 0.53, "RIGHT")
+    f.updated:SetPoint("BOTTOMRIGHT", -PAD, 13)
+    f.pageText = Text(f, 11, 0.6, 0.56, 0.48)
+    f.pageText:SetPoint("BOTTOM", 0, FOOT + 2)
+    f.prev = Arrow("<", function() page = page - 1 LB.Update() end)
+    f.prev:SetPoint("RIGHT", f.pageText, "LEFT", -4, 0)
+    f.next = Arrow(">", function() page = page + 1 LB.Update() end)
+    f.next:SetPoint("LEFT", f.pageText, "RIGHT", 4, 0)
     f:Hide()
 end
 
@@ -503,16 +598,10 @@ function LB.Update()
     LB.shown = rows
     local guild = LB.MyGuild()
     local others = #rows - 1
-    f.sub:SetText(("%s, %d HordeSense user%s"):format(guild and ("<" .. guild .. "> and friends") or "Friends and group",
+    f.sub:SetText(("%s  ·  %d HordeSense user%s"):format(guild and ("<" .. guild .. "> and friends") or "Friends and group",
         #rows, #rows == 1 and "" or "s"))
-    for i, b in ipairs(f.tabs) do
-        local on = i == tab
-        b.text:SetTextColor(on and 1 or 0.54, on and 0.82 or 0.5, on and 0 or 0.44)
-        b.line:SetShown(on)
-    end
-    for i, h in ipairs(f.heads) do
-        if SORT_COL[tab] == i then h:SetTextColor(1, 0.82, 0) else h:SetTextColor(0.6, 0.56, 0.48) end
-    end
+    PaintTabs()
+    for i, h in ipairs(f.heads) do Color(h, SORT_COL[tab] == i and GOLD or GREY_HEAD) end
     local pages = math.max(1, math.ceil(#rows / PER_PAGE))
     page = math.max(1, math.min(page, pages))
     local newest
@@ -526,7 +615,7 @@ function LB.Update()
             r.rank:SetText(n)
             if row.me then r.rank:SetTextColor(1, 1, 1)
             elseif m then r.rank:SetTextColor(m[1], m[2], m[3])
-            else r.rank:SetTextColor(1, 0.82, 0) end
+            else Color(r.rank, GOLD) end
             local c = row.classTag and RAID_CLASS_COLORS and RAID_CLASS_COLORS[row.classTag]
             local hex = c and ("|cff%02x%02x%02x"):format(c.r * 255, c.g * 255, c.b * 255) or "|cffffffff"
             r.name:SetText(hex .. row.name .. "|r" .. (row.me and " |cff999999(you)|r" or ""))
@@ -547,6 +636,11 @@ function LB.Update()
     end
     f.updated:SetText(newest and ("updated " .. Ago(newest) .. " ago") or "")
     f.empty:SetShown(others == 0)
+    -- the window is as tall as its rows: a full page while there are pages,
+    -- room for the "no one yet" note when you are alone
+    local onPage = math.min(PER_PAGE, #rows - (page - 1) * PER_PAGE)
+    local n = pages > 1 and PER_PAGE or math.max(onPage, others == 0 and 4 or 1)
+    f:SetHeight(-ROWS_Y + n * ROW_H + (pages > 1 and PAGER or 0) + FOOT + 6)
     f.prev:SetShown(page > 1)
     f.next:SetShown(page < pages)
     f.pageText:SetShown(pages > 1)
@@ -557,7 +651,9 @@ function LB.Open(keep)
     if not db then return end
     if not f then Build() end
     if f:IsShown() and not keep then f:Hide() return end
+    Place()
     f:Show()
+    f:Raise()    -- in front of the graveyard when opened from its Board button
     LB.Update()
     LB.Refresh()
     -- answers come in over the next few seconds

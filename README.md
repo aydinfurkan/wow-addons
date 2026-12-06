@@ -22,5 +22,4 @@ WoW Forever's CurseForge game version is set by `CF_GAME_VERSION` (default `1.60
 
 ## CurseForge pages
 
-Descriptions and gallery images live in [docs/curseforge](docs/curseforge/), written to one
-[template](docs/curseforge/TEMPLATE.md).
+Descriptions and gallery images live in [docs/curseforge](docs/curseforge/).

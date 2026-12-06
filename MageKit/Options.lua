@@ -438,6 +438,27 @@ local function BuildQuickBuff()
     scroll:SetScrollChild(c)
     p.content = c
 
+    -- Smooth wheel: each notch glides about two rows instead of jumping half a page.
+    local target
+    local function Glide(self, elapsed)
+        local cur = self:GetVerticalScroll() or 0
+        local diff = target - cur
+        if math.abs(diff) < 0.5 then
+            self:SetVerticalScroll(target)
+            self:SetScript("OnUpdate", nil)
+            target = nil
+            return
+        end
+        self:SetVerticalScroll(cur + diff * math.min(1, (elapsed or 0.016) * 14))
+    end
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local max = self:GetVerticalScrollRange() or 0
+        target = math.max(0, math.min(max, (target or self:GetVerticalScroll() or 0) - delta * ROW_H * 2))
+        self:SetScript("OnUpdate", Glide)
+    end)
+    p.scroll = scroll
+
     local QB = ns.QuickBuff
     local boxes = {}    -- [step id] = box
     local dragging      -- step id being dragged

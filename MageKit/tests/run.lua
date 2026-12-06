@@ -873,6 +873,30 @@ test("quick buff page: one box per step, laid out in your order", function()
     QB.ResetOrder()
 end)
 
+test("quick buff page: the wheel glides instead of jumping", function()
+    reset()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local sc = panels[2].scroll
+    local pos = 0
+    sc.GetVerticalScroll = function() return pos end
+    sc.SetVerticalScroll = function(_, v) pos = v end
+    sc.GetVerticalScrollRange = function() return 300 end
+    sc._scripts.OnMouseWheel(sc, -1)
+    sc._scripts.OnMouseWheel(sc, -1)
+    eq(pos, 0, "nothing moves at once")
+    sc._scripts.OnUpdate(sc, 0.016)
+    eq(pos > 0 and pos < 104, true, "part of the way")
+    for _ = 1, 200 do if sc._scripts.OnUpdate then sc._scripts.OnUpdate(sc, 0.016) end end
+    eq(pos, 104, "two notches = four rows")
+    eq(sc._scripts.OnUpdate, nil, "stops when there")
+    for _ = 1, 20 do sc._scripts.OnMouseWheel(sc, -1) end
+    for _ = 1, 400 do if sc._scripts.OnUpdate then sc._scripts.OnUpdate(sc, 0.016) end end
+    eq(pos, 300, "stops at the bottom")
+end)
+
 test("quick buff page: drag a step to a new place", function()
     reset()
     local panels = {}

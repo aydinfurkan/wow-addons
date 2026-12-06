@@ -769,8 +769,41 @@ end
 -- In combat the game freezes the button, so it keeps casting what it had ready
 -- at the pull; a faint red tint says it can't follow changes until combat ends,
 -- when Refresh sets it up again.
--- Lays the supplies out in equal slots across the box: a big icon and its count.
+-- Lays the supplies out in equal parts across the box (Gem | Water | Food): a big
+-- icon and its count. Each part is its own button: a click conjures that supply.
+local function NewSlot(counts)
+    local slot = CreateFrame("Button", nil, counts, "SecureActionButtonTemplate")
+    slot:RegisterForClicks("AnyUp")
+    slot:SetAttribute("useOnKeyDown", false)
+    slot:SetAttribute("type2", "macro")
+    slot:SetAttribute("macrotext2", "")
+    slot:RegisterForDrag("LeftButton")
+    slot.icon = slot:CreateTexture(nil, "ARTWORK")
+    slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
+    local hl = slot:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    slot.divider = slot:CreateTexture(nil, "OVERLAY")
+    slot.divider:SetPoint("TOPLEFT", 0, -3)
+    slot.divider:SetPoint("BOTTOMLEFT", 0, 3)
+    slot.divider:SetWidth(1)
+    slot.divider:SetColorTexture(GREEN[1], GREEN[2], GREEN[3], 0.5)
+    -- Right-click, Shift+drag and the tooltip work like on the rest of the box.
+    slot:SetScript("PostClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then ns.Options:Open() return end
+        C_Timer.After(0.3, function() QB:Refresh() end)
+    end)
+    slot:SetScript("OnDragStart", function() local f = button:GetScript("OnDragStart") if f then f(button) end end)
+    slot:SetScript("OnDragStop", function() local f = button:GetScript("OnDragStop") if f then f(button) end end)
+    slot:SetScript("OnEnter", function() QB.ShowTooltip(button) end)
+    slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return slot
+end
+
 function QB:ShowCounts(items)
+    if InCombatLockdown() then return end   -- the parts are secure buttons
     local counts = button.counts
     local width = (button:GetWidth() or 100) - 6
     local slotW = width / math.max(#items, 1)
@@ -778,25 +811,25 @@ function QB:ShowCounts(items)
     for i, it in ipairs(items) do
         local slot = counts.slots[i]
         if not slot then
-            slot = CreateFrame("Frame", nil, counts)
-            slot.icon = slot:CreateTexture(nil, "ARTWORK")
-            slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
+            slot = NewSlot(counts)
             counts.slots[i] = slot
         end
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", counts, "TOPLEFT", (i - 1) * slotW, 0)
         slot:SetPoint("BOTTOMLEFT", counts, "BOTTOMLEFT", (i - 1) * slotW, 0)
         slot:SetWidth(slotW)
+        slot.divider:SetShown(i > 1)
         slot.icon:SetSize(size, size)
         slot.text:SetText(tostring(it.count))
         if it.low then slot.text:SetTextColor(1, 0.33, 0.33) else slot.text:SetTextColor(1, 1, 1) end
-        -- Icon and number centered together in the slot.
+        -- Icon and number centered together in the part.
         local pair = size + 4 + (slot.text:GetStringWidth() or 0)
         slot.icon:ClearAllPoints()
         slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
         slot.icon:SetTexture(it.icon)
+        slot:SetAttribute("type", it.spell and "spell" or nil)
+        slot:SetAttribute("spell", it.spell)
+        slot.key = it.key
         slot:Show()
     end
     for i = #items + 1, #counts.slots do counts.slots[i]:Hide() end

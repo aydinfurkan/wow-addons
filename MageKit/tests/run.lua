@@ -633,6 +633,10 @@ test("supplies: all set shows water, food and gem counts", function()
     eq(#items, 3, "gem, water, food")
     eq(items[1].count, 2, "gems") eq(items[2].count, 40, "water")
     eq(button.counts.slots[2].text._text, "40", "water slot")
+    -- each part conjures its own supply when clicked
+    eq(button.counts.slots[1]._attr.spell, "Conjure Mana Ruby", "gem part")
+    eq(button.counts.slots[2]._attr.spell, "Conjure Water", "water part")
+    eq(button.counts.slots[3]._attr.spell, "Conjure Food", "food part")
     local r, g, b = button._backdropColor and unpack(button._backdropColor) or nil
     if r then assert(g > r and g > b, "green background") end
 end)

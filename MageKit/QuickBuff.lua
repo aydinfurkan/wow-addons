@@ -446,6 +446,20 @@ SoloBar = function()
     if bar and bar.GetWidth and (bar:GetWidth() or 0) > 0 then return bar end
 end
 
+-- Solo span: from your portrait's left edge to your health bar's right edge.
+-- Returns left and right in the player frame's coordinates, or nil.
+local function SoloSpan()
+    local pf = PlayerFrame
+    local bar = SoloBar()
+    if not (pf and bar and bar.GetRight and bar:GetRight()) then return end
+    local function T(v) return type(v) == "table" and v or nil end
+    local pc = T(pf.PlayerFrameContainer)
+    local portrait = T(PlayerPortrait) or T(pf.portrait) or (pc and T(pc.PlayerPortrait))
+    local left = portrait and portrait.GetLeft and portrait:GetLeft() or pf:GetLeft()
+    if not left then return end
+    return left, bar:GetRight()
+end
+
 local currentAnchor, currentX
 local function Reanchor(force)
     if not button or InCombatLockdown() then return end
@@ -465,13 +479,13 @@ local function Reanchor(force)
     end
     local frame = BottomPartyFrame()
     if not frame then return end
-    local bar = frame == PlayerFrame and SoloBar()
+    local left = frame == PlayerFrame and SoloSpan()
     local x = OFFSET_X
-    if bar and bar:GetLeft() and frame:GetLeft() then
-        -- Solo: start where your name/health bars start, not under the portrait.
+    if left and frame:GetLeft() then
+        -- Solo: start under your portrait's left edge.
         local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        x = math.floor((bar:GetLeft() - frame:GetLeft()) * (fs or 1) / (bs or 1) + 0.5)
+        x = math.floor((left - frame:GetLeft()) * (fs or 1) / (bs or 1) + 0.5)
     end
     if frame ~= currentAnchor or force or x ~= currentX then
         currentAnchor, currentX = frame, x
@@ -480,8 +494,8 @@ local function Reanchor(force)
     end
 end
 
--- Always as wide as the party frame, pinned or not; solo as wide as your
--- name/health bars, and a bit shorter. Long names are cut with "...".
+-- Always as wide as the party frame, pinned or not; solo from your portrait
+-- to the end of your health bar, and a bit shorter. Long names are cut with "...".
 local function IsSolo()
     return not ((IsInGroup and IsInGroup()) or UnitExists("party1"))
 end
@@ -497,9 +511,14 @@ local function FitWidth()
         QB:LayoutInner()
         QB:SetLook(button.look)
     end
-    local bar = frame == PlayerFrame and SoloBar()
-    if bar then frame = bar end
-    if frame and frame.GetWidth and frame:GetWidth() then
+    local left, right
+    if frame == PlayerFrame then left, right = SoloSpan() end
+    if left then
+        -- Solo: portrait's left edge to the health bar's right edge.
+        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
+        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
+        w = (right - left) * (fs or 1) / (bs or 1)
+    elseif frame and frame.GetWidth and frame:GetWidth() then
         local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
         local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
         w = frame:GetWidth() * (fs or 1) / (bs or 1)

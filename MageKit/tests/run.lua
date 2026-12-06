@@ -699,20 +699,23 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     eq(button.look, "normal", "back after combat")
 end)
 
-test("solo: smaller box, as wide as your health bar", function()
+test("solo: smaller box, from your portrait to the end of your health bar", function()
     reset()
     UNITS.player.auras = { ARMOR }
     PlayerFrameHealthBar = CreateFrame("StatusBar")
     PlayerFrameHealthBar.GetWidth = function() return 120 end
+    PlayerFrameHealthBar.GetRight = function() return 230 end
+    PlayerPortrait = CreateFrame("Frame")
+    PlayerPortrait.GetLeft = function() return 50 end
     local w
     button.SetWidth = function(_, v) w = v end
     act()
     eq(button.h, 28, "shorter solo")
-    eq(w, 120, "health bar width")
+    eq(w, 180, "portrait left to health bar right")
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     act()
     eq(button.h, 36, "full height in a group")
-    PlayerFrameHealthBar = nil
+    PlayerFrameHealthBar, PlayerPortrait = nil, nil
     button.SetWidth = nil
 end)
 

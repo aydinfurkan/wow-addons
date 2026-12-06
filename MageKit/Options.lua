@@ -905,11 +905,11 @@ local function BuildRange()
         OnRefresh(function() card:SetFrameColor(Range.Style() == st.value) end)
         p["card_" .. st.value] = card
     end
-    local size = Slider(look, "", 290, -22, 70, 150, 10,
+    local size = Slider(look, "", 276, -22, 70, 150, 10,
         function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
         function(v) rdb().scale = v / 100 end,
         function(v) return v .. "%" end)
-    size:SetWidth(190)
+    size:SetWidth(150)
     local small = look:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     small:SetPoint("RIGHT", size, "LEFT", -4, -6)
     small:SetText("A")
@@ -927,7 +927,11 @@ local function BuildRange()
         end)
     move:SetPoint("RIGHT", -64, 0)
     move.icon:SetTexCoord(0, 1, 0, 1)
-    local reset = IconButton(look, 40, ICON .. "INV_Misc_Rune_01", "Reset position", "Back under your character.", function()
+    local reset = CreateFrame("Button", nil, look, "UIPanelButtonTemplate")
+    reset:SetSize(112, 24)
+    reset:SetText("Reset position")
+    Tip(reset, "Reset position", "Puts the label (and the count) back under your character.")
+    reset:SetScript("OnClick", function()
         for _, key in ipairs({ "point", "arcPoint", "novaPoint" }) do
             local d = Range.DEFAULTS[key]
             rdb()[key] = { d[1], d[2], d[3], d[4], d[5] }
@@ -935,6 +939,8 @@ local function BuildRange()
         Changed()
     end)
     reset:SetPoint("RIGHT", -14, 0)
+    move:ClearAllPoints()
+    move:SetPoint("RIGHT", reset, "LEFT", -10, 0)
 
     -- D. Distance ruler ----------------------------------------------------------------
     local dist = Card(10, -340, 620, 196, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",

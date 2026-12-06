@@ -63,6 +63,7 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 - Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
 - Set **your own yard ranges and colors** in a table: by default 0-8 blue, 8-30 green, 30-35 red, 35+ grey.
 - Edges step through the yards the game can tell: 8, 28 and your spells' ranges, talents included.
+- Turn the text or the glow off if you only want the color.
 - Move it with **Move on screen** on the **Range** options page and drag it where you like.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)

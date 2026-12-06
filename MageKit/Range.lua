@@ -11,7 +11,8 @@ ns.Range = Range
 Range.DEFAULTS = {
     enabled = true,
     combatOnly = false,   -- only show in combat
-    showText = true,      -- half ring: the yards under it
+    showText = true,      -- the yards (text label, or under the half ring)
+    glow = true,          -- the soft colored glow
     style = "text",       -- "text" or "ring"
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
@@ -243,12 +244,23 @@ function views.text.Create()
     return f
 end
 
+local DOT = 40  -- Show text off: a small box filled with the range's color
+
 function views.text.Paint(f, b, d)
     local c = b.color
+    local text = d.showText ~= false
     f.label:SetText(Range.YardText(b))
     f.label:SetTextColor(c[1], c[2], c[3])
-    f:SetWidth(math.floor(PAD * 2 + (f.label:GetStringWidth() or 50) + 0.5))
+    f.label:SetShown(text)
+    if text then
+        f:SetWidth(math.floor(PAD * 2 + (f.label:GetStringWidth() or 50) + 0.5))
+        f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
+    else
+        f:SetWidth(DOT)
+        f.panel:SetColors({ c[1], c[2], c[3], .75 }, { c[1] * .6, c[2] * .6, c[3] * .6, .75 }, H)
+    end
     f.halo:SetColor(c[1], c[2], c[3], .45)
+    f.halo:SetShown(d.glow ~= false)
 end
 
 -- D: half ring under your feet ------------------------------------------------------
@@ -279,6 +291,8 @@ end
 function views.ring.Paint(f, b, d)
     local c = b.color
     local a = b.hi and .6 or .35
+    f.ring:SetTexture(MEDIA .. (d.glow ~= false and "Circle" or "CircleLine"))
+    f.ring:SetTexCoord(0, 1, 0.5, 1)
     f.ring:SetVertexColor(c[1], c[2], c[3])
     f.pulse = b.close
     if not f.pulse then f.ring:SetAlpha(a) end

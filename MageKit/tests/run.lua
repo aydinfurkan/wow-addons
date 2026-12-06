@@ -1140,6 +1140,13 @@ test("range: text shows your yard range in its color", function()
     enemyAt(50) eq(shown(), "35+ yd") eq(Range.band.hi, nil)
 end)
 
+test("range: show text and show glow", function()
+    enemyAt(25)
+    eq(Range.frame.label._shown, true) eq(Range.frame.halo._shown, true)
+    ns.db.range.showText = false ns.db.range.glow = false Range:Update()
+    eq(Range.frame.label._shown, false, "text off: only the color") eq(Range.frame.halo._shown, false, "glow off")
+end)
+
 test("range: your own ranges and colors", function()
     enemyAt(25)
     ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { to = 28, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }

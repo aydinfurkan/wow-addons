@@ -38,7 +38,8 @@ Hover the button to see which bonuses are up and why one can't be used now. Pick
 Shows how far your enemy target is as a yard band, in one of two styles (Range options page):
 
 - **Range text**: a small glass label under your character, like `20-30 yd`.
-- **Half ring**: a soft half ring under your character's feet with the band under it (Show text to hide it), pulsing when too close.
+- **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
+- **Show text** off: no yards, only the color (a small colored box, or the bare ring). **Show glow** off: no soft glow.
 
 - Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each edge with the arrows, add, remove and pick each color.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).

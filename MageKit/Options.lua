@@ -737,18 +737,19 @@ local function BuildRange()
     local TOP = -170
     Check(p, "Show range", "When you target an enemy.", L, TOP,
         function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    local showText = Check(p, "Show text", "The yards under the half ring.", L, TOP - 26,
+    Check(p, "Show text", "The yards. Off: only the color.", L, TOP - 26,
         function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
-    OnRefresh(function() showText:SetUsable(Range.Style() == "ring") end)
-    Check(p, "Only in combat", nil, L, TOP - 52,
+    Check(p, "Show glow", "The soft colored glow around it.", L, TOP - 52,
+        function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
+    Check(p, "Only in combat", nil, L, TOP - 78,
         function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
-    Slider(p, "Size", L + 4, TOP - 88, 70, 150, 10,
+    Slider(p, "Size", L + 4, TOP - 114, 70, 150, 10,
         function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
         function(v) rdb().scale = v / 100 end,
         function(v) return v .. "%" end)
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, TOP - 140)
+    reset:SetPoint("TOPLEFT", L + 4, TOP - 166)
     reset:SetText("Reset position")
     local move = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     move:SetSize(130, 22)

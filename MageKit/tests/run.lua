@@ -714,7 +714,7 @@ test("solo: smaller box, from your portrait to the end of your health bar", func
     local w
     button.SetWidth = function(_, v) w = v end
     act()
-    eq(button.h, 28, "shorter solo")
+    eq(button.h, 32, "shorter solo")
     eq(w, 180, "portrait left to health bar right")
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     act()

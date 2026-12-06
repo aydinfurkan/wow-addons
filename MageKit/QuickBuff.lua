@@ -8,7 +8,7 @@ ns.QuickBuff = QB
 
 local BUTTON_NAME = "MageKitQuickBuff"
 local HEIGHT = 36             -- button height in a group
-local SOLO_HEIGHT = 28        -- smaller when solo, under your name/health bars
+local SOLO_HEIGHT = 32        -- smaller when solo, under your name/health bars
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }

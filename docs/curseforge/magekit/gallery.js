@@ -1,12 +1,20 @@
 // Renders MageKit CurseForge gallery images (1920x1080) from HTML mockups.
-const { chromium } = require('playwright');
-const fs = require('fs');
-const OUT = process.argv[2] || 'out';
-fs.mkdirSync(OUT, { recursive: true });
+// In a browser: set window.MK_ICONS (icon name -> data URL) and window.MK_REAL (data URL of
+// real-quickbuff.png), load this file, then render window.MK_SLIDES. In node: renders with
+// stand-in gradient icons through Playwright.
+const IN_BROWSER = typeof window !== 'undefined';
+const ICONS = (IN_BROWSER && window.MK_ICONS) || {};
+let REAL = IN_BROWSER ? window.MK_REAL : '';
+if (!IN_BROWSER) { try { REAL = 'data:image/png;base64,' + require('fs').readFileSync(__dirname + '/real-quickbuff.png').toString('base64'); } catch (e) {} }
+const ICON_NAME = { ai: 'spell_holy_magicalsentry', ab: 'spell_holy_arcaneintellect', ma: 'spell_magearmor', ice: 'spell_frost_frostarmor02',
+  amp: 'spell_holy_flashheal', damp: 'spell_nature_abolishmagic', ruby: 'inv_misc_gem_ruby_01', citrine: 'inv_misc_gem_opal_01',
+  water: 'inv_drink_18', food: 'inv_misc_food_33', fed: 'inv_misc_food_14', bag: 'inv_misc_bag_10', tent: 'inv_fabric_linen_01',
+  hs: 'inv_misc_rune_01', mp: 'inv_potion_76', port: 'spell_arcane_portalorgrimmar', powder: 'inv_misc_dust_01', rune: 'inv_misc_rune_06',
+  rune8: 'inv_misc_rune_08', healthstone: 'inv_stone_04' };
 
 const CSS = `
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { width: 1600px; height: 900px; overflow: hidden; font-family: 'Liberation Sans', Arial, sans-serif; color: #eee;
+body { width: 1600px; height: 900px; overflow: hidden; font-family: 'Liberation Sans', Arial, 'Segoe UI', sans-serif; color: #eee;
   background: radial-gradient(ellipse at 30% 40%, #2a1d4a 0%, #150f28 55%, #0b0816 100%); }
 .wrap { position: absolute; inset: 0; display: flex; }
 .scene { position: relative; width: 980px; height: 900px; overflow: hidden;
@@ -32,6 +40,7 @@ li b { color: #fff; }
 /* icons */
 .ic { position: relative; display: inline-block; border: 2px solid #b88f42; border-radius: 3px; flex: none; overflow: hidden; }
 .ic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.45) 0%, rgba(255,255,255,0) 45%); }
+.ic.real::after { display: none; } .ic img { display: block; width: 100%; height: 100%; }
 .ic .n { position: absolute; right: 2px; bottom: 0; font-size: 13px; font-weight: bold; color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; z-index: 2; }
 .ai { background: radial-gradient(circle at 40% 35%, #e3d4ff 0%, #8b5cf6 35%, #3b1d7a 75%, #160a33 100%); }
 .ab { background: radial-gradient(circle at 50% 40%, #fff3c4 0%, #d58bff 30%, #6a1fb5 70%, #24083f 100%); }
@@ -68,7 +77,8 @@ li b { color: #fff; }
 .queue { margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 3px; background: rgba(10,10,13,.88);
   border: 2px solid #b88f42; border-radius: 4px; font-size: 14px; color: #bfbfbf; }
 .queue .ic { width: 24px; height: 24px; border-width: 1px; }
-.queue .ic .n { font-size: 11px; }
+.queue .ic.real::after { display: none; } .ic img { display: block; width: 100%; height: 100%; }
+.ic .n { font-size: 11px; }
 .strip { margin-top: 4px; width: 300px; height: 34px; display: flex; background: rgba(13,51,18,.92); border: 2px solid #3fd34f; border-radius: 4px; }
 .strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: bold; }
 .strip .s + .s { border-left: 1px solid rgba(63,211,79,.5); }
@@ -124,18 +134,21 @@ li b { color: #fff; }
 .abar { position: absolute; display: flex; gap: 6px; padding: 8px; background: rgba(0,0,0,.6); border: 2px solid #6d5a3a; border-radius: 6px; }
 .abar .slot { width: 64px; height: 64px; position: relative; }
 .abar .slot .ic { width: 64px; height: 64px; border-color: #777; }
-.abar .slot .ic .n { font-size: 17px; top: 2px; bottom: auto; right: 4px; }
+.abar .slot .ic.real::after { display: none; } .ic img { display: block; width: 100%; height: 100%; }
+.ic .n { font-size: 17px; top: 2px; bottom: auto; right: 4px; }
 .abar .slot.empty { background: rgba(255,255,255,.05); border: 2px solid #444; border-radius: 3px; }
 .abar .slot .k { position: absolute; left: 4px; top: 2px; font-size: 13px; color: #ddd; text-shadow: 1px 1px 0 #000; z-index: 3; }
 .abar .slot .mn { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000; z-index: 3; }
-.abar.big .slot, .abar.big .slot .ic { width: 96px; height: 96px; } .abar.big .slot .mn { font-size: 14px; } .abar.big .slot .ic .n { font-size: 22px; }
+.abar.big .slot, .abar.big .slot .ic { width: 96px; height: 96px; } .abar.big .slot .mn { font-size: 14px; } .abar.big .slot .ic.real::after { display: none; } .ic img { display: block; width: 100%; height: 100%; }
+.ic .n { font-size: 22px; }
 .rw { position: absolute; left: 0; right: 0; text-align: center; font-size: 32px; font-weight: bold; color: #ff4848; text-shadow: 2px 2px 0 #000, 0 0 12px rgba(0,0,0,.8); }
 .chat { position: absolute; font-size: 17px; line-height: 1.45; text-shadow: 1px 1px 0 #000; background: rgba(0,0,0,.35); padding: 10px 14px; border-radius: 4px; }
 `;
 
 const LOGO = `<svg class="logo" viewBox="0 0 40 40"><defs><radialGradient id="lg" cx="40%" cy="35%"><stop offset="0" stop-color="#efe4ff"/><stop offset=".45" stop-color="#8b5cf6"/><stop offset="1" stop-color="#1e0a40"/></radialGradient></defs><rect x="1" y="1" width="38" height="38" rx="4" fill="url(#lg)" stroke="#b88f42" stroke-width="2"/><path d="M20 7 L24 17 L34 20 L24 23 L20 33 L16 23 L6 20 L16 17 Z" fill="#fff" opacity=".85"/></svg>`;
 
-const ic = (cls, n = '', size) => `<span class="ic ${cls}"${size ? ` style="width:${size}px;height:${size}px"` : ''}>${n !== '' ? `<span class="n">${n}</span>` : ''}</span>`;
+const ic = (cls, n = '', size, style = '') => { const src = ICONS[ICON_NAME[cls]];
+  return `<span class="ic ${src ? 'real' : cls}" style="${size ? `width:${size}px;height:${size}px;` : ''}${style}">${src ? `<img src="${src}"/>` : ''}${n !== '' ? `<span class="n">${n}</span>` : ''}</span>`; };
 
 const page = (scene, kicker, title, bullets) => `<!DOCTYPE html><html><head><style>${CSS}</style></head><body><div class="wrap">
 ${scene}
@@ -148,7 +161,7 @@ const allset = (gem = 1, water = 40, food = 20, lowWater = false) => `<div class
 <div class="strip"><div class="s">${ic('ruby')}<span>${gem}</span></div><div class="s">${ic('water')}<span class="${lowWater ? 'r' : ''}">${water}</span></div><div class="s">${ic('food')}<span>${food}</span></div></div>`;
 
 const CLASS = { mage: '#69ccf0', warrior: '#c79c6e', priest: '#ffffff', rogue: '#fff569', hunter: '#abd473', druid: '#ff7d0a', paladin: '#f58cba', warlock: '#9482c9' };
-const pf = (name, cls, pw, buffs = [], hp = 100) => `<div class="pf"><div class="pt" style="background: radial-gradient(circle at 40% 35%, #fff 0%, ${CLASS[cls]} 30%, #222 95%)"></div>
+const pf = (name, cls, pw, buffs = [], hp = 100) => `<div class="pf"><div class="pt" style="background: ${ICONS['classicon_' + cls] ? `url(${ICONS['classicon_' + cls]}) center/cover` : `radial-gradient(circle at 40% 35%, #fff 0%, ${CLASS[cls]} 30%, #222 95%)`}"></div>
 <div class="bars"><div class="nm" style="color:${CLASS[cls]}">${name}</div><div class="hpb" style="width:${hp}%"></div><div class="${pw}"></div>
 <div class="bf">${buffs.map(b => ic(b)).join('')}</div></div></div>`;
 
@@ -156,6 +169,7 @@ const pf = (name, cls, pw, buffs = [], hp = 100) => `<div class="pf"><div class=
 function wheel(size = 640, hover = 'Undercity') {
   const c = size / 2, R1 = size * 0.17, R2 = size * 0.29, Rr = size * 0.355;
   const cities = [['Orgrimmar', '#c0392b'], ['Undercity', '#6c2d91'], ['Thunder Bluff', '#b8770b'], ['Stormwind', '#2e86c1'], ['Ironforge', '#7f8c8d'], ['Darnassus', '#16a085']];
+  const slug = (n) => n.toLowerCase().replace(' ', '');
   let s = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><defs>
   <filter id="gl"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   <radialGradient id="ctr"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#7c93ad"/><stop offset="1" stop-color="#2b3a4d"/></radialGradient></defs>`;
@@ -168,16 +182,19 @@ function wheel(size = 640, hover = 'Undercity') {
   s += `<circle cx="${c}" cy="${c}" r="${(R1 + R2) / 2}" fill="none" stroke="#c4b5fd" stroke-width="2.5" filter="url(#gl)"/>`;
   s += `<circle cx="${c}" cy="${c}" r="${Rr + 14}" fill="none" stroke="#8b7cf6" stroke-width="2" stroke-dasharray="3 9"/>`;
   for (let t = 0; t < 72; t++) { const a = t * 5 * Math.PI / 180, l = t % 6 === 0 ? 14 : 6; s += `<line x1="${c + Rr * Math.cos(a)}" y1="${c + Rr * Math.sin(a)}" x2="${c + (Rr - l) * Math.cos(a)}" y2="${c + (Rr - l) * Math.sin(a)}" stroke="#c4b5fd" stroke-width="1.5"/>`; }
-  const orb = (x, y, r, col, letter, dim) => `<g opacity="${dim ? .35 : 1}"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" stroke="#d4a84a" stroke-width="4"/><circle cx="${x - r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="rgba(255,255,255,.25)"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" font-size="${r * .9}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1.2" font-family="Liberation Sans">${letter}</text></g>`;
+  let clipN = 0;
+  const orb = (x, y, r, col, letter, dim, icon) => { const src = ICONS[icon]; if (src) { const id = 'wc' + (clipN++) + Math.floor(size);
+    return `<g opacity="${dim ? .35 : 1}"><clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${r}"/></clipPath><image href="${src}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" clip-path="url(#${id})" preserveAspectRatio="xMidYMid slice"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#d4a84a" stroke-width="4"/></g>`; }
+    return `<g opacity="${dim ? .35 : 1}"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" stroke="#d4a84a" stroke-width="4"/><circle cx="${x - r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="rgba(255,255,255,.25)"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" font-size="${r * .9}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1.2" font-family="Liberation Sans">${letter}</text></g>`; };
   cities.forEach(([name, col], i) => {
     const a = (-90 + i * 60) * Math.PI / 180;
-    s += orb(c + R1 * Math.cos(a), c + R1 * Math.sin(a), size * .052, col, 'T', name === 'Darnassus');
-    s += orb(c + R2 * Math.cos(a), c + R2 * Math.sin(a), size * .052, col, 'P', name === 'Darnassus' || name === 'Ironforge');
+    s += orb(c + R1 * Math.cos(a), c + R1 * Math.sin(a), size * .052, col, 'T', name === 'Darnassus', 'spell_arcane_teleport' + slug(name));
+    s += orb(c + R2 * Math.cos(a), c + R2 * Math.sin(a), size * .052, col, 'P', name === 'Darnassus' || name === 'Ironforge', 'spell_arcane_portal' + slug(name));
     const lx = c + (Rr + 38) * Math.cos(a), ly = c + (Rr + 38) * Math.sin(a) + 7;
     s += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${size * .03}" fill="${name === hover ? '#fff' : '#ffd100'}" stroke="#000" stroke-width="3" paint-order="stroke" font-family="Liberation Sans" font-weight="bold">${name}</text>`;
   });
   s += `<circle cx="${c}" cy="${c}" r="${size * .11}" fill="rgba(20,16,40,.75)" stroke="#a78bfa" stroke-width="2"/>`;
-  s += `<circle cx="${c}" cy="${c - size * .025}" r="${size * .045}" fill="url(#ctr)" stroke="#d4a84a" stroke-width="3"/>`;
+  s += ICONS.inv_misc_rune_01 ? orb(c, c - size * .025, size * .045, '#555', '', false, 'inv_misc_rune_01') : `<circle cx="${c}" cy="${c - size * .025}" r="${size * .045}" fill="url(#ctr)" stroke="#d4a84a" stroke-width="3"/>`;
   s += `<text x="${c}" y="${c + size * .055}" text-anchor="middle" font-size="${size * .024}" fill="#fff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Portal: ' + hover : 'Orgrimmar'}</text>`;
   s += `<text x="${c}" y="${c + size * .085}" text-anchor="middle" font-size="${size * .021}" fill="#b69cff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Rune of Portals: 6' : ''}</text>`;
   return s + '</svg>';
@@ -209,16 +226,15 @@ slides['01-overview'] = page(`<div class="scene">
 ]);
 
 slides['02-quick-buff'] = page(`<div class="scene grass">
-<div style="position:absolute;left:60px;top:70px">${party([['ma', 'ai'], ['ai'], [], ['ai'], []])}
-<div style="margin-top:6px">${qb('ai', '<span style="color:#fff">Lunessa</span>', 'Arcane Intellect')}${queue([['ai', 2], ['amp']], 1)}</div></div>
-<div class="tt" style="left:400px;top:330px">
-<div class="t">MageKit Quick Buff</div><div class="w">Click: Arcane Intellect on Lunessa</div><div class="sp"></div>
-<div class="y">Arcane Intellect missing (3):</div><div>&nbsp;&nbsp;Lunessa</div><div>&nbsp;&nbsp;Torvald</div><div>&nbsp;&nbsp;Brakka <span class="r">out of range</span></div><div class="sp"></div>
-<div class="y">Amplify Magic missing (5):</div><div>&nbsp;&nbsp;Aldrin, Brakka, Lunessa, Vex, Torvald</div><div class="sp"></div>
+<img src="${REAL}" style="position:absolute;left:40px;top:40px;height:820px;border:2px solid rgba(255,209,0,.35);border-radius:4px;box-shadow:0 8px 30px rgba(0,0,0,.6)"/>
+<div class="label" style="left:440px;top:60px">In game</div>
+<div class="tt" style="left:440px;top:330px">
+<div class="t">MageKit Quick Buff</div><div class="w">Click: Arcane Intellect on Vex</div><div class="sp"></div>
+<div class="y">Arcane Intellect missing (2):</div><div>&nbsp;&nbsp;Vex</div><div>&nbsp;&nbsp;Mirel <span class="r">out of range</span></div><div class="sp"></div>
+<div class="y">Amplify Magic missing (5):</div><div>&nbsp;&nbsp;Brakka, Lunessa, Torvald, Vex, Mirel</div><div class="sp"></div>
 <div class="gr">Right-click: options</div><div class="gr">Shift+drag: move.</div></div>
-<div class="cap" style="left:400px;top:520px;display:none"></div>
-<div class="cap" style="left:400px;top:120px">Sits right under your party frames</div>
-<div class="cap" style="left:400px;top:190px">Shows who gets what next</div>
+<div class="cap" style="left:440px;top:120px">Sits right under your party frames</div>
+<div class="cap" style="left:440px;top:190px">Shows who gets what next</div>
 </div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
   'Shows the spell and the target, always <b>as wide as your party frame</b>. The small box under it lists what comes next.',
   'Covers <b>Arcane Intellect</b>, your <b>armor</b> and optional <b>Amplify / Dampen Magic</b>, plus your target outside the group.',
@@ -262,7 +278,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
 <div class="y">Supplies (have / keep):</div>
 <div>&nbsp;&nbsp;${ic('ruby')}Mana Ruby: 1</div><div>&nbsp;&nbsp;${ic('citrine')}Mana Citrine: 1</div>
 <div>&nbsp;&nbsp;${ic('water')}Water: 40 / 20</div><div>&nbsp;&nbsp;${ic('food')}Food: 20 / 20</div>
-<div>&nbsp;&nbsp;${ic('powder')}Arcane Powder: <span class="r">3</span> / 20</div><div>&nbsp;&nbsp;${ic('rune')}Rune of Teleportation: 8 / 5</div><div>&nbsp;&nbsp;${ic('rune')}Rune of Portals: 6 / 5</div>
+<div>&nbsp;&nbsp;${ic('powder')}Arcane Powder: <span class="r">3</span> / 20</div><div>&nbsp;&nbsp;${ic('rune')}Rune of Teleportation: 8 / 5</div><div>&nbsp;&nbsp;${ic('rune8')}Rune of Portals: 6 / 5</div>
 <div class="sp"></div><div class="gr">Right-click: options</div></div>
 </div>`, 'Conjure and supplies', 'Never run dry again', [
   'Once everyone is buffed, it <b>conjures what you are low on</b>: mana gem, then water, then food.',
@@ -306,14 +322,14 @@ slides['06-portal-ring'] = page(`<div class="scene night">
   'Your <b>Hearthstone</b> sits in the center, with where it goes and its cooldown.',
 ]);
 
-const row = (name, icon, on) => `<tr><td><span class="ic ${icon}" style="width:22px;height:22px;border-width:1px;margin-right:8px;vertical-align:-6px"></span>${name}</td>${on.map(o => `<td><span class="cb ${o ? 'on' : ''}"></span></td>`).join('')}</tr>`;
+const row = (name, icon, on) => `<tr><td>${ic(icon, '', 22, 'border-width:1px;margin-right:8px;vertical-align:-6px')}${name}</td>${on.map(o => `<td><span class="cb ${o ? 'on' : ''}"></span></td>`).join('')}</tr>`;
 slides['07-options'] = page(`<div class="scene ui">
 <div class="win" style="left:40px;top:60px;width:520px">
 <h2>MageKit Buffs</h2><div class="sub">Where to keep each buff up. Armor, Amplify / Dampen: one per column.</div>
 <table><tr><th></th><th>Solo</th><th>Group</th><th>Dungeon</th><th>Raid</th></tr>
 ${row('Arcane Intellect', 'ai', [1, 1, 1, 0])}${row('Arcane Brilliance', 'ab', [0, 1, 1, 1])}
 ${row('Mage Armor', 'ma', [0, 1, 1, 1])}${row('Ice Armor', 'ice', [1, 0, 0, 0])}${row('Frost Armor', 'ice', [0, 0, 0, 0])}
-${row('Amplify Magic', 'amp', [0, 0, 1, 0])}${row('Dampen Magic', 'amp', [0, 0, 0, 0])}</table>
+${row('Amplify Magic', 'amp', [0, 0, 1, 0])}${row('Dampen Magic', 'damp', [0, 0, 0, 0])}</table>
 <div class="hdr">Details</div>
 <div class="slider">Brilliance at <span class="bar"><i style="left:60px"></i></span><span class="y">3</span></div>
 <div class="slider">Rebuff under <span class="bar"><i style="left:22px"></i></span><span class="y">5 min</span></div>
@@ -366,7 +382,13 @@ slides['08-macros-city'] = page(`<div class="scene stone">
   'Walk into a capital low on <b>Arcane Powder or runes</b> and MageKit reminds you, once per visit.',
 ]);
 
-(async () => {
+if (IN_BROWSER) {
+  window.MK_SLIDES = slides;
+} else (async () => {
+  const { chromium } = require('playwright');
+  const fs = require('fs');
+  const OUT = process.argv[2] || 'out';
+  fs.mkdirSync(OUT, { recursive: true });
   const only = process.argv[3];
   const browser = await chromium.launch();
   const pg = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1.2 });

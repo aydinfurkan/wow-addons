@@ -10,6 +10,7 @@ local BUTTON_NAME = "MageKitQuickBuff"
 local HEIGHT = 36             -- fixed button height
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
+local COUNT_H = 22                 -- height of the All set supplies strip under the button
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -531,7 +532,7 @@ function QB:Refresh()
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        -- All set: no icon, no words, just your supplies (icon + count) across the box.
+        -- All set: the words on the box, your supplies in a strip under it.
         button.who:SetText("")
         button.more:SetText("")
         QB:ShowCounts(ns.Supplies and ns.Supplies.InfoItems() or {})
@@ -541,6 +542,7 @@ function QB:Refresh()
     button.who:SetShown(a and true or false)
     button.more:SetShown(a and true or false)
     button.counts:SetShown(not a)
+    button.allset:SetShown(not a)
     button:SetAlpha(1)
 
     -- Box under the button with the icons of what comes next.
@@ -650,10 +652,24 @@ function QB:Create()
     iconBorder:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
     button.iconBorder = iconBorder
 
-    -- All set: one slot per supply, spread over the whole box (see ShowCounts).
-    local counts = CreateFrame("Frame", nil, button)
-    counts:SetPoint("TOPLEFT", 3, -3)
-    counts:SetPoint("BOTTOMRIGHT", -3, 3)
+    -- All set: the words in the middle of the box...
+    local allset = button:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    allset:SetPoint("CENTER")
+    allset:SetText("All set")
+    allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    allset:Hide()
+    button.allset = allset
+
+    -- ...and a strip under it, Gem | Water | Food, each part a button (see ShowCounts).
+    local counts = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    counts:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+    counts:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -2)
+    counts:SetHeight(COUNT_H)
+    if counts.SetBackdrop then
+        counts:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        counts:SetBackdropColor(0.05, 0.20, 0.07, 0.9)
+        counts:SetBackdropBorderColor(GREEN[1], GREEN[2], GREEN[3], 1)
+    end
     counts:Hide()
     counts.slots = {}
     button.counts = counts
@@ -769,8 +785,8 @@ end
 -- In combat the game freezes the button, so it keeps casting what it had ready
 -- at the pull; a faint red tint says it can't follow changes until combat ends,
 -- when Refresh sets it up again.
--- Lays the supplies out in equal parts across the box (Gem | Water | Food): a big
--- icon and its count. Each part is its own button: a click conjures that supply.
+-- Lays the supplies out in equal parts across the strip under the box
+-- (Gem | Water | Food): a small icon and its count. Each part is its own button: a click conjures that supply.
 local function NewSlot(counts)
     local slot = CreateFrame("Button", nil, counts, "SecureActionButtonTemplate")
     slot:RegisterForClicks("AnyUp")
@@ -780,8 +796,8 @@ local function NewSlot(counts)
     slot:RegisterForDrag("LeftButton")
     slot.icon = slot:CreateTexture(nil, "ARTWORK")
     slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
+    slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 3, 0)
     local hl = slot:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.08)
@@ -805,9 +821,9 @@ end
 function QB:ShowCounts(items)
     if InCombatLockdown() then return end   -- the parts are secure buttons
     local counts = button.counts
-    local width = (button:GetWidth() or 100) - 6
+    local width = button:GetWidth() or 100
     local slotW = width / math.max(#items, 1)
-    local size = HEIGHT - 8
+    local size = COUNT_H - 6
     for i, it in ipairs(items) do
         local slot = counts.slots[i]
         if not slot then
@@ -823,7 +839,7 @@ function QB:ShowCounts(items)
         slot.text:SetText(tostring(it.count))
         if it.low then slot.text:SetTextColor(1, 0.33, 0.33) else slot.text:SetTextColor(1, 1, 1) end
         -- Icon and number centered together in the part.
-        local pair = size + 4 + (slot.text:GetStringWidth() or 0)
+        local pair = size + 3 + (slot.text:GetStringWidth() or 0)
         slot.icon:ClearAllPoints()
         slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
         slot.icon:SetTexture(it.icon)

@@ -665,9 +665,10 @@ test("polished box: all set is green with no box", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.who._text, "", "no text")
+    eq(button.who._text, "", "no spell text")
     eq(button.icon._shown, false, "no icon")
-    eq(button.counts._shown, true, "only the counts")
+    eq(button.allset._shown, true, "All set on the box")
+    eq(button.counts._shown, true, "counts in the strip under it")
     eq(button.queue._shown, false, "no box")
 end)
 

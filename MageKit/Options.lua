@@ -255,13 +255,13 @@ local function RowLabel(parent, row, x, y)
     return tex
 end
 
--- A table of rows by Off / Solo / Group / Dungeon / Raid.
---   get(row, ctx) -> bool, set(row, ctx, on). Off clears the row.
+-- A table of rows by Solo / Group / Dungeon / Raid (nothing ticked = off).
+--   get(row, ctx) -> bool, set(row, ctx, on).
 --   row.group: rows with different groups get a small gap between them.
 -- Returns the y below the last row.
 local function ContextTable(p, rows, top, get, set)
     local NAME_X, COL_X, COL_W, ROW_H = 20, 210, 70, 28
-    local cols = { { none = true, label = "Off" } }
+    local cols = {}
     for _, ctx in ipairs(ns.CONTEXTS) do cols[#cols + 1] = { ctx = ctx, label = ns.CONTEXT_LABELS[ctx] } end
     for i, c in ipairs(cols) do
         local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -286,21 +286,12 @@ local function ContextTable(p, rows, top, get, set)
             local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
             cb:SetSize(24, 24)
             cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-            if c.none then
-                cb:SetScript("OnClick", function()
-                    if InCombatLockdown() then return end
-                    for _, ctx in ipairs(ns.CONTEXTS) do set(row, ctx, false) end
-                    Changed()
-                end)
-                OnRefresh(function() cb:SetChecked(not any(row)) end)
-            else
-                cb:SetScript("OnClick", function(self)
-                    if InCombatLockdown() then return end
-                    set(row, c.ctx, self:GetChecked() and true or false)
-                    Changed()
-                end)
-                OnRefresh(function() cb:SetChecked(get(row, c.ctx) and true or false) end)
-            end
+            cb:SetScript("OnClick", function(self)
+                if InCombatLockdown() then return end
+                set(row, c.ctx, self:GetChecked() and true or false)
+                Changed()
+            end)
+            OnRefresh(function() cb:SetChecked(get(row, c.ctx) and true or false) end)
         end
         OnRefresh(function() icon:SetDesaturated(not any(row)) end)
         y = y - ROW_H

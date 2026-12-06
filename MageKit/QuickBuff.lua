@@ -87,7 +87,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Order: which step Quick Buff does first. One list of every buff, supply and
--- XP bonus, set on the Order options page (db.order, step ids like "buff:armor").
+-- XP bonus, set on the Quick Buff options page (db.order, step ids like "buff:armor").
 -- ---------------------------------------------------------------------------
 
 -- Every step, in the default order: buffs, then gem / water / food, then XP bonuses.
@@ -153,7 +153,7 @@ function QB.MoveStep(id, delta)
     return false
 end
 
--- Moves a step to a place in the list (1 = first), for dragging on the Order page.
+-- Moves a step to a place in the list (1 = first), for dragging on the Quick Buff options page.
 function QB.MoveStepTo(id, index)
     local list = QB.Order()
     local from
@@ -310,7 +310,7 @@ local function XPAction(r, waiting)
              unit = "player", waiting = waiting or 0 }
 end
 
--- What one click should do: the first step in your order (Order options page)
+-- What one click should do: the first step in your order (Quick Buff options page)
 -- that has something to do. By default the buffs, then conjure what is below its
 -- threshold (mana gem, water, food), then the XP bonuses while you level.
 --   buff actions:    see PickBuff

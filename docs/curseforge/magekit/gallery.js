@@ -56,23 +56,31 @@ li b { color: #fff; }
 
 /* Quick Buff box */
 .qbw { position: absolute; }
-.qb { position: relative; width: 300px; height: 54px; background: rgba(10,10,13,.88); border: 2px solid #b88f42; border-radius: 4px;
-  display: flex; align-items: center; padding: 4px; gap: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
-.qb .ic { width: 42px; height: 42px; }
-.qb .who { font-size: 19px; color: #fff; white-space: nowrap; }
-.qb .more { font-size: 15px; color: #d8d8d8; margin-top: 3px; white-space: nowrap; }
-.qb.set { background: rgba(13,51,18,.92); border-color: #3fd34f; justify-content: center; }
-.qb.set .big { font-size: 24px; color: #3fd34f; font-weight: bold; text-shadow: 0 1px 0 #000; }
-.qb.combat { border-color: #99261f; }
-.qb.combat::after { content: ''; position: absolute; inset: 0; background: rgba(153,0,0,.18); }
-.queue { margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 3px; background: rgba(10,10,13,.88);
-  border: 2px solid #b88f42; border-radius: 4px; font-size: 14px; color: #bfbfbf; }
-.queue .ic { width: 24px; height: 24px; border-width: 1px; }
+.qb { position: relative; width: 300px; height: 54px; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(52,46,66,.80) 0%, rgba(20,18,28,.82) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.55);
+  display: flex; align-items: center; padding: 6px; gap: 11px; }
+.qb:has(+ .queue), .qb:has(+ .strip) { border-radius: 12px 12px 0 0; }
+.qb .ic { width: 42px; height: 42px; border: none; border-radius: 7px; }
+.qb .who { font-size: 19px; color: #f3f0f8; white-space: nowrap; }
+.qb .more { font-size: 15px; color: #b6b0c4; margin-top: 3px; white-space: nowrap; }
+.qb .y { color: #f2d27a; } .qb .gr { color: #9c96aa; } .qb .r { color: #e8968a; }
+.qb.set { background: linear-gradient(180deg, rgba(40,72,52,.80) 0%, rgba(18,34,24,.82) 100%); justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 18px rgba(90,210,120,.38); }
+.qb.set .big { font-size: 24px; color: #a6e8b0; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.qb.combat { background: linear-gradient(180deg, rgba(72,40,44,.80) 0%, rgba(32,18,22,.82) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 18px rgba(220,90,80,.38); }
+.queue { width: 300px; height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 6px;
+  background: rgba(20,18,28,.82); border-top: 1px solid rgba(255,255,255,.08); border-radius: 0 0 12px 12px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.55); font-size: 14px; color: #aaa3b8; }
+.queue .ic { width: 24px; height: 24px; border: none; border-radius: 5px; }
 .queue .ic .n { font-size: 11px; }
-.strip { margin-top: 4px; width: 300px; height: 34px; display: flex; background: rgba(13,51,18,.92); border: 2px solid #3fd34f; border-radius: 4px; }
-.strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: bold; }
-.strip .s + .s { border-left: 1px solid rgba(63,211,79,.5); }
-.strip .ic { width: 24px; height: 24px; border-width: 1px; }
+.strip { width: 300px; height: 34px; display: flex; background: rgba(18,34,24,.82); border-top: 1px solid rgba(120,220,140,.18);
+  border-radius: 0 0 12px 12px; box-shadow: 0 0 18px rgba(90,210,120,.32); }
+.strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: bold; color: #eee; }
+.strip .s + .s { border-left: 1px solid rgba(255,255,255,.07); }
+.strip .r { color: #f0a094; }
+.strip .ic { width: 24px; height: 24px; border: none; border-radius: 5px; }
 
 /* party frames */
 .pf { width: 300px; height: 62px; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -257,7 +265,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
 <div class="qbw" style="left:60px;top:410px">${allset(1, 40, 20)}</div>
 <div class="cap" style="left:60px;top:530px">Click Gem, Water or Food to conjure more of it</div>
 <div class="label" style="left:60px;top:610px">In combat</div>
-<div class="qbw" style="left:60px;top:650px"><div class="qb combat" style="justify-content:center"><span style="font-size:22px;font-weight:bold;color:#ff7366;position:relative;z-index:2">In combat</span></div></div>
+<div class="qbw" style="left:60px;top:650px"><div class="qb combat" style="justify-content:center"><span style="font-size:22px;font-weight:bold;color:#f0a89c;position:relative;z-index:2">In combat</span></div></div>
 <div class="tt" style="left:450px;top:110px"><div class="t">MageKit Quick Buff</div><div class="g">Everyone has their buffs.</div><div class="sp"></div>
 <div class="y">Supplies (have / keep):</div>
 <div>&nbsp;&nbsp;${ic('ruby')}Mana Ruby: 1</div><div>&nbsp;&nbsp;${ic('citrine')}Mana Citrine: 1</div>

@@ -1115,7 +1115,7 @@ local function enemyAt(yards, opts)
         if DIST == SECRET then return SECRET end
         return (SPELL_YARDS[spell] and DIST <= SPELL_YARDS[spell]) and 1 or 0
     end
-    CheckInteractDistance = function(u, i) if DIST == SECRET then return SECRET end return DIST <= 8 end
+    CheckInteractDistance = function(u, i) if DIST == SECRET then return SECRET end return DIST <= (i == 2 and 8 or 28) end
     UnitCanAttack = function() return ENEMY end
     for _, fr in pairs(Range.frames) do fr._shown = false end
     Range:SetPreview(false)
@@ -1124,41 +1124,37 @@ end
 local function shown() return Range.frame._shown and Range.frame.label._text or nil end
 local function state() return Range.band and Range.band.state end
 
-test("range: steps are your spells by range, one per range, shortest first", function()
+test("range: edges are 8, 28 and your spells' ranges, each once", function()
     enemyAt(25)
-    local st = Range.Steps()
-    eq(#st, 3, "steps") eq(st[1].name, "Fire Blast") eq(st[2].name, "Frostbolt") eq(st[3].name, "Fireball")
-    eq(st[3].yards, 35, "Fireball range")
+    local ys = {}
+    for _, e in ipairs(Range.Edges()) do ys[#ys + 1] = e.yards end
+    eq(table.concat(ys, " "), "8 20 28 30 35")
 end)
 
-test("range: text shows the yard band, colored by state", function()
-    enemyAt(5)  eq(shown(), "0-8 yd") eq(state(), "close")
-    enemyAt(15) eq(shown(), "8-20 yd") eq(state(), "near")
-    enemyAt(25) eq(shown(), "20-30 yd") eq(state(), "far")
-    enemyAt(33) eq(shown(), "30-35 yd") eq(state(), "far")
-    enemyAt(50) eq(shown(), "35+ yd") eq(state(), "out")
+test("range: text shows your yard range in its color", function()
+    enemyAt(5)  eq(shown(), "0-8 yd") eq(Range.band.close, true, "close")
+    enemyAt(15) eq(shown(), "8-20 yd") eq(Range.band.color[2], Range.DEFAULT_BANDS[2].color[2], "green")
+    enemyAt(25) eq(shown(), "20-30 yd")
+    enemyAt(29) eq(shown(), "20-30 yd")
+    enemyAt(33) eq(shown(), "30-35 yd")
+    enemyAt(50) eq(shown(), "35+ yd") eq(Range.band.hi, nil)
 end)
 
-test("range: too close warning off starts the first band at 0", function()
-    enemyAt(5) ns.db.range.close = false Range:Update() eq(shown(), "0-20 yd") eq(state(), "near")
-    enemyAt(15) ns.db.range.close = false Range:Update() eq(shown(), "0-20 yd", "same band farther out")
-end)
-
-test("range: unticked spells don't set a band", function()
-    enemyAt(25) ns.db.range.skip[116] = true Range:Apply() eq(shown(), "20-30 yd", "Polymorph still 30")
-    ns.db.range.skip[118] = true Range:Apply()
-    eq(shown(), "20-35 yd", "no 30 yd spells: Fireball band")
-    local known = Range.KnownSpells()
-    eq(known[1].name, "Fire Blast") eq(#known, 4, "Fire Blast, Frostbolt, Polymorph, Fireball")
-end)
-
-test("range: your colors win, reset brings the defaults back", function()
+test("range: your own ranges and colors", function()
     enemyAt(25)
-    eq(select(1, Range.Color("far")), Range.COLORS.far.text[1], "default")
-    ns.db.range.colors.far = { 0.1, 0.2, 0.3 }
-    local r, g, b = Range.Color("far") eq(r, 0.1) eq(b, 0.3)
-    local _, _, _, a = Range.Glow("far") eq(a, .45, "glow from your color")
-    wipe(ns.db.range.colors) eq(select(1, Range.Color("far")), Range.COLORS.far.text[1], "reset")
+    ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { to = 28, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "20-28 yd") eq(Range.band.color[2], 1, "green")
+    enemyAt(5)
+    ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "0-20 yd")
+    enemyAt(31) ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "20+ yd")
+    Range.ResetBands() eq(#ns.db.range.bands, 5, "reset") eq(ns.db.range.bands[1].to, 8)
+end)
+
+test("range: reset settings brings the default ranges back", function()
+    enemyAt(25) ns.db.range.bands = { { color = { 1, 1, 1 } } }
+    ns.ResetSettings() eq(#Range.Bands(), 5)
 end)
 
 test("range: nothing for friendly, no target, or when the game hides range", function()
@@ -1186,6 +1182,7 @@ test("range: half ring style colors by band and pulses when too close", function
     eq(ring.label._text, "20-30") eq(ring.pulse, false)
     enemyAt(5) ns.db.range.style = "ring" Range:Update()
     eq(ring.label._text, "0-8") eq(ring.pulse, true, "pulses")
+    enemyAt(50) ns.db.range.style = "ring" Range:Update() eq(ring.label._text, "35+") eq(ring.pulse, false)
     ns.db.range.style = "lights" Range:Update() eq(Range.frame._shown, true, "old spell lights falls back to text")
 end)
 

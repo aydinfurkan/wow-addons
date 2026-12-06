@@ -1,6 +1,7 @@
--- MageKit Range: shows how far your enemy target is, as a yard band set by the
--- shortest-range mage spell that reaches it: 0-8 yd (too close), 8-20 (Fire Blast),
--- 20-30 (Frostbolt), 30-35 (Fireball), 35+ (out of range).
+-- MageKit Range: shows how far your enemy target is, as one of your yard ranges
+-- (db.range.bands: 0-8, 8-20, 20-30, 30-35, 35+ by default), each with its color.
+-- The game only tells addons "in range or not" for a spell or an interact check,
+-- so distance is known at those edges: 8 and 28 yd, and each mage spell's range.
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
 
@@ -10,13 +11,13 @@ ns.Range = Range
 Range.DEFAULTS = {
     enabled = true,
     combatOnly = false,   -- only show in combat
-    close = true,         -- "Too close" under 8 yards (inside Frost Nova)
     style = "text",       -- "text" or "ring"
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
-    colors = {},          -- close / near / far / out -> { r, g, b }; missing = default
-    skip = {},            -- spell id -> true: this spell doesn't set a yard band
+    -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
+    -- no `to` (everything beyond). Kept out of these defaults (a list would be
+    -- refilled row by row); Range.Bands() makes it.
 }
 
 -- Spells that measure range, shortest first. Same range: the first one names the band.
@@ -32,40 +33,37 @@ Range.SPELLS = {
     { id = 11366, yards = 35 }, -- Pyroblast
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)
+Range.FOLLOW = 28 -- CheckInteractDistance(unit, 4): follow range, 28 yards
+Range.INTERACT = { [Range.CLOSE] = 2, [Range.FOLLOW] = 4 }
 
-local COLORS = {
-    close = { text = { .94, .63, .58 }, glow = { .86, .35, .31, .45 } },
-    near  = { text = { .65, .91, .69 }, glow = { .35, .80, .47, .40 } },
-    far   = { text = { .95, .82, .48 }, glow = { .92, .76, .33, .40 } },
-    out   = { text = { .94, .63, .58 }, glow = { .86, .35, .31, .45 } },
-}
-Range.COLORS = COLORS
--- The color pickers on the Range page, in order.
-Range.COLOR_KEYS = {
-    { key = "close", text = "Too close" },
-    { key = "near",  text = "Every spell reaches" },
-    { key = "far",   text = "Only long spells reach" },
-    { key = "out",   text = "Out of range" },
+local RED, GREEN, YELLOW = { .94, .45, .40 }, { .55, .90, .60 }, { .95, .82, .45 }
+Range.DEFAULT_BANDS = {
+    { to = 8,  color = RED },
+    { to = 20, color = GREEN },
+    { to = 30, color = YELLOW },
+    { to = 35, color = YELLOW },
+    { color = RED },
 }
 
 local function db() return ns.db and ns.db.range end
 
--- Your color for a state ("close", "near", "far" or "out"): r, g, b.
-function Range.Color(key)
-    local d = db()
-    local c = d and d.colors and d.colors[key]
-    if type(c) == "table" and c[1] then return c[1], c[2], c[3] end
-    local def = COLORS[key].text
-    return def[1], def[2], def[3]
+local function Copy(bands)
+    local out = {}
+    for i, b in ipairs(bands) do out[i] = { to = b.to, color = { b.color[1], b.color[2], b.color[3] } } end
+    return out
 end
 
--- The soft glow behind a state: your color if you picked one, else the default glow.
-function Range.Glow(key)
+-- Your yard ranges (made from the defaults the first time).
+function Range.Bands()
     local d = db()
-    local c = d and d.colors and d.colors[key]
-    if type(c) == "table" and c[1] then return c[1], c[2], c[3], .45 end
-    local g = COLORS[key].glow
-    return g[1], g[2], g[3], g[4]
+    if not d then return Range.DEFAULT_BANDS end
+    if type(d.bands) ~= "table" or #d.bands == 0 then d.bands = Copy(Range.DEFAULT_BANDS) end
+    return d.bands
+end
+
+function Range.ResetBands()
+    local d = db()
+    if d then d.bands = Copy(Range.DEFAULT_BANDS) end
 end
 
 local function Known(id)
@@ -96,81 +94,71 @@ local function SpellRange(id, fallback)
     return name, math.floor(maxRange + 0.5)
 end
 
--- Every range spell you know, with its real range, for the Range page.
-function Range.KnownSpells()
-    local out = {}
+-- The yards where distance can be told: 8 and 28 (interact checks) and the
+-- range of every mage spell you know. Sorted, each once: { { yards, spell } }.
+function Range.Edges()
+    local edges, seen = {}, {}
+    local function add(yards, spell)
+        if seen[yards] then return end
+        seen[yards] = true
+        edges[#edges + 1] = { yards = yards, spell = spell }
+    end
+    if CheckInteractDistance then add(Range.CLOSE) add(Range.FOLLOW) end
     for _, s in ipairs(Range.SPELLS) do
         if Known(s.id) then
             local name, yards = SpellRange(s.id, s.yards)
-            if name then out[#out + 1] = { id = s.id, name = name, yards = yards } end
+            if name then add(yards, name) end
         end
     end
-    return out
+    table.sort(edges, function(a, b) return a.yards < b.yards end)
+    return edges
 end
 
--- The range steps you have: { { name, yards }, ... } shortest first, one per range.
--- Spells you untick on the Range page are left out.
-function Range.Steps()
-    local steps, seen = {}, {}
-    local d = db()
-    local skip = d and d.skip or {}
-    for _, s in ipairs(Range.SPELLS) do
-        if Known(s.id) and not skip[s.id] then
-            local name, yards = SpellRange(s.id, s.yards)
-            if name and not seen[yards] then
-                seen[yards] = true
-                local _, icon = Util.SpellNameIcon(s.id)
-                steps[#steps + 1] = { name = name, yards = yards, icon = icon }
-            end
-        end
-    end
-    table.sort(steps, function(a, b) return a.yards < b.yards end)
-    return steps
-end
-
-local function Close(unit)
-    if not CheckInteractDistance then return nil end
-    local ok, v = pcall(CheckInteractDistance, unit, 2)
+local function Check(unit, e)
+    if e.spell then return Util.InRange(e.spell, unit) end
+    local ok, v = pcall(CheckInteractDistance, unit, Range.INTERACT[e.yards])
     if not ok or not Util.Readable(v) then return nil end
     return v and true or false
 end
 
--- What to show for `unit`, or nil to show nothing:
--- { state = "close" | "near" | "far" | "out", label, lo, hi }
-function Range.Band(unit, opts)
-    opts = opts or {}
+-- How far `unit` is: lo, hi in yards (hi nil = past every edge), or nil when
+-- there's nothing to tell (no enemy target, or the game hides the range).
+function Range.Measure(unit, edges)
     if not UnitExists(unit) then return nil end
     local ok, enemy = pcall(UnitCanAttack, "player", unit)
     if not ok or not Util.Readable(enemy) or not enemy then return nil end
     local okD, dead = pcall(UnitIsDeadOrGhost, unit)
     if okD and Util.Readable(dead) and dead then return nil end
-
-    local steps = opts.steps or Range.Steps()
-    if #steps == 0 then return nil end
-    -- Every step's answer, and the close check.
-    local reach, known = {}, false
-    for i, st in ipairs(steps) do
-        reach[i] = Util.InRange(st.name, unit)
-        if reach[i] ~= nil then known = true end
-    end
-    local close = Close(unit)
-    local warn = opts.close ~= false
-    local b = { reach = reach, close = close }
-    if close and warn then
-        b.state, b.label, b.lo, b.hi = "close", "Too close", 0, Range.CLOSE
-        return b
+    edges = edges or Range.Edges()
+    local lo, hi, known = 0, nil, false
+    for _, e in ipairs(edges) do
+        local r = Check(unit, e)
+        if r ~= nil then known = true end
+        if r == true and (not hi or e.yards < hi) then hi = e.yards end
+        if r == false and e.yards > lo then lo = e.yards end
     end
     if not known then return nil end
-    local lo = (warn and close == false) and Range.CLOSE or 0
-    for i, st in ipairs(steps) do
-        if reach[i] then
-            b.state, b.label, b.lo, b.hi = i == 1 and "near" or "far", st.name, lo, st.yards
-            return b
+    return lo, hi
+end
+
+-- Which of your ranges a distance falls in: { lo, hi, color, index, close }.
+function Range.Pick(hi, bands)
+    bands = bands or Range.Bands()
+    local from = 0
+    for i, b in ipairs(bands) do
+        if not b.to or (hi and hi <= b.to) then
+            return { lo = from, hi = b.to, color = b.color, index = i, close = hi ~= nil and hi <= Range.CLOSE }
         end
-        if reach[i] == false then lo = st.yards end
+        from = b.to
     end
-    b.state, b.label, b.lo = "out", "Out of range", steps[#steps].yards
-    return b
+end
+
+-- What to show for `unit`, or nil to show nothing.
+function Range.Band(unit, opts)
+    opts = opts or {}
+    local lo, hi = Range.Measure(unit, opts.edges)
+    if not lo then return nil end
+    return Range.Pick(hi, opts.bands)
 end
 
 function Range.YardText(b)
@@ -226,10 +214,11 @@ function views.text.Create()
 end
 
 function views.text.Paint(f, b, d)
+    local c = b.color
     f.label:SetText(Range.YardText(b))
-    f.label:SetTextColor(Range.Color(b.state))
+    f.label:SetTextColor(c[1], c[2], c[3])
     f:SetWidth(math.floor(PAD * 2 + (f.label:GetStringWidth() or 50) + 0.5))
-    f.halo:SetColor(Range.Glow(b.state))
+    f.halo:SetColor(c[1], c[2], c[3], .45)
 end
 
 -- D: half ring under your feet ------------------------------------------------------
@@ -258,12 +247,13 @@ function views.ring.Create()
 end
 
 function views.ring.Paint(f, b, d)
-    local a = b.state == "out" and .45 or .85
-    f.ring:SetVertexColor(Range.Color(b.state))
-    f.pulse = b.state == "close"
+    local c = b.color
+    local a = b.hi and .85 or .5
+    f.ring:SetVertexColor(c[1], c[2], c[3])
+    f.pulse = b.close
     if not f.pulse then f.ring:SetAlpha(a) end
     f.label:SetText((Range.YardText(b):gsub(" yd", "")))
-    f.label:SetTextColor(Range.Color(b.state))
+    f.label:SetTextColor(c[1], c[2], c[3])
 end
 
 -- ---------------------------------------------------------------------------
@@ -302,11 +292,11 @@ function Range:Apply()
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
         f:EnableMouse(self.preview and true or false)
     end
-    Range.steps = nil
+    Range.edges = nil
     self:Update()
 end
 
-function Range:SpellsChanged() Range.steps = nil end
+function Range:SpellsChanged() Range.edges = nil end
 
 -- While the Range options page is open, show a sample so you can see and move it.
 function Range:SetPreview(on)
@@ -317,13 +307,12 @@ function Range:SetPreview(on)
     self:Update()
 end
 
--- A sample band, 20-30 yd: the second step reaches, the first doesn't.
-function Range.Sample(steps, warn)
-    local mid = steps[2] or steps[1] or { name = "Frostbolt", yards = 30 }
-    local reach = {}
-    for i = 1, #steps do reach[i] = i >= 2 or #steps == 1 end
-    return { state = steps[2] and "far" or "near", label = mid.name, reach = reach, close = false,
-        lo = steps[2] and steps[1].yards or (warn and Range.CLOSE or 0), hi = mid.yards }
+-- A sample for the options page: your middle range.
+function Range.Sample(bands)
+    bands = bands or Range.Bands()
+    local i = math.min(#bands, math.max(1, math.ceil(#bands / 2)))
+    local row = bands[i]
+    return Range.Pick(row.to or (bands[i - 1] and bands[i - 1].to + 1), bands)
 end
 
 function Range:Update()
@@ -331,9 +320,9 @@ function Range:Update()
     if not self.frames or not d then return end
     local b
     if d.enabled and (not d.combatOnly or InCombatLockdown() or self.preview) then
-        Range.steps = Range.steps or Range.Steps()
-        b = Range.Band("target", { steps = Range.steps, close = d.close })
-        if not b and self.preview then b = Range.Sample(Range.steps, d.close ~= false) end
+        Range.edges = Range.edges or Range.Edges()
+        b = Range.Band("target", { edges = Range.edges })
+        if not b and self.preview then b = Range.Sample() end
     end
     self.band = b
     local style = Range.Style()

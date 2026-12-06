@@ -58,12 +58,12 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 ## Range
 
-Target an enemy and MageKit shows how far it is, as a yard band set by your spells.
+Target an enemy and MageKit shows how far it is, in yards, colored your way.
 
 - Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
-- Bands follow your spells' real range, talents included: 0-8 yd too close, 8-20 Fire Blast, 20-30 Frostbolt, 30-35 Fireball, 35+ out of range.
-- Green when every spell reaches, yellow when only the long ones do, red when too close or out of range.
-- On the **Range** options page: pick your own colors, untick spells to change the yard bands, size and only in combat. Shift+drag to move it while that page is open.
+- Set **your own yard ranges and colors** in a table: by default 0-8 red, 8-20 green, 20-30 and 30-35 yellow, 35+ red.
+- Edges step through the yards the game can tell: 8, 28 and your spells' ranges, talents included.
+- Shift+drag to move it while the **Range** options page is open.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
 

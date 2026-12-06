@@ -402,9 +402,9 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
-  '<b>Green</b> when every spell reaches, <b>yellow</b> when only the long ones do, <b>red</b> when too close or out of range.',
+  'By default <b>red</b> when too close or out of range, <b>green</b> close up, <b>yellow</b> at casting range.',
   '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
-  'Bands follow <b>your own spells</b>, and you pick <b>your own colors</b>.',
+  'Set <b>your own yard ranges and colors</b> in one table on the Range page.',
 ]);
 
 (async () => {

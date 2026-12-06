@@ -40,8 +40,8 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Range text**: a small glass label under your character, like `20-30 yd`.
 - **Half ring**: a soft half ring under your character's feet with the band under it, pulsing red when too close.
 
-- Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Type any yards per row (or use the arrows), add, remove and pick each color.
-- The game only tells addons whether a spell or interact check reaches (8, 28 and your spells' ranges, talents included), so between those MageKit rounds up to the next one.
+- Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each edge with the arrows, add, remove and pick each color.
+- The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
 - Range options page: style (two picture cards at the top), on/off, only in combat, size, reset position, yard ranges. Shift+drag it to move it while that page is open.
 

@@ -775,19 +775,21 @@ local function BuildRange()
             ColorPickerFrame:Show()
         end
     end
-    -- A row's end, kept between its neighbours (1 yd apart) and 100 yd.
-    local MAX_YARDS = 100
-    local function limits(i)
+    -- The yards the game can tell next to a row's end, between its neighbours, going `dir` (-1 / 1).
+    local function nextEdge(i, dir)
         local bands = Range.Bands()
-        local low = (bands[i - 1] and bands[i - 1].to or 0) + 1
-        local high = bands[i + 1] and bands[i + 1].to and (bands[i + 1].to - 1) or MAX_YARDS
-        return low, high
-    end
-    local function setTo(i, v)
-        local low, high = limits(i)
-        v = math.floor(tonumber(v) or Range.Bands()[i].to)
-        Range.Bands()[i].to = math.max(low, math.min(high, v))
-        Changed()
+        local cur = bands[i].to
+        local low = bands[i - 1] and bands[i - 1].to or 0
+        local high = bands[i + 1] and bands[i + 1].to
+        local best
+        for _, e in ipairs(Range.Edges()) do
+            local y = e.yards
+            if y > low and (not high or y < high) then
+                if dir < 0 and y < cur and (not best or y > best) then best = y end
+                if dir > 0 and y > cur and (not best or y < best) then best = y end
+            end
+        end
+        return best
     end
     local MAX_ROWS, ROW = 8, 26
     local rows = {}
@@ -808,26 +810,13 @@ local function BuildRange()
             b:SetDisabledTexture(PAGE:format(dir < 0 and "Prev" or "Next", "Disabled"))
             b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
             b:SetScript("OnClick", function()
-                setTo(i, Range.Bands()[i].to + dir * (IsShiftKeyDown() and 5 or 1))
+                local v = nextEdge(i, dir)
+                if v then Range.Bands()[i].to = v Changed() end
             end)
             return b
         end
         row.minus = arrow(-1)
         row.minus:SetPoint("LEFT", 44, 0)
-        -- Type any number, or use the arrows (Shift: 5 yd).
-        row.edit = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-        row.edit:SetSize(28, 20)
-        row.edit:SetPoint("LEFT", 68, 0)
-        row.edit:SetAutoFocus(false)
-        row.edit:SetNumeric(true)
-        row.edit:SetMaxLetters(3)
-        row.edit:SetJustifyH("CENTER")
-        row.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-        row.edit:SetScript("OnEscapePressed", function(self) self.cancel = true self:ClearFocus() end)
-        row.edit:SetScript("OnEditFocusLost", function(self)
-            if self.cancel then self.cancel = nil RefreshAll() return end
-            setTo(i, self:GetText())
-        end)
         row.to = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         row.to:SetPoint("LEFT", 4, 0)
         row.to:SetWidth(34)
@@ -863,7 +852,9 @@ local function BuildRange()
     local function newEdge()
         local bands = Range.Bands()
         local last = bands[#bands - 1] and bands[#bands - 1].to or 0
-        if last < MAX_YARDS then return math.min(MAX_YARDS, last + 5) end
+        for _, e in ipairs(Range.Edges()) do
+            if e.yards > last then return e.yards end
+        end
     end
     add:SetScript("OnClick", function()
         local v = newEdge()
@@ -882,7 +873,7 @@ local function BuildRange()
     hint:SetPoint("TOPLEFT", add, "BOTTOMLEFT", 0, -8)
     hint:SetWidth(280)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Type yards or use the arrows (Shift: 5). The game only tells 8, 28 and your spells' ranges, so in between MageKit rounds up to the next of those.")
+    hint:SetText("Arrows step to yards the game can tell: 8, 28 and your spells' ranges.")
 
     OnRefresh(function()
         local bands = Range.Bands()
@@ -893,17 +884,15 @@ local function BuildRange()
             if b then
                 local last = not b.to
                 row.from:SetText(last and "" or (from .. " -"))
-                row.to:SetText(last and (from .. "+") or "")
-                row.to:SetShown(last)
-                row.edit:SetShown(not last)
-                if not last and not row.edit:HasFocus() then row.edit:SetText(tostring(b.to)) end
+                row.to:SetText(last and (from .. "+") or tostring(b.to))
+                row.to:ClearAllPoints()
+                row.to:SetPoint("LEFT", last and 4 or 64, 0)
+                row.to:SetWidth(last and 34 or 30)
+                row.to:SetJustifyH(last and "RIGHT" or "CENTER")
                 row.minus:SetShown(not last)
                 row.plus:SetShown(not last)
-                if not last then
-                    local low, high = limits(i)
-                    row.minus:SetEnabled(b.to > low)
-                    row.plus:SetEnabled(b.to < high)
-                end
+                row.minus:SetEnabled(not last and nextEdge(i, -1) ~= nil)
+                row.plus:SetEnabled(not last and nextEdge(i, 1) ~= nil)
                 row.yd:ClearAllPoints()
                 row.yd:SetPoint("LEFT", last and 42 or 118, 0)
                 row.fill:SetVertexColor(b.color[1], b.color[2], b.color[3])

@@ -781,7 +781,7 @@ function QB:ShowCounts(items)
             slot = CreateFrame("Frame", nil, counts)
             slot.icon = slot:CreateTexture(nil, "ARTWORK")
             slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+            slot.text = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             slot.text:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
             counts.slots[i] = slot
         end

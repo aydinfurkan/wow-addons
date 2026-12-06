@@ -36,6 +36,16 @@ Range.SPELLS = {
     { id = 2139, yards = 30 },  -- Counterspell
     { id = 133,  yards = 35 },  -- Fireball
     { id = 11366, yards = 35 }, -- Pyroblast
+    { id = 10,   yards = 30 },  -- Blizzard
+    { id = 2120, yards = 30 },  -- Flamestrike
+    { id = 2855, yards = 30 },  -- Detect Magic
+}
+-- Spells that hit around you (no target): shown on the Range page ruler only.
+Range.AROUND = {
+    { id = 122,   yards = 8 },   -- Frost Nova
+    { id = 1449,  yards = 10 },  -- Arcane Explosion
+    { id = 120,   yards = 10 },  -- Cone of Cold
+    { id = 11113, yards = 10 },  -- Blast Wave
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)
 Range.FOLLOW = 28 -- CheckInteractDistance(unit, 4): follow range, 28 yards

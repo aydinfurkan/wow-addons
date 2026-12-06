@@ -1285,9 +1285,10 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     eq(page.segs[3]._shown, true) eq(page.segs[4]._shown, false)
     page.segs[2].split._scripts.OnClick()
     eq(#Range.Bands(), 4, "+ splits")
-    local pinned = 0
-    for _, pin in ipairs(page.pins) do if pin._shown then pinned = pinned + 1 end end
-    eq(pinned > 0, true, "spell pins above the ruler")
+    local at = {}
+    for _, pin in ipairs(page.pins) do if pin._shown then at[#at + 1] = pin.yards .. ":" .. #pin.spells end end
+    eq(table.concat(at, " "), "8:1 20:1 30:2 35:1", "one pin per range; Frostbolt + Polymorph share 30")
+    for _, pin in ipairs(page.pins) do if pin.yards == 30 then eq(pin.more._text, "+1") end end
     Range.ResetBands()
     page.showRange._scripts.OnClick(page.showRange)
     eq(ns.db.range.enabled, false, "Show range off")

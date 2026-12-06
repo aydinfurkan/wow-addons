@@ -1102,11 +1102,10 @@ local function BuildRange()
     local zero = dist:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     zero:SetPoint("TOP", dist, "TOPLEFT", RX, RY - RH - 6)
     zero:SetText("0")
-    -- Spell pins: your spells' icons above the ruler at their ranges.
-    local PIN_SPELLS = { 122, 120 }   -- Frost Nova 8 (radius), Cone of Cold 10
-    for _, s in ipairs(Range.SPELLS) do PIN_SPELLS[#PIN_SPELLS + 1] = s.id end
-    local PIN_YARDS = { [122] = 8, [120] = 10 }
-    for i = 1, #PIN_SPELLS do
+    -- Spell pins: your spells' icons above the ruler at their ranges. Spells
+    -- with the same range share one pin (first icon, "+N", all names in its tooltip).
+    local PIN_MAX = #Range.AROUND + #Range.SPELLS
+    for i = 1, PIN_MAX do
         local pin = CreateFrame("Frame", nil, dist)
         pin:SetSize(24, 24)
         pin:EnableMouse(true)
@@ -1114,9 +1113,20 @@ local function BuildRange()
         pin.icon:SetAllPoints()
         pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         Glass.RoundIcon(pin, pin.icon)
+        pin.more = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        pin.more:SetPoint("BOTTOMRIGHT", 6, -2)
         pin.stem = dist:CreateTexture(nil, "BORDER")
         pin.stem:SetWidth(1)
         pin.stem:SetColorTexture(1, 1, 1, .25)
+        pin:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine((self.yards or 0) .. " yd")
+            for _, sp in ipairs(self.spells or {}) do
+                GameTooltip:AddLine("|T" .. (sp.icon or "") .. ":16|t " .. (sp.name or ""), 1, 1, 1)
+            end
+            GameTooltip:Show()
+        end)
+        pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
         pins[i] = pin
     end
     p.segs, p.markers, p.pins = segs, markers, pins
@@ -1178,41 +1188,46 @@ local function BuildRange()
             end
         end
         for i = ti + 1, #ticks do ticks[i]:Hide() end
-        -- Spell pins, staggered when two sit close together.
-        local lastX, row = -100, 0
-        local shown = {}
-        for i, id in ipairs(PIN_SPELLS) do
-            local pin = pins[i]
-            local yards = PIN_YARDS[id]
-            if not yards then
-                for _, s in ipairs(Range.SPELLS) do if s.id == id then yards = s.yards end end
-                for _, e in ipairs(Range.Edges()) do
-                    local name = Util.SpellNameIcon(id)
-                    if e.spell and name and e.spell == name then yards = e.yards end
-                end
-            end
+        -- Spell pins: group your known spells by range, then place one pin per
+        -- range, staggered when two sit close together.
+        local groups, order = {}, {}
+        local function addSpell(id, yards)
+            if not (KnownSpell(id) and yards) then return end
             local name, icon = Util.SpellNameIcon(id)
-            local ok = KnownSpell(id) and yards and not shown[yards .. (name or "")]
-            -- One pin per range: the first spell of each range only.
-            if ok then
-                for _, s in pairs(shown) do if s == yards then ok = false end end
-            end
-            if ok then
-                shown[yards .. (name or "")] = yards
+            if not name then return end
+            if not groups[yards] then groups[yards] = {} order[#order + 1] = yards end
+            for _, sp in ipairs(groups[yards]) do if sp.name == name then return end end
+            table.insert(groups[yards], { name = name, icon = icon })
+        end
+        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.yards) end
+        local edges = Range.Edges()
+        for _, sp in ipairs(Range.SPELLS) do
+            local yards = sp.yards
+            local name = Util.SpellNameIcon(sp.id)
+            for _, e in ipairs(edges) do if e.spell and name and e.spell == name then yards = e.yards end end
+            addSpell(sp.id, yards)
+        end
+        table.sort(order)
+        local lastX, row = -100, 0
+        for i, pin in ipairs(pins) do
+            local yards = order[i]
+            if yards then
+                local list = groups[yards]
                 local x = X(yards)
                 row = (x - lastX < 26) and (1 - row) or 0
                 lastX = x
                 pin:ClearAllPoints()
                 pin:SetPoint("BOTTOM", dist, "TOPLEFT", x, RY + 10 + row * 28)
-                pin.icon:SetTexture(icon or (ICON .. "INV_Misc_QuestionMark"))
+                pin.icon:SetTexture(list[1].icon or (ICON .. "INV_Misc_QuestionMark"))
+                pin.more:SetText(#list > 1 and ("+" .. (#list - 1)) or "")
                 pin.stem:ClearAllPoints()
                 pin.stem:SetPoint("TOP", pin, "BOTTOM", 0, 0)
                 pin.stem:SetPoint("BOTTOM", dist, "TOPLEFT", x, RY)
-                Tip(pin, name or "", (yards .. " yd"), id)
+                pin.yards, pin.spells = yards, list
                 pin:Show() pin.stem:Show()
-                pin.yards = yards
             else
                 pin:Hide() pin.stem:Hide()
+                pin.yards, pin.spells = nil, nil
             end
         end
     end)

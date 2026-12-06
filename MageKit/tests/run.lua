@@ -1198,6 +1198,14 @@ test("range: left/right and up/down move the style you picked", function()
     eq(ns.db.range.point[4], 40, "text spot untouched")
 end)
 
+test("range: move on screen shows a sample you drag without Shift, right-click locks", function()
+    enemyAt(25) TARGET = nil ns.db.range.enabled = false
+    SlashCmdList.MAGEKIT("range move")
+    eq(Range.unlocked, true) eq(shown(), "8-30 yd", "sample even when off") eq(Range.frame.moveHint._shown, true)
+    Range.frame._scripts.OnMouseUp(Range.frame, "RightButton")
+    eq(Range.unlocked, false) eq(shown(), nil, "gone again") eq(Range.frame.moveHint._shown, false)
+end)
+
 test("range: /magekit range off and reset", function()
     enemyAt(25)
     SlashCmdList.MAGEKIT("range off") eq(ns.db.range.enabled, false)

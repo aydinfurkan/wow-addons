@@ -678,7 +678,7 @@ local function BuildRange()
     title:SetText("Range")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("How far your enemy target is. Shift+drag it to move it while this page is open.")
+    sub:SetText("How far your enemy target is. Move on screen, then drag it where you like.")
 
     local L, R = 16, 330
 
@@ -753,6 +753,16 @@ local function BuildRange()
     reset:SetSize(120, 22)
     reset:SetPoint("TOPLEFT", L + 4, TOP - 210)
     reset:SetText("Reset position")
+    local move = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    move:SetSize(130, 22)
+    move:SetPoint("LEFT", reset, "RIGHT", 8, 0)
+    move:SetText("Move on screen")
+    move:SetScript("OnClick", function()
+        -- Close the options so the label (or ring) is free to drag.
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
+        elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
+        Range:SetUnlocked(true)
+    end)
     reset:SetScript("OnClick", function()
         for _, key in ipairs({ "point", "arcPoint" }) do
             local d = Range.DEFAULTS[key]

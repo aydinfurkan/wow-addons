@@ -225,7 +225,17 @@ local function Movable(f, key)
     f:SetMovable(true)
     f:EnableMouse(false)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self)
+        if Range.unlocked or IsShiftKeyDown() then self:StartMoving() end
+    end)
+    f:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and Range.unlocked then Range:SetUnlocked(false) end
+    end)
+    -- Shown while unlocked: how to move it and how to finish.
+    f.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, key == "arcPoint" and -18 or -6)
+    f.moveHint:SetText("Drag to move. Right-click when done.")
+    f.moveHint:Hide()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local d = db()
@@ -329,7 +339,7 @@ function Range:Apply()
         f:ClearAllPoints()
         local p = d[f.pointKey] or Range.DEFAULTS[f.pointKey]
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-        f:EnableMouse(self.preview and true or false)
+        f:EnableMouse((self.preview or self.unlocked) and true or false)
     end
     Range.edges = nil
     self:Update()
@@ -341,8 +351,21 @@ function Range:SpellsChanged() Range.edges = nil end
 function Range:SetPreview(on)
     self.preview = on and true or false
     if self.frames then
-        for _, f in pairs(self.frames) do f:EnableMouse(self.preview) end
+        for _, f in pairs(self.frames) do f:EnableMouse(self.preview or self.unlocked) end
     end
+    self:Update()
+end
+
+-- Unlocked: a sample shows on screen and a plain drag moves it; right-click locks.
+function Range:SetUnlocked(on)
+    self.unlocked = on and true or false
+    if self.frames then
+        for _, f in pairs(self.frames) do
+            f:EnableMouse(self.preview or self.unlocked)
+            f.moveHint:SetShown(self.unlocked)
+        end
+    end
+    if not self.unlocked then Util.Print("Range position saved.") end
     self:Update()
 end
 
@@ -358,10 +381,10 @@ function Range:Update()
     local d = db()
     if not self.frames or not d then return end
     local b
-    if d.enabled and (not d.combatOnly or InCombatLockdown() or self.preview) then
+    if (d.enabled and (not d.combatOnly or InCombatLockdown() or self.preview)) or self.unlocked then
         Range.edges = Range.edges or Range.Edges()
         b = Range.Band("target", { edges = Range.edges })
-        if not b and self.preview then b = Range.Sample() end
+        if not b and (self.preview or self.unlocked) then b = Range.Sample() end
     end
     self.band = b
     local style = Range.Style()

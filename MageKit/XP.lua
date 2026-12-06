@@ -3,7 +3,7 @@
 --   food  Well Fed from cooked food: +5% XP from kills for 15 minutes. Eats your best
 --         food whose tooltip says it makes you well fed (conjured food doesn't).
 --   bag   Cozy Sleeping Bag: a small XP buff for a couple of hours, once its cooldown is up.
---   tent  Camp Tent (Leatherworking): tops your rested XP up to 5% of a level. Only at a
+--   tent  Camp Tent (Leatherworking, off by default): tops your rested XP up to 5% of a level. Only at a
 --         campfire, when your rested XP is below that and Boosted Rest isn't on you.
 -- Which ones are on is a table like the buffs one: db.xpWhen[key][context].
 local _, ns = ...
@@ -23,7 +23,7 @@ X.ROWS = {
 X.DEFAULT_WHEN = {
     food = { solo = true, group = true, dungeon = true },
     bag = { solo = true, group = true },
-    tent = { solo = true, group = true },
+    tent = {},   -- off by default: tick it on the XP bonus page
 }
 
 -- Ids and names. Names are a fallback for ids that differ on Forever (English client).
@@ -44,7 +44,15 @@ function X.Wanted(key, ctx)
 end
 
 function X.Migrate(db)
-    if type(db.xpWhen) == "table" then return end
+    if type(db.xpWhen) == "table" then
+        -- 0.9.0 test builds had the Camp Tent on: turn it off once, like the new default.
+        if not db.xpTentOff then
+            db.xpWhen.tent = {}
+            db.xpTentOff = true
+        end
+        return
+    end
+    db.xpTentOff = true
     db.xpWhen = {}
     for key, cols in pairs(X.DEFAULT_WHEN) do
         db.xpWhen[key] = {}

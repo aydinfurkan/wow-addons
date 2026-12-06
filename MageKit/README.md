@@ -28,7 +28,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 - **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills for 15 minutes). It picks the highest level food in your bags whose tooltip says it makes you well fed, so conjured food never counts. It waits while you are eating.
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
-- **Camp Tent**: at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
+- **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 
 Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (None / Solo / Group / Dungeon / Raid) on the **XP bonus** options page, or turn them all on or off with `/magekit xp on|off`.
 

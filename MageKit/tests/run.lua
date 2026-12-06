@@ -823,6 +823,11 @@ test("xp: camp tent only at a campfire, with low rested XP and no Boosted Rest",
     UNITS.player.auras = { ARMOR, 10157, 1243969 }
     ITEMS[TENT] = 1 BAGS[2] = TENT
     RESTED = 10
+    UNITS.player.auras[4] = 7353
+    eq(act().type, nil, "off by default")
+    SlashCmdList.MAGEKIT("xp on")
+    ns.db.xpWhen.tent = { solo = true }
+    UNITS.player.auras[4] = nil
     eq(act().type, nil, "no campfire")
     UNITS.player.auras[4] = 7353
     eq(act().item, "item:" .. TENT, "at the fire")
@@ -831,6 +836,15 @@ test("xp: camp tent only at a campfire, with low rested XP and no Boosted Rest",
     UNITS.player.debuffs = nil
     RESTED = 900
     eq(act().type, nil, "plenty rested")
+end)
+
+test("xp: an old save with the tent on gets it turned off once", function()
+    local db = { xpWhen = { food = { solo = true }, tent = { solo = true } } }
+    ns.XP.Migrate(db)
+    eq(db.xpWhen.tent.solo, nil, "tent off") eq(db.xpWhen.food.solo, true, "food kept")
+    db.xpWhen.tent.solo = true
+    ns.XP.Migrate(db)
+    eq(db.xpWhen.tent.solo, true, "your later choice stays")
 end)
 
 test("xp: table per place and /magekit xp off", function()

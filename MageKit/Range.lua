@@ -17,6 +17,9 @@ Range.DEFAULTS = {
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
+    nova = false,         -- Nova ring: a flat ring round your feet, lit when the target is within 8 yd
+    novaSize = 240,       -- its width on screen (set it to match Frost Nova at your zoom)
+    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -70 },
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
     -- refilled row by row); Range.Bands() makes it.
@@ -347,6 +350,45 @@ function views.ring.Paint(f, b, d)
     f.label:SetTextColor(c[1], c[2], c[3])
 end
 
+-- Nova ring ----------------------------------------------------------------------
+-- A whole ring, squashed flat so it lies around your feet. Addons can't draw on
+-- the ground, so it is a fixed size on screen: you match it to your zoom with
+-- the size slider. Faint while you have an enemy target, lit in your 0-8 yd
+-- color when it is within 8 yd (the closest distance the game tells).
+local NOVA_FLAT = 0.36
+
+function Range.CreateNova()
+    local f = CreateFrame("Frame", "MageKitNovaRing", UIParent)
+    f:SetSize(240, 240 * NOVA_FLAT)
+    f:SetFrameStrata("BACKGROUND")
+    f.glow = f:CreateTexture(nil, "BACKGROUND")
+    f.glow:SetAllPoints()
+    f.glow:SetTexture(MEDIA .. "Circle")
+    f.line = f:CreateTexture(nil, "ARTWORK")
+    f.line:SetAllPoints()
+    f.line:SetTexture(MEDIA .. "CircleLine")
+    Movable(f, "novaPoint")
+    return f
+end
+
+function Range.PaintNova(f, lit, d)
+    local size = d.novaSize or Range.DEFAULTS.novaSize
+    f:SetSize(size, size * NOVA_FLAT)
+    if lit then
+        local c = Range.Bands()[1].color
+        f.line:SetVertexColor(c[1], c[2], c[3])
+        f.line:SetAlpha(.95)
+        f.glow:SetVertexColor(c[1], c[2], c[3])
+        f.glow:SetAlpha(.55)
+        f.glow:SetShown(d.glow ~= false)
+    else
+        f.line:SetVertexColor(1, 1, 1)
+        f.line:SetAlpha(.22)
+        f.glow:Hide()
+    end
+    f.lit = lit
+end
+
 -- ---------------------------------------------------------------------------
 
 function Range:Create()
@@ -354,6 +396,7 @@ function Range:Create()
     self.frames = {}
     for _, st in ipairs(Range.STYLES) do self.frames[st.value] = views[st.value].Create() end
     self.frame = self.frames.text
+    self.nova = Range.CreateNova()
     local driver = CreateFrame("Frame")
     local wait = 0
     driver:SetScript("OnUpdate", function(_, elapsed)
@@ -383,6 +426,13 @@ function Range:Apply()
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
         f:EnableMouse((self.preview or self.unlocked) and true or false)
     end
+    local n = self.nova
+    if n then
+        local p = d.novaPoint or Range.DEFAULTS.novaPoint
+        n:ClearAllPoints()
+        n:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+        n:EnableMouse((self.preview or self.unlocked) and true or false)
+    end
     Range.edges = nil
     self:Update()
 end
@@ -394,6 +444,7 @@ function Range:SetPreview(on)
     self.preview = on and true or false
     if self.frames then
         for _, f in pairs(self.frames) do f:EnableMouse(self.preview or self.unlocked) end
+        self.nova:EnableMouse(self.preview or self.unlocked)
     end
     self:Update()
 end
@@ -406,6 +457,8 @@ function Range:SetUnlocked(on)
             f:EnableMouse(self.preview or self.unlocked)
             f.moveHint:SetShown(self.unlocked)
         end
+        self.nova:EnableMouse(self.preview or self.unlocked)
+        self.nova.moveHint:SetShown(self.unlocked and db() and db().nova and true or false)
     end
     if not self.unlocked then Util.Print("Range position saved.") end
     self:Update()
@@ -437,5 +490,23 @@ function Range:Update()
         else
             f:Hide()
         end
+    end
+    -- Nova ring: its own switch, shown whenever you have an enemy target
+    -- (lit within 8 yd); lit on the options page so you can size it.
+    local n = self.nova
+    if n then
+        local nb = b
+        if d.nova and not nb and not (d.combatOnly and not InCombatLockdown()) then
+            Range.edges = Range.edges or Range.Edges()
+            nb = Range.Band("target", { edges = Range.edges })
+        end
+        local sample = self.preview or self.unlocked
+        if d.nova and (nb or sample) then
+            Range.PaintNova(n, sample or (nb and nb.close) or false, d)
+            n:Show()
+        else
+            n:Hide()
+        end
+        self.novaLit = n:IsShown() and n.lit or nil
     end
 end

@@ -45,6 +45,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
+- **Nova ring** (off by default, Range page): a flat ring around your feet, faint while you have an enemy target, lit in your 0-8 yd color when it is within 8 yd. Addons can't draw on the ground, so it is a fixed size on screen: set Ring size to match Frost Nova at your usual zoom. Moves with Move on screen.
 - Range options page, left: **Show** (Show range, then Only in combat, Show yards, Soft glow, greyed out while Show range is off), **Look** (two picture cards, Size), **Position** (Move on screen closes the options, then drag it and right-click when done, also `/magekit range move`; Reset position). Right: Colors by distance. Every button has a tooltip.
 
 ## Portal ring

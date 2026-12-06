@@ -1,6 +1,6 @@
 **One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses and portals.**
 
-![MageKit overview](https://media.forgecdn.net/attachments/2345/525/01-overview-jpg.jpg)
+![MageKit overview](https://media.forgecdn.net/attachments/2345/579/01-overview-jpg.jpg)
 
 ## At a glance
 
@@ -21,7 +21,7 @@ Press one key over and over and everyone gets buffed: MageKit picks the next mis
 - Low-level players get the highest rank they can take. A buff with less than 5 minutes left counts as missing.
 - Hover it to see who is missing what, and who is out of range.
 
-![Quick Buff](https://media.forgecdn.net/attachments/2345/526/02-quick-buff-jpg.jpg)
+![Quick Buff](https://media.forgecdn.net/attachments/2345/580/02-quick-buff-jpg.jpg)
 
 ## Parties and raids
 
@@ -31,7 +31,7 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 - In a raid it goes group by group: the group with the most people missing it is next.
 - Tick only Arcane Brilliance for a situation and it never casts single Arcane Intellect there.
 
-![Parties and raids](https://media.forgecdn.net/attachments/2345/527/03-raid-brilliance-jpg.jpg)
+![Parties and raids](https://media.forgecdn.net/attachments/2345/581/03-raid-brilliance-jpg.jpg)
 
 ## Conjure and supplies
 
@@ -42,7 +42,7 @@ Once everyone has their buffs, the same button conjures what you are low on: man
 - Hover it to see every supply and reagent you carry against the amount you want to keep.
 - Walk into a capital low on Arcane Powder, Rune of Teleportation or Rune of Portals and MageKit reminds you to buy them, once per visit.
 
-![Conjure and supplies](https://media.forgecdn.net/attachments/2345/528/04-conjure-all-set-jpg.jpg)
+![Conjure and supplies](https://media.forgecdn.net/attachments/2345/582/04-conjure-all-set-jpg.jpg)
 
 ## XP bonus
 
@@ -53,7 +53,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Camp Tent** (off by default): at a campfire, places your tent when your rested XP is low.
 - Turn each one on for Solo, Group, Dungeon or Raid.
 
-![XP bonus](https://media.forgecdn.net/attachments/2345/529/05-xp-bonus-jpg.jpg)
+![XP bonus](https://media.forgecdn.net/attachments/2345/583/05-xp-bonus-jpg.jpg)
 
 ## Portal ring
 
@@ -64,7 +64,7 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 - Your Hearthstone sits in the center, with where it takes you and its cooldown.
 - Esc, right-click or the macro again closes it.
 
-![Portal ring](https://media.forgecdn.net/attachments/2345/530/06-portal-ring-jpg.jpg)
+![Portal ring](https://media.forgecdn.net/attachments/2345/584/06-portal-ring-jpg.jpg)
 
 ## Options
 
@@ -75,7 +75,7 @@ Set it up once for each situation: Solo, Group, Dungeon and Raid.
 - **Supplies**: how much water, food, gems and reagents to keep (0 turns one off).
 - **XP bonus**: where each XP bonus is on.
 
-![Options](https://media.forgecdn.net/attachments/2345/531/07-options-jpg.jpg)
+![Options](https://media.forgecdn.net/attachments/2345/585/07-options-jpg.jpg)
 
 ## Macros
 
@@ -85,7 +85,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 - **MK Health**: your best Healthstone, then your biggest healing potion.
 - **MK Portals**: opens the portal ring.
 
-![Macros and reminders](https://media.forgecdn.net/attachments/2345/532/08-macros-city-jpg.jpg)
+![Macros and reminders](https://media.forgecdn.net/attachments/2345/586/08-macros-city-jpg.jpg)
 
 ## Getting started
 

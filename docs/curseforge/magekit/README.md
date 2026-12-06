@@ -20,4 +20,8 @@ Upload in this order. Title / description:
 
 ## Re-rendering
 
-`node gallery.js /tmp/out` writes the PNGs (1920 x 1080, needs Playwright), then convert to JPG.
+The live images use real game icons (from wow.zamimg.com) and `real-quickbuff.png`, an in-game
+screenshot with the player names changed. They were rendered in a browser: set `window.MK_ICONS`
+(icon name -> data URL) and `window.MK_REAL`, load `gallery.js`, then draw each `window.MK_SLIDES`
+entry into a 1920 x 1080 canvas through an SVG foreignObject. `node gallery.js out` renders a
+preview with stand-in icons.

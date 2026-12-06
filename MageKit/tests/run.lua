@@ -1441,6 +1441,10 @@ local function timeShown()
     return n
 end
 
+test("barrier: never asks for the combat log on a client with secret values (Forever blocks it)", function()
+    eq(Barrier.useLog, false)
+end)
+
 test("barrier: Ice Barrier cast shows a full bar that drains with time", function()
     barrierReset()
     eq(Barrier.frame._shown, false, "nothing up: hidden")

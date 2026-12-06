@@ -3,7 +3,8 @@
 -- segments are how much damage the barrier can still take.
 -- Classic has no "absorb left" for addons, so the bar uses, in order: the game's
 -- own absorb total (UnitGetTotalAbsorbs, shown even when Forever keeps it secret),
--- else the rank's absorb minus what the combat log says it soaked.
+-- else, on clients that allow the combat log (not Forever), the rank's absorb
+-- minus what the log says it soaked, else the full absorb.
 local _, ns = ...
 local Util = ns.Util
 local Readable = Util.Readable
@@ -276,7 +277,10 @@ function Barrier:Create()
         pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
         pcall(ev.RegisterEvent, ev, "UNIT_AURA")
     end
-    pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED")
+    -- Forever (any client with secret values) forbids addons the combat log:
+    -- even asking for it pops "MageKit has been blocked from an action".
+    Barrier.useLog = type(issecretvalue) ~= "function"
+    if Barrier.useLog then pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED") end
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
     ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
         if event == "COMBAT_LOG_EVENT_UNFILTERED" then
@@ -436,7 +440,7 @@ function Barrier.Report()
     end
     local s = Barrier.Current()
     Util.Print(("Barrier: game absorb %s, combat log %s%s, now %s."):format(game,
-        Barrier.logReadable and "readable" or "not seen",
+        not Barrier.useLog and "off (blocked on this client)" or Barrier.logReadable and "readable" or "not seen",
         Barrier.sawAbsorbed and " (exact)" or "",
         s and (s.key .. " " .. math.floor(s.expires - Now()) .. "s, soaked " .. s.absorbed .. "/" .. s.max) or "no barrier"))
 end

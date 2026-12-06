@@ -696,8 +696,13 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     eq(button.outline.shown, false, "no outline")
     eq(button.halo._shown, true, "shadow back")
     eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
+    local haloSet = button.halo.SetColor
+    local glowColor
+    button.halo.SetColor = function(self, r, g, b, a) glowColor = { r, g, b, a } return haloSet(self, r, g, b, a) end
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
-    eq(button.look, "combat", "In combat glows red")
+    button.halo.SetColor = haloSet
+    eq(button.look, "combat", "In combat: red tint")
+    eq(glowColor[1] + glowColor[2] + glowColor[3], 0, "In combat: plain dark shadow, no red glow")
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button.look, "normal", "back after combat")
@@ -1259,6 +1264,24 @@ test("range: /magekit range off and reset", function()
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
     eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
+end)
+test("range page: each row names the spell it ends at; switches grey out when off", function()
+    enemyAt(15)
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    eq(page.rows[1].means._text, "close")
+    eq(page.rows[2].means._text, "Frostbolt")
+    eq(page.rows[3].means._text, "Fireball")
+    eq(page.rows[4].means._text, "out of range")
+    page.showRange._scripts.OnClick(page.showRange)
+    eq(ns.db.range.enabled, false, "Show range off")
+    eq(page.onlyCombat.label._font, "GameFontDisable", "Only in combat greyed out")
+    ns.db.range.enabled = true
+    page._scripts.OnHide(page)
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 

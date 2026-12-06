@@ -6,7 +6,7 @@ A mage helper addon for **WoW Forever** (interface 16001).
 
 One button (and a keybind) that casts your next missing mage buff on the right person.
 
-- Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done it shows only your Gem | Water | Food counts inside a thin grey outline; click Water or Food to conjure more. In combat it glows red. Solo it is smaller and spans from your portrait to the end of your health bar.
+- Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done it shows only your Gem | Water | Food counts inside a thin grey outline; click Water or Food to conjure more. In combat the panel turns faintly red, with no glow. Solo it is smaller and spans from your portrait to the end of your health bar.
 - Hover it to see everyone in your party who is missing each buff, and who is out of range.
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
 - In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
@@ -40,12 +40,12 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 
 - **Range text**: a small glass label under your character, like `20-30 yd`.
 - **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
-- **Show text** off: no yards, only the color (a small colored box, or the bare ring). **Show glow** off: no soft glow.
+- **Show yards** off: no yards, only the color (a small colored box, or the bare ring). **Soft glow** off: no glow.
 
-- Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each edge with the arrows, add, remove and pick each color.
+- **Colors by distance**: a table on the Range page, one row per distance with its color and the spell whose range it ends at (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each end with the arrows, add, remove, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
-- Range options page: style (two picture cards at the top), on/off, only in combat, size, reset position, Move on screen (closes the options, then drag it; right-click when done, also `/magekit range move`), yard ranges.
+- Range options page, left: **Show** (Show range, then Only in combat, Show yards, Soft glow, greyed out while Show range is off), **Look** (two picture cards, Size), **Position** (Move on screen closes the options, then drag it and right-click when done, also `/magekit range move`; Reset position). Right: Colors by distance. Every button has a tooltip.
 
 ## Portal ring
 

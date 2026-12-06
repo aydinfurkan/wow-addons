@@ -723,7 +723,7 @@ function QB:Create()
     button:RegisterForDrag("LeftButton")
 
     -- Glass: a rounded, see-through panel with a soft shadow, no outline.
-    -- All set and In combat tint it and turn the shadow into a soft glow.
+    -- In combat tints it; All set swaps the panel for a thin grey outline.
     button.panel = Glass.Panel(button)
     button.sheen = button:CreateTexture(nil, "BORDER")      -- faint light along the top edge
     button.sheen:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -959,7 +959,8 @@ function QB:SetCombat(inCombat)
 end
 
 -- Glass look: "normal" (something to do), "set" (All set) or "combat".
--- Normal sits on a soft shadow, In combat glows red. All set has no fill at
+-- Normal and In combat sit on a soft shadow (In combat only tints the panel).
+-- All set has no fill at
 -- all, only a thin grey outline around the counts.
 function QB:SetLook(look)
     look = look or "normal"
@@ -970,7 +971,7 @@ function QB:SetLook(look)
     button.panel:SetColors(c[1], c[2], bh)
     local h = col.hover
     button.hover:SetColors({ h[1][1], h[1][2], h[1][3], 0.35 }, { h[2][1], h[2][2], h[2][3], 0.35 }, bh)
-    local g = look == "combat" and col.glowCombat or col.shadow
+    local g = col.shadow   -- In combat keeps the plain shadow: no red glow
     button.halo:SetColor(g[1], g[2], g[3], g[4])
     button.halo:SetShown(not set)
     button.sheen:SetShown(not set)

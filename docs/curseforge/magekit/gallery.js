@@ -71,7 +71,7 @@ li b { color: #fff; }
   box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 18px rgba(90,210,120,.38); }
 .qb.set .big { font-size: 24px; color: #a6e8b0; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 .qb.combat { background: linear-gradient(180deg, rgba(72,40,44,.80) 0%, rgba(32,18,22,.82) 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 18px rgba(220,90,80,.38); }
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.55); }
 .queue { width: 300px; height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 6px;
   background: rgba(20,18,28,.82); border-top: 1px solid rgba(255,255,255,.08); border-radius: 0 0 12px 12px;
   box-shadow: 0 6px 18px rgba(0,0,0,.55); font-size: 14px; color: #aaa3b8; }
@@ -397,16 +397,24 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 <div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
 <div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
 <div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('8-30 yd', RG.g[0], RG.g[1], '', true)}</div>
-<div class="label" style="left:40px;top:680px">Pick a style</div>
-<div style="position:absolute;left:40px;top:720px;display:flex;align-items:center;gap:34px">
- <div style="text-align:center">${rpill('0-8 yd', RG.b[0], RG.b[1], '')}${'&nbsp;'}${rpill('30-35 yd', RG.r[0], RG.r[1], '')}${'&nbsp;'}${rpill('35+ yd', RG.gr[0], RG.gr[1], '')}<div class="gr" style="font-size:16px;margin-top:12px">Range text</div></div>
- <div style="text-align:center">${rring(RG.g[0], '8-30')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
+<div class="label" style="left:40px;top:660px">Two styles</div>
+<div style="position:absolute;left:40px;top:704px;display:flex;align-items:flex-start;gap:30px">
+ <div style="text-align:center;padding-top:18px">${rpill('0-8 yd', RG.b[0], RG.b[1], '')}<div class="gr" style="font-size:16px;margin-top:22px">Range text</div></div>
+ <div style="text-align:center">${rring(RG.r[0], '30-35')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
+</div>
+<div class="label" style="left:500px;top:660px">Colors by distance</div>
+<div style="position:absolute;left:500px;top:700px;width:440px;background:rgba(12,12,16,.88);border:1px solid #3a3a44;border-radius:4px;padding:8px 12px;font-size:17px">
+ <div style="display:flex;color:#ffd100;font-size:14px;margin-bottom:4px"><span style="width:190px">Yards</span><span style="width:70px">Color</span><span>Up to</span></div>
+ ${[['0', '8', RG.b[0], 'close'], ['8', '30', RG.g[0], 'Frostbolt'], ['30', '35', RG.r[0], 'Fireball'], ['35+', null, RG.gr[0], 'out of range']].map(([a, b, col, m], i) => `<div style="display:flex;align-items:center;height:32px;background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.04)'}">
+ <span style="width:190px;color:#fff">${b ? `${a} - <span class="gr">◀</span> <span class="y">${b}</span> <span class="gr">▶</span> yd` : `${a} yd`}</span>
+ <span style="width:70px"><span style="display:inline-block;width:30px;height:16px;background:${col};border:1px solid #888;vertical-align:middle"></span></span>
+ <span style="color:#ddd;font-size:15px">${m}</span></div>`).join('')}
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
   'By default <b>blue</b> inside Frost Nova, <b>green</b> in casting range, <b>red</b> at Fireball range only, <b>grey</b> out of range.',
   '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
-  'Set <b>your own yard ranges and colors</b> in one table on the Range page.',
+  'The <b>Range page</b> lists each distance with its color and the spell it ends at.',
 ]);
 
 // ---------------------------------------------------------------- remove curse

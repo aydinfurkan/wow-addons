@@ -676,34 +676,211 @@ local function BuildRange()
     p:Hide()
     local Range, Glass = ns.Range, ns.Glass
     local function rdb() return db().range end
+    local ICON = "Interface\\Icons\\"
+    local GOLD = { 1, .82, 0 }
 
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("Range")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("How far your enemy target is. Move on screen, then drag it where you like.")
+    -- Every control is an icon; what it does lives in its tooltip.
+    local function Tip(f, title, text, spellID)
+        f:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if spellID and GameTooltip.SetSpellByID then
+                GameTooltip:SetSpellByID(spellID)
+            else
+                GameTooltip:AddLine(title)
+                if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+            end
+            GameTooltip:Show()
+            if self.onEnter then self:onEnter() end
+        end)
+        f:SetScript("OnLeave", function(self)
+            GameTooltip:Hide()
+            if self.onLeave then self:onLeave() end
+        end)
+    end
 
-    local L, R = 16, 330
+    -- A Glass card with its section name above it.
+    local function Card(x, y, w, h, badge, title, text)
+        local c = CreateFrame("Frame", nil, p)
+        c:SetSize(w, h)
+        c:SetPoint("TOPLEFT", x, y)
+        local panel = Glass.Panel(c)
+        panel:SetColors({ .20, .18, .26, .55 }, { .08, .07, .11, .55 }, h)
+        c.header = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        c.header:SetPoint("BOTTOMLEFT", c, "TOPLEFT", 4, 4)
+        c.header:SetText(title)
+        return c
+    end
 
-    -- Style: two picture cards, click one.
-    local CARD_W, CARD_H = 220, 86
-    local SAMPLE = { .55, .90, .60 }
-    for i, st in ipairs(Range.STYLES) do
-        local card = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
-        card:SetSize(CARD_W, CARD_H)
-        card:SetPoint("TOPLEFT", L + (i - 1) * (CARD_W + 16), -62)
-        if card.SetBackdrop then
-            card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
-            card:SetBackdropColor(.08, .08, .1, .9)
+    -- A square framed button: gold frame when on, grey when off.
+    local function Framed(parent, size)
+        local f = CreateFrame("Button", nil, parent, BACKDROP_TEMPLATE)
+        f:SetSize(size, size)
+        if f.SetBackdrop then
+            f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+            f:SetBackdropColor(.06, .05, .09, .9)
         end
-        card:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        f:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        function f:SetFrameColor(on)
+            if not self.SetBackdropBorderColor then return end
+            if on then self:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3], 1) else self:SetBackdropBorderColor(.3, .3, .36, 1) end
+        end
+        return f
+    end
+
+    -- An on/off switch drawn as an icon: full color + gold frame + green dot when on,
+    -- grey when off. `face` is an icon path, or a function that draws into the button.
+    local function Toggle(parent, size, face, title, text, get, set)
+        local t = Framed(parent, size)
+        if type(face) ~= "function" then
+            t.icon = t:CreateTexture(nil, "ARTWORK")
+            t.icon:SetPoint("TOPLEFT", 3, -3)
+            t.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+            t.icon:SetTexture(face)
+            t.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        else
+            face(t)
+        end
+        t.dot = t:CreateTexture(nil, "OVERLAY")
+        t.dot:SetSize(9, 9)
+        t.dot:SetPoint("BOTTOMRIGHT", 3, -3)
+        t.dot:SetTexture("Interface\\AddOns\\MageKit\\Media\\Circle")
+        t.usable = true
+        t:SetScript("OnClick", function()
+            if not t.usable then return end
+            set(not get()) Changed()
+        end)
+        Tip(t, title, text)
+        function t:SetUsable(on)
+            self.usable = on and true or false
+            self:SetAlpha(on and 1 or .35)
+        end
+        OnRefresh(function()
+            local on = get() and true or false
+            t.on = on
+            t:SetFrameColor(on)
+            if t.icon then t.icon:SetDesaturated(not on) t.icon:SetAlpha(on and 1 or .55) end
+            if t.paint then t:paint(on) end
+            if on then t.dot:SetVertexColor(.45, .95, .5) else t.dot:SetVertexColor(.45, .45, .5) end
+        end)
+        return t
+    end
+
+    local function IconButton(parent, size, icon, title, text, onClick)
+        local b = Framed(parent, size)
+        b:SetFrameColor(false)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 3, -3)
+        b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        b.icon:SetTexture(icon)
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b:SetScript("OnClick", onClick)
+        Tip(b, title, text)
+        return b
+    end
+
+    local SAMPLE = { .55, .90, .60 }
+
+    -- Profiles: one click fills the distance colors for your spec ---------------------
+    local prof = Card(10, -86, 620, 48, nil, "Profiles")
+    local presets = {}
+    local SCHOOL = { arcane = "Spell_Nature_WispSplode", fire = "Spell_Fire_FlameBolt", frost = "Spell_Frost_FrostBolt02" }
+    for i, pr in ipairs(Range.PRESETS) do
+        local b = Framed(prof, 0)
+        b:SetSize(150, 38)
+        b:SetPoint("LEFT", 10 + (i - 1) * 160, 0)
+        b:SetFrameColor(false)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(30, 30)
+        b.icon:SetPoint("LEFT", 4, 0)
+        b.icon:SetTexture(ICON .. SCHOOL[pr.key])
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 8, -2)
+        b.name:SetText(pr.text)
+        local w = 100 / #pr.bands
+        for j, band in ipairs(pr.bands) do
+            local t = b:CreateTexture(nil, "OVERLAY")
+            t:SetSize(w, 5)
+            t:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 8 + (j - 1) * w, 2)
+            t:SetColorTexture(band.color[1], band.color[2], band.color[3], 1)
+        end
+        b:SetScript("OnClick", function() Range.ApplyPreset(pr.key) Changed() end)
+        Tip(b, pr.text, pr.tip .. "\nClick to use it.")
+        presets[i] = b
+    end
+    p.presets = presets
+
+    -- A. Show: plain checkboxes ------------------------------------------------------
+    local show = Card(10, -28, 620, 36, nil, "Show")
+    local on = Check(show, "Show range", "How far your enemy target is.", 10, -6,
+        function() return rdb().enabled end, function(v) rdb().enabled = v end)
+    local combat = Check(show, "Only in combat", "Hidden out of combat.", 160, -6,
+        function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
+    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 320, -6,
+        function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
+    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 470, -6,
+        function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
+    OnRefresh(function()
+        local en = rdb().enabled and true or false
+        combat:SetUsable(en) yards:SetUsable(en) glow:SetUsable(en)
+    end)
+    p.showRange, p.onlyCombat, p.showYards, p.softGlow = on, combat, yards, glow
+
+    -- B. Close range: one icon switch per spell --------------------------------------
+    local cc = Card(10, -254, 620, 72, nil, "Close range")
+    local DESC = {
+        novaCount = "How many enemies are within Frost Nova range (8 yd).",
+        aeCount = "How many enemies are within Arcane Explosion range (10 yd).",
+        coneCount = "How many enemies are within Cone of Cold range (10 yd, all around you, not only in front).",
+    }
+    p.counts = {}
+    for i, c in ipairs(Range.COUNTS) do
+        local name, icon = Util.SpellNameIcon(c.spell)
+        local t = Toggle(cc, 40, icon or (ICON .. "INV_Misc_QuestionMark"), name or c.key,
+            DESC[c.key] .. " Shows only when at least one is. Reads enemy nameplates.",
+            function() return rdb()[c.key] end, function(v) rdb()[c.key] = v end)
+        t:SetPoint("TOPLEFT", 14 + (i - 1) * 74, -8)
+        t.yd = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        t.yd:SetPoint("TOP", t, "BOTTOM", 0, -4)
+        t.yd:SetText(c.yards .. " yd")
+        p.counts[c.key] = t
+    end
+    p.novaCount = p.counts.novaCount
+    -- Shown only while enemy nameplates are off: the counts can't see anyone then.
+    local warn = Framed(cc, 40)
+    warn:SetPoint("TOPLEFT", 14 + #Range.COUNTS * 74 + 10, -8)
+    warn:SetFrameColor(false)
+    if warn.SetBackdropBorderColor then warn:SetBackdropBorderColor(.9, .35, .3, 1) end
+    warn.icon = warn:CreateTexture(nil, "ARTWORK")
+    warn.icon:SetPoint("TOPLEFT", 4, -4)
+    warn.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    warn.icon:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertOther")
+    warn.key = warn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    warn.key:SetPoint("TOP", warn, "BOTTOM", 0, -3)
+    warn.key:SetText("[V]")
+    Tip(warn, "Enemy nameplates are off", "Press V. The counts read enemy nameplates.")
+    local function plates()
+        if not GetCVarBool then return true end
+        local ok, v = pcall(GetCVarBool, "nameplateShowEnemies")
+        return not ok or v and true or false
+    end
+    OnRefresh(function() warn:SetShown(Range.AnyCount(rdb()) and not plates()) end)
+    p.plateWarning = warn
+    cc:RegisterEvent("CVAR_UPDATE")
+    cc:SetScript("OnEvent", function() if p:IsShown() then RefreshAll() end end)
+
+    -- C. Look: style pictures, size, move, reset ------------------------------------
+    local look = Card(10, -156, 620, 76, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
+    for i, st in ipairs(Range.STYLES) do
+        local card = Framed(look, 0)
+        card:SetSize(104, 62)
+        card:SetPoint("LEFT", 16 + (i - 1) * 116, 0)
         if st.value == "text" then
             local pill = CreateFrame("Frame", nil, card)
-            pill:SetSize(84, 26)
-            pill:SetPoint("CENTER", 0, 10)
+            pill:SetSize(76, 24)
+            pill:SetPoint("CENTER")
             local panel = Glass.Panel(pill)
-            panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], 26)
+            panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], 24)
             local halo = Glass.Halo(pill)
             halo:SetAllPoints(pill)
             halo:SetColor(SAMPLE[1], SAMPLE[2], SAMPLE[3], .45)
@@ -713,8 +890,8 @@ local function BuildRange()
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         else
             local ring = card:CreateTexture(nil, "ARTWORK")
-            ring:SetSize(120, 30)
-            ring:SetPoint("CENTER", 0, 20)
+            ring:SetSize(88, 24)
+            ring:SetPoint("CENTER", 0, 12)
             ring:SetTexture("Interface\\AddOns\\MageKit\\Media\\Circle")
             ring:SetTexCoord(0, 1, 0.5, 1)
             ring:SetVertexColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
@@ -723,62 +900,74 @@ local function BuildRange()
             t:SetText("8-30")
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         end
-        local name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("BOTTOM", 0, 8)
-        name:SetText(st.text)
         card:SetScript("OnClick", function() rdb().style = st.value Changed() end)
-        OnRefresh(function()
-            local on = Range.Style() == st.value
-            if card.SetBackdropBorderColor then
-                if on then card:SetBackdropBorderColor(1, .82, 0, 1) else card:SetBackdropBorderColor(.35, .35, .4, 1) end
-            end
-            name:SetFontObject(on and "GameFontNormal" or "GameFontHighlight")
-        end)
+        Tip(card, st.text, st.value == "text" and "A small label under your character." or "A half ring under your feet, with the yards below it.")
+        OnRefresh(function() card:SetFrameColor(Range.Style() == st.value) end)
         p["card_" .. st.value] = card
     end
-
-    -- Left: on/off, combat, size, position.
-    local TOP = -170
-    Check(p, "Show range", "When you target an enemy.", L, TOP,
-        function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    Check(p, "Show text", "The yards. Off: only the color.", L, TOP - 26,
-        function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
-    Check(p, "Show glow", "The soft colored glow around it.", L, TOP - 52,
-        function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
-    Check(p, "Only in combat", nil, L, TOP - 78,
-        function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
-    Slider(p, "Size", L + 4, TOP - 114, 70, 150, 10,
+    local size = Slider(look, "", 276, -22, 70, 150, 10,
         function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
         function(v) rdb().scale = v / 100 end,
         function(v) return v .. "%" end)
-    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, TOP - 166)
-    reset:SetText("Reset position")
-    local move = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    move:SetSize(130, 22)
-    move:SetPoint("LEFT", reset, "RIGHT", 8, 0)
+    size:SetWidth(150)
+    local small = look:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    small:SetPoint("RIGHT", size, "LEFT", -4, -6)
+    small:SetText("A")
+    local big = look:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    big:SetPoint("LEFT", size, "RIGHT", 4, -6)
+    big:SetText("A")
+    size:EnableMouse(true)
+    Tip(size, "Size", "How big the label (or ring) is.")
+    local move = CreateFrame("Button", nil, look, "UIPanelButtonTemplate")
+    move:SetSize(124, 24)
     move:SetText("Move on screen")
+    Tip(move, "Move on screen",
+        "Closes the options. Drag the label (and the count) where you like, then right-click to lock. You can also drag the sample while this page is open.")
     move:SetScript("OnClick", function()
-        -- Close the options so the label (or ring) is free to drag.
         if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
         elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
         Range:SetUnlocked(true)
     end)
+    move:SetPoint("TOPRIGHT", -14, -10)
+    local reset = CreateFrame("Button", nil, look, "UIPanelButtonTemplate")
+    reset:SetSize(124, 24)
+    reset:SetText("Reset position")
+    Tip(reset, "Reset position", "Puts the label (and the count) back under your character.")
     reset:SetScript("OnClick", function()
-        for _, key in ipairs({ "point", "arcPoint" }) do
+        for _, key in ipairs({ "point", "arcPoint", "novaPoint" }) do
             local d = Range.DEFAULTS[key]
             rdb()[key] = { d[1], d[2], d[3], d[4], d[5] }
         end
         Changed()
     end)
+    reset:SetPoint("TOPRIGHT", move, "BOTTOMRIGHT", 0, -6)
 
-    -- Right: your yard ranges and their colors.
-    Header(p, "Yard ranges", R, TOP + 4)
-    local function pick(row)
-        local c = row.color
+    -- D. Distance ruler ----------------------------------------------------------------
+    local dist = Card(10, -348, 620, 196, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",
+        "The label takes the color of the part of this ruler your target is in.")
+    local help = Framed(dist, 22)
+    help:SetPoint("TOPRIGHT", -10, -10)
+    help:SetFrameColor(false)
+    help.q = help:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    help.q:SetPoint("CENTER")
+    help.q:SetText("?")
+    Tip(help, "Colors by distance",
+        "Click a part of the ruler: change its color.\n+ on a part: split it in two.\nDrag a gold diamond: move where a part ends (mouse wheel steps it).\nRight-click a diamond: join the two parts.\nSpell icons above show your spells' ranges.\n\nParts can only end where the game can tell the distance: 8 and 28 yd, your spells' ranges and item ranges.")
+
+    local RX, RW, RY, RH = 30, 560, -76, 26      -- the bar inside the card
+    local function maxYards()
+        local m = 45
+        for _, e in ipairs(Range.Edges()) do if e.yards + 5 > m then m = e.yards + 5 end end
+        return m
+    end
+    local MAXY = 45
+    local function X(yards) return RX + RW * math.min(yards, MAXY) / MAXY end
+    local function YardsAt(x) return (x - RX) / RW * MAXY end
+
+    local function pick(band)
+        local c = band.color
         local r, g, b = c[1], c[2], c[3]
-        local function set(nr, ng, nb) row.color = { nr, ng, nb } Changed() end
+        local function set(nr, ng, nb) band.color = { nr, ng, nb } Changed() end
         local function cur() return ColorPickerFrame:GetColorRGB() end
         if ColorPickerFrame.SetupColorPickerAndShow then
             ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
@@ -793,7 +982,7 @@ local function BuildRange()
             ColorPickerFrame:Show()
         end
     end
-    -- The yards the game can tell next to a row's end, between its neighbours, going `dir` (-1 / 1).
+    -- The readable yards next to band i's end, between its neighbours, going `dir`.
     local function nextEdge(i, dir)
         local bands = Range.Bands()
         local cur = bands[i].to
@@ -809,119 +998,233 @@ local function BuildRange()
         end
         return best
     end
-    local MAX_ROWS, ROW = 8, 26
-    local rows = {}
-    for i = 1, MAX_ROWS do
-        local y = TOP - 24 - (i - 1) * ROW
-        local row = CreateFrame("Frame", nil, p)
-        row:SetSize(260, ROW)
-        row:SetPoint("TOPLEFT", R, y)
-        row.from = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        row.from:SetPoint("LEFT", 4, 0)
-        row.from:SetWidth(34)
-        row.from:SetJustifyH("RIGHT")
-        local function arrow(dir)
-            local b = CreateFrame("Button", nil, row)
-            b:SetSize(20, 20)
-            b:SetNormalTexture(PAGE:format(dir < 0 and "Prev" or "Next", "Up"))
-            b:SetPushedTexture(PAGE:format(dir < 0 and "Prev" or "Next", "Down"))
-            b:SetDisabledTexture(PAGE:format(dir < 0 and "Prev" or "Next", "Disabled"))
-            b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-            b:SetScript("OnClick", function()
-                local v = nextEdge(i, dir)
-                if v then Range.Bands()[i].to = v Changed() end
-            end)
-            return b
-        end
-        row.minus = arrow(-1)
-        row.minus:SetPoint("LEFT", 44, 0)
-        row.to = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        row.to:SetPoint("LEFT", 4, 0)
-        row.to:SetWidth(34)
-        row.to:SetJustifyH("RIGHT")
-        row.plus = arrow(1)
-        row.plus:SetPoint("LEFT", 94, 0)
-        row.yd = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        row.yd:SetPoint("LEFT", 118, 0)
-        row.yd:SetText("yd")
-        row.swatch = CreateFrame("Button", nil, row)
-        row.swatch:SetSize(40, 18)
-        row.swatch:SetPoint("LEFT", 148, 0)
-        local edge = row.swatch:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(.5, .5, .5)
-        row.fill = row.swatch:CreateTexture(nil, "ARTWORK")
-        row.fill:SetPoint("TOPLEFT", 1, -1)
-        row.fill:SetPoint("BOTTOMRIGHT", -1, 1)
-        row.fill:SetColorTexture(1, 1, 1)
-        row.swatch:SetScript("OnClick", function() pick(Range.Bands()[i]) end)
-        row.del = CreateFrame("Button", nil, row, "UIPanelCloseButton")
-        row.del:SetSize(24, 24)
-        row.del:SetPoint("LEFT", 196, 0)
-        row.del:SetScript("OnClick", function()
-            table.remove(Range.Bands(), i)
-            Changed()
-        end)
-        rows[i] = row
-    end
-    local add = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    add:SetSize(110, 22)
-    add:SetText("Add range")
-    local function newEdge()
+    -- The readable yards nearest to `yards` that band i's end may take.
+    local function snap(i, yards)
         local bands = Range.Bands()
-        local last = bands[#bands - 1] and bands[#bands - 1].to or 0
+        local low = bands[i - 1] and bands[i - 1].to or 0
+        local high = bands[i + 1] and bands[i + 1].to
+        local best, bd
         for _, e in ipairs(Range.Edges()) do
-            if e.yards > last then return e.yards end
+            local y = e.yards
+            if y > low and (not high or y < high) then
+                local dd = math.abs(y - yards)
+                if not bd or dd < bd then best, bd = y, dd end
+            end
         end
+        return best
     end
-    add:SetScript("OnClick", function()
-        local v = newEdge()
-        if not v then return end
-        local bands = Range.Bands()
-        local c = bands[#bands].color
-        table.insert(bands, #bands, { to = v, color = { c[1], c[2], c[3] } })
-        Changed()
-    end)
-    local resetBands = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    resetBands:SetSize(110, 22)
-    resetBands:SetPoint("LEFT", add, "RIGHT", 8, 0)
-    resetBands:SetText("Reset ranges")
-    resetBands:SetScript("OnClick", function() Range.ResetBands() Changed() end)
-    local hint = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", add, "BOTTOMLEFT", 0, -8)
-    hint:SetWidth(280)
-    hint:SetJustifyH("LEFT")
-    hint:SetText("Arrows step to yards the game can tell: 8, 28 and your spells' ranges.")
+    p.Step = function(i, dir)
+        local v = nextEdge(i, dir)
+        if v then Range.Bands()[i].to = v Changed() end
+    end
+
+    local MAX = Range.MAX_BANDS
+    local segs, markers, ticks, pins = {}, {}, {}, {}
+    for i = 1, MAX do
+        local s = CreateFrame("Button", nil, dist)
+        s:SetHeight(RH)
+        s.fill = s:CreateTexture(nil, "ARTWORK")
+        s.fill:SetAllPoints()
+        s.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        s.hl = s:CreateTexture(nil, "HIGHLIGHT")
+        s.hl:SetAllPoints()
+        s.hl:SetColorTexture(1, 1, 1, .12)
+        s:SetScript("OnClick", function() pick(Range.Bands()[i]) end)
+        -- + : split this part in two.
+        s.split = CreateFrame("Button", nil, dist)
+        s.split:SetSize(18, 18)
+        s.split:SetFrameLevel((s:GetFrameLevel() or 1) + 3)
+        s.split.bg = s.split:CreateTexture(nil, "BACKGROUND")
+        s.split.bg:SetAllPoints()
+        s.split.bg:SetTexture("Interface\\AddOns\\MageKit\\Media\\Circle")
+        s.split.bg:SetVertexColor(0, 0, 0, .7)
+        s.split.t = s.split:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        s.split.t:SetPoint("CENTER", 0, 1)
+        s.split.t:SetText("+")
+        s.split:SetAlpha(.35)
+        s.split:SetScript("OnClick", function() if Range.SplitBand(i) then Changed() end end)
+        Tip(s.split, "Split", "Adds a part here, with a color of its own.")
+        s.split.onEnter = function(self) self:SetAlpha(1) end
+        s.split.onLeave = function(self) self:SetAlpha(.35) end
+        Tip(s, "Part", "Click: change its color.")
+        s.onEnter = function() s.split:SetAlpha(1) end
+        s.onLeave = function() s.split:SetAlpha(.35) end
+        segs[i] = s
+
+        -- Marker at the end of part i: a line through the bar and a gold diamond.
+        local m = CreateFrame("Button", nil, dist)
+        m:SetSize(20, RH + 34)
+        m:SetFrameLevel((s:GetFrameLevel() or 1) + 2)
+        m.line = m:CreateTexture(nil, "OVERLAY")
+        m.line:SetSize(2, RH + 6)
+        m.line:SetPoint("TOP", 0, 3)
+        m.line:SetColorTexture(1, 1, 1, .9)
+        m.dia = m:CreateTexture(nil, "OVERLAY")
+        m.dia:SetSize(11, 11)
+        m.dia:SetPoint("TOP", m.line, "BOTTOM", 0, -3)
+        m.dia:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        if m.dia.SetRotation then m.dia:SetRotation(math.pi / 4) end
+        m.label = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        m.label:SetPoint("TOP", m.dia, "BOTTOM", 0, -3)
+        m:RegisterForClicks("AnyUp")
+        m:EnableMouseWheel(true)
+        m:SetScript("OnMouseWheel", function(_, delta) p.Step(i, delta > 0 and 1 or -1) end)
+        m:SetScript("OnClick", function(_, button)
+            if button == "RightButton" and #Range.Bands() > 2 then
+                table.remove(Range.Bands(), i)
+                Changed()
+            end
+        end)
+        m:SetScript("OnMouseDown", function(self, button)
+            if button ~= "LeftButton" then return end
+            self:SetScript("OnUpdate", function()
+                local cx = GetCursorPosition() / (dist:GetEffectiveScale() or 1)
+                local left = dist:GetLeft() or 0
+                local v = snap(i, YardsAt(cx - left))
+                local b = Range.Bands()[i]
+                if v and b and b.to ~= v then b.to = v Changed() end
+            end)
+        end)
+        m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+        m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+        Tip(m, "Edge", "Drag to move (snaps to distances the game can tell). Mouse wheel steps it. Right-click: join the two parts.")
+        markers[i] = m
+    end
+    for i = 1, 16 do
+        local t = dist:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        ticks[i] = t
+    end
+    local zero = dist:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    zero:SetPoint("TOP", dist, "TOPLEFT", RX, RY - RH - 6)
+    zero:SetText("0")
+    -- Spell pins: your spells' icons above the ruler at their ranges. Spells
+    -- with the same range share one pin (first icon, "+N", all names in its tooltip).
+    local PIN_MAX = #Range.AROUND + #Range.SPELLS
+    for i = 1, PIN_MAX do
+        local pin = CreateFrame("Frame", nil, dist)
+        pin:SetSize(24, 24)
+        pin:EnableMouse(true)
+        pin.icon = pin:CreateTexture(nil, "ARTWORK")
+        pin.icon:SetAllPoints()
+        pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        Glass.RoundIcon(pin, pin.icon)
+        pin.more = pin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        pin.more:SetPoint("BOTTOMRIGHT", 6, -2)
+        pin.stem = dist:CreateTexture(nil, "BORDER")
+        pin.stem:SetWidth(1)
+        pin.stem:SetColorTexture(1, 1, 1, .25)
+        pin:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine((self.yards or 0) .. " yd")
+            for _, sp in ipairs(self.spells or {}) do
+                GameTooltip:AddLine("|T" .. (sp.icon or "") .. ":16|t " .. (sp.name or ""), 1, 1, 1)
+            end
+            GameTooltip:Show()
+        end)
+        pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        pins[i] = pin
+    end
+    p.segs, p.markers, p.pins = segs, markers, pins
+
+    local function KnownSpell(id)
+        if IsPlayerSpell and IsPlayerSpell(id) then return true end
+        if IsSpellKnown and IsSpellKnown(id) then return true end
+        return false
+    end
 
     OnRefresh(function()
+        MAXY = maxYards()
         local bands = Range.Bands()
-        local n = math.min(#bands, MAX_ROWS)
+        local n = math.min(#bands, MAX)
         local from = 0
-        for i, row in ipairs(rows) do
+        local markerAt = {}
+        for i = 1, MAX do
             local b = i <= n and bands[i]
+            local s, m = segs[i], markers[i]
             if b then
-                local last = not b.to
-                row.from:SetText(last and "" or (from .. " -"))
-                row.to:SetText(last and (from .. "+") or tostring(b.to))
-                row.to:ClearAllPoints()
-                row.to:SetPoint("LEFT", last and 4 or 64, 0)
-                row.to:SetWidth(last and 34 or 30)
-                row.to:SetJustifyH(last and "RIGHT" or "CENTER")
-                row.minus:SetShown(not last)
-                row.plus:SetShown(not last)
-                row.minus:SetEnabled(not last and nextEdge(i, -1) ~= nil)
-                row.plus:SetEnabled(not last and nextEdge(i, 1) ~= nil)
-                row.yd:ClearAllPoints()
-                row.yd:SetPoint("LEFT", last and 42 or 118, 0)
-                row.fill:SetVertexColor(b.color[1], b.color[2], b.color[3])
-                row.del:SetShown(not last and #bands > 2)
+                local x1, x2 = X(from), X(b.to or MAXY)
+                s:ClearAllPoints()
+                s:SetPoint("TOPLEFT", dist, "TOPLEFT", x1, RY)
+                s:SetWidth(math.max(2, x2 - x1))
+                s.fill:SetVertexColor(b.color[1], b.color[2], b.color[3], b.to and .9 or .55)
+                s:Show()
+                local pts = Range.SplitPoints(i)
+                local canSplit = #bands < MAX and #pts > 0
+                if canSplit then
+                    local at = b.to and pts[math.ceil(#pts / 2)] or pts[1]
+                    s.split:ClearAllPoints()
+                    s.split:SetPoint("CENTER", dist, "TOPLEFT", X(at), RY - RH / 2)
+                end
+                s.split:SetShown(canSplit)
+                if b.to then
+                    m:ClearAllPoints()
+                    m:SetPoint("TOP", dist, "TOPLEFT", X(b.to), RY)
+                    m.label:SetText(tostring(b.to))
+                    m:Show()
+                    markerAt[b.to] = true
+                else
+                    m:Hide()
+                end
                 from = b.to or from
+            else
+                s:Hide() s.split:Hide() m:Hide()
             end
-            row:SetShown(b and true or false)
         end
-        add:ClearAllPoints()
-        add:SetPoint("TOPLEFT", R + 4, TOP - 24 - n * ROW - 8)
-        add:SetEnabled(#bands < MAX_ROWS and newEdge() ~= nil)
+        -- Small grey numbers at the other readable yards.
+        local ti = 0
+        for _, e in ipairs(Range.Edges()) do
+            if not markerAt[e.yards] and ti < #ticks then
+                ti = ti + 1
+                local t = ticks[ti]
+                t:ClearAllPoints()
+                t:SetPoint("TOP", dist, "TOPLEFT", X(e.yards), RY - RH - 6)
+                t:SetText(tostring(e.yards))
+                t:Show()
+            end
+        end
+        for i = ti + 1, #ticks do ticks[i]:Hide() end
+        -- Spell pins: group your known spells by range, then place one pin per
+        -- range, staggered when two sit close together.
+        local groups, order = {}, {}
+        local function addSpell(id, yards)
+            if not (KnownSpell(id) and yards) then return end
+            local name, icon = Util.SpellNameIcon(id)
+            if not name then return end
+            if not groups[yards] then groups[yards] = {} order[#order + 1] = yards end
+            for _, sp in ipairs(groups[yards]) do if sp.name == name then return end end
+            table.insert(groups[yards], { name = name, icon = icon })
+        end
+        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.yards) end
+        local edges = Range.Edges()
+        for _, sp in ipairs(Range.SPELLS) do
+            local yards = sp.yards
+            local name = Util.SpellNameIcon(sp.id)
+            for _, e in ipairs(edges) do if e.spell and name and e.spell == name then yards = e.yards end end
+            addSpell(sp.id, yards)
+        end
+        table.sort(order)
+        local lastX, row = -100, 0
+        for i, pin in ipairs(pins) do
+            local yards = order[i]
+            if yards then
+                local list = groups[yards]
+                local x = X(yards)
+                row = (x - lastX < 26) and (1 - row) or 0
+                lastX = x
+                pin:ClearAllPoints()
+                pin:SetPoint("BOTTOM", dist, "TOPLEFT", x, RY + 10 + row * 28)
+                pin.icon:SetTexture(list[1].icon or (ICON .. "INV_Misc_QuestionMark"))
+                pin.more:SetText(#list > 1 and ("+" .. (#list - 1)) or "")
+                pin.stem:ClearAllPoints()
+                pin.stem:SetPoint("TOP", pin, "BOTTOM", 0, 0)
+                pin.stem:SetPoint("BOTTOM", dist, "TOPLEFT", x, RY)
+                pin.yards, pin.spells = yards, list
+                pin:Show() pin.stem:Show()
+            else
+                pin:Hide() pin.stem:Hide()
+                pin.yards, pin.spells = nil, nil
+            end
+        end
     end)
 
     p:SetScript("OnShow", function() Range:SetPreview(true) RefreshAll() end)

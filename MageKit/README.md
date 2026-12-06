@@ -34,6 +34,19 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **Quick Buff** options page, or turn them all on or off with `/magekit xp on|off`.
 
+## Range
+
+Shows how far your enemy target is as a yard band, in one of two styles (Range options page):
+
+- **Range text**: a small glass label under your character, like `20-30 yd`.
+- **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
+- **Show text** off: no yards, only the color (a small colored box, or the bare ring). **Show glow** off: no soft glow.
+
+- Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each edge with the arrows, add, remove and pick each color.
+- The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
+- The half ring pulses when the target is within 8 yd.
+- Range options page: style (two picture cards at the top), on/off, only in combat, size, reset position, Move on screen (closes the options, then drag it; right-click when done, also `/magekit range move`), yard ranges.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -66,6 +79,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
+| `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

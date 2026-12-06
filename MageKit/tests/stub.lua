@@ -111,7 +111,7 @@ local NAMES = {
     [604] = "Dampen Magic", [8450] = "Dampen Magic", [8451] = "Dampen Magic", [10173] = "Dampen Magic", [10174] = "Dampen Magic",
 }
 DEBUFF_TYPES = { [1714] = "Curse", [8122] = "Magic" }
-function GetSpellInfo(id) return NAMES[id], nil, 100 + (id % 7) end
+function GetSpellInfo(id) if type(id) ~= "number" then return nil end return NAMES[id], nil, 100 + (id % 7) end
 function IsPlayerSpell(id) return KNOWN[id] == true end
 function GetItemCount(id) return ITEMS[id] or 0 end
 function UnitAura(u, i, filter)

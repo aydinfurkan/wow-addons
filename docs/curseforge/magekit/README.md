@@ -18,6 +18,7 @@ Upload in this order. Title / description:
 | 06-portal-ring.jpg | Portal ring | Every teleport and portal you know in one wheel. |
 | 07-options.jpg | Options | Every Quick Buff step sits in one table, top to bottom in the order Quick Buff does them. |
 | 08-macros-city.jpg | Macros | MK Health, MK Mana and MK Portals, plus reagent reminders in cities. |
+| 09-range.jpg | Range | Target an enemy and MageKit shows how far it is, in yards, colored your way. |
 
 ## Re-rendering
 

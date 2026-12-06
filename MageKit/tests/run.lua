@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -846,7 +846,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 2, "MageKit, Quick Buff")
+    eq(#panels, 3, "MageKit, Quick Buff, Range")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -1140,6 +1140,127 @@ test("xp: tooltip lists the bonuses", function()
     assert(text:find("XP bonus:"), text)
     assert(text:find("Well Fed %(cooked food%): |cffff5555missing"), text)
 end)
+
+-- ---------------------------------------------------------------------------
+-- Range: how far the enemy target is
+-- ---------------------------------------------------------------------------
+
+local Range = ns.Range
+local RANGE_SPELLS = { [2136] = "Fire Blast", [116] = "Frostbolt", [133] = "Fireball", [118] = "Polymorph", [122] = "Frost Nova" }
+local SPELL_YARDS = { ["Fire Blast"] = 20, ["Frostbolt"] = 30, ["Polymorph"] = 30, ["Fireball"] = 35 }
+local DIST, ENEMY = nil, true
+local realInRange, realCID, realCanAttack = IsSpellInRange, CheckInteractDistance, UnitCanAttack
+local function enemyAt(yards, opts)
+    reset()
+    for id, n in pairs(RANGE_SPELLS) do NAMES_EXTRA[id] = n KNOWN[id] = true end
+    UNITS.mob = { name = "Defias Pillager", class = "WARRIOR", level = 20 }
+    TARGET = "mob"
+    DIST, ENEMY = yards, true
+    IsSpellInRange = function(spell, u)
+        if DIST == SECRET then return SECRET end
+        return (SPELL_YARDS[spell] and DIST <= SPELL_YARDS[spell]) and 1 or 0
+    end
+    CheckInteractDistance = function(u, i) if DIST == SECRET then return SECRET end return DIST <= (i == 2 and 8 or 28) end
+    UnitCanAttack = function() return ENEMY end
+    for _, fr in pairs(Range.frames) do fr._shown = false end
+    Range:SetPreview(false)
+    Range:Apply()
+end
+local function shown() return Range.frame._shown and Range.frame.label._text or nil end
+local function state() return Range.band and Range.band.state end
+
+test("range: edges are 8, 28 and your spells' ranges, each once", function()
+    enemyAt(25)
+    local ys = {}
+    for _, e in ipairs(Range.Edges()) do ys[#ys + 1] = e.yards end
+    eq(table.concat(ys, " "), "8 20 28 30 35")
+end)
+
+test("range: text shows your yard range in its color", function()
+    enemyAt(5)  eq(shown(), "0-8 yd") eq(Range.band.close, true, "close")
+    enemyAt(15) eq(shown(), "8-30 yd") eq(Range.band.color[2], Range.DEFAULT_BANDS[2].color[2], "green")
+    enemyAt(25) eq(shown(), "8-30 yd")
+    enemyAt(29) eq(shown(), "8-30 yd")
+    enemyAt(33) eq(shown(), "30-35 yd")
+    enemyAt(50) eq(shown(), "35+ yd") eq(Range.band.hi, nil)
+end)
+
+test("range: show text and show glow", function()
+    enemyAt(25)
+    eq(Range.frame.label._shown, true) eq(Range.frame.halo._shown, true)
+    ns.db.range.showText = false ns.db.range.glow = false Range:Update()
+    eq(Range.frame.label._shown, false, "text off: only the color") eq(Range.frame.halo._shown, false, "glow off")
+end)
+
+test("range: your own ranges and colors", function()
+    enemyAt(25)
+    ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { to = 28, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "20-28 yd") eq(Range.band.color[2], 1, "green")
+    enemyAt(5)
+    ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "0-20 yd")
+    enemyAt(31) ns.db.range.bands = { { to = 20, color = { 1, 0, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "20+ yd")
+    enemyAt(15) ns.db.range.bands = { { to = 12, color = { 1, 0, 0 } }, { to = 25, color = { 0, 1, 0 } }, { color = { 0, 0, 1 } } }
+    Range:Update() eq(shown(), "12-25 yd", "any yards: rounds up to the next edge the game tells (20)")
+    Range.ResetBands() eq(#ns.db.range.bands, 4, "reset") eq(ns.db.range.bands[1].to, 8)
+end)
+
+test("range: reset settings brings the default ranges back", function()
+    enemyAt(25) ns.db.range.bands = { { color = { 1, 1, 1 } } }
+    ns.ResetSettings() eq(#Range.Bands(), 4)
+end)
+
+test("range: nothing for friendly, no target, or when the game hides range", function()
+    enemyAt(25) ENEMY = false Range:Update() eq(shown(), nil, "friendly")
+    enemyAt(25) TARGET = nil Range:Update() eq(shown(), nil, "no target")
+    enemyAt(SECRET) Range:Update() eq(shown(), nil, "secret")
+end)
+
+test("range: off, only in combat", function()
+    enemyAt(25) ns.db.range.enabled = false Range:Update() eq(shown(), nil, "off")
+    enemyAt(25) ns.db.range.combatOnly = true Range:Update() eq(shown(), nil, "out of combat")
+    COMBAT = true Range:Update() eq(shown(), "8-30 yd", "in combat") COMBAT = false
+end)
+
+test("range: options page shows a sample to move, without a target", function()
+    enemyAt(25) TARGET = nil
+    Range:SetPreview(true) eq(shown(), "8-30 yd", "sample")
+    Range:SetPreview(false) eq(shown(), nil, "sample gone")
+end)
+
+test("range: half ring style colors by band and pulses when too close", function()
+    enemyAt(25) ns.db.range.style = "ring" Range:Update()
+    local ring = Range.frames.ring
+    eq(ring._shown, true, "ring shown") eq(Range.frame._shown, false, "text hidden")
+    eq(ring.label._text, "8-30") eq(ring.pulse, false)
+    enemyAt(5) ns.db.range.style = "ring" Range:Update()
+    eq(ring.label._text, "0-8") eq(ring.pulse, true, "pulses")
+    eq(ring.label._shown, true, "text under the ring")
+    ns.db.range.showText = false Range:Update() eq(ring.label._shown, false, "Show text off")
+    ns.db.range.showText = true
+    enemyAt(50) ns.db.range.style = "ring" Range:Update() eq(ring.label._text, "35+") eq(ring.pulse, false)
+    ns.db.range.style = "lights" Range:Update() eq(Range.frame._shown, true, "old spell lights falls back to text")
+end)
+
+test("range: move on screen shows a sample you drag without Shift, right-click locks", function()
+    enemyAt(25) TARGET = nil ns.db.range.enabled = false
+    SlashCmdList.MAGEKIT("range move")
+    eq(Range.unlocked, true) eq(shown(), "8-30 yd", "sample even when off") eq(Range.frame.moveHint._shown, true)
+    Range.frame._scripts.OnMouseUp(Range.frame, "RightButton")
+    eq(Range.unlocked, false) eq(shown(), nil, "gone again") eq(Range.frame.moveHint._shown, false)
+end)
+
+test("range: /magekit range off and reset", function()
+    enemyAt(25)
+    SlashCmdList.MAGEKIT("range off") eq(ns.db.range.enabled, false)
+    SlashCmdList.MAGEKIT("range on") eq(ns.db.range.enabled, true)
+    ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
+    ns.db.range.style = "ring"
+    SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
+    eq(ns.db.range.arcPoint[5], -60) eq(ns.db.range.style, "text")
+end)
+IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 
 test("options button on a non-mage: a message, no error", function()
     local saved = ns

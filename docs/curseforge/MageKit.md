@@ -1,4 +1,4 @@
-**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses and portals.**
+**One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range and portals.**
 
 ![MageKit overview](https://media.forgecdn.net/attachments/2345/525/01-overview-jpg.jpg)
 
@@ -9,6 +9,7 @@
 - **Remove curses**: casts Remove Lesser Curse on whoever in your party is cursed, before anything else.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
+- **Range**: shows how far your enemy target is in yards, as text or a half ring under your feet.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -67,6 +68,18 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 ![XP bonus](https://media.forgecdn.net/attachments/2345/529/05-xp-bonus-jpg.jpg)
 
+## Range
+
+Target an enemy and MageKit shows how far it is, in yards, colored your way.
+
+- Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
+- Set **your own yard ranges and colors** in a table: by default 0-8 blue, 8-30 green, 30-35 red, 35+ grey.
+- Edges step through the yards the game can tell: 8, 28 and your spells' ranges, talents included.
+- Turn the text or the glow off if you only want the color.
+- Move it with **Move on screen** on the **Range** options page and drag it where you like.
+
+![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
+
 ## Portal ring
 
 Click the **MK Portals** macro and a ring with every teleport and portal you know opens in the middle of your screen.
@@ -116,6 +129,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 | `/magekit brilliance 3` | Arcane Brilliance when 3 or more need it (0 = never) |
 | `/magekit keep water 20` | Conjure or buy below this many: water, food, powder, teleport, portal |
 | `/magekit xp on` / `off` | XP bonus reminders |
+| `/magekit range on` / `off` | Range label |
 | `/magekit city on` / `off` | Reagent reminder in capitals |
 | `/magekit reset` | Reset settings and position |
 
@@ -125,6 +139,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 
 - Remove Lesser Curse works between pulls, not mid-fight, like every Quick Buff step.
 - In combat, if something is still to do, the box says **In combat** and waits. The game doesn't let addons change the button mid-fight, and Forever hides buffs in combat.
+- Range works on enemy targets only, and hides when the game won't tell an addon the range.
 - Shift+drag moves the button anywhere. Tick "Pin under party frames" to put it back.
 - In combat the macros can't be rewritten, so MK Health and MK Mana alternate: free item, potion, free item, potion.
 

@@ -1,6 +1,6 @@
 # MageKit CurseForge page
 
-- Description: [../MageKit.md](../MageKit.md) (paste into CurseForge > Description, markup type Markdown).
+- Description: [../MageKit.md](../MageKit.md), live on CurseForge since Dec 2026. Images point at the CurseForge gallery uploads.
 - Summary (the one line under the title): One button for every mage chore: buffs, Arcane Brilliance, conjuring, XP bonuses, portal ring and potion macros.
 
 ## Gallery

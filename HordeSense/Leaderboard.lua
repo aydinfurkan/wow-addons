@@ -653,7 +653,7 @@ function LB.Open(keep)
     if f:IsShown() and not keep then f:Hide() return end
     Place()
     f:Show()
-    f:Raise()    -- in front of the graveyard when opened from its Board button
+    f:Raise()    -- in front of the graveyard
     LB.Update()
     LB.Refresh()
     -- answers come in over the next few seconds

@@ -1823,16 +1823,12 @@ local function Build()
     end)
     kdaHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- the leaderboard (Leaderboard.lua): the only place to visit someone's graveyard from
-    local board = FlatButton(win, 70, 22, "Board", function() if HS.OpenLeaderboard then HS.OpenLeaderboard(true) end end)
-    board:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE - 32, -EDGE - 16)
-    ui.boardBtn = board
-    -- while visiting: back to my own graveyard
+    -- while visiting (from the leaderboard, Leaderboard.lua): back to my own graveyard
     local visit = FlatButton(win, 70, 22, "Back", function()
         GY.visit = nil
         GY.Refresh()
     end)
-    visit:SetPoint("RIGHT", board, "LEFT", -6, 0)
+    visit:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE - 32, -EDGE - 16)
     visit:Hide()
     ui.visitBtn = visit
     local cb = FlatButton(win, 26, 22, "", function() GY.LightCandle() end)

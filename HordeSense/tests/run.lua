@@ -636,6 +636,15 @@ do
   IsControlKeyDown = oldCtrl
   HordeSenseDB.lbScale, HordeSenseDB.lbPoint = nil, nil
   slash("lb") assert(not LB.frame:IsShown())
+  -- ctrl + left-click on the counter opens it; the graveyard has no button for it
+  _G.IsShiftKeyDown = function() return false end
+  _G.IsControlKeyDown = function() return true end
+  HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+  assert(LB.frame:IsShown(), "ctrl-click opens the leaderboard")
+  HordeSenseBar._scripts.OnClick(HordeSenseBar, "LeftButton")
+  assert(not LB.frame:IsShown(), "ctrl-click again closes it")
+  _G.IsControlKeyDown = function() return false end
+  assert(GY.ui.boardBtn == nil and not GY.ui.visitBtn:IsShown())
   -- totals changed: sent again on the next tick (at most once a minute)
   sent = {}
   HordeSenseDB.gyKills = HordeSenseDB.gyKills + 1

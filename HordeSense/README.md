@@ -48,7 +48,7 @@ Keep a list of Horde players you never want to miss:
 
 - The header is your score: level, kills, deaths, assists and your KDA ((kills + assists) / deaths), plus Visit.
 - The gate swings open when you hover it. Click it to list everyone you fought: **Kills** and **Killed by**, 10 players a page, with < > buttons or the mouse wheel to turn pages, and Back to return to the graveyard.
-- To visit someone's graveyard, open the **Board** (the leaderboard) and click their name: you see their totals, their 250 most fought players and everyone else as dots. Players you both fought get a gold star. **Back** returns to your own graveyard, and the candle button leaves a candle by their gate. Anyone running HordeSense can visit yours, no permission needed, and a candle only counts from someone who just visited.
+- To visit someone's graveyard, open the leaderboard (Ctrl + left-click on the counter) and click their name: you see their totals, their 250 most fought players and everyone else as dots. Players you both fought get a gold star. **Back** returns to your own graveyard, and the candle button leaves a candle by their gate. Anyone running HordeSense can visit yours, no permission needed, and a candle only counts from someone who just visited.
 - Ctrl + mouse wheel resizes the window.
 - Levels 1 to 100 rise with your kills including assists: level L needs L x L kills (4 kills for level 2, 100 for level 10, 2,500 for level 50, 10,000 for level 100). Every 10th level starts a new era that changes the whole graveyard. Each other level adds something new. What you unlocked since you last looked appears when you open the graveyard; what it is stays a surprise. Click to skip the show.
 
@@ -58,7 +58,7 @@ How kills and deaths are counted: WoW Forever doesn't let addons read the combat
 
 ## Leaderboard
 
-`/hs lb`, the **Board** button in the graveyard, or "Open leaderboard" in the options ranks the HordeSense users you know: your guild, your friends list, and people you grouped with in the last 7 days. Tabs sort by **Kills** (kills including assists, as in the graveyard), **K/D** (players with fewer than 10 fights go last), **This week** (since Monday 00:00 UTC) and **Graveyard** level. Hover a name for killing blows, assists, deaths and when they were last heard; click it to visit their graveyard.
+`/hs lb`, Ctrl + left-click on the counter, or "Open leaderboard" in the options ranks the HordeSense users you know: your guild, your friends list, and people you grouped with in the last 7 days. Tabs sort by **Kills** (kills including assists, as in the graveyard), **K/D** (players with fewer than 10 fights go last), **This week** (since Monday 00:00 UTC) and **Graveyard** level. Hover a name for killing blows, assists, deaths and when they were last heard; click it to visit their graveyard.
 
 Addons have no server, so each HordeSense user sends its own totals in one short addon message: to the guild and group when it logs in and when its totals change (once a minute at most), and as a whisper to online friends when it logs in, when a friend comes online and when you open the board. Totals are saved, so offline players stay on the board for 30 days. Only players running HordeSense 2.3.0 or later show up. Turn off "Share my kills and deaths" in the options to stop sending yours.
 

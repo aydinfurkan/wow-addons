@@ -127,10 +127,11 @@ bar:SetScript("OnDragStop", function(self)
     if db then SaveBarPosition() end
     if ns.PlacePartyFrame then ns.PlacePartyFrame() end
 end)
--- right-click: settings; shift + left-click: the graveyard
+-- right-click: settings; shift + left-click: the graveyard; ctrl + left-click: the leaderboard
 bar:SetScript("OnClick", function(_, button)
     if button == "LeftButton" then
-        if IsShiftKeyDown() and HS.OpenGraveyard then HS.OpenGraveyard() end
+        if IsShiftKeyDown() and HS.OpenGraveyard then HS.OpenGraveyard()
+        elseif IsControlKeyDown and IsControlKeyDown() and HS.OpenLeaderboard then HS.OpenLeaderboard() end
         return
     end
     ns.OpenSettings()
@@ -182,6 +183,7 @@ bar:SetScript("OnEnter", function(self)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(db.locked and "Right-click: settings" or "Drag to move. Right-click: settings", 0.5, 0.8, 1)
     GameTooltip:AddLine("Shift + left-click: graveyard", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Ctrl + left-click: leaderboard", 0.5, 0.8, 1)
     GameTooltip:Show()
 end)
 bar:SetScript("OnLeave", function() GameTooltip:Hide() end)

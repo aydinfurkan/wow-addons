@@ -665,14 +665,16 @@ test("polished box: the box shows icons of what comes after this click", functio
     button.GetWidth = nil
 end)
 
-test("polished box: all set is green with no box", function()
+test("all set: only the counts, in a green outline, no text", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
     eq(button.who._text, "", "no spell text")
     eq(button.icon._shown, false, "no icon")
-    eq(button.allset._shown, true, "All set on the box")
-    eq(button.counts._shown, true, "counts in the strip under it")
+    eq(button.allset._shown, false, "no All set text")
+    eq(button.counts._shown, true, "counts in the box")
+    eq(button.outline.shown, true, "green outline")
+    eq(button.halo._shown, false, "no glow or fill behind it")
     eq(button.queue._shown, false, "no box")
 end)
 
@@ -680,20 +682,38 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.look, "set", "All set glows green")
-    eq(button.counts._shown, true, "supplies strip under it")
-    eq(button.panel.corners.BOTTOMLEFT.round, false, "square bottom where the strip joins")
+    eq(button.look, "set", "All set: green outline")
+    eq(button.panel.corners.BOTTOMLEFT.round, true, "counts sit inside the box: round all round")
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     act()
     eq(button.look, "normal", "something to do: soft shadow")
+    eq(button.outline.shown, false, "no outline")
+    eq(button.halo._shown, true, "shadow back")
     eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
     eq(button.look, "combat", "In combat glows red")
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button.look, "normal", "back after combat")
+end)
+
+test("solo: smaller box, as wide as your health bar", function()
+    reset()
+    UNITS.player.auras = { ARMOR }
+    PlayerFrameHealthBar = CreateFrame("StatusBar")
+    PlayerFrameHealthBar.GetWidth = function() return 120 end
+    local w
+    button.SetWidth = function(_, v) w = v end
+    act()
+    eq(button.h, 28, "shorter solo")
+    eq(w, 120, "health bar width")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    act()
+    eq(button.h, 36, "full height in a group")
+    PlayerFrameHealthBar = nil
+    button.SetWidth = nil
 end)
 
 test("polished box: buff line 2 names the spell, not the count", function()

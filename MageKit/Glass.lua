@@ -12,6 +12,7 @@ local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 Glass.RADIUS = 7   -- corner rounding, in game units (matches the texture script)
 Glass.GLOW = 10    -- how far the shadow / glow reaches outside the box
+Glass.OUTLINE = 1.5 -- thickness of the rounded outline (All set)
 
 local R = Glass.RADIUS
 
@@ -149,6 +150,41 @@ function Glass.Halo(parent)
     return h
 end
 
+-- A thin rounded outline around `frame` (no fill): 4 ring corners + 4 lines.
+function Glass.Outline(frame)
+    local o = { pieces = {} }
+    local T = Glass.OUTLINE
+    local function tex(file)
+        local t = frame:CreateTexture(nil, "BORDER")
+        t:SetTexture(file)
+        o.pieces[#o.pieces + 1] = t
+        return t
+    end
+    for point, c in pairs(FLIP) do
+        local t = tex(MEDIA .. "Ring")
+        t:SetSize(R, R)
+        t:SetPoint(point)
+        t:SetTexCoord(c[1], c[2], c[3], c[4])
+    end
+    local top = tex(WHITE)
+    top:SetPoint("TOPLEFT", R, 0) top:SetPoint("TOPRIGHT", -R, 0) top:SetHeight(T)
+    local bottom = tex(WHITE)
+    bottom:SetPoint("BOTTOMLEFT", R, 0) bottom:SetPoint("BOTTOMRIGHT", -R, 0) bottom:SetHeight(T)
+    local left = tex(WHITE)
+    left:SetPoint("TOPLEFT", 0, -R) left:SetPoint("BOTTOMLEFT", 0, R) left:SetWidth(T)
+    local right = tex(WHITE)
+    right:SetPoint("TOPRIGHT", 0, -R) right:SetPoint("BOTTOMRIGHT", 0, R) right:SetWidth(T)
+    function o:SetColor(r, g, b, a)
+        for _, t in ipairs(self.pieces) do t:SetVertexColor(r, g, b, a) end
+    end
+    function o:SetShown(v)
+        self.shown = v and true or false
+        for _, t in ipairs(self.pieces) do t:SetShown(v) end
+    end
+    o:SetShown(false)
+    return o
+end
+
 -- Rounds a square icon texture (needs a client with mask textures).
 function Glass.RoundIcon(frame, icon)
     if not (frame.CreateMaskTexture and icon.AddMaskTexture) then return end
@@ -167,9 +203,9 @@ Glass.colors = {
     set    = { C(40, 72, 52, .74), C(18, 34, 24, .76) },
     combat = { C(72, 40, 44, .74), C(32, 18, 22, .76) },
     under  = C(20, 18, 28, .74),          -- the waiting row under the box
-    underSet = C(18, 34, 24, .76),        -- the supplies strip under All set
+    clear  = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },   -- All set: no fill, only the outline
+    outlineSet = { .45, .88, .55, .9 },
     shadow = { 0, 0, 0, .45 },
-    glowSet = { .36, .82, .47, .40 },
     glowCombat = { .86, .35, .31, .40 },
 }
 -- Softer text colors.

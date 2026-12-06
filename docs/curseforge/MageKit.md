@@ -6,7 +6,7 @@
 
 - **Quick Buff**: one click or keybind casts your next missing buff on the right person.
 - **Arcane Brilliance** for parties and raids, group by group.
-- **Conjuring**: makes mana gems, water and food when you run low, then shows **All set**.
+- **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a green outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
@@ -37,8 +37,8 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 
 Once everyone has their buffs, the same button conjures what you are low on: mana gem, then water, then food.
 
-- When there is nothing left to do the panel glows green and says **All set**, with your gem, water and food counts under it.
-- Click Gem, Water or Food on that strip to conjure more of it.
+- When there is nothing left to do it shows only your gem, water and food counts inside a thin green outline.
+- Click Gem, Water or Food in that box to conjure more of it.
 - Hover it to see every supply and reagent you carry against the amount you want to keep.
 - Walk into a capital low on Arcane Powder, Rune of Teleportation or Rune of Portals and MageKit reminds you to buy them, once per visit.
 

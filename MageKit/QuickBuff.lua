@@ -603,7 +603,7 @@ function QB.ShowTooltip(self)
     GameTooltip:AddLine("Right-click: options", 0.6, 0.6, 0.6)
     if InCombatLockdown() then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("In combat: casts what was ready at the pull, updates after combat.", 1, 0.5, 0.3)
+        GameTooltip:AddLine("In combat: back after the fight.", 1, 0.5, 0.3)
     end
     GameTooltip:AddLine("Shift+drag: move.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
@@ -852,9 +852,31 @@ function QB:ShowCounts(items)
     counts.items = items
 end
 
+-- Combat: when something was still to do, the box just says "In combat" and the
+-- click does nothing until the fight ends (the game won't let it follow changes).
+-- All set stays as it is. Called from PLAYER_REGEN_DISABLED, the last moment the
+-- button can still be changed.
 function QB:SetCombat(inCombat)
     if not button then return end
-    button.combat:SetShown(inCombat)
+    button.combat:SetShown(inCombat and lastAction and true or false)
+    if not inCombat then
+        button.allset:SetText("All set")
+        button.allset:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+        return   -- Refresh after combat sets everything up again
+    end
+    if not lastAction then return end
+    if not InCombatLockdown() then
+        SetCast(nil)
+        button.queue:Hide()
+    end
+    button.icon:Hide()
+    button.iconBorder:Hide()
+    button.who:Hide()
+    button.more:Hide()
+    button.allset:SetText("In combat")
+    button.allset:SetTextColor(1, 0.45, 0.4)
+    button.allset:Show()
+    if button.SetBackdropBorderColor then button:SetBackdropBorderColor(0.6, 0.15, 0.12, 1) end
 end
 
 -- Icon and text positions follow the button height.

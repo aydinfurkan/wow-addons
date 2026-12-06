@@ -218,23 +218,27 @@ test("warriors skipped when melee is off", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("combat: the button keeps casting what it had at the pull", function()
+test("combat: something to do: the box says In combat and the click does nothing", function()
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     eq(act().spell, "Arcane Intellect", "before combat")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
-    eq(button._attr.type, "spell", "still casts in combat")
-    eq(button._attr.spell, "Arcane Intellect", "same spell in combat")
+    eq(button._attr.type, nil, "no cast in combat")
+    eq(button.allset._text, "In combat", "says so")
+    eq(button.allset._shown, true, "shown")
+    eq(button.who._shown, false, "no spell text")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
-    eq(button._attr.spell, "Arcane Intellect", "unchanged")
+    eq(button._attr.type, nil, "still nothing")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
-    eq(button._attr.spell, "Arcane Intellect", "after combat")
+    eq(button._attr.spell, "Arcane Intellect", "back after combat")
+    eq(button.allset._shown, false, "In combat gone")
 end)
+
 
 test("button: only Shift+drag moves it, and that unpins it", function()
     reset()
@@ -695,14 +699,26 @@ test("supplies: out-of-range buff lets you conjure meanwhile", function()
     eq(attr.spell, "Conjure Water", "spell")
 end)
 
-test("supplies: in combat the button stays put", function()
+test("supplies: in combat no conjure click either", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     ITEMS[8079] = 0
     act()
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
     COMBAT = true
-    eq(button._attr.spell, "Conjure Water", "still conjures in combat")
+    eq(button._attr.type, nil, "no click in combat")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+end)
+
+test("combat: all set stays all set", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    COMBAT = true
+    eq(button.allset._text, "All set", "unchanged")
+    eq(button.counts._shown, true, "strip stays")
     COMBAT = false
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
 end)

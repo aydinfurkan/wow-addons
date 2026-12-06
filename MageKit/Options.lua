@@ -153,7 +153,7 @@ local function Build()
 
     -- Left column: the button
     Header(p, "Button", L, -70)
-    Check(p, "Show Quick Buff", "In combat it casts what it had ready at the pull.", L, -96,
+    Check(p, "Show Quick Buff", "Paused in combat.", L, -96,
         function() return db().shown end, function(v) db().shown = v end)
     local pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", L, -122,
         function() return db().anchor == "party" end,

@@ -21,7 +21,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Supplies page or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - On the **Order** page, drag a step (or use its up / down arrows) to choose what Quick Buff does first (buffs, mana gem, water, food, XP bonuses). By default: buffs, then supplies, then XP bonuses. "Reset order" puts it back.
-- In combat it keeps working, casting what it had ready when the fight started (the game doesn't let addons change it mid-fight, so it gets a faint red tint and catches up when combat ends).
+- In combat, if something was still to do, the box says **In combat** and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
 ## XP bonus
 

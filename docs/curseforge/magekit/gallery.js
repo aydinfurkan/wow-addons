@@ -308,7 +308,7 @@ slides['06-portal-ring'] = page(`<div class="scene night">
 
 const cbs = (on) => on.map(o => `<span class="c">${o === null ? '' : `<span class="cb ${o ? 'on' : ''}"></span>`}</span>`).join('');
 const qrow = (name, icon, on, set = '') => `<div class="qr"><span class="nm">${ic(icon)}${name}</span>${on ? cbs(on) : '<span class="every">everywhere</span>'}<span class="set">${set}</span></div>`;
-const step = (n, rows, cls = '') => `<div class="step ${cls}"><span class="no">${n}.</span><div class="rows">${rows}</div><span class="arr">▲<br>▼</span></div>`;
+const step = (n, rows, cls = '') => `<div class="step ${cls}"><span class="grip"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="no">${n}.</span><div class="rows">${rows}</div><span class="arr">▲<br>▼</span></div>`;
 const stepper = (t) => `<span class="stp">◀ <span class="y">${t}</span> ▶</span>`;
 slides['07-options'] = page(`<div class="scene ui">
 <style>
@@ -317,10 +317,14 @@ slides['07-options'] = page(`<div class="scene ui">
 .qbt .head .now { width: 320px; padding-left: 44px; color: #ddd; font-size: 14px; }
 .qbt .head .c { width: 78px; text-align: center; }
 .step { position: relative; display: flex; align-items: center; background: #1b1b21; border: 1px solid #3a3a44; border-radius: 3px; padding: 3px 6px; margin-bottom: 5px; }
-.step .no { width: 34px; align-self: flex-start; margin-top: 6px; color: #ffd100; font-size: 18px; text-align: right; padding-right: 8px; }
+.step .grip { width: 14px; display: grid; grid-template-columns: 4px 4px; gap: 4px 4px; align-self: center; margin-left: 2px; }
+.step .grip i { width: 4px; height: 4px; background: #999; border-radius: 1px; }
+.step.drag .grip i { background: #fff; }
+.step.drag { outline: 3px solid rgba(155,123,255,.45); outline-offset: 2px; }
+.step .no { width: 30px; align-self: flex-start; margin-top: 6px; color: #ffd100; font-size: 18px; text-align: right; padding-right: 8px; }
 .step .rows { flex: 1; }
 .step .arr { width: 40px; text-align: center; color: #c8c8c8; font-size: 13px; line-height: 1.3; }
-.step.drag { background: #2d2640; border-color: #9b7bff; transform: translateX(16px) rotate(-.6deg); box-shadow: 0 8px 22px rgba(0,0,0,.7); z-index: 2; }
+.step.drag { background: #4a3378; border-color: #d9c8ff; transform: translateX(16px) rotate(-.6deg); box-shadow: 0 8px 22px rgba(0,0,0,.7); z-index: 2; }
 .step.gap { height: 12px; background: transparent; border: 1px dashed #9b7bff; }
 .qr { display: flex; align-items: center; height: 31px; font-size: 16px; }
 .qr .nm { width: 280px; display: flex; align-items: center; gap: 8px; color: #fff; white-space: nowrap; }
@@ -331,7 +335,7 @@ slides['07-options'] = page(`<div class="scene ui">
 .stp { color: #c8c8c8; }
 </style>
 <div class="win qbt" style="left:40px;top:40px">
-<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step to move it. Tick where it runs.</div>
+<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step by its dots to move it. Tick where it runs.</div>
 <div class="head"><span class="now">Now: <span class="y">Group</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>
 ${step(1, qrow('Arcane Intellect', 'ai', [1, 1, 1, 0]) + qrow('Arcane Brilliance', 'ab', [0, 1, 1, 1], stepper('at 3 missing')))}
 ${step(2, qrow('Mage Armor', 'ma', [0, 1, 1, 1]) + qrow('Ice Armor', 'ice', [1, 0, 0, 0]) + qrow('Frost Armor', 'ice', [0, 0, 0, 0]))}
@@ -344,7 +348,7 @@ ${step(8, qrow('Cozy Sleeping Bag', 'bag', [1, 1, 0, 0]))}
 </div>
 </div>`, 'Options', 'Every step in one table', [
   'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
-  '<b>Drag a step</b> or use its arrows to choose what comes first.',
+  '<b>Drag a step</b> by its dots, or use its arrows, to choose what comes first.',
   'Tick <b>Solo, Group, Dungeon or Raid</b> per buff, gem and XP bonus. Ice Armor solo, Mage Armor in dungeons? Done.',
   'Thresholds sit in the same row: <b>Brilliance at 3 missing</b>, keep 20 water.',
 ]);

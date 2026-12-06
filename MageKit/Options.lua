@@ -335,7 +335,7 @@ local ROW_BACKDROP = {
 -- Table geometry (x inside a step box).
 local W = 600                 -- box width
 local ROW_H, PAD, GAP = 26, 3, 4
-local NUM_X, NAME_X = 4, 40
+local NUM_X, NAME_X = 14, 42
 local COL_X, COL_W = 214, 52  -- Solo / Group / Dungeon / Raid checkboxes
 local SET_X = 424             -- the setting (threshold)
 
@@ -418,7 +418,7 @@ local function BuildQuickBuff()
     title:SetText("MageKit Quick Buff")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Top goes first. Drag a step to move it. Tick where it runs.")
+    sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
 
     -- Column headers stay put; the table scrolls under them.
     local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -444,17 +444,28 @@ local function BuildQuickBuff()
 
     local function Paint(box)
         if not box.SetBackdropColor then return end
+        if not box.step then return end
         local held = dragging == box.step.id
         local hover = box:IsMouseOver() and not dragging
         if held then
-            box:SetBackdropColor(0.66, 0.49, 1, 0.30)
-            box:SetBackdropBorderColor(0.66, 0.49, 1, 1)
+            -- The step you are dragging lights up, and the rest dim a little.
+            box:SetBackdropColor(0.55, 0.36, 1, 0.55)
+            box:SetBackdropBorderColor(0.85, 0.72, 1, 1)
         elseif hover then
             box:SetBackdropColor(1, 1, 1, 0.07)
             box:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+        elseif dragging then
+            box:SetBackdropColor(0, 0, 0, 0.55)
+            box:SetBackdropBorderColor(0.2, 0.2, 0.2, 1)
         else
             box:SetBackdropColor(0, 0, 0, 0.35)
             box:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+        end
+        if box.glow then box.glow:SetShown(held) end
+        for _, d in ipairs(box.grip or {}) do
+            if held then d:SetVertexColor(1, 1, 1, 1)
+            elseif hover then d:SetVertexColor(1, 0.82, 0, 1)
+            else d:SetVertexColor(0.6, 0.6, 0.6, 0.9) end
         end
     end
 
@@ -496,9 +507,30 @@ local function BuildQuickBuff()
         if box.SetBackdrop then box:SetBackdrop(ROW_BACKDROP) end
         box:EnableMouse(true)
 
+        -- Glow around the step while it is dragged.
+        box.glow = box:CreateTexture(nil, "BACKGROUND")
+        box.glow:SetTexture("Interface\\Buttons\\WHITE8X8")
+        box.glow:SetVertexColor(0.66, 0.49, 1, 0.35)
+        box.glow:SetPoint("TOPLEFT", -3, 3)
+        box.glow:SetPoint("BOTTOMRIGHT", 3, -3)
+        box.glow:Hide()
+
+        -- Drag handle: two columns of dots down the left edge.
+        box.grip = {}
+        for gx = 0, 1 do
+            for gy = -1, 1 do
+                local d = box:CreateTexture(nil, "OVERLAY")
+                d:SetTexture("Interface\\Buttons\\WHITE8X8")
+                d:SetVertexColor(0.6, 0.6, 0.6, 0.9)
+                d:SetSize(3, 3)
+                d:SetPoint("CENTER", box, "LEFT", 8 + gx * 5, gy * 6)
+                box.grip[#box.grip + 1] = d
+            end
+        end
+
         box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
         box.num:SetPoint("TOPLEFT", NUM_X, -PAD - 5)
-        box.num:SetWidth(28)
+        box.num:SetWidth(22)
         box.num:SetJustifyH("RIGHT")
 
         local icons, labels = {}, {}

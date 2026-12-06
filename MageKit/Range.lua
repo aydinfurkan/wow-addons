@@ -17,6 +17,8 @@ Range.DEFAULTS = {
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -60 },    -- half ring under your feet
+    novaCount = false,    -- Nova count: how many enemies are within 8 yd (from their nameplates)
+    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -152 },
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
     -- refilled row by row); Range.Bands() makes it.
@@ -347,6 +349,56 @@ function views.ring.Paint(f, b, d)
     f.label:SetTextColor(c[1], c[2], c[3])
 end
 
+-- Nova count ------------------------------------------------------------------------
+-- How many enemies are within 8 yd (Frost Nova, Arcane Explosion), read from
+-- their nameplates: the game only gives addons enemies it shows a nameplate for.
+local FROST_NOVA = 122
+Range.NAMEPLATES = 40
+
+function Range.CountClose()
+    if not CheckInteractDistance then return 0 end
+    local n = 0
+    for i = 1, Range.NAMEPLATES do
+        local u = "nameplate" .. i
+        if UnitExists(u) and UnitCanAttack("player", u) and not UnitIsDeadOrGhost(u) then
+            local near = CheckInteractDistance(u, Range.INTERACT[Range.CLOSE])
+            if Util.Readable(near) and near then n = n + 1 end
+        end
+    end
+    return n
+end
+
+function Range.CreateCount()
+    local f = CreateFrame("Frame", "MageKitNovaCount", UIParent)
+    f:SetSize(100, H)
+    f:SetFrameStrata("MEDIUM")
+    f.panel = Glass.Panel(f)
+    f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
+    f.halo = Glass.Halo(f)
+    f.halo:SetAllPoints(f)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(H - 8, H - 8)
+    f.icon:SetPoint("LEFT", 6, 0)
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    Glass.RoundIcon(f, f.icon)
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.label:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+    Movable(f, "novaPoint")
+    return f
+end
+
+function Range.PaintCount(f, n, d)
+    local c = Range.Bands()[1].color
+    local _, icon = Util.SpellNameIcon(FROST_NOVA)
+    f.icon:SetTexture(icon or "Interface\\Icons\\Spell_Frost_FrostNova")
+    f.label:SetText(n .. " in Nova")
+    f.label:SetTextColor(c[1], c[2], c[3])
+    f:SetWidth(math.floor(6 + (H - 8) + 6 + (f.label:GetStringWidth() or 50) + PAD + 0.5))
+    f.halo:SetColor(c[1], c[2], c[3], .45)
+    f.halo:SetShown(d.glow ~= false)
+    f.count = n
+end
+
 -- ---------------------------------------------------------------------------
 
 function Range:Create()
@@ -354,6 +406,7 @@ function Range:Create()
     self.frames = {}
     for _, st in ipairs(Range.STYLES) do self.frames[st.value] = views[st.value].Create() end
     self.frame = self.frames.text
+    self.counter = Range.CreateCount()
     local driver = CreateFrame("Frame")
     local wait = 0
     driver:SetScript("OnUpdate", function(_, elapsed)
@@ -383,6 +436,14 @@ function Range:Apply()
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
         f:EnableMouse((self.preview or self.unlocked) and true or false)
     end
+    local cf = self.counter
+    if cf then
+        local p = d.novaPoint or Range.DEFAULTS.novaPoint
+        cf:SetScale(d.scale or 1)
+        cf:ClearAllPoints()
+        cf:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+        cf:EnableMouse((self.preview or self.unlocked) and true or false)
+    end
     Range.edges = nil
     self:Update()
 end
@@ -394,6 +455,7 @@ function Range:SetPreview(on)
     self.preview = on and true or false
     if self.frames then
         for _, f in pairs(self.frames) do f:EnableMouse(self.preview or self.unlocked) end
+        self.counter:EnableMouse(self.preview or self.unlocked)
     end
     self:Update()
 end
@@ -406,6 +468,8 @@ function Range:SetUnlocked(on)
             f:EnableMouse(self.preview or self.unlocked)
             f.moveHint:SetShown(self.unlocked)
         end
+        self.counter:EnableMouse(self.preview or self.unlocked)
+        self.counter.moveHint:SetShown(self.unlocked and db() and db().novaCount and true or false)
     end
     if not self.unlocked then Util.Print("Range position saved.") end
     self:Update()
@@ -436,6 +500,22 @@ function Range:Update()
             f:Show()
         else
             f:Hide()
+        end
+    end
+    -- Nova count: its own switch; shows only when something is within 8 yd
+    -- (a sample of 2 while the options page is open or you move it).
+    local cf = self.counter
+    if cf then
+        local n = 0
+        if d.novaCount then
+            n = Range.CountClose()
+            if n == 0 and (self.preview or self.unlocked) then n = 2 end
+        end
+        if n > 0 then
+            Range.PaintCount(cf, n, d)
+            cf:Show()
+        else
+            cf:Hide()
         end
     end
 end

@@ -1305,6 +1305,28 @@ test("range: split any row in two, with a color of its own", function()
     eq(Range.SplitBand(3), 3) eq(Range.Bands()[3].to, 28)
     Range.ResetBands()
 end)
+test("range: Nova count shows how many enemies are within 8 yd", function()
+    enemyAt(15)
+    ns.db.range.novaCount = true
+    local dist = { nameplate1 = 5, nameplate2 = 7, nameplate3 = 20, nameplate4 = 3 }
+    UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
+    UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
+    UNITS.nameplate3 = { name = "C", class = "WARRIOR", level = 20 }
+    UNITS.nameplate4 = { name = "D", class = "WARRIOR", level = 20, dead = true }
+    local ue = UnitExists
+    UnitExists = function(u) return UNITS[u] ~= nil end
+    CheckInteractDistance = function(u, i) local y = dist[u] or DIST if y == nil then return false end return y <= (i == 2 and 8 or 28) end
+    Range:Update()
+    eq(Range.counter._shown, true) eq(Range.counter.count, 2, "two alive within 8 yd")
+    eq(Range.counter.label._text, "2 in Nova")
+    dist.nameplate1, dist.nameplate2 = 12, 12 Range:Update()
+    eq(Range.counter._shown, false, "none close: hidden")
+    Range:SetPreview(true) eq(Range.counter._shown, true, "sample on the options page") Range:SetPreview(false)
+    ns.db.range.novaCount = false dist.nameplate1 = 5 Range:Update()
+    eq(Range.counter._shown, false, "off")
+    UnitExists = ue
+    for k in pairs(dist) do UNITS[k] = nil end
+end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 
 test("options button on a non-mage: a message, no error", function()

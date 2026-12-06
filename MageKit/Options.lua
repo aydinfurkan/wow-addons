@@ -779,7 +779,7 @@ local function BuildRange()
     move:SetSize(130, 22)
     move:SetPoint("TOPLEFT", L + 4, -392)
     move:SetText("Move on screen")
-    Tip(move, "Move on screen", "Closes the options. Drag the label where you like, then right-click it to lock.")
+    Tip(move, "Move on screen", "Closes the options. Drag the label (and the Nova count) where you like, then right-click to lock.")
     move:SetScript("OnClick", function()
         -- Close the options so the label (or ring) is free to drag.
         if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
@@ -799,6 +799,13 @@ local function BuildRange()
         Changed()
     end)
     Small("You can also drag the sample right now.", L + 4, -420, 280)
+
+    -- Left, 4: Nova count, how many enemies are within 8 yd.
+    Header(p, "Close range", L, -446)
+    local count = Check(p, "Nova count", "A small label: how many enemies are within 8 yd, for Frost Nova or Arcane Explosion. Only shows when at least one is. Reads enemy nameplates, so turn those on (V key).", L, -470,
+        function() return rdb().novaCount end, function(v) rdb().novaCount = v end)
+    Small("Needs enemy nameplates on (V).", L + 30, -494, 260)
+    p.novaCount = count
 
     -- Everything but the main switch greys out while it is off.
     OnRefresh(function()

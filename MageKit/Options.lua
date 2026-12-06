@@ -809,9 +809,6 @@ local function BuildRange()
         presets[i] = b
     end
     p.presets = presets
-    local resetBands = IconButton(prof, 32, ICON .. "Spell_Nature_Reincarnation", "Reset colors",
-        "Back to blue up to 8 yd, green to 30, red to 35, grey beyond.", function() Range.ResetBands() Changed() end)
-    resetBands:SetPoint("RIGHT", -10, 0)
 
     -- A. Show: plain checkboxes ------------------------------------------------------
     local show = Card(10, -104, 220, 108, nil, "Show")

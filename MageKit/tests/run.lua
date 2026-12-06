@@ -665,7 +665,7 @@ test("polished box: the box shows icons of what comes after this click", functio
     button.GetWidth = nil
 end)
 
-test("all set: only the counts, in a green outline, no text", function()
+test("all set: only the counts, no text, no outline", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
@@ -673,7 +673,6 @@ test("all set: only the counts, in a green outline, no text", function()
     eq(button.icon._shown, false, "no icon")
     eq(button.allset._shown, false, "no All set text")
     eq(button.counts._shown, true, "counts in the box")
-    eq(button.outline.shown, true, "green outline")
     eq(button.halo._shown, false, "no glow or fill behind it")
     for _, slot in ipairs(button.counts.slots) do
         if slot._shown and slot.key == "gem" then eq(slot._attr.type, nil, "gem count is not clickable") end
@@ -686,14 +685,13 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.look, "set", "All set: green outline")
+    eq(button.look, "set", "All set: just the counts")
     eq(button.panel.corners.BOTTOMLEFT.round, true, "counts sit inside the box: round all round")
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
     act()
     eq(button.look, "normal", "something to do: soft shadow")
-    eq(button.outline.shown, false, "no outline")
     eq(button.halo._shown, true, "shadow back")
     eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")

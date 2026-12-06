@@ -585,7 +585,7 @@ function QB:Refresh()
         button.who:SetText(who)
         button.more:SetText(a.group and "Whole party" or a.spell)
     else
-        -- All set: only your supplies, inside a green outline.
+        -- All set: only your supplies, nothing around them.
         button.who:SetText("")
         button.more:SetText("")
         QB:ShowCounts(ns.Supplies and ns.Supplies.InfoItems() or {})
@@ -683,7 +683,6 @@ function QB:Create()
     button.sheen:SetHeight(1)
     button.sheen:SetVertexColor(1, 1, 1, 0.14)
     button.halo = Glass.Halo(button)
-    button.outline = Glass.Outline(button)
     button.hover = Glass.Panel(button, "HIGHLIGHT")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -910,8 +909,8 @@ function QB:SetCombat(inCombat)
 end
 
 -- Glass look: "normal" (something to do), "set" (All set) or "combat".
--- Normal sits on a soft shadow, In combat glows red. All set has no fill at
--- all, only a thin green outline around the counts.
+-- Normal sits on a soft shadow, In combat glows red. All set shows only the
+-- counts: no fill, no outline, no glow.
 function QB:SetLook(look)
     look = look or "normal"
     local col = Glass.colors
@@ -925,9 +924,6 @@ function QB:SetLook(look)
     button.halo:SetColor(g[1], g[2], g[3], g[4])
     button.halo:SetShown(not set)
     button.sheen:SetShown(not set)
-    local o = col.outlineSet
-    button.outline:SetColor(o[1], o[2], o[3], o[4])
-    button.outline:SetShown(set)
     button.look = look
     QB:FitHalo()
 end

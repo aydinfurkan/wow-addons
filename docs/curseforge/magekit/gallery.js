@@ -75,7 +75,7 @@ li b { color: #fff; }
   box-shadow: 0 6px 18px rgba(0,0,0,.55); font-size: 14px; color: #aaa3b8; }
 .queue .ic { width: 24px; height: 24px; border: none; border-radius: 5px; }
 .queue .ic .n { font-size: 11px; }
-.strip { width: 300px; height: 54px; display: flex; background: transparent; border: 2px solid rgba(115,224,140,.9); border-radius: 12px; }
+.strip { width: 300px; height: 54px; display: flex; background: transparent; border: 2px solid transparent; border-radius: 12px; }
 .strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: bold; color: #eee; }
 .strip .s + .s { border-left: 1px solid rgba(255,255,255,.07); }
 .strip .r { color: #f0a094; }
@@ -209,7 +209,7 @@ slides['01-overview'] = page(`<div class="scene">
 <div class="label" style="left:600px;top:110px">Portal ring</div>
 </div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
   '<b>Quick Buff</b>: one click (or keybind) casts your next missing buff on the right person.',
-  '<b>Conjures</b> mana gems, water and food when you run low, then shows just your counts in a <span class="g">green outline</span>.',
+  '<b>Conjures</b> mana gems, water and food when you run low, then shows just your counts, nothing else.',
   '<b>XP bonus</b> reminders while leveling: Well Fed, sleeping bag, camp tent.',
   '<b>Portal ring</b> with every teleport and portal, plus smart <b>MK Health / MK Mana</b> macros.',
 ]);
@@ -272,7 +272,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
 <div class="sp"></div><div class="gr">Right-click: options</div></div>
 </div>`, 'Conjure and supplies', 'Never run dry again', [
   'Once everyone is buffed, it <b>conjures what you are low on</b>: mana gem, then water, then food.',
-  'When all is done you see just your <b>gem, water and food counts</b> in a <span class="g">green outline</span>. Click water or food to make more.',
+  'When all is done you see just your <b>gem, water and food counts</b>, nothing else. Click water or food to make more.',
   'Hover for every <b>reagent</b> you carry against the amount you want to keep.',
   'In combat it says so and waits, then picks up right after the fight.',
 ]);

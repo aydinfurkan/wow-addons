@@ -152,6 +152,22 @@ function QB.MoveStep(id, delta)
     return false
 end
 
+-- Moves a step to a place in the list (1 = first), for dragging on the Order page.
+function QB.MoveStepTo(id, index)
+    local list = QB.Order()
+    local from
+    for i, st in ipairs(list) do if st.id == id then from = i end end
+    if not from then return false end
+    index = math.max(1, math.min(#list, index))
+    if index == from then return false end
+    local st = table.remove(list, from)
+    table.insert(list, index, st)
+    local ids = {}
+    for _, s2 in ipairs(list) do ids[#ids + 1] = s2.id end
+    ns.db.order = ids
+    return true
+end
+
 function QB.ResetOrder() ns.db.order = nil end
 
 -- Rank of each step id in the current order.

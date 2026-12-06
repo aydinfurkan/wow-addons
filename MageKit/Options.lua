@@ -473,7 +473,7 @@ end
 
 local function Arrow(parent, dir, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(22, 22)
+    b:SetSize(30, 30)
     b:SetNormalTexture(ARROW:format(dir, "Up"))
     b:SetPushedTexture(ARROW:format(dir, "Down"))
     b:SetDisabledTexture(ARROW:format(dir, "Disabled"))
@@ -481,6 +481,12 @@ local function Arrow(parent, dir, onClick)
     b:SetScript("OnClick", onClick)
     return b
 end
+
+local ROW_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+}
 
 local function BuildOrder()
     local p = CreateFrame("Frame")
@@ -493,36 +499,91 @@ local function BuildOrder()
     title:SetText("MageKit Order")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Top goes first.")
+    sub:SetText("Drag to reorder. Top goes first.")
 
     local QB = ns.QuickBuff
-    local ROW_H = 28
+    local ROW_H, TOP = 38, -70
     local rows = {}
+    local dragging   -- step id being dragged
+
+    local function Paint(row)
+        local held = dragging and row.step and row.step.id == dragging
+        local hover = row:IsMouseOver() and not dragging
+        if held then
+            row:SetBackdropColor(0.66, 0.49, 1, 0.35)
+            row:SetBackdropBorderColor(0.66, 0.49, 1, 1)
+        elseif hover then
+            row:SetBackdropColor(1, 1, 1, 0.10)
+            row:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
+        else
+            row:SetBackdropColor(0, 0, 0, 0.35)
+            row:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+        end
+    end
+
+    -- Which place the cursor is over (1..#rows).
+    local function CursorIndex()
+        local _, y = GetCursorPosition()
+        y = y / (p:GetEffectiveScale() or 1)
+        local top = rows[1]:GetTop()
+        if not top then return nil end
+        return math.max(1, math.min(#rows, math.floor((top - y) / ROW_H) + 1))
+    end
+
+    local function StopDrag()
+        if not dragging then return end
+        dragging = nil
+        p:SetScript("OnUpdate", nil)
+        Changed()
+    end
+
     for i = 1, #QB.Steps() do
-        local row = CreateFrame("Frame", nil, p)
-        row:SetSize(320, ROW_H - 2)
-        row:SetPoint("TOPLEFT", 16, -70 - (i - 1) * ROW_H)
-        row.num = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        row.num:SetPoint("LEFT", 0, 0)
-        row.num:SetWidth(18)
+        local row = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
+        row:SetSize(380, ROW_H - 4)
+        row:SetPoint("TOPLEFT", 16, TOP - (i - 1) * ROW_H)
+        if row.SetBackdrop then row:SetBackdrop(ROW_BACKDROP) end
+        row:EnableMouse(true)
+        row.grip = row:CreateFontString(nil, "ARTWORK", "GameFontDisableLarge")
+        row.grip:SetPoint("LEFT", 8, 0)
+        row.grip:SetText("=")
+        row.num = row:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        row.num:SetPoint("LEFT", 22, 0)
+        row.num:SetWidth(22)
         row.num:SetJustifyH("RIGHT")
         row.num:SetText(i .. ".")
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(22, 22)
-        row.icon:SetPoint("LEFT", 24, 0)
+        row.icon:SetSize(28, 28)
+        row.icon:SetPoint("LEFT", 50, 0)
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        row.label:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
+        row.label:SetPoint("LEFT", row.icon, "RIGHT", 10, 0)
         row.down = Arrow(row, "Down", function()
             if row.step and QB.MoveStep(row.step.id, 1) then Changed() end
         end)
-        row.down:SetPoint("RIGHT", 0, 0)
+        row.down:SetPoint("RIGHT", -4, 0)
         row.up = Arrow(row, "Up", function()
             if row.step and QB.MoveStep(row.step.id, -1) then Changed() end
         end)
-        row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
+        row.up:SetPoint("RIGHT", row.down, "LEFT", 0, 0)
+
+        row:SetScript("OnEnter", function() Paint(row) end)
+        row:SetScript("OnLeave", function() Paint(row) end)
+        row:SetScript("OnMouseDown", function(_, btn)
+            if btn ~= "LeftButton" or not row.step then return end
+            dragging = row.step.id
+            RefreshAll()
+            -- The list reorders live while the cursor moves over other rows.
+            p:SetScript("OnUpdate", function()
+                if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then return StopDrag() end
+                local at = CursorIndex()
+                if at and QB.MoveStepTo(dragging, at) then RefreshAll() end
+            end)
+        end)
+        row:SetScript("OnMouseUp", StopDrag)
         rows[i] = row
     end
+    p:SetScript("OnHide", StopDrag)
+
     OnRefresh(function()
         local list = QB.Order()
         for i, row in ipairs(rows) do
@@ -532,16 +593,18 @@ local function BuildOrder()
             row.label:SetText(st and st.label or "")
             row.up:SetEnabled(i > 1)
             row.down:SetEnabled(i < #list)
+            Paint(row)
         end
     end)
 
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", 16, -70 - #rows * ROW_H - 8)
+    reset:SetSize(120, 24)
+    reset:SetPoint("TOPLEFT", 16, TOP - #rows * ROW_H - 6)
     reset:SetText("Reset order")
     reset:SetScript("OnClick", function() QB.ResetOrder(); Changed() end)
 
     p:SetScript("OnShow", RefreshAll)
+    p.rows = rows
     return p
 end
 

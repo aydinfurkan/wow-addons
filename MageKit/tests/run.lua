@@ -834,6 +834,31 @@ test("order: edge moves refused, an old saved order gets new steps in place", fu
     eq(ids(), "conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
 end)
 
+test("order: drag a row to a new place", function()
+    reset()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[5]
+    page._scripts.OnShow(page)
+    local rows = page.rows
+    eq(rows[1].step.id, "buff:intellect", "row 1")
+    GetCursorPosition = function() return 500, 400 end
+    rows[1].GetTop = function() return 600 end
+    page.GetEffectiveScale = function() return 1 end
+    IsMouseButtonDown = function() return true end
+    rows[1]._scripts.OnMouseDown(rows[1], "LeftButton")
+    page._scripts.OnUpdate(page)            -- cursor y 400: 200 px below the top = row 6
+    eq(QB.Order()[6].id, "buff:intellect", "moved while dragging")
+    eq(rows[6].step.id, "buff:intellect", "rows redrawn")
+    rows[1]._scripts.OnMouseUp(rows[1])
+    eq(page._scripts.OnUpdate, nil, "drag ended")
+    IsMouseButtonDown = nil
+    eq(QB.MoveStepTo("buff:intellect", 1), true, "back to the top")
+    eq(QB.Order()[1].id, "buff:intellect", "top")
+end)
+
 -- XP bonus: cooked food, sleeping bag, camp tent while leveling
 local PIE, BAG, TENT = 8950, 211527, 279978
 local function leveling()

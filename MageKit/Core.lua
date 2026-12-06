@@ -112,6 +112,13 @@ f:SetScript("OnEvent", function(self, event, arg1)
         QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         QB:SetCombat(false)
+        -- Settings changed in combat (size, pin, show) apply now.
+        QB:ApplyLayout()
+        if ns.afterCombat then
+            local fn = ns.afterCombat
+            ns.afterCombat = nil
+            fn()
+        end
         RequestRefresh()
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
@@ -133,13 +140,15 @@ ns.MACRO_LIST = {
 
 -- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
 function ns.PickupMacro(key)
-    if InCombatLockdown() then
-        Util.Print("Macros can be picked up after combat.")
-        return
-    end
     local name
     for _, m in ipairs(ns.MACRO_LIST) do if m.key == key then name = m.name end end
     local index = GetMacroIndexByName(name)
+    if (not index or index == 0) and InCombatLockdown() then
+        -- The game can't make macros in combat: make it as soon as combat ends.
+        ns.afterCombat = function() ns.CreateMacros() end
+        Util.Print(name .. " will be made when combat ends.")
+        return
+    end
     if not index or index == 0 then
         if key == "portals" then ns.Portals:CreateMacro() else ns.Consumables:CreateMacros(key) end
         index = GetMacroIndexByName(name)
@@ -155,7 +164,8 @@ end
 -- Creates the MK Portals, MK Health and MK Mana character macros, then opens the macro window.
 function ns.CreateMacros()
     if InCombatLockdown() then
-        Util.Print("Macros can be made after combat.")
+        ns.afterCombat = function() ns.CreateMacros() end
+        Util.Print("Macros will be made when combat ends.")
         return
     end
     local made, full = ns.Consumables:CreateMacros()
@@ -218,10 +228,6 @@ SlashCmdList.MAGEKIT = function(msg)
     arg = arg and arg:trim()
     if cmd == "portals" then
         ns.Portals:Toggle()
-        return
-    end
-    if InCombatLockdown() then
-        Util.Print("Settings can't change in combat.")
         return
     end
     if cmd == "macros" then

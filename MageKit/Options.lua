@@ -164,7 +164,6 @@ local function Build()
     reset:SetPoint("TOPLEFT", L, -156)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
-        if InCombatLockdown() then return end
         ns.ResetSettings()
         Changed()
     end)
@@ -287,7 +286,6 @@ local function ContextTable(p, rows, top, get, set)
             cb:SetSize(24, 24)
             cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
             cb:SetScript("OnClick", function(self)
-                if InCombatLockdown() then return end
                 set(row, c.ctx, self:GetChecked() and true or false)
                 Changed()
             end)
@@ -633,10 +631,6 @@ function Options:Open()
     if not panel then
         -- never built: MageKit stays off on characters that aren't mages
         Util.Print("MageKit only runs on mages.")
-        return
-    end
-    if InCombatLockdown() then
-        Util.Print("Options open after combat.")
         return
     end
     if category and Settings and Settings.OpenToCategory then

@@ -859,6 +859,23 @@ test("order: drag a row to a new place", function()
     eq(QB.Order()[1].id, "buff:intellect", "top")
 end)
 
+test("combat: settings still change, layout and new macros wait for combat to end", function()
+    reset()
+    COMBAT = true
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    SlashCmdList.MAGEKIT("expire 9")
+    eq(ns.db.expireMinutes, 9, "setting saved in combat")
+    local made = 0
+    local real = ns.CreateMacros
+    ns.CreateMacros = function() made = made + 1 end
+    ns.PickupMacro("portals")
+    eq(made, 0, "not made in combat")
+    COMBAT = false
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+    eq(made, 1, "made when combat ends")
+    ns.CreateMacros = real
+end)
+
 -- XP bonus: cooked food, sleeping bag, camp tent while leveling
 local PIE, BAG, TENT = 8950, 211527, 279978
 local function leveling()

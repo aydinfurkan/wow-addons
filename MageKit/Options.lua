@@ -743,9 +743,15 @@ local function BuildRange()
         function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
         function(v) rdb().scale = v / 100 end,
         function(v) return v .. "%" end)
+    Slider(p, "Left / right", L + 4, TOP - 110, -600, 600, 5,
+        function() return (Range.Offset()) end,
+        function(v) Range.SetOffset(v, nil) end)
+    Slider(p, "Up / down", L + 4, TOP - 158, -400, 400, 5,
+        function() return select(2, Range.Offset()) end,
+        function(v) Range.SetOffset(nil, v) end)
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, TOP - 114)
+    reset:SetPoint("TOPLEFT", L + 4, TOP - 210)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
         for _, key in ipairs({ "point", "arcPoint" }) do

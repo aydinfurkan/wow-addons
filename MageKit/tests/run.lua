@@ -1317,8 +1317,10 @@ test("range: Nova count shows how many enemies are within 8 yd", function()
     UnitExists = function(u) return UNITS[u] ~= nil end
     CheckInteractDistance = function(u, i) local y = dist[u] or DIST if y == nil then return false end return y <= (i == 2 and 8 or 28) end
     Range:Update()
-    eq(Range.counter._shown, true) eq(Range.counter.count, 2, "two alive within 8 yd")
-    eq(Range.counter.label._text, "2 in Nova")
+    eq(Range.counter._shown, true) eq(Range.counter.nova, 2, "two alive within 8 yd")
+    eq(Range.counter.parts[1].label._text, "2")
+    eq(Range.counter.cone, nil, "no 10 yd check: no Cone part")
+    eq(Range.counter.parts[2].icon._shown, false)
     dist.nameplate1, dist.nameplate2 = 12, 12 Range:Update()
     eq(Range.counter._shown, false, "none close: hidden")
     Range:SetPreview(true) eq(Range.counter._shown, true, "sample on the options page") Range:SetPreview(false)
@@ -1326,6 +1328,62 @@ test("range: Nova count shows how many enemies are within 8 yd", function()
     eq(Range.counter._shown, false, "off")
     UnitExists = ue
     for k in pairs(dist) do UNITS[k] = nil end
+end)
+test("range: item checks add 10, 40 and 45 yd; Cone of Cold count", function()
+    enemyAt(38)
+    local realItem = C_Item
+    local dist = { nameplate1 = 5, nameplate2 = 9 }
+    C_Item = {
+        IsItemDataCachedByID = function() return true end,
+        IsItemInRange = function(id, u)
+            for yards, list in pairs(Range.ITEMS) do
+                for _, x in ipairs(list) do
+                    if x == id then local y = dist[u] or DIST return y <= yards end
+                end
+            end
+        end,
+    }
+    Range.edges = nil
+    local ys = {}
+    for _, e in ipairs(Range.Edges()) do ys[#ys + 1] = e.yards end
+    eq(table.concat(ys, " "), "5 8 10 15 20 25 28 30 35 40 45")
+    local lo, hi = Range.Measure("target")
+    eq(lo, 35) eq(hi, 40, "38 yd: between 35 and 40")
+    ns.db.range.novaCount = true
+    UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
+    UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
+    local ue = UnitExists
+    UnitExists = function(u) return UNITS[u] ~= nil end
+    CheckInteractDistance = function(u, i) local y = dist[u] or DIST return y <= (i == 2 and 8 or 28) end
+    Range:Update()
+    eq(Range.counter.nova, 1, "one in Nova") eq(Range.counter.cone, 2, "two in Cone")
+    eq(Range.counter.parts[2].label._text, "2")
+    UnitExists = ue
+    UNITS.nameplate1, UNITS.nameplate2 = nil, nil
+    C_Item = realItem
+    Range.edges = nil
+end)
+test("range page: Arcane, Fire and Frost presets fill the table", function()
+    enemyAt(15)
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    eq(#page.presets, 3)
+    page.presets[3]._scripts.OnClick()
+    local b = Range.Bands()
+    eq(#b, 5) eq(b[1].to, 8) eq(b[2].to, 10) eq(b[3].to, 30)
+    eq(page.rows[2].to._text, "10")
+    page.presets[2]._scripts.OnClick()
+    eq(Range.Bands()[2].to, 20, "Fire: Fire Blast step")
+    page.presets[1]._scripts.OnClick()
+    eq(Range.Bands()[1].to, 10, "Arcane: Arcane Explosion")
+    Range.Bands()[1].color[1] = 0
+    eq(Range.PRESETS[1].bands[1].color[1] ~= 0, true, "presets are copied, not shared")
+    Range.ResetBands()
+    page._scripts.OnHide(page)
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 

@@ -45,7 +45,9 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
-- **Nova count** (off by default, Range page > Close range): a small label like `2 in Nova` with the Frost Nova icon, showing how many living enemies are within 8 yd, for Frost Nova or Arcane Explosion. Only shows when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
+- **Nova and Cone count** (off by default, Range page > Close range): a small label with the Frost Nova icon and how many living enemies are within 8 yd, and the Cone of Cold icon and how many are within 10 yd (all around you). Only shows when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
+- More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
+- **Presets** under the table: Arcane, Fire and Frost fill it in one click.
 - Range options page, left: **Show** (Show range, then Only in combat, Show yards, Soft glow, greyed out while Show range is off), **Look** (two picture cards, Size), **Position** (Move on screen closes the options, then drag it and right-click when done, also `/magekit range move`; Reset position). Right: Colors by distance. Every button has a tooltip.
 
 ## Portal ring

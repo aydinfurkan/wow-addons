@@ -802,7 +802,7 @@ local function BuildRange()
 
     -- Left, 4: Nova count, how many enemies are within 8 yd.
     Header(p, "Close range", L, -446)
-    local count = Check(p, "Nova count", "A small label: how many enemies are within 8 yd, for Frost Nova or Arcane Explosion. Only shows when at least one is. Reads enemy nameplates, so turn those on (V key).", L, -470,
+    local count = Check(p, "Nova and Cone count", "A small label: how many enemies are within Frost Nova range (8 yd) and Cone of Cold range (10 yd, all around you, not only in front). Only shows when at least one is. Reads enemy nameplates, so turn those on (V key).", L, -470,
         function() return rdb().novaCount end, function(v) rdb().novaCount = v end)
     Small("Needs enemy nameplates on (V).", L + 30, -494, 260)
     p.novaCount = count
@@ -944,11 +944,20 @@ local function BuildRange()
         rows[i] = row
     end
     p.rows = rows
-    local resetBands = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    resetBands:SetSize(120, 22)
-    resetBands:SetText("Reset colors")
-    Tip(resetBands, "Reset colors", "Back to blue up to 8 yd, green to 30, red to 35, grey beyond.")
-    resetBands:SetScript("OnClick", function() Range.ResetBands() Changed() end)
+    -- Presets: one click fills the table for your spec.
+    local presetLabel = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    presetLabel:SetText("Presets")
+    local presets = {}
+    for i, pr in ipairs(Range.PRESETS) do
+        local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        b:SetSize(70, 22)
+        b:SetText(pr.text)
+        b:SetPoint("LEFT", presetLabel, "LEFT", 50 + (i - 1) * 74, 0)
+        Tip(b, pr.text, pr.tip)
+        b:SetScript("OnClick", function() Range.ApplyPreset(pr.key) Changed() end)
+        presets[i] = b
+    end
+    p.presets = presets
     local hint = Small("+  split a row in two\n< >  move where it ends\nx  join it with the next\n\nRows can only end at 8, 28 or one of your spells' ranges.", R, 0, 260)
 
     OnRefresh(function()
@@ -972,10 +981,10 @@ local function BuildRange()
             end
             row:SetShown(b and true or false)
         end
-        resetBands:ClearAllPoints()
-        resetBands:SetPoint("TOPLEFT", R + 4, TOP - n * ROW - 10)
+        presetLabel:ClearAllPoints()
+        presetLabel:SetPoint("TOPLEFT", p, "TOPLEFT", R + 4, TOP - n * ROW - 16)
         hint:ClearAllPoints()
-        hint:SetPoint("TOPLEFT", resetBands, "BOTTOMLEFT", -4, -10)
+        hint:SetPoint("TOPLEFT", presetLabel, "BOTTOMLEFT", -4, -16)
     end)
 
     p:SetScript("OnShow", function() Range:SetPreview(true) RefreshAll() end)

@@ -419,7 +419,7 @@ function QB:Refresh()
     -- Box under the button with the icons of what comes next, and the progress
     -- line along the button's bottom.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
-    QB:ShowQueue(a and QB.Queue(lastScan, a) or {})
+    QB:ShowQueue(a and QB.Queue(lastScan, a) or {}, pending - 1)
     if pending == 0 then peakPending = 0 elseif pending > peakPending then peakPending = pending end
     local done = peakPending > 0 and (peakPending - pending) / peakPending or 1
     button.progress:SetValue(done)
@@ -651,16 +651,17 @@ function QB:Create()
     self.button = button
 end
 
--- Fills the box under the button with icons, left to right; "+N" when they don't fit.
-function QB:ShowQueue(list)
+-- Fills the box under the button with icons, left to right, then "+N more".
+function QB:ShowQueue(list, extra)
     local q = button.queue
     q.list = list
     for _, ic in ipairs(q.icons) do ic:Hide(); ic.count:Hide() end
-    q.text:Hide()
-    if #list == 0 then q:Hide() return end
+    if #list == 0 or (extra or 0) <= 0 then q:Hide() return end
+    q.text:SetText("+" .. extra .. " more")
     local width = button:GetWidth() or 100
-    local fit = math.max(1, math.floor((width - 4) / (QUEUE_ICON + 2)))
-    local shown = #list > fit and fit - 1 or #list
+    local textW = (q.text:GetStringWidth() or 40) + 6
+    local fit = math.max(0, math.floor((width - 4 - textW) / (QUEUE_ICON + 2)))
+    local shown = math.min(#list, fit)
     for i = 1, shown do
         local ic = q.icons[i]
         if not ic then
@@ -678,12 +679,9 @@ function QB:ShowQueue(list)
         ic.count:SetText(list[i].count > 1 and list[i].count or "")
         ic.count:Show()
     end
-    if shown < #list then
-        q.text:ClearAllPoints()
-        q.text:SetPoint("LEFT", q, "LEFT", 4 + shown * (QUEUE_ICON + 2), 0)
-        q.text:SetText("+" .. (#list - shown))
-        q.text:Show()
-    end
+    q.text:ClearAllPoints()
+    q.text:SetPoint("LEFT", q, "LEFT", 4 + shown * (QUEUE_ICON + 2), 0)
+    q.text:Show()
     q:Show()
 end
 

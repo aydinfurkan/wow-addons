@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -656,7 +656,7 @@ test("polished box: the box shows icons of what comes after this click", functio
     eq(button.queue.text._text, "+2 more", "text after the icons")
     UNITS.player.auras = { ARMOR, 10157 }
     act()
-    eq(button.who._text, "|cffffd100Conjure Water|r", "water next")
+    eq(button.who._text, "|cfff2d27aConjure Water|r", "water next")
     eq(#button.queue.list, 1, "food after it")
     eq(button.queue.icons[2]._shown, false, "second icon hidden again")
     ITEMS[8079] = 40
@@ -674,6 +674,26 @@ test("polished box: all set is green with no box", function()
     eq(button.allset._shown, true, "All set on the box")
     eq(button.counts._shown, true, "counts in the strip under it")
     eq(button.queue._shown, false, "no box")
+end)
+
+test("glass: the look follows the state, and the box joins the row under it", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    act()
+    eq(button.look, "set", "All set glows green")
+    eq(button.counts._shown, true, "supplies strip under it")
+    eq(button.panel.corners.BOTTOMLEFT.round, false, "square bottom where the strip joins")
+    reset()
+    UNITS.player.auras = { ARMOR }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    act()
+    eq(button.look, "normal", "something to do: soft shadow")
+    eq(button.panel.corners.BOTTOMLEFT.round, not button.queue._shown, "round bottom only when nothing is under it")
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(button.look, "combat", "In combat glows red")
+    f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+    QB:Refresh()
+    eq(button.look, "normal", "back after combat")
 end)
 
 test("polished box: buff line 2 names the spell, not the count", function()

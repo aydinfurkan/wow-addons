@@ -6,7 +6,7 @@ A mage helper addon for **WoW Forever** (interface 16001).
 
 One button (and a keybind) that casts your next missing mage buff on the right person.
 
-- Shows what it will cast and on whom, always as wide as your party frame. A small box under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done the box turns green and says All set, with a strip under it showing Gem | Water | Food counts; click a part to conjure that one.
+- Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done the panel glows green and says All set, with Gem | Water | Food counts under it; click a part to conjure that one. In combat it glows red.
 - Hover it to see everyone in your party who is missing each buff, and who is out of range.
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
 - In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.

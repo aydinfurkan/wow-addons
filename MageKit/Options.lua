@@ -698,23 +698,16 @@ local function BuildRange()
         end)
     end
 
-    -- A Glass card with a small round badge icon in its top-left corner.
+    -- A Glass card with its section name above it.
     local function Card(x, y, w, h, badge, title, text)
         local c = CreateFrame("Frame", nil, p)
         c:SetSize(w, h)
         c:SetPoint("TOPLEFT", x, y)
         local panel = Glass.Panel(c)
         panel:SetColors({ .20, .18, .26, .55 }, { .08, .07, .11, .55 }, h)
-        local b = CreateFrame("Frame", nil, c)
-        b:SetSize(18, 18)
-        b:SetPoint("TOPLEFT", -6, 6)
-        b:EnableMouse(true)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetAllPoints()
-        b.icon:SetTexture(badge)
-        Glass.RoundIcon(b, b.icon)
-        Tip(b, title, text)
-        c.badge = b
+        c.header = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        c.header:SetPoint("BOTTOMLEFT", c, "TOPLEFT", 4, 4)
+        c.header:SetText(title)
         return c
     end
 
@@ -788,7 +781,7 @@ local function BuildRange()
     local SAMPLE = { .55, .90, .60 }
 
     -- A. Show: master switch, then what it shows -------------------------------------
-    local show = Card(10, -14, 362, 112, ICON .. "INV_Misc_Spyglass_02", "Show", "When and how the range label shows.")
+    local show = Card(10, -30, 362, 104, ICON .. "INV_Misc_Spyglass_02", "Show", "When and how the range label shows.")
     local on = Toggle(show, 64, ICON .. "INV_Misc_Spyglass_02", "Show range",
         "How far your enemy target is. Click to turn it on or off.",
         function() return rdb().enabled end, function(v) rdb().enabled = v end)
@@ -833,7 +826,7 @@ local function BuildRange()
     p.showRange, p.onlyCombat, p.showYards, p.softGlow = on, combat, yards, glow
 
     -- B. Nova and Cone count ---------------------------------------------------------
-    local cc = Card(382, -14, 248, 112, ICON .. "Spell_Frost_FrostNova", "Close range",
+    local cc = Card(382, -30, 248, 104, ICON .. "Spell_Frost_FrostNova", "Close range",
         "How many enemies are near you, for Frost Nova and Cone of Cold.")
     local count = Toggle(cc, 0, function(t)
         t:SetSize(140, 64)
@@ -888,7 +881,7 @@ local function BuildRange()
     cc:SetScript("OnEvent", function() if p:IsShown() then RefreshAll() end end)
 
     -- C. Look: style pictures, size, move, reset ------------------------------------
-    local look = Card(10, -140, 620, 96, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
+    local look = Card(10, -162, 620, 90, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
     for i, st in ipairs(Range.STYLES) do
         local card = Framed(look, 0)
         card:SetSize(112, 68)
@@ -955,7 +948,7 @@ local function BuildRange()
     reset:SetPoint("RIGHT", -14, 0)
 
     -- D. Distance ruler ----------------------------------------------------------------
-    local dist = Card(10, -250, 620, 290, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",
+    local dist = Card(10, -280, 620, 266, ICON .. "Ability_Hunter_SniperShot", "Colors by distance",
         "The label takes the color of the part of this ruler your target is in.")
     local help = Framed(dist, 22)
     help:SetPoint("TOPRIGHT", -10, -10)
@@ -966,7 +959,7 @@ local function BuildRange()
     Tip(help, "Colors by distance",
         "Click a part of the ruler: change its color.\n+ on a part: split it in two.\nDrag a gold diamond: move where a part ends (mouse wheel steps it).\nRight-click a diamond: join the two parts.\nSpell icons above show your spells' ranges.\n\nParts can only end where the game can tell the distance: 8 and 28 yd, your spells' ranges and item ranges.")
 
-    local RX, RW, RY, RH = 30, 560, -110, 26      -- the bar inside the card
+    local RX, RW, RY, RH = 30, 560, -96, 26      -- the bar inside the card
     local function maxYards()
         local m = 45
         for _, e in ipairs(Range.Edges()) do if e.yards + 5 > m then m = e.yards + 5 end end

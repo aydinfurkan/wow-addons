@@ -90,9 +90,13 @@ end
 -- XP bonus, set on the Quick Buff options page (db.order, step ids like "buff:armor").
 -- ---------------------------------------------------------------------------
 
--- Every step, in the default order: buffs, then gem / water / food, then XP bonuses.
+-- Every step, in the default order: Remove Lesser Curse, buffs, then gem / water / food,
+-- then XP bonuses.
 function QB.Steps()
     local out = {}
+    if ns.Decurse then
+        out[1] = { id = "decurse", kind = "decurse", key = "curse", label = ns.Decurse.LABEL, icon = ns.Decurse.ICON }
+    end
     for _, b in ipairs(ns.BUFFS) do
         out[#out + 1] = { id = "buff:" .. b.key, kind = "buff", key = b.key, label = b.label }
     end
@@ -227,6 +231,20 @@ function QB:Scan()
             end
         end
     end
+    -- Curses to take off (Remove Lesser Curse step).
+    result.cursed = {}
+    local D = ns.Decurse
+    if D and D.Known() and D.Wanted(active.context) then
+        local spell = D.Spell()
+        for _, u in ipairs(units) do
+            if Buffable(u) then
+                local curse = D.CurseOn(u)
+                if curse then
+                    result.cursed[#result.cursed + 1] = { unit = u, curse = curse, inRange = Util.InRange(spell, u) }
+                end
+            end
+        end
+    end
     local rank = OrderRank()
     for i, e in ipairs(result) do e.pos = i end
     table.sort(result, function(x, y)
@@ -305,6 +323,16 @@ local function ConjureAction(r, waiting)
     return { spell = r.spell, icon = r.icon, unit = "player", conjure = r, waiting = waiting or 0 }
 end
 
+-- Remove Lesser Curse on the first cursed person in range (you first).
+local function DecurseAction(scan, waiting)
+    for _, m in ipairs(scan.cursed or {}) do
+        if m.inRange ~= false then
+            local spell, icon = ns.Decurse.Spell()
+            return { spell = spell, icon = icon, unit = m.unit, decurse = m, waiting = waiting or 0 }
+        end
+    end
+end
+
 local function XPAction(r, waiting)
     return { item = r.item, icon = r.icon, spell = r.verb .. " " .. (r.itemName or r.label or "item"), xp = r,
              unit = "player", waiting = waiting or 0 }
@@ -317,7 +345,7 @@ end
 --   conjure actions: { spell, icon, unit = "player", conjure = supply, waiting = buffs still waiting }
 --   XP actions:      { item, icon, spell = "Eat Bread", xp = status, unit = "player", waiting }
 function QB:PickAction(scan)
-    local waiting = 0
+    local waiting = #(scan.cursed or {})
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
     local entries = {}
     for _, e in ipairs(scan) do entries[e.buff.key] = e end
@@ -329,7 +357,10 @@ function QB:PickAction(scan)
         for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
     end
     for _, st in ipairs(QB.Order()) do
-        if st.kind == "buff" then
+        if st.kind == "decurse" then
+            local a = DecurseAction(scan, waiting)
+            if a then return a, waiting end
+        elseif st.kind == "buff" then
             local e = entries[st.key]
             local a = e and self:PickEntry(e, waiting)
             if a then return a, waiting end
@@ -375,7 +406,11 @@ function QB.Queue(scan, a)
         for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
     end
     for _, st in ipairs(QB.Order()) do
-        if st.kind == "buff" then
+        if st.kind == "decurse" then
+            local n = #((scan and scan.cursed) or {})
+            if a and a.decurse then n = n - 1 end
+            if n > 0 then out[#out + 1] = { icon = ns.Decurse.ICON, count = n } end
+        elseif st.kind == "buff" then
             local e = entries[st.key]
             if e then
                 local n = #e.missing
@@ -576,6 +611,11 @@ function QB:Refresh()
         else
             button.more:SetText(c.count .. " left (keep " .. c.keep .. ")")
         end
+    elseif a and a.decurse then
+        button.icon:SetTexture(a.icon or ns.Decurse.ICON)
+        button.icon:SetDesaturated(false)
+        button.who:SetText(Util.UnitLabel(a.unit))
+        button.more:SetText(a.decurse.curse)
     elseif a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
@@ -630,6 +670,15 @@ function QB.ShowTooltip(self)
     end
     if a and (a.conjure or a.xp) and (a.waiting or 0) == 0 then
         GameTooltip:AddLine("Everyone has their buffs.", 0.6, 1, 0.6)
+    end
+    local cursed = lastScan and lastScan.cursed or {}
+    if #cursed > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Cursed (" .. #cursed .. "):", 1, 0.82, 0)
+        for _, m in ipairs(cursed) do
+            local note = m.inRange == false and " |cffff5555out of range|r" or ""
+            GameTooltip:AddLine("  " .. Util.UnitLabel(m.unit) .. " |cff999999" .. m.curse .. "|r" .. note)
+        end
     end
     for _, e in ipairs(lastScan or {}) do
         if #e.missing > 0 then

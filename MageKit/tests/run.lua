@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -21,7 +21,7 @@ end
 
 -- the world before each test: a level 60 mage who knows every rank, no group
 local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7302, 7320, 10219, 10220,
-    168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174 }
+    168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174, 475 }
 local ARMOR = 22783
 local function reset()
     wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS) wipe(BAGS) wipe(TOOLTIPS) wipe(REQ) wipe(ITEM_NAMES) RESTED = nil
@@ -853,15 +853,15 @@ end)
 -- Order page: the player sets what Quick Buff does first
 local function ids() local out = {} for _, st in ipairs(QB.Order()) do out[#out + 1] = st.id end return table.concat(out, " ") end
 
-test("order: default is buffs, supplies, then XP", function()
+test("order: default is curses, buffs, supplies, then XP", function()
     reset()
-    eq(ids(), "buff:intellect buff:armor buff:magic conjure:gem conjure:water conjure:food xp:food xp:bag xp:tent", "order")
+    eq(ids(), "decurse buff:intellect buff:armor buff:magic conjure:gem conjure:water conjure:food xp:food xp:bag xp:tent", "order")
 end)
 
 test("order: water moved to the top is conjured before buffs", function()
     supplied()
     ITEMS[8079] = 6
-    for _ = 1, 4 do QB.MoveStep("conjure:water", -1) end
+    for _ = 1, 5 do QB.MoveStep("conjure:water", -1) end
     eq(QB.Order()[1].id, "conjure:water", "top")
     local attr = act()
     eq(attr.spell, "Conjure Water", "spell")
@@ -884,10 +884,54 @@ end)
 
 test("order: edge moves refused, an old saved order gets new steps in place", function()
     reset()
-    eq(QB.MoveStep("buff:intellect", -1), false, "top can't go up")
+    eq(QB.MoveStep("decurse", -1), false, "top can't go up")
     eq(QB.MoveStep("xp:tent", 1), false, "bottom can't go down")
     ns.db.order = { "conjure:food", "buff:intellect", "gone:step" }
-    eq(ids(), "conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
+    eq(ids(), "decurse conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
+end)
+
+-- Remove Lesser Curse: a step in the order, on per Solo / Group / Dungeon / Raid
+test("decurse: a curse on you comes before your buffs", function()
+    reset()
+    UNITS.player.debuffs = { 1714 }
+    local attr = act()
+    eq(attr.spell, "Remove Lesser Curse", "spell")
+    eq(attr.unit, "player", "on you")
+    eq(button.more:GetText(), "Curse of Tongues", "names the curse")
+    UNITS.player.debuffs = { 8122 }
+    eq(act().spell, "Arcane Intellect", "magic is not a curse")
+    UNITS.player.debuffs = nil
+end)
+
+test("decurse: party member in range, far ones wait, queue counts them", function()
+    reset()
+    UNITS.party1 = { name = "Tank", class = "WARRIOR", level = 60, auras = { 10157 }, debuffs = { 1714 } }
+    UNITS.party2 = { name = "Heal", class = "PRIEST", level = 60, auras = { 10157 }, debuffs = { 1714 }, far = true }
+    ns.db.groupThreshold = 5
+    local attr, a = act()
+    eq(attr.spell, "Remove Lesser Curse", "spell")
+    eq(attr.unit, "party1", "the one in range")
+    local q = QB.Queue(QB:Scan(), a)
+    eq(q[1].icon, ns.Decurse.ICON, "queue starts with the far one")
+    eq(q[1].count, 1, "one more cursed")
+    UNITS.party1.debuffs = nil
+    eq(act().spell ~= "Remove Lesser Curse", true, "far one can't be clicked")
+end)
+
+test("decurse: ticks per place, unlearned spell, order", function()
+    reset()
+    UNITS.player.debuffs = { 1714 }
+    ns.Decurse.Set(ns.db, "solo", false)
+    eq(act().spell ~= "Remove Lesser Curse", true, "off when solo")
+    ns.Decurse.Set(ns.db, "solo", true)
+    KNOWN[475] = nil
+    eq(act().spell ~= "Remove Lesser Curse", true, "not learned")
+    KNOWN[475] = true
+    QB.MoveStep("decurse", 1)
+    eq(act().spell, "Arcane Intellect", "moved below intellect")
+    QB.ResetOrder()
+    eq(act().spell, "Remove Lesser Curse", "back on top")
+    UNITS.player.debuffs = nil
 end)
 
 -- The Quick Buff page lays boxes out top to bottom; give each a screen span.
@@ -912,11 +956,12 @@ test("quick buff page: one box per step, laid out in your order", function()
     local n = 0
     for _ in pairs(page.boxes) do n = n + 1 end
     eq(n, #QB.Steps(), "a box per step")
-    eq(page.boxes["buff:intellect"].index, 1, "intellect first")
+    eq(page.boxes["decurse"].index, 1, "curses first")
+    eq(page.boxes["buff:intellect"].index, 2, "then intellect")
     eq(page.boxes["conjure:gem"].h > page.boxes["conjure:water"].h, true, "gem box holds a row per gem")
     page.boxes["conjure:water"].down._scripts.OnClick()
-    eq(QB.Order()[5].id, "conjure:food", "arrow moved water down")
-    eq(page.boxes["conjure:water"].index, 6, "box follows")
+    eq(QB.Order()[6].id, "conjure:food", "arrow moved water down")
+    eq(page.boxes["conjure:water"].index, 7, "box follows")
     QB.ResetOrder()
 end)
 
@@ -965,14 +1010,14 @@ test("quick buff page: drag a step to a new place", function()
         cy = gem:GetBottom() + 5
         page._scripts.OnUpdate(page)
     end
-    eq(QB.Order()[4].id, "buff:intellect", "below the gem")
+    eq(QB.Order()[5].id, "buff:intellect", "below the gem")
     -- holding still doesn't flip it back and forth
     placeBoxes(page)
-    local before = QB.Order()[4].id
+    local before = QB.Order()[5].id
     cy = box:GetTop() - 5
     page._scripts.OnUpdate(page)
     page._scripts.OnUpdate(page)
-    eq(QB.Order()[4].id, before, "stays put")
+    eq(QB.Order()[5].id, before, "stays put")
     box._scripts.OnMouseUp(box)
     eq(page._scripts.OnUpdate, nil, "drag ended")
     IsMouseButtonDown = nil

@@ -107,8 +107,10 @@ local NAMES = {
     [7302] = "Ice Armor", [7320] = "Ice Armor", [10219] = "Ice Armor", [10220] = "Ice Armor",
     [168] = "Frost Armor", [7300] = "Frost Armor", [7301] = "Frost Armor",
     [1008] = "Amplify Magic", [8455] = "Amplify Magic", [10169] = "Amplify Magic", [10170] = "Amplify Magic",
+    [475] = "Remove Lesser Curse", [1714] = "Curse of Tongues", [8122] = "Psychic Scream",
     [604] = "Dampen Magic", [8450] = "Dampen Magic", [8451] = "Dampen Magic", [10173] = "Dampen Magic", [10174] = "Dampen Magic",
 }
+DEBUFF_TYPES = { [1714] = "Curse", [8122] = "Magic" }
 function GetSpellInfo(id) return NAMES[id], nil, 100 + (id % 7) end
 function IsPlayerSpell(id) return KNOWN[id] == true end
 function GetItemCount(id) return ITEMS[id] or 0 end
@@ -117,7 +119,7 @@ function UnitAura(u, i, filter)
     local a = list and list[i]
     if not a then return nil end
     if a == "hidden" then return SECRET, nil, 0, nil, SECRET, SECRET, nil, nil, nil, SECRET end
-    return NAMES[a] or "Other", nil, 0, nil, 1800, T + 1800, nil, nil, nil, a
+    return NAMES[a] or "Other", nil, 0, filter == "HARMFUL" and DEBUFF_TYPES[a] or nil, 1800, T + 1800, nil, nil, nil, a
 end
 function IsSpellInRange(spell, u) if info(u) and info(u).far then return 0 end return 1 end
 

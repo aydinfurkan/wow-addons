@@ -1188,16 +1188,6 @@ test("range: half ring style colors by band and pulses when too close", function
     ns.db.range.style = "lights" Range:Update() eq(Range.frame._shown, true, "old spell lights falls back to text")
 end)
 
-test("range: left/right and up/down move the style you picked", function()
-    enemyAt(25)
-    eq(select(2, Range.Offset()), -120, "text starts under you")
-    Range.SetOffset(40, nil) eq(ns.db.range.point[4], 40) eq(ns.db.range.point[5], -120)
-    ns.db.range.style = "ring"
-    eq(select(2, Range.Offset()), -60, "ring has its own spot")
-    Range.SetOffset(nil, -90) eq(ns.db.range.arcPoint[5], -90) eq(ns.db.range.arcPoint[1], "TOP")
-    eq(ns.db.range.point[4], 40, "text spot untouched")
-end)
-
 test("range: move on screen shows a sample you drag without Shift, right-click locks", function()
     enemyAt(25) TARGET = nil ns.db.range.enabled = false
     SlashCmdList.MAGEKIT("range move")

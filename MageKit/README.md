@@ -43,7 +43,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - Your yard ranges, each with its color, in a table on the Range page (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Step each edge with the arrows, add, remove and pick each color.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
-- Range options page: style (two picture cards at the top), on/off, only in combat, size, left/right and up/down sliders, reset position, Move on screen (closes the options, then drag it; right-click when done, also `/magekit range move`), yard ranges.
+- Range options page: style (two picture cards at the top), on/off, only in combat, size, reset position, Move on screen (closes the options, then drag it; right-click when done, also `/magekit range move`), yard ranges.
 
 ## Portal ring
 

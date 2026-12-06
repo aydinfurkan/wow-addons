@@ -186,7 +186,7 @@ local views = { text = {}, ring = {} }
 Range.views = views
 
 -- Where a frame sits as its default anchor (text: its center, ring: its top)
--- from the middle of the screen, so the Left/right and Up/down sliders read it.
+-- from the middle of the screen.
 function Range.PointOf(f)
     local key = f.pointKey
     local def = Range.DEFAULTS[key]
@@ -198,26 +198,6 @@ function Range.PointOf(f)
     if not (x and y and ux and uy) then return { def[1], def[2], def[3], def[4], def[5] } end
     ux, uy = ux * us / fs, uy * us / fs
     return { def[1], "UIParent", "CENTER", math.floor(x - ux + 0.5), math.floor(y - uy + 0.5) }
-end
-
--- The current style's offset from the middle of the screen: x, y.
-function Range.Offset()
-    local d = db()
-    local f = Range.frames and Range.frames[Range.Style()]
-    local key = f and f.pointKey or "point"
-    local p = d and d[key] or Range.DEFAULTS[key]
-    return p[4] or 0, p[5] or 0
-end
-
-function Range.SetOffset(x, y)
-    local d = db()
-    local f = Range.frames and Range.frames[Range.Style()]
-    if not d or not f then return end
-    local key = f.pointKey
-    local def = Range.DEFAULTS[key]
-    local p = d[key] or def
-    if p[1] ~= def[1] or p[3] ~= "CENTER" then p = Range.PointOf(f) end
-    d[key] = { def[1], "UIParent", "CENTER", x or p[4], y or p[5] }
 end
 
 local function Movable(f, key)

@@ -149,7 +149,6 @@ function QB:PickBuff(scan)
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
 
-    local firstOutOfRange
     for _, e in ipairs(scan) do
         if #e.missing > 0 then
             if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
@@ -188,13 +187,12 @@ function QB:PickBuff(scan)
                                  entry = e, waiting = waiting }
                     end
                 end
-                local m1 = e.missing[1]
-                firstOutOfRange = firstOutOfRange or { spell = ns.SpellForUnit(e.spell, e.def, m1.unit), icon = e.icon,
-                                                       unit = m1.unit, entry = e, waiting = waiting, outOfRange = true }
             end
         end
     end
-    return firstOutOfRange, waiting
+    -- Only people out of range still need something: nothing to click for them now
+    -- (they still show in the box under the button and in the tooltip).
+    return nil, waiting
 end
 
 -- What one click should do: the next buff, or, once every buff is up (or only

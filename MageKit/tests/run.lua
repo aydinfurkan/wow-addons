@@ -147,6 +147,30 @@ test("out-of-range people don't count toward Brilliance", function()
     eq(a.group, nil, "group") eq(attr.spell, "Arcane Intellect", "spell") eq(attr.unit, "party1", "unit")
 end)
 
+test("only out-of-range people need a buff: nothing to cast on them", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Far", class = "PRIEST", level = 60, far = true }
+    local attr, a = act()
+    eq(attr.type, nil, "no cast")
+    eq(a, nil, "no action")
+end)
+
+test("range: the spell check says nothing, the party range check decides", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "Far", class = "PRIEST", level = 60 }
+    local isr = IsSpellInRange
+    IsSpellInRange = function() return nil end
+    UnitInRange = function(u) return u ~= "party1", true end
+    local attr = act()
+    eq(attr.type, nil, "party1 out of range by UnitInRange")
+    UnitInRange = function() return true, true end
+    attr = act()
+    eq(attr.unit, "party1", "in range")
+    IsSpellInRange, UnitInRange = isr, nil
+end)
+
 test("low-level target gets a rank it can take", function()
     reset()
     UNITS.player.auras = { ARMOR, 10157 }

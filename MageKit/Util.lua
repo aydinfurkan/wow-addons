@@ -100,10 +100,13 @@ function Util.ForEachAura(unit, filter, fn)
 end
 
 -- true / false / nil (unknown) like the game's range check.
+-- true / false, or nil when the game won't say. The spell check comes first; when
+-- it can't tell (it gives nothing for some spells and units on Forever), fall back
+-- to the party range check and to whether the unit is even visible.
 function Util.InRange(spellName, unit)
     if UnitIsUnit(unit, "player") then return true end
     local r
-    local ok = pcall(function()
+    pcall(function()
         if C_Spell and C_Spell.IsSpellInRange then
             r = C_Spell.IsSpellInRange(spellName, unit)
         elseif IsSpellInRange then
@@ -111,8 +114,16 @@ function Util.InRange(spellName, unit)
             if v == 1 then r = true elseif v == 0 then r = false end
         end
     end)
-    if not ok or not Readable(r) then return nil end
-    return r
+    if Readable(r) and r ~= nil then return r end
+    if UnitInRange then
+        local ok, inRange, checked = pcall(UnitInRange, unit)
+        if ok and Readable(inRange) and Readable(checked) and checked then return inRange and true or false end
+    end
+    if UnitIsVisible then
+        local ok, vis = pcall(UnitIsVisible, unit)
+        if ok and Readable(vis) and not vis then return false end
+    end
+    return nil
 end
 
 function Util.UnitLabel(unit)

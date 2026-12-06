@@ -68,12 +68,12 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 
 ## Options
 
-Set it up once for each situation: Solo, Group, Dungeon and Raid.
+Every Quick Buff step sits in one table, top to bottom in the order Quick Buff does them.
 
-- **Buffs**: tick each buff per situation. Run Ice Armor solo and Mage Armor in dungeons, for example.
-- **Order**: drag the steps to choose what Quick Buff does first.
-- **Supplies**: how much water, food, gems and reagents to keep (0 turns one off).
-- **XP bonus**: where each XP bonus is on.
+- Drag a step, or use its arrows, to choose what comes first. Water before buffs? Move it up.
+- Tick each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
+- Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep (0 turns one off).
+- Reagent amounts and the city reminder are on the main MageKit page.
 
 ![Options](https://media.forgecdn.net/attachments/2345/531/07-options-jpg.jpg)
 

@@ -306,45 +306,47 @@ slides['06-portal-ring'] = page(`<div class="scene night">
   'Your <b>Hearthstone</b> sits in the center, with where it goes and its cooldown.',
 ]);
 
-const row = (name, icon, on) => `<tr><td><span class="ic ${icon}" style="width:22px;height:22px;border-width:1px;margin-right:8px;vertical-align:-6px"></span>${name}</td>${on.map(o => `<td><span class="cb ${o ? 'on' : ''}"></span></td>`).join('')}</tr>`;
+const cbs = (on) => on.map(o => `<span class="c">${o === null ? '' : `<span class="cb ${o ? 'on' : ''}"></span>`}</span>`).join('');
+const qrow = (name, icon, on, set = '') => `<div class="qr"><span class="nm">${ic(icon)}${name}</span>${on ? cbs(on) : '<span class="every">everywhere</span>'}<span class="set">${set}</span></div>`;
+const step = (n, rows, cls = '') => `<div class="step ${cls}"><span class="no">${n}.</span><div class="rows">${rows}</div><span class="arr">▲<br>▼</span></div>`;
+const stepper = (t) => `<span class="stp">◀ <span class="y">${t}</span> ▶</span>`;
 slides['07-options'] = page(`<div class="scene ui">
-<div class="win" style="left:40px;top:60px;width:520px">
-<h2>MageKit Buffs</h2><div class="sub">Where to keep each buff up. Armor, Amplify / Dampen: one per column.</div>
-<table><tr><th></th><th>Solo</th><th>Group</th><th>Dungeon</th><th>Raid</th></tr>
-${row('Arcane Intellect', 'ai', [1, 1, 1, 0])}${row('Arcane Brilliance', 'ab', [0, 1, 1, 1])}
-${row('Mage Armor', 'ma', [0, 1, 1, 1])}${row('Ice Armor', 'ice', [1, 0, 0, 0])}${row('Frost Armor', 'ice', [0, 0, 0, 0])}
-${row('Amplify Magic', 'amp', [0, 0, 1, 0])}${row('Dampen Magic', 'amp', [0, 0, 0, 0])}</table>
-<div class="hdr">Details</div>
-<div class="slider">Brilliance at <span class="bar"><i style="left:60px"></i></span><span class="y">3</span></div>
-<div class="slider">Rebuff under <span class="bar"><i style="left:22px"></i></span><span class="y">5 min</span></div>
-<div style="font-size:15px;margin-top:8px"><span class="cb on"></span>&nbsp; Buff my target &nbsp;&nbsp; <span class="cb on"></span>&nbsp; Buff the whole raid</div>
+<style>
+.win.qbt { width: 900px; padding: 20px 22px; }
+.qbt .head { display: flex; font-size: 16px; color: #ffd100; margin: 0 0 6px 0; }
+.qbt .head .now { width: 320px; padding-left: 44px; color: #ddd; font-size: 14px; }
+.qbt .head .c { width: 78px; text-align: center; }
+.step { position: relative; display: flex; align-items: center; background: #1b1b21; border: 1px solid #3a3a44; border-radius: 3px; padding: 3px 6px; margin-bottom: 5px; }
+.step .no { width: 34px; align-self: flex-start; margin-top: 6px; color: #ffd100; font-size: 18px; text-align: right; padding-right: 8px; }
+.step .rows { flex: 1; }
+.step .arr { width: 40px; text-align: center; color: #c8c8c8; font-size: 13px; line-height: 1.3; }
+.step.drag { background: #2d2640; border-color: #9b7bff; transform: translateX(16px) rotate(-.6deg); box-shadow: 0 8px 22px rgba(0,0,0,.7); z-index: 2; }
+.step.gap { height: 12px; background: transparent; border: 1px dashed #9b7bff; }
+.qr { display: flex; align-items: center; height: 31px; font-size: 16px; }
+.qr .nm { width: 280px; display: flex; align-items: center; gap: 8px; color: #fff; white-space: nowrap; }
+.qr .nm .ic { width: 24px; height: 24px; border-width: 1px; }
+.qr .c { width: 78px; text-align: center; }
+.qr .every { width: 312px; color: #777; font-size: 14px; padding-left: 26px; }
+.qr .set { flex: 1; font-size: 15px; white-space: nowrap; }
+.stp { color: #c8c8c8; }
+</style>
+<div class="win qbt" style="left:40px;top:40px">
+<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step to move it. Tick where it runs.</div>
+<div class="head"><span class="now">Now: <span class="y">Group</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>
+${step(1, qrow('Arcane Intellect', 'ai', [1, 1, 1, 0]) + qrow('Arcane Brilliance', 'ab', [0, 1, 1, 1], stepper('at 3 missing')))}
+${step(2, qrow('Mage Armor', 'ma', [0, 1, 1, 1]) + qrow('Ice Armor', 'ice', [1, 0, 0, 0]) + qrow('Frost Armor', 'ice', [0, 0, 0, 0]))}
+${step(3, qrow('Conjure water', 'water', null, stepper('keep 20')), 'drag')}
+${step(4, qrow('Mana Ruby', 'ruby', [1, 1, 1, 1]) + qrow('Mana Citrine', 'citrine', [0, 1, 1, 1]) + qrow('Mana Jade', 'jade', [0, 0, 1, 1]))}
+${step(5, qrow('Amplify Magic', 'amp', [0, 0, 1, 0]) + qrow('Dampen Magic', 'amp', [0, 0, 0, 0]))}
+${step(6, qrow('Conjure food', 'food', null, stepper('keep 20')))}
+${step(7, qrow('Well Fed food', 'fed', [1, 1, 1, 0]))}
+${step(8, qrow('Cozy Sleeping Bag', 'bag', [1, 1, 0, 0]))}
 </div>
-<div class="win" style="left:590px;top:60px;width:370px">
-<h2>MageKit Order</h2><div class="sub">Drag to reorder. Top goes first.</div>
-<div class="ord"><span class="num">1</span>${ic('ai')}Arcane Intellect<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">2</span>${ic('ma')}Armor<span class="arr">▲▼</span></div>
-<div class="ord gap"></div>
-<div class="ord drag"><span class="grip">⋮⋮</span>${ic('ruby')}Mana gem<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">4</span>${ic('amp')}Amplify / Dampen Magic<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">5</span>${ic('water')}Water<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">6</span>${ic('food')}Food<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">7</span>${ic('fed')}Well Fed (cooked food)<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">8</span>${ic('bag')}Cozy Sleeping Bag<span class="arr">▲▼</span></div>
-<div class="ord"><span class="num">9</span>${ic('tent')}Camp Tent<span class="arr">▲▼</span></div>
-<div style="margin-top:10px;display:inline-block;padding:6px 14px;background:linear-gradient(#8b1a1a,#5a0d0d);border:1px solid #c9a24c;border-radius:3px;font-size:14px;color:#ffd100">Reset order</div>
-</div>
-<div class="win" style="left:40px;top:640px;width:540px;padding:16px 24px">
-<h2 style="font-size:24px">MageKit Supplies</h2><div class="sub" style="margin-bottom:8px">Conjured when below. 0 = off.</div>
-<div style="display:flex;gap:40px"><div><div class="slider">Water <span class="bar"><i style="left:40px"></i></span><span class="y">20</span></div>
-<div class="slider">Food <span class="bar"><i style="left:40px"></i></span><span class="y">20</span></div></div>
-<div><div class="slider">Arcane Powder <span class="bar" style="width:90px"><i style="left:30px"></i></span><span class="y">20</span></div>
-<div class="slider">Rune of Portals <span class="bar" style="width:90px"><i style="left:12px"></i></span><span class="y">5</span></div></div></div>
-</div>
-</div>`, 'Options', 'Set it up once, per situation', [
-  'Tick each buff for <b>Solo, Group, Dungeon and Raid</b>. Ice Armor solo, Mage Armor in dungeons? Done.',
-  'The <b>Order</b> page: drag the steps to choose what Quick Buff does first.',
-  '<b>Supplies</b>: how much water, food, gems and reagents to keep.',
-  'Right-click the button, type <b>/magekit</b>, or use the AddOns menu.',
+</div>`, 'Options', 'Every step in one table', [
+  'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
+  '<b>Drag a step</b> or use its arrows to choose what comes first.',
+  'Tick <b>Solo, Group, Dungeon or Raid</b> per buff, gem and XP bonus. Ice Armor solo, Mage Armor in dungeons? Done.',
+  'Thresholds sit in the same row: <b>Brilliance at 3 missing</b>, keep 20 water.',
 ]);
 
 slides['08-macros-city'] = page(`<div class="scene stone">

@@ -353,7 +353,7 @@ local answer = SENT
 HS.OnAddonMessage("HordeSense", answer[1], "WHISPER", "Eve")
 assert(not GY.visit)
 SENT = {}
-slash("gy visit Bob")
+GY.Visit("Bob")
 assert(SENT[1] == "1;Horde;gyq")
 -- malformed parts are dropped: out of range, not whole numbers, too many
 for _, bad in ipairs({ "1;Horde;gy;5;0;1;x", "1;Horde;gy;5;2;1;x", "1;Horde;gy;5;1.5;2;x",
@@ -368,7 +368,7 @@ GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 assert(not GY.visit)
 -- visiting again within a minute opens the same graveyard without asking
 SENT = {}
-slash("gy visit bob")
+GY.Visit("bob")
 assert(#SENT == 0 and GY.visit and GY.visit.who == "Bob", "cached visit")
 GY.ui.visitBtn._scripts.OnClick(GY.ui.visitBtn)
 -- asking again right away gets nothing (no whisper spam)
@@ -386,7 +386,7 @@ do
   local said
   local oldPrint = HS.Print
   HS.Print = function(m) said = m end
-  slash("gy visit Zed")
+  GY.Visit("Zed")
   HS.OnAddonMessage("HordeSense", "1;Horde;gy;0;1;1;busy", "WHISPER", "Zed")
   HS.Print = oldPrint
   assert(said and said:find("Zed's graveyard is busy"), tostring(said))
@@ -396,7 +396,7 @@ advance(10) runTimers(GetTime())
 -- keeps the visit waiting as long as parts keep coming
 advance(61)
 SENT = {}
-slash("gy visit bob")
+GY.Visit("bob")
 assert(SENT[1] == "1;Horde;gyq", "lower-case visit asks")
 do
   local pl = GY.Payload()
@@ -494,10 +494,8 @@ slash("test graveyard 100")
 assert(GY.ui.throne:IsShown(), "throne")
 slash("test graveyard")
 assert(not GY.ui.throne:IsShown())
--- I am never in my own visit list
-HS.UserList = function() return { "Me", "Me-Realm", "M e", "Bob" } end
-local vl = GY.Visitable()
-assert(#vl == 1 and vl[1].name == "Bob", "no self in visit list")
+-- visiting only from the leaderboard: no Visit menu, only Back while visiting
+assert(GY.VisitMenu == nil and GY.Visitable == nil)
 print("GRAVEYARD OK")
 -- pause in dungeons/raids and in towns: both on by default, each its own switch
 do

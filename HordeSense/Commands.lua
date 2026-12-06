@@ -108,9 +108,6 @@ SlashCmdList.HORDESENSE = function(msg)
         Print("click report " .. (ns.clickDebug and "on: click a row and look at chat" or "off"))
     elseif (cmd == "graveyard" or cmd == "gy") and arg == "debug" then
         if HS.GY then HS.GY.DebugToggle() end
-    elseif (cmd == "graveyard" or cmd == "gy") and arg:match("^visit") then
-        local who = (msg or ""):match("[Vv][Ii][Ss][Ii][Tt]%s+(%S+)")
-        if HS.GY and who then HS.GY.Visit(who) else Print("/hs gy visit Name") end
     elseif cmd == "graveyard" or cmd == "gy" then
         if HS.OpenGraveyard then HS.OpenGraveyard() end
     elseif cmd == "lb" or cmd == "leaderboard" or cmd == "board" then
@@ -120,7 +117,7 @@ SlashCmdList.HORDESENSE = function(msg)
     elseif cmd == "config" or cmd == "options" then
         ns.OpenSettings()
     else
-        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | gy visit Name | lb | gy debug | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | lb | gy debug | config | debug | faction horde or alliance")
         Print("blacklist: /hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))

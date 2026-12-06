@@ -1,5 +1,5 @@
--- MageKit Range: a small Glass label that says how far your enemy target is,
--- as the shortest-range mage spell that reaches it plus a yard band:
+-- MageKit Range: shows how far your enemy target is. In the text style, the
+-- shortest-range mage spell that reaches it plus a yard band:
 -- "Too close 0-8 yd", "Fire Blast 10-20 yd", "Frostbolt 20-30 yd", "Out of range 35+ yd".
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
@@ -12,8 +12,10 @@ Range.DEFAULTS = {
     combatOnly = false,   -- only show in combat
     yards = true,         -- show the yard band next to the spell
     close = true,         -- "Too close" under 8 yards (inside Frost Nova)
+    style = "text",       -- "text", "lights" or "ring"
     scale = 1,
-    point = { "CENTER", "UIParent", "CENTER", 0, -120 },
+    point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text and lights
+    ringPoint = { "CENTER", "UIParent", "CENTER", 0, 0 },
 }
 
 -- Spells that measure range, shortest first. Same range: the first one names the band.
@@ -74,7 +76,8 @@ function Range.Steps()
             local name, yards = SpellRange(s.id, s.yards)
             if name and not seen[yards] then
                 seen[yards] = true
-                steps[#steps + 1] = { name = name, yards = yards }
+                local _, icon = Util.SpellNameIcon(s.id)
+                steps[#steps + 1] = { name = name, yards = yards, icon = icon }
             end
         end
     end
@@ -101,23 +104,30 @@ function Range.Band(unit, opts)
 
     local steps = opts.steps or Range.Steps()
     if #steps == 0 then return nil end
-    local warn = opts.close ~= false
-    local close
-    if warn then close = Close(unit) end
-    if close then
-        return { state = "close", label = "Too close", lo = 0, hi = Range.CLOSE }
+    -- Every step's answer (the spell-lights style lights each one), and the close check.
+    local reach, known = {}, false
+    for i, st in ipairs(steps) do
+        reach[i] = Util.InRange(st.name, unit)
+        if reach[i] ~= nil then known = true end
     end
-    local known, lo = false, (close == false) and Range.CLOSE or 0
-    for i, s in ipairs(steps) do
-        local r = Util.InRange(s.name, unit)
-        if r ~= nil then known = true end
-        if r then
-            return { state = i == 1 and "near" or "far", label = s.name, lo = lo, hi = s.yards }
-        end
-        if r == false then lo = s.yards end
+    local close = Close(unit)
+    local warn = opts.close ~= false
+    local b = { reach = reach, close = close }
+    if close and warn then
+        b.state, b.label, b.lo, b.hi = "close", "Too close", 0, Range.CLOSE
+        return b
     end
     if not known then return nil end
-    return { state = "out", label = "Out of range", lo = steps[#steps].yards }
+    local lo = (warn and close == false) and Range.CLOSE or 0
+    for i, st in ipairs(steps) do
+        if reach[i] then
+            b.state, b.label, b.lo, b.hi = i == 1 and "near" or "far", st.name, lo, st.yards
+            return b
+        end
+        if reach[i] == false then lo = st.yards end
+    end
+    b.state, b.label, b.lo = "out", "Out of range", steps[#steps].yards
+    return b
 end
 
 function Range.YardText(b)
@@ -126,19 +136,44 @@ function Range.YardText(b)
 end
 
 -- ---------------------------------------------------------------------------
--- The label
+-- Three looks (db.range.style): "text" a glass label, "lights" a glass row of
+-- spell icons that light up when they reach, "ring" a soft ring in the middle
+-- of the screen. Each is its own frame with its own saved position.
 -- ---------------------------------------------------------------------------
 
-local H, PAD, GAP = 26, 12, 7
+Range.STYLES = {
+    { value = "text",   text = "Range text" },
+    { value = "lights", text = "Spell lights" },
+    { value = "ring",   text = "Screen ring" },
+}
+Range.NOVA = 122  -- Frost Nova: the first light, lit when the target is close
 
-function Range:Create()
-    if self.frame then return end
-    local f = CreateFrame("Frame", "MageKitRange", UIParent)
-    f:SetSize(120, H)
-    f:SetFrameStrata("MEDIUM")
+local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
+local H, PAD, GAP = 26, 12, 7
+local views = { text = {}, lights = {}, ring = {} }
+Range.views = views
+
+local function Movable(f, key)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(false)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        local d = db()
+        if d then d[key] = { p, "UIParent", rp, x, y } end
+    end)
+    f.pointKey = key
+    f:Hide()
+end
+
+-- A: text --------------------------------------------------------------------
+function views.text.Create()
+    local f = CreateFrame("Frame", "MageKitRange", UIParent)
+    f:SetSize(120, H)
+    f:SetFrameStrata("MEDIUM")
     f.panel = Glass.Panel(f)
     f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
     f.halo = Glass.Halo(f)
@@ -149,18 +184,129 @@ function Range:Create()
     f.yards:SetPoint("LEFT", f.label, "RIGHT", GAP, 0)
     local sub = Glass.text.sub
     f.yards:SetTextColor(sub[1], sub[2], sub[3])
-    -- Shift+drag moves it.
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
-    f:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local p, _, rp, x, y = self:GetPoint()
-        local d = db()
-        if d then d.point = { p, "UIParent", rp, x, y } end
-    end)
-    f:Hide()
-    self.frame = f
+    Movable(f, "point")
+    return f
+end
 
+function views.text.Paint(f, b, d)
+    local c = COLORS[b.state]
+    f.label:SetText(b.label)
+    f.label:SetTextColor(c.text[1], c.text[2], c.text[3])
+    local showYards = d.yards ~= false
+    f.yards:SetText(showYards and Range.YardText(b) or "")
+    f.yards:SetShown(showYards)
+    local w = PAD * 2 + (f.label:GetStringWidth() or 60)
+    if showYards then w = w + GAP + (f.yards:GetStringWidth() or 40) end
+    f:SetWidth(math.floor(w + 0.5))
+    f.halo:SetColor(c.glow[1], c.glow[2], c.glow[3], c.glow[4])
+end
+
+-- B: spell lights ----------------------------------------------------------------
+local ICON, IGAP, IPAD = 30, 5, 5
+
+function views.lights.Create()
+    local f = CreateFrame("Frame", "MageKitRangeLights", UIParent)
+    f:SetSize(100, ICON + IPAD * 2)
+    f:SetFrameStrata("MEDIUM")
+    f.panel = Glass.Panel(f)
+    f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], ICON + IPAD * 2)
+    f.halo = Glass.Halo(f)
+    f.halo:SetAllPoints(f)
+    f.halo:SetColor(unpack(Glass.colors.shadow))
+    f.slots = {}
+    Movable(f, "point")
+    return f
+end
+
+local function Slot(f, i)
+    local s = f.slots[i]
+    if s then return s end
+    s = CreateFrame("Frame", nil, f)
+    s:SetSize(ICON, ICON)
+    s:SetPoint("LEFT", IPAD + (i - 1) * (ICON + IGAP), 0)
+    s.icon = s:CreateTexture(nil, "ARTWORK")
+    s.icon:SetAllPoints()
+    s.icon:SetTexCoord(.08, .92, .08, .92)
+    Glass.RoundIcon(s, s.icon)
+    s.tint = s:CreateTexture(nil, "OVERLAY")
+    s.tint:SetAllPoints()
+    s.tint:SetTexture("Interface\\Buttons\\WHITE8x8")
+    s.tint:SetVertexColor(.75, .15, .15, .35)
+    if s.icon.mask and s.tint.AddMaskTexture then s.tint:AddMaskTexture(s.icon.mask) end
+    s.yd = s:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    s.yd:SetPoint("BOTTOMRIGHT", -1, 1)
+    f.slots[i] = s
+    return s
+end
+
+-- The lights: Frost Nova (if known), then one per range step.
+function Range.Lights(b, steps)
+    local out = {}
+    if Known(Range.NOVA) then
+        local _, icon = Util.SpellNameIcon(Range.NOVA)
+        out[#out + 1] = { icon = icon, yards = Range.CLOSE, lit = b.close == true }
+    end
+    for i, st in ipairs(steps) do
+        out[#out + 1] = { icon = st.icon, yards = st.yards, lit = b.reach and b.reach[i] == true }
+    end
+    return out
+end
+
+function views.lights.Paint(f, b, d)
+    local list = Range.Lights(b, Range.steps or {})
+    for i, l in ipairs(list) do
+        local s = Slot(f, i)
+        s.icon:SetTexture(l.icon or 134400)
+        s.icon:SetDesaturated(not l.lit)
+        s.icon:SetVertexColor(l.lit and 1 or .45, l.lit and 1 or .45, l.lit and 1 or .45)
+        s.tint:SetShown(not l.lit)
+        s.yd:SetText(d.yards ~= false and tostring(l.yards) or "")
+        s.lit = l.lit
+        s:Show()
+    end
+    for i = #list + 1, #f.slots do f.slots[i]:Hide() end
+    f:SetWidth(IPAD * 2 + #list * ICON + math.max(0, #list - 1) * IGAP)
+end
+
+-- D: screen ring -----------------------------------------------------------------
+local RING = 140
+
+function views.ring.Create()
+    local f = CreateFrame("Frame", "MageKitRangeRing", UIParent)
+    f:SetSize(RING, RING)
+    f:SetFrameStrata("LOW")
+    f.ring = f:CreateTexture(nil, "ARTWORK")
+    f.ring:SetAllPoints()
+    f.ring:SetTexture(MEDIA .. "Circle")
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.label:SetPoint("BOTTOM", f, "BOTTOM", 0, RING * 0.12)
+    Movable(f, "ringPoint")
+    -- Pulses while the target is too close.
+    f:SetScript("OnUpdate", function(self, elapsed)
+        if not self.pulse then return end
+        self.t = (self.t or 0) + (elapsed or 0)
+        self.ring:SetAlpha(.55 + .45 * math.abs(math.sin(self.t * 4)))
+    end)
+    return f
+end
+
+function views.ring.Paint(f, b, d)
+    local c = COLORS[b.state]
+    local a = b.state == "out" and .45 or .85
+    f.ring:SetVertexColor(c.text[1], c.text[2], c.text[3])
+    f.pulse = b.state == "close"
+    if not f.pulse then f.ring:SetAlpha(a) end
+    f.label:SetText(d.yards ~= false and Range.YardText(b):gsub(" yd", "") or "")
+    f.label:SetTextColor(c.text[1], c.text[2], c.text[3])
+end
+
+-- ---------------------------------------------------------------------------
+
+function Range:Create()
+    if self.frames then return end
+    self.frames = {}
+    for _, st in ipairs(Range.STYLES) do self.frames[st.value] = views[st.value].Create() end
+    self.frame = self.frames.text
     local driver = CreateFrame("Frame")
     local wait = 0
     driver:SetScript("OnUpdate", function(_, elapsed)
@@ -173,58 +319,64 @@ function Range:Create()
     self:Apply()
 end
 
--- Settings changed: position, size, on/off.
+function Range.Style()
+    local d = db()
+    local s = d and d.style
+    return views[s or ""] and s or "text"
+end
+
+-- Settings changed: position, size, style, on/off.
 function Range:Apply()
-    local f, d = self.frame, db()
-    if not f or not d then return end
-    f:SetScale(d.scale or 1)
-    f:ClearAllPoints()
-    local p = d.point or Range.DEFAULTS.point
-    f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    -- Movable with the mouse only while the options page shows it.
-    f:EnableMouse(self.preview and true or false)
-    self.steps = nil
+    local d = db()
+    if not self.frames or not d then return end
+    for _, f in pairs(self.frames) do
+        f:SetScale(d.scale or 1)
+        f:ClearAllPoints()
+        local p = d[f.pointKey] or Range.DEFAULTS[f.pointKey]
+        f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+        f:EnableMouse(self.preview and true or false)
+    end
+    Range.steps = nil
     self:Update()
 end
 
-function Range:SpellsChanged() self.steps = nil end
+function Range:SpellsChanged() Range.steps = nil end
 
 -- While the Range options page is open, show a sample so you can see and move it.
 function Range:SetPreview(on)
     self.preview = on and true or false
-    if self.frame then self.frame:EnableMouse(self.preview) end
+    if self.frames then
+        for _, f in pairs(self.frames) do f:EnableMouse(self.preview) end
+    end
     self:Update()
 end
 
-function Range:Paint(b)
-    local f, d = self.frame, db()
-    local c = COLORS[b.state]
-    f.label:SetText(b.label)
-    f.label:SetTextColor(c.text[1], c.text[2], c.text[3])
-    local showYards = d.yards ~= false
-    f.yards:SetText(showYards and Range.YardText(b) or "")
-    f.yards:SetShown(showYards)
-    local w = PAD * 2 + (f.label:GetStringWidth() or 60)
-    if showYards then w = w + GAP + (f.yards:GetStringWidth() or 40) end
-    f:SetWidth(math.floor(w + 0.5))
-    f.halo:SetColor(c.glow[1], c.glow[2], c.glow[3], c.glow[4])
-    f:Show()
+-- A sample band, 20-30 yd: the second step reaches, the first doesn't.
+function Range.Sample(steps, warn)
+    local mid = steps[2] or steps[1] or { name = "Frostbolt", yards = 30 }
+    local reach = {}
+    for i = 1, #steps do reach[i] = i >= 2 or #steps == 1 end
+    return { state = steps[2] and "far" or "near", label = mid.name, reach = reach, close = false,
+        lo = steps[2] and steps[1].yards or (warn and Range.CLOSE or 0), hi = mid.yards }
 end
 
 function Range:Update()
-    local f, d = self.frame, db()
-    if not f or not d then return end
+    local d = db()
+    if not self.frames or not d then return end
     local b
     if d.enabled and (not d.combatOnly or InCombatLockdown() or self.preview) then
-        self.steps = self.steps or Range.Steps()
-        b = Range.Band("target", { steps = self.steps, close = d.close })
-    end
-    if not b and self.preview and d.enabled then
-        local s = self.steps or Range.Steps()
-        local mid = s[2] or s[1] or { name = "Frostbolt", yards = 30 }
-        local first = (d.close ~= false) and Range.CLOSE or 0
-        b = { state = s[2] and "far" or "near", label = mid.name, lo = s[2] and s[1].yards or first, hi = mid.yards }
+        Range.steps = Range.steps or Range.Steps()
+        b = Range.Band("target", { steps = Range.steps, close = d.close })
+        if not b and self.preview then b = Range.Sample(Range.steps, d.close ~= false) end
     end
     self.band = b
-    if b then self:Paint(b) else f:Hide() end
+    local style = Range.Style()
+    for key, f in pairs(self.frames) do
+        if b and key == style then
+            views[key].Paint(f, b, d)
+            f:Show()
+        else
+            f:Hide()
+        end
+    end
 end

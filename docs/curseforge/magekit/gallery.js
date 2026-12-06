@@ -385,6 +385,10 @@ const rpill = (txt, col, glow, yd, big) => `<span style="display:inline-flex;ali
 const RG = { r: ['#f0a094', 'rgba(220,90,80,.55)'], g: ['#a6e8b0', 'rgba(90,205,120,.5)'], y: ['#f2d27a', 'rgba(235,195,85,.5)'] };
 const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;left:${x}px;top:${y}px"><div class="pt" style="background:radial-gradient(circle at 40% 35%,#fff 0%,${color} 30%,#222 95%)"></div>
 <div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
+const rlights = (on) => `<span style="display:inline-flex;gap:6px;padding:6px;border-radius:12px;background:linear-gradient(180deg,rgba(52,46,66,.80) 0%,rgba(20,18,28,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.55)">${
+  [['ice', 8], ['citrine', 20], ['water', 30], ['ruby', 35]].map(([c, y], i) => `<span class="ic ${c}" style="width:40px;height:40px;border:none;border-radius:8px;${on[i] ? '' : 'filter:grayscale(1) brightness(.45)'}"><span class="n">${y}</span></span>`).join('')}</span>`;
+const rring = (col, txt) => `<div style="position:relative;width:110px;height:110px;margin:0 auto"><div style="position:absolute;inset:6px;border-radius:50%;border:3px solid ${col};box-shadow:0 0 14px ${col},inset 0 0 10px ${col};opacity:.8"></div>
+<span style="position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:18px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${txt}</span></div>`;
 slides['09-range'] = page(`<div class="scene grass">
 ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
 <div style="position:absolute;left:452px;top:216px;width:76px;height:64px;border-radius:36px 36px 12px 12px;background:linear-gradient(#8b5a2b,#3b240f);box-shadow:0 0 0 2px #000"></div>
@@ -392,15 +396,17 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 <div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
 <div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
 <div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd', true)}</div>
-<div class="label" style="left:40px;top:690px">As you move</div>
-<div style="position:absolute;left:40px;top:730px;display:flex;flex-wrap:wrap;gap:14px;width:900px">
-${rpill('Too close', RG.r[0], RG.r[1], '0-8 yd')}${rpill('Fire Blast', RG.g[0], RG.g[1], '8-20 yd')}${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd')}
-${rpill('Fireball', RG.y[0], RG.y[1], '30-35 yd')}${rpill('Out of range', RG.r[0], RG.r[1], '35+ yd')}</div>
+<div class="label" style="left:40px;top:680px">Pick a style</div>
+<div style="position:absolute;left:40px;top:720px;display:flex;align-items:center;gap:34px">
+ <div style="text-align:center">${rpill('Frostbolt', RG.y[0], RG.y[1], '20-30 yd')}<div class="gr" style="font-size:16px;margin-top:12px">Range text</div></div>
+ <div style="text-align:center">${rlights([0, 0, 1, 1])}<div class="gr" style="font-size:16px;margin-top:12px">Spell lights</div></div>
+ <div style="text-align:center">${rring(RG.y[0], '20-30')}<div class="gr" style="font-size:16px;margin-top:6px">Screen ring</div></div>
+</div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>which spell reaches</b> and the yard band.',
   '<b>Green</b> when every spell reaches, <b>yellow</b> when only the long ones do, <b>red</b> when too close or out of range.',
+  '<b>Three styles</b>: a text label, spell icons that light up, or a ring in the middle of your screen that pulses when too close.',
   'Bands follow <b>your own spells</b> and their real range, talents included.',
-  'Its own <b>Range</b> options page: only in combat, yards, size. Shift+drag to move.',
 ]);
 
 (async () => {

@@ -8,7 +8,7 @@
 - **Arcane Brilliance** for parties and raids, group by group.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
-- **Range**: a small label shows which spell reaches your enemy target, with a yard band.
+- **Range**: shows which spells reach your enemy target, as text, spell lights or a screen ring.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -58,12 +58,13 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 
 ## Range
 
-Target an enemy and a small label under your character shows which spell reaches it and how far it is.
+Target an enemy and MageKit shows which spells reach it and how far it is.
 
-- It names the shortest spell that reaches: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
+- Pick a style: **Range text** under your character, **Spell lights** that light up per spell, or a **Screen ring** that pulses when too close.
+- The text names the shortest spell that reaches: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
 - Green when every spell reaches, yellow when only the long ones do, red when too close or out of range.
 - The bands follow the spells you know and their real range, talents included.
-- On the **Range** options page: only in combat, show yards, the Too close warning and size. Shift+drag the label to move it while that page is open.
+- On the **Range** options page: style, only in combat, show yards, the Too close warning and size. Shift+drag to move it while that page is open.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
 

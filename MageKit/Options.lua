@@ -678,31 +678,36 @@ local function BuildRange()
     title:SetText("Range")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("How far your enemy target is. Shift+drag the label to move it.")
+    sub:SetText("How far your enemy target is. Shift+drag it to move it while this page is open.")
 
     local L, R = 16, 330
     Header(p, "Label", L, -70)
     local on = Check(p, "Show range", "Under your character when you target an enemy.", L, -96,
         function() return rdb().enabled end, function(v) rdb().enabled = v end)
+    local styleY = -124
+    Radio(p, "Style", L, styleY, Range.STYLES,
+        function() return Range.Style() end, function(v) rdb().style = v end)
     local opts = {
-        Check(p, "Only in combat", nil, L, -122,
+        Check(p, "Only in combat", nil, L, -170,
             function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end),
-        Check(p, "Show yards", "The yard band next to the spell, like 20-30 yd.", L, -148,
+        Check(p, "Show yards", "The yard band, like 20-30 yd, or each spell's range.", L, -196,
             function() return rdb().yards end, function(v) rdb().yards = v end),
-        Check(p, "Warn when too close", "Red Too close under 8 yd, inside Frost Nova.", L, -174,
+        Check(p, "Warn when too close", "Red Too close under 8 yd, inside Frost Nova.", L, -222,
             function() return rdb().close end, function(v) rdb().close = v end),
-        Slider(p, "Size", L + 4, -210, 70, 150, 10,
+        Slider(p, "Size", L + 4, -258, 70, 150, 10,
             function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
             function(v) rdb().scale = v / 100 end,
             function(v) return v .. "%" end),
     }
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, -262)
+    reset:SetPoint("TOPLEFT", L + 4, -310)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
-        local d = Range.DEFAULTS.point
-        rdb().point = { d[1], d[2], d[3], d[4], d[5] }
+        for _, key in ipairs({ "point", "ringPoint" }) do
+            local d = Range.DEFAULTS[key]
+            rdb()[key] = { d[1], d[2], d[3], d[4], d[5] }
+        end
         Changed()
     end)
     opts[#opts + 1] = { SetUsable = function(_, v) reset:SetEnabled(v) end }

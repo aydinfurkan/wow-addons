@@ -35,12 +35,16 @@ Hover the button to see which bonuses are up and why one can't be used now. Pick
 
 ## Range
 
-A small glass label under your character that says how far your enemy target is.
+Shows how far your enemy target is, in one of three styles (Range options page):
 
-- It names the shortest-range spell that reaches, with a yard band: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
+- **Range text**: a small glass label under your character.
+- **Spell lights**: a glass row of Frost Nova, Fire Blast, Frostbolt and Fireball icons. Each lights up when it reaches; Frost Nova lights when the target is close.
+- **Screen ring**: a soft ring in the middle of your screen, colored by band, pulsing red when too close.
+
+- The text names the shortest-range spell that reaches, with a yard band: **Too close** 0-8 yd, **Fire Blast** 8-20 yd, **Frostbolt** 20-30 yd, **Fireball** 30-35 yd, **Out of range** past that.
 - Green when every spell reaches, yellow when only the longer ones do, red when too close or out of range.
 - Uses your own spells and ranges (talents included), so the bands follow what you know.
-- Range options page: on/off, only in combat, show yards, the Too close warning, size, reset position. Shift+drag the label to move it while that page is open.
+- Range options page: on/off, style, only in combat, show yards, the Too close warning, size, reset position. Shift+drag it to move it while that page is open.
 
 ## Portal ring
 

@@ -1101,7 +1101,7 @@ end)
 -- ---------------------------------------------------------------------------
 
 local Range = ns.Range
-local RANGE_SPELLS = { [2136] = "Fire Blast", [116] = "Frostbolt", [133] = "Fireball", [118] = "Polymorph" }
+local RANGE_SPELLS = { [2136] = "Fire Blast", [116] = "Frostbolt", [133] = "Fireball", [118] = "Polymorph", [122] = "Frost Nova" }
 local SPELL_YARDS = { ["Fire Blast"] = 20, ["Frostbolt"] = 30, ["Polymorph"] = 30, ["Fireball"] = 35 }
 local DIST, ENEMY = nil, true
 local realInRange, realCID, realCanAttack = IsSpellInRange, CheckInteractDistance, UnitCanAttack
@@ -1117,7 +1117,7 @@ local function enemyAt(yards, opts)
     end
     CheckInteractDistance = function(u, i) if DIST == SECRET then return SECRET end return DIST <= 8 end
     UnitCanAttack = function() return ENEMY end
-    Range.frame._shown = false
+    for _, fr in pairs(Range.frames) do fr._shown = false end
     Range:SetPreview(false)
     Range:Apply()
 end
@@ -1166,12 +1166,42 @@ test("range: options page shows a sample to move, without a target", function()
     Range:SetPreview(false) eq(shown(), nil, "sample gone")
 end)
 
+local function lit()
+    local out = {}
+    for _, sl in ipairs(Range.frames.lights.slots) do
+        if sl._shown then out[#out + 1] = sl.lit and "x" or "." end
+    end
+    return table.concat(out)
+end
+
+test("range: spell lights style lights each spell that reaches, Frost Nova when close", function()
+    enemyAt(25) ns.db.range.style = "lights" Range:Update()
+    eq(Range.frames.lights._shown, true, "lights shown") eq(Range.frame._shown, false, "text hidden")
+    eq(lit(), "..xx", "Nova, Fire Blast dark; Frostbolt, Fireball lit")
+    enemyAt(5) ns.db.range.style = "lights" Range:Update() eq(lit(), "xxxx", "all lit")
+    enemyAt(15) ns.db.range.style = "lights" Range:Update() eq(lit(), ".xxx")
+    enemyAt(50) ns.db.range.style = "lights" Range:Update() eq(lit(), "....", "none")
+    eq(Range.frames.lights.slots[3].yd._text, "30", "range on the icon")
+end)
+
+test("range: screen ring style colors by band and pulses when too close", function()
+    enemyAt(25) ns.db.range.style = "ring" Range:Update()
+    local ring = Range.frames.ring
+    eq(ring._shown, true, "ring shown") eq(Range.frame._shown, false, "text hidden")
+    eq(ring.label._text, "20-30") eq(ring.pulse, false)
+    enemyAt(5) ns.db.range.style = "ring" Range:Update()
+    eq(ring.label._text, "0-8") eq(ring.pulse, true, "pulses")
+    ns.db.range.style = "nonsense" Range:Update() eq(Range.frame._shown, true, "unknown style falls back to text")
+end)
+
 test("range: /magekit range off and reset", function()
     enemyAt(25)
     SlashCmdList.MAGEKIT("range off") eq(ns.db.range.enabled, false)
     SlashCmdList.MAGEKIT("range on") eq(ns.db.range.enabled, true)
     ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
+    ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
+    eq(ns.db.range.ringPoint[5], 0) eq(ns.db.range.style, "text")
 end)
 IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, realCanAttack
 

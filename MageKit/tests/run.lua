@@ -790,8 +790,48 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 4, "MageKit, Buffs, Supplies, XP bonus")
+    eq(#panels, 5, "MageKit, Buffs, Supplies, XP bonus, Order")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
+end)
+
+-- Order page: the player sets what Quick Buff does first
+local function ids() local out = {} for _, st in ipairs(QB.Order()) do out[#out + 1] = st.id end return table.concat(out, " ") end
+
+test("order: default is buffs, supplies, then XP", function()
+    reset()
+    eq(ids(), "buff:intellect buff:armor buff:magic conjure:gem conjure:water conjure:food xp:food xp:bag xp:tent", "order")
+end)
+
+test("order: water moved to the top is conjured before buffs", function()
+    supplied()
+    ITEMS[8079] = 6
+    for _ = 1, 4 do QB.MoveStep("conjure:water", -1) end
+    eq(QB.Order()[1].id, "conjure:water", "top")
+    local attr = act()
+    eq(attr.spell, "Conjure Water", "spell")
+    QB.ResetOrder()
+    attr = act()
+    eq(attr.spell, "Arcane Intellect", "back to default")
+end)
+
+test("order: armor above intellect, and the queue follows the order", function()
+    supplied()
+    UNITS.player.auras = {}
+    ITEMS[8079] = 6
+    QB.MoveStep("buff:armor", -1)
+    local attr, a = act()
+    eq(attr.spell, "Mage Armor", "armor first")
+    local q = QB.Queue(QB:Scan(), a)
+    eq(#q >= 2, true, "queue")
+    eq(q[#q].icon, ns.Supplies.Conjured(ns.Supplies.CONJURE[2]).icon, "water last")
+end)
+
+test("order: edge moves refused, an old saved order gets new steps in place", function()
+    reset()
+    eq(QB.MoveStep("buff:intellect", -1), false, "top can't go up")
+    eq(QB.MoveStep("xp:tent", 1), false, "bottom can't go down")
+    ns.db.order = { "conjure:food", "buff:intellect", "gone:step" }
+    eq(ids(), "conjure:food xp:food xp:bag xp:tent buff:intellect buff:armor buff:magic conjure:gem conjure:water", "merged after the step before them")
 end)
 
 -- XP bonus: cooked food, sleeping bag, camp tent while leveling
@@ -809,7 +849,7 @@ test("xp: no Well Fed, cooked food in bags: eat it", function()
     leveling()
     local attr, a = act()
     eq(attr.type, "item", "type") eq(attr.item, "item:" .. PIE, "item")
-    eq(a.xp.xp.key, "food", "food")
+    eq(a.xp.key, "food", "food")
     eq(button.more._text, "XP bonus: +5% kill XP", "text")
 end)
 

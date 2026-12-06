@@ -84,6 +84,83 @@ local function NeedsIt(tags, tag, threshold)
     return (exp - GetTime()) < threshold
 end
 
+-- ---------------------------------------------------------------------------
+-- Order: which step Quick Buff does first. One list of every buff, supply and
+-- XP bonus, set on the Order options page (db.order, step ids like "buff:armor").
+-- ---------------------------------------------------------------------------
+
+-- Every step, in the default order: buffs, then gem / water / food, then XP bonuses.
+function QB.Steps()
+    local out = {}
+    for _, b in ipairs(ns.BUFFS) do
+        out[#out + 1] = { id = "buff:" .. b.key, kind = "buff", key = b.key, label = b.label }
+    end
+    if ns.Supplies then
+        for _, def in ipairs(ns.Supplies.CONJURE) do
+            out[#out + 1] = { id = "conjure:" .. def.key, kind = "conjure", key = def.key, label = def.label }
+        end
+    end
+    if ns.XP then
+        for _, row in ipairs(ns.XP.ROWS) do
+            out[#out + 1] = { id = "xp:" .. row.key, kind = "xp", key = row.key, label = row.label, icon = row.icon }
+        end
+    end
+    return out
+end
+
+-- The steps in the player's order. Steps missing from db.order (new in a later
+-- version) keep their default place after the step before them; unknown ids are dropped.
+function QB.Order()
+    local steps = QB.Steps()
+    local byId, out, used = {}, {}, {}
+    for _, st in ipairs(steps) do byId[st.id] = st end
+    for _, id in ipairs((ns.db and ns.db.order) or {}) do
+        if byId[id] and not used[id] then out[#out + 1] = byId[id]; used[id] = true end
+    end
+    for i, st in ipairs(steps) do
+        if not used[st.id] then
+            -- right after the nearest default-order step before it that is already placed
+            local at = 1
+            for j = i - 1, 1, -1 do
+                local found
+                for k, o in ipairs(out) do
+                    if o.id == steps[j].id then found = k; break end
+                end
+                if found then at = found + 1; break end
+            end
+            table.insert(out, at, st)
+            used[st.id] = true
+        end
+    end
+    return out
+end
+
+-- Moves a step up (delta -1) or down (+1) and saves the order.
+function QB.MoveStep(id, delta)
+    local list = QB.Order()
+    for i, st in ipairs(list) do
+        if st.id == id then
+            local j = i + delta
+            if j < 1 or j > #list then return false end
+            list[i], list[j] = list[j], list[i]
+            local ids = {}
+            for _, s2 in ipairs(list) do ids[#ids + 1] = s2.id end
+            ns.db.order = ids
+            return true
+        end
+    end
+    return false
+end
+
+function QB.ResetOrder() ns.db.order = nil end
+
+-- Rank of each step id in the current order.
+local function OrderRank()
+    local rank = {}
+    for i, st in ipairs(QB.Order()) do rank[st.id] = i end
+    return rank
+end
+
 -- Builds the full picture: for each enabled buff, who is missing it.
 -- Returns a list of { buff, spell, icon, tag, groupSpell, missing = { {unit, inRange}... } }
 function QB:Scan()
@@ -133,6 +210,13 @@ function QB:Scan()
             end
         end
     end
+    local rank = OrderRank()
+    for i, e in ipairs(result) do e.pos = i end
+    table.sort(result, function(x, y)
+        local rx, ry = rank["buff:" .. x.buff.key] or 0, rank["buff:" .. y.buff.key] or 0
+        if rx ~= ry then return rx < ry end
+        return x.pos < y.pos
+    end)
     return result
 end
 
@@ -145,77 +229,101 @@ end
 -- every subgroup counts on its own: the subgroup with the most people missing
 -- it (at least the threshold, in range) gets it, your own party first on a tie.
 function QB:PickBuff(scan)
-    local db = ns.db
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
-
     for _, e in ipairs(scan) do
-        if #e.missing > 0 then
-            if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
-                local groups, order = {}, {}
-                for _, m in ipairs(e.missing) do
-                    if not m.outside and m.inRange ~= false then
-                        local g = SubgroupOf(m.unit)
-                        local grp = groups[g]
-                        if not grp then
-                            grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
-                            groups[g] = grp
-                            order[#order + 1] = g
-                        end
-                        grp.n = grp.n + 1
-                        if InMyParty(m.unit) then grp.mine = true end
-                    end
-                end
-                local best
-                for _, g in ipairs(order) do
-                    local grp = groups[g]
-                    if grp.n >= db.groupThreshold and (not best or grp.n > best.n
-                        or (grp.n == best.n and grp.mine and not best.mine)) then
-                        best = grp
-                    end
-                end
-                if best then
-                    return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
-                             group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
-                end
-            end
-            -- Only Arcane Brilliance ticked here: never fall back to the single version.
-            if e.single then
-                for _, m in ipairs(e.missing) do
-                    if m.inRange ~= false then
-                        return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
-                                 entry = e, waiting = waiting }
-                    end
-                end
-            end
-        end
+        local a = self:PickEntry(e, waiting)
+        if a then return a end
     end
     -- Only people out of range still need something: nothing to click for them now
     -- (they still show in the box under the button and in the tooltip).
     return nil, waiting
 end
 
--- What one click should do: the next buff, or, once every buff is up (or only
--- people out of range still need one), conjure the supply that is below its
--- threshold: mana gem, then water, then food.
+-- The cast for one buff, or nil when nobody in range needs it.
+function QB:PickEntry(e, waiting)
+    local db = ns.db
+    if #e.missing == 0 then return nil end
+    if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
+        local groups, order = {}, {}
+        for _, m in ipairs(e.missing) do
+            if not m.outside and m.inRange ~= false then
+                local g = SubgroupOf(m.unit)
+                local grp = groups[g]
+                if not grp then
+                    grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
+                    groups[g] = grp
+                    order[#order + 1] = g
+                end
+                grp.n = grp.n + 1
+                if InMyParty(m.unit) then grp.mine = true end
+            end
+        end
+        local best
+        for _, g in ipairs(order) do
+            local grp = groups[g]
+            if grp.n >= db.groupThreshold and (not best or grp.n > best.n
+                or (grp.n == best.n and grp.mine and not best.mine)) then
+                best = grp
+            end
+        end
+        if best then
+            return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
+                     group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
+        end
+    end
+    -- Only Arcane Brilliance ticked here: never fall back to the single version.
+    if e.single then
+        for _, m in ipairs(e.missing) do
+            if m.inRange ~= false then
+                return { spell = ns.SpellForUnit(e.spell, e.def, m.unit), icon = e.icon, unit = m.unit,
+                         entry = e, waiting = waiting }
+            end
+        end
+    end
+end
+
+local function ConjureAction(r, waiting)
+    return { spell = r.spell, icon = r.icon, unit = "player", conjure = r, waiting = waiting or 0 }
+end
+
+local function XPAction(r, waiting)
+    return { item = r.item, icon = r.icon, spell = r.verb .. " " .. (r.itemName or r.label or "item"), xp = r,
+             unit = "player", waiting = waiting or 0 }
+end
+
+-- What one click should do: the first step in your order (Order options page)
+-- that has something to do. By default the buffs, then conjure what is below its
+-- threshold (mana gem, water, food), then the XP bonuses while you level.
+--   buff actions:    see PickBuff
 --   conjure actions: { spell, icon, unit = "player", conjure = supply, waiting = buffs still waiting }
+--   XP actions:      { item, icon, spell = "Eat Bread", xp = status, unit = "player", waiting }
 function QB:PickAction(scan)
-    local a, waiting = self:PickBuff(scan)
-    if (not a or a.outOfRange) and ns.Supplies then
-        local c = ns.Supplies.NextConjure()
-        if c then
-            return { spell = c.spell, icon = c.icon, unit = "player", conjure = c.supply, waiting = waiting or 0 }, waiting
+    local waiting = 0
+    for _, e in ipairs(scan) do waiting = waiting + #e.missing end
+    local entries = {}
+    for _, e in ipairs(scan) do entries[e.buff.key] = e end
+    local conj, xp = {}, {}
+    if ns.Supplies then
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do conj[r.key] = r end
+    end
+    if ns.XP then
+        for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
+    end
+    for _, st in ipairs(QB.Order()) do
+        if st.kind == "buff" then
+            local e = entries[st.key]
+            local a = e and self:PickEntry(e, waiting)
+            if a then return a, waiting end
+        elseif st.kind == "conjure" then
+            local r = conj[st.key]
+            if r and r.spell and r.keep > 0 then return ConjureAction(r, waiting), waiting end
+        elseif st.kind == "xp" then
+            local r = xp[st.key]
+            if r and r.item then return XPAction(r, waiting), waiting end
         end
     end
-    -- Then, while you level, the XP bonuses: cooked food, sleeping bag, camp tent.
-    if (not a or a.outOfRange) and ns.XP then
-        local x = ns.XP.Next()
-        if x then
-            return { item = x.item, icon = x.icon, spell = x.verb .. " " .. (x.name or "item"), xp = x,
-                     unit = "player", waiting = waiting or 0 }, waiting
-        end
-    end
-    return a, waiting
+    return nil, waiting
 end
 
 -- How many things are still to do: missing buffs, supplies to conjure and XP
@@ -240,21 +348,30 @@ end
 --   { { icon, count }, ... }
 function QB.Queue(scan, a)
     local out = {}
-    for _, e in ipairs(scan or {}) do
-        local n = #e.missing
-        if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
-        if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
-    end
+    local entries, conj, xp = {}, {}, {}
+    for _, e in ipairs(scan or {}) do entries[e.buff.key] = e end
     if ns.Supplies then
-        for _, r in ipairs(ns.Supplies.ConjuredAll()) do
-            if r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
-                out[#out + 1] = { icon = r.icon, count = 1 }
-            end
-        end
+        for _, r in ipairs(ns.Supplies.ConjuredAll()) do conj[r.key] = r end
     end
     if ns.XP then
-        for _, r in ipairs(ns.XP.Status()) do
-            if r.item and not (a and a.xp and a.xp.key == r.key) then
+        for _, r in ipairs(ns.XP.Status()) do xp[r.key] = r end
+    end
+    for _, st in ipairs(QB.Order()) do
+        if st.kind == "buff" then
+            local e = entries[st.key]
+            if e then
+                local n = #e.missing
+                if a and a.entry == e then n = n - (a.group and (a.groupSize or 1) or 1) end
+                if n > 0 then out[#out + 1] = { icon = e.icon, count = n } end
+            end
+        elseif st.kind == "conjure" then
+            local r = conj[st.key]
+            if r and r.spell and r.keep > 0 and not (a and a.conjure and a.conjure.key == r.key) then
+                out[#out + 1] = { icon = r.icon, count = 1 }
+            end
+        elseif st.kind == "xp" then
+            local r = xp[st.key]
+            if r and r.item and not (a and a.xp and a.xp.key == r.key) then
                 out[#out + 1] = { icon = r.icon, count = 1 }
             end
         end

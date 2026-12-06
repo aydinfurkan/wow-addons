@@ -439,19 +439,126 @@ local function BuildXP()
     return p
 end
 
-local buffsPanel, suppliesPanel, xpPanel
+-- ---------------------------------------------------------------------------
+-- Order page: what Quick Buff does first, moved with up / down arrows
+-- ---------------------------------------------------------------------------
+
+local ARROW = "Interface\\Buttons\\UI-ScrollBar-Scroll%sButton-%s"
+
+local function StepIcon(st)
+    if st.icon then return st.icon end
+    if st.kind == "buff" then
+        for _, b in ipairs(ns.BUFFS) do
+            if b.key == st.key then
+                local id = b.ranks and b.ranks[1]
+                if not id and b.choices then
+                    local c = b.choices[db().choice and db().choice[b.key]] or b.choices[b.fallbackOrder and b.fallbackOrder[1]]
+                    if not c then for _, any in pairs(b.choices) do c = any; break end end
+                    id = c and c.ranks[1]
+                end
+                local _, icon = Util.SpellNameIcon(id)
+                return icon
+            end
+        end
+    elseif st.kind == "conjure" and ns.Supplies then
+        for _, def in ipairs(ns.Supplies.CONJURE) do
+            if def.key == st.key then
+                local item = def.gems and def.gems[1].item or def.items[1]
+                return ns.Supplies.ItemIcon(item)
+            end
+        end
+    end
+end
+
+local function Arrow(parent, dir, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(22, 22)
+    b:SetNormalTexture(ARROW:format(dir, "Up"))
+    b:SetPushedTexture(ARROW:format(dir, "Down"))
+    b:SetDisabledTexture(ARROW:format(dir, "Disabled"))
+    b:SetHighlightTexture(ARROW:format(dir, "Highlight"), "ADD")
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+local function BuildOrder()
+    local p = CreateFrame("Frame")
+    p.name = "Order"
+    p.parent = "MageKit"
+    p:Hide()
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("MageKit Order")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("Quick Buff does the top one first.")
+
+    local QB = ns.QuickBuff
+    local ROW_H = 28
+    local rows = {}
+    for i = 1, #QB.Steps() do
+        local row = CreateFrame("Frame", nil, p)
+        row:SetSize(320, ROW_H - 2)
+        row:SetPoint("TOPLEFT", 16, -64 - (i - 1) * ROW_H)
+        row.num = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        row.num:SetPoint("LEFT", 0, 0)
+        row.num:SetWidth(18)
+        row.num:SetJustifyH("RIGHT")
+        row.num:SetText(i .. ".")
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(22, 22)
+        row.icon:SetPoint("LEFT", 24, 0)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        row.label:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+        row.down = Arrow(row, "Down", function()
+            if row.step and QB.MoveStep(row.step.id, 1) then Changed() end
+        end)
+        row.down:SetPoint("RIGHT", 0, 0)
+        row.up = Arrow(row, "Up", function()
+            if row.step and QB.MoveStep(row.step.id, -1) then Changed() end
+        end)
+        row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
+        rows[i] = row
+    end
+    OnRefresh(function()
+        local list = QB.Order()
+        for i, row in ipairs(rows) do
+            local st = list[i]
+            row.step = st
+            row.icon:SetTexture(st and StepIcon(st) or 134400)
+            row.label:SetText(st and st.label or "")
+            row.up:SetEnabled(i > 1)
+            row.down:SetEnabled(i < #list)
+        end
+    end)
+
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(120, 22)
+    reset:SetPoint("TOPLEFT", 16, -64 - #rows * ROW_H - 8)
+    reset:SetText("Default order")
+    reset:SetScript("OnClick", function() QB.ResetOrder(); Changed() end)
+
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+local buffsPanel, suppliesPanel, xpPanel, orderPanel
 
 function Options:Init()
     panel = Build()
     buffsPanel = BuildBuffs()
     suppliesPanel = BuildSupplies()
     xpPanel = BuildXP()
+    orderPanel = BuildOrder()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, buffsPanel, "Buffs")
             Settings.RegisterCanvasLayoutSubcategory(category, suppliesPanel, "Supplies")
             Settings.RegisterCanvasLayoutSubcategory(category, xpPanel, "XP bonus")
+            Settings.RegisterCanvasLayoutSubcategory(category, orderPanel, "Order")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
@@ -459,6 +566,7 @@ function Options:Init()
         InterfaceOptions_AddCategory(buffsPanel)
         InterfaceOptions_AddCategory(suppliesPanel)
         InterfaceOptions_AddCategory(xpPanel)
+        InterfaceOptions_AddCategory(orderPanel)
     end
 end
 

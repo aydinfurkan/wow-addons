@@ -1,6 +1,6 @@
 **One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range, barriers and portals.**
 
-![MageKit overview](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/01-overview.jpg)
+![MageKit overview](https://media.forgecdn.net/attachments/2352/437/01-overview-jpg.jpg)
 
 ## At a glance
 
@@ -24,7 +24,7 @@ Press one key over and over and everyone gets buffed: MageKit picks the next mis
 - Low-level players get the highest rank they can take. A buff with less than 5 minutes left counts as missing.
 - Hover it to see who is missing what, and who is out of range.
 
-![Quick Buff](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/02-quick-buff.jpg)
+![Quick Buff](https://media.forgecdn.net/attachments/2352/438/02-quick-buff-jpg.jpg)
 
 ## Parties and raids
 
@@ -71,7 +71,7 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 - **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range, just above the ring. Turn on enemy nameplates (V).
 - Move it with **Move on screen** on the **Range** tab. **Reset position** puts it back under your feet.
 
-![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/03-range.jpg)
+![Range](https://media.forgecdn.net/attachments/2352/439/03-range-jpg.jpg)
 
 ## Barrier
 
@@ -83,7 +83,7 @@ Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up
 - When the barrier breaks or runs out, the bar flashes red, shakes and fades.
 - On the **Barrier** tab: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
 
-![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/04-barrier.jpg)
+![Barrier](https://media.forgecdn.net/attachments/2352/440/04-barrier-jpg.jpg)
 
 ## Portal ring
 
@@ -94,7 +94,7 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 - Your Hearthstone sits in the center, with where it takes you and its cooldown.
 - Esc, right-click or the macro again closes it.
 
-![Portal ring](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/05-portal-ring.jpg)
+![Portal ring](https://media.forgecdn.net/attachments/2352/441/05-portal-ring-jpg.jpg)
 
 ## Options
 
@@ -105,7 +105,7 @@ Every feature has its own tab under MageKit, and each tab starts with **Enable**
 - Tick Remove Lesser Curse and each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
 - Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep. **Reagents** sets how many of each reagent to carry and the city reminder.
 
-![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/06-options.jpg)
+![Options](https://media.forgecdn.net/attachments/2352/442/06-options-jpg.jpg)
 
 ## Macros
 

@@ -1,6 +1,6 @@
 # MageKit CurseForge page
 
-- Description: [../MageKit.md](../MageKit.md). Until the gallery uploads are done the images point at GitHub; swap them for the media.forgecdn.net URLs CurseForge gives each upload.
+- Description: [../MageKit.md](../MageKit.md). Images point at the CurseForge gallery uploads (media.forgecdn.net, Dec 2026).
 - Summary (the one line under the title): One button for every mage chore: buffs, curse removal, conjuring, XP bonuses, range, barrier bar, portal ring and potion macros.
 
 ## Gallery

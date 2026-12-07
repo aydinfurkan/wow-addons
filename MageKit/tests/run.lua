@@ -1514,7 +1514,12 @@ end)
 
 test("barrier: the number on the buff takes over once it goes down", function()
     barrierReset()
-    local pts = 818
+    local pts = 0
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
+    cast(13033)
+    eq(Barrier.source, "hits", "a buff number of 0 from the start is ignored") eq(segValues(), Barrier.N, "full")
+    barrierReset()
+    pts = 818
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
     cast(13033)
     eq(select(2, Barrier.Left(Barrier.Current())), "hits", "buff number not moving yet")
@@ -1544,7 +1549,12 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     eq(Barrier.source, "game") eq(segValues(), 3, "200 of 818: 3 full segments")
     UnitGetTotalAbsorbs = function() return SECRET end
     Barrier:Update()
+    eq(Barrier.source, "hits", "secret total: not trusted by default (Forever may say 0)")
+    eq(segValues(), Barrier.N, "starts full")
+    ns.db.barrier.secretAbsorb = true
+    Barrier:Update()
     eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret goes straight to the bars")
+    ns.db.barrier.secretAbsorb = nil
     eq(Barrier.frame._shown, true)
     UnitGetTotalAbsorbs = function() return 0 end
     Barrier:Update()

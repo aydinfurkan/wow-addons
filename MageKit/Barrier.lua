@@ -174,8 +174,14 @@ function Barrier.Left(s)
     if UnitGetTotalAbsorbs then
         local ok, v = pcall(UnitGetTotalAbsorbs, "player")
         if ok and v ~= nil then
-            if not Readable(v) then return v, "game" end
-            if type(v) == "number" and (v > 0 or s.gameSeen) then
+            -- A secret total can't be checked (Forever may give 0 for Classic
+            -- barriers), so it is only used once asked for: db.barrier.secretAbsorb.
+            if not Readable(v) then
+                local d = db()
+                if d and d.secretAbsorb then return v, "game" end
+                v = nil
+            end
+            if v ~= nil and type(v) == "number" and (v > 0 or s.gameSeen) then
                 s.gameSeen = true
                 return math.min(v, s.max), "game"
             end
@@ -184,7 +190,10 @@ function Barrier.Left(s)
     -- 2. The number on the buff itself, once it is seen going down.
     local pts = Barrier.AuraPoints(s.id)
     if pts then
-        if pts < s.max - 0.5 then s.pointsLive = true end
+        -- Some clients give 0 (or the full amount) and never change it: only
+        -- trust it once it has been above 0 and then gone down.
+        if pts > 0 then s.pointsHigh = math.max(s.pointsHigh or 0, pts) end
+        if s.pointsHigh and pts < s.pointsHigh - 0.5 then s.pointsLive = true end
         if s.pointsLive then return math.max(0, pts), "buff" end
     end
     -- 3. Its full absorb minus the hits we saw it soak (UNIT_COMBAT, or the combat log).

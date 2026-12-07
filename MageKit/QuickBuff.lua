@@ -3,6 +3,15 @@
 local _, ns = ...
 local Util = ns.Util
 
+-- Frame sizes and positions can come back as Forever "secret" numbers, which
+-- error when compared or added. N() turns those into nil so we fall back.
+local function N(v)
+    if type(v) == "number" and Util.Readable(v) then return v end
+end
+local function Get(f, method)
+    if f and f[method] then return N(f[method](f)) end
+end
+
 local QB = {}
 ns.QuickBuff = QB
 
@@ -461,7 +470,7 @@ local function BottomPartyFrame()
     local best, bestBottom
     for _, f in ipairs(PartyFrameCandidates()) do
         if f and f.IsVisible and f:IsVisible() then
-            local bottom = f:GetBottom()
+            local bottom = Get(f, "GetBottom")
             if bottom and (not bestBottom or bottom < bestBottom) then
                 best, bestBottom = f, bottom
             end
@@ -478,7 +487,7 @@ SoloBar = function()
     c = c and T(c.PlayerFrameContentMain)
     local bar = T(PlayerFrameHealthBar) or (pf and T(pf.healthbar))
         or (c and (T(c.HealthBarsContainer) or T(c.HealthBarArea)))
-    if bar and bar.GetWidth and (bar:GetWidth() or 0) > 0 then return bar end
+    if bar and (Get(bar, "GetWidth") or 0) > 0 then return bar end
 end
 
 -- Solo span: from your portrait's left edge to your health bar's right edge.
@@ -486,13 +495,15 @@ end
 local function SoloSpan()
     local pf = PlayerFrame
     local bar = SoloBar()
-    if not (pf and bar and bar.GetRight and bar:GetRight()) then return end
+    local right = Get(bar, "GetRight")
+    if not (pf and right) then return end
     local function T(v) return type(v) == "table" and v or nil end
     local pc = T(pf.PlayerFrameContainer)
     local portrait = T(PlayerPortrait) or T(pf.portrait) or (pc and T(pc.PlayerPortrait))
-    local left = portrait and portrait.GetLeft and portrait:GetLeft() or pf:GetLeft()
+    local left = Get(portrait, "GetLeft") or Get(pf, "GetLeft")
     if not left then return end
-    return left, bar:GetRight()
+    if right <= left then return end
+    return left, right
 end
 
 local currentAnchor, currentX
@@ -503,7 +514,7 @@ local function Reanchor(force)
         if currentAnchor or force then
             -- Unpinning keeps the button where it is.
             if currentAnchor then
-                local x, y = button:GetLeft(), button:GetTop()
+                local x, y = Get(button, "GetLeft"), Get(button, "GetTop")
                 if x and y then db.point = { "TOPLEFT", "UIParent", "BOTTOMLEFT", x, y } end
             end
             currentAnchor = nil
@@ -516,11 +527,12 @@ local function Reanchor(force)
     if not frame then return end
     local left = frame == PlayerFrame and SoloSpan()
     local x = OFFSET_X
-    if left and frame:GetLeft() then
+    local frameLeft = Get(frame, "GetLeft")
+    if left and frameLeft then
         -- Solo: start under your portrait's left edge.
-        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
-        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        x = math.floor((left - frame:GetLeft()) * (fs or 1) / (bs or 1) + 0.5)
+        local fs = Get(frame, "GetEffectiveScale") or 1
+        local bs = Get(button, "GetEffectiveScale") or 1
+        x = math.floor((left - frameLeft) * fs / bs + 0.5)
     end
     if frame ~= currentAnchor or force or x ~= currentX then
         currentAnchor, currentX = frame, x
@@ -550,13 +562,13 @@ local function FitWidth()
     if frame == PlayerFrame then left, right = SoloSpan() end
     if left then
         -- Solo: portrait's left edge to the health bar's right edge.
-        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
-        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        w = (right - left) * (fs or 1) / (bs or 1)
-    elseif frame and frame.GetWidth and frame:GetWidth() then
-        local fs = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
-        local bs = button.GetEffectiveScale and button:GetEffectiveScale() or 1
-        w = frame:GetWidth() * (fs or 1) / (bs or 1)
+        local fs = Get(frame, "GetEffectiveScale") or 1
+        local bs = Get(button, "GetEffectiveScale") or 1
+        w = (right - left) * fs / bs
+    elseif Get(frame, "GetWidth") then
+        local fs = Get(frame, "GetEffectiveScale") or 1
+        local bs = Get(button, "GetEffectiveScale") or 1
+        w = Get(frame, "GetWidth") * fs / bs
     end
     button:SetWidth(w)
 end
@@ -829,8 +841,8 @@ function QB:ShowQueue(list, extra)
     for _, ic in ipairs(q.icons) do ic:Hide(); ic.count:Hide() end
     if #list == 0 or (extra or 0) <= 0 then q:Hide() QB:FitHalo() return end
     q.text:SetText("+" .. extra .. " more")
-    local width = button:GetWidth() or 100
-    local textW = (q.text:GetStringWidth() or 40) + 6
+    local width = Get(button, "GetWidth") or 100
+    local textW = (Get(q.text, "GetStringWidth") or 40) + 6
     local fit = math.max(0, math.floor((width - 4 - textW) / (QUEUE_ICON + 2)))
     local shown = math.min(#list, fit)
     for i = 1, shown do
@@ -899,7 +911,7 @@ end
 function QB:ShowCounts(items)
     if InCombatLockdown() then return end   -- the parts are secure buttons
     local counts = button.counts
-    local width = button:GetWidth() or 100
+    local width = Get(button, "GetWidth") or 100
     local slotW = width / math.max(#items, 1)
     local size = math.min(button.h or HEIGHT, HEIGHT) - 12
     for i, it in ipairs(items) do
@@ -917,7 +929,7 @@ function QB:ShowCounts(items)
         slot.text:SetText(tostring(it.count))
         if it.low then slot.text:SetTextColor(TXT.low[1], TXT.low[2], TXT.low[3]) else slot.text:SetTextColor(TXT.main[1], TXT.main[2], TXT.main[3]) end
         -- Icon and number centered together in the part.
-        local pair = size + 3 + (slot.text:GetStringWidth() or 0)
+        local pair = size + 3 + (Get(slot.text, "GetStringWidth") or 0)
         slot.icon:ClearAllPoints()
         slot.icon:SetPoint("LEFT", slot, "LEFT", math.max(0, (slotW - pair) / 2), 0)
         slot.icon:SetTexture(it.icon)

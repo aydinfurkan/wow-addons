@@ -1423,9 +1423,9 @@ local function barrierReset()
 end
 local function segValues()
     local filled = 0
-    for _, s in ipairs(Barrier.frame.segs) do
-        local lo, hi = s._min, s._max
-        if s._value >= hi then filled = filled + 1 end
+    for i = 1, Barrier.frame.nSegs do
+        local s = Barrier.frame.segs[i]
+        if s._value >= s._max then filled = filled + 1 end
     end
     return filled
 end
@@ -1450,7 +1450,7 @@ test("barrier: Ice Barrier cast shows a full bar that drains with time", functio
     cast(13033)
     eq(Barrier.frame._shown, true, "shown")
     eq(Barrier.Current().max, 818, "rank 4 absorb")
-    eq(segValues(), Barrier.N, "all segments full")
+    eq(segValues(), Barrier.frame.nSegs, "all segments full")
     eq(timeShown(), Barrier.PIECES, "full time line")
     advance(30) Barrier:Update()
     eq(timeShown(), Barrier.PIECES / 2, "half the time line after 30 of 60 s")
@@ -1473,12 +1473,12 @@ end)
 test("barrier: starts full, hits it soaks (UNIT_COMBAT ABSORB) take it down", function()
     barrierReset()
     cast(13033)
-    eq(segValues(), Barrier.N, "full at the start")
+    eq(segValues(), Barrier.frame.nSegs, "full at the start")
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", 120, 1)
     eq(Barrier.Current().absorbed, 0, "a hit that got through: not soaked")
     bev(Barrier.events, "UNIT_COMBAT", "player", "ABSORB", "", 409, 1)
     Barrier:Update()
-    eq(segValues(), Barrier.N / 2, "half left")
+    eq(Barrier.frame.nSegs, 9, "818: 9 boxes of 100") eq(segValues(), 4, "409 left: 4 full boxes")
     bev(Barrier.events, "UNIT_COMBAT", "target", "ABSORB", "", 409, 1)
     eq(Barrier.Current().absorbed, 409, "someone else: ignored")
     bev(Barrier.events, "UNIT_COMBAT", "player", "ABSORB", "", SECRET, 1)
@@ -1493,14 +1493,14 @@ test("barrier: out of combat the buff's own number wins (0 = not given)", functi
     local pts = 0
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
     cast(13033)
-    eq(Barrier.source, "hits", "0 on the buff: ignored") eq(segValues(), Barrier.N, "full")
+    eq(Barrier.source, "hits", "0 on the buff: ignored") eq(segValues(), Barrier.frame.nSegs, "full")
     barrierReset()
     pts = 900
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { 0, pts } } end }
     cast(13033)
-    eq(Barrier.source, "buff") eq(Barrier.Current().max, 900, "real size from the first reading") eq(segValues(), Barrier.N)
+    eq(Barrier.source, "buff") eq(Barrier.Current().max, 900, "real size from the first reading") eq(segValues(), Barrier.frame.nSegs)
     pts = 450 Barrier.ClearPoints() Barrier:Update()
-    eq(segValues(), Barrier.N / 2, "half")
+    eq(segValues(), 4, "450 of 900: 4 full boxes")
     C_UnitAuras = nil Barrier.ClearPoints()
     wipe(CHAT) SlashCmdList.MAGEKIT("barrier")
     assert((CHAT[2] or ""):find("from hits"), CHAT[2])
@@ -1657,6 +1657,19 @@ test("barrier: a cast next to a lost buff button doesn't hide the break when a h
     COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
 end)
 
+test("barrier: one box per 100 absorb, always the full height", function()
+    barrierReset()
+    cast(10191)  -- Mana Shield 390
+    local f = Barrier.frame
+    eq(f.nSegs, 4, "390: 4 boxes") eq(f.segs[5]._shown, false)
+    eq(f.segs[4]._max - f.segs[4]._min, 90, "the top box holds the last 90")
+    local h
+    for _, sg in ipairs(f.segs) do sg.SetSize = function(self, w, hh) self._h = hh end end
+    Barrier:Layout(4) h = f.segs[1]._h
+    eq(math.floor(h + 0.5), math.floor(Barrier.H / 4 - 2 + 0.5), "boxes stretch to fill the height")
+    eq(Barrier.Boxes(5000), Barrier.MAXSEG, "huge barriers stop at the cap")
+end)
+
 test("barrier: switching side moves the bar to the other side of you", function()
     barrierReset()
     ns.db.barrier.side, ns.db.barrier.point = "left", { "CENTER", "UIParent", "CENTER", -130, -40 }
@@ -1681,8 +1694,8 @@ test("barrier: animations: absorb eases down and flashes, a break flies apart, t
     advance(0.05) Barrier:Update()
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", 409, 1)
     advance(0.05) Barrier:Update()
-    local seg = Barrier.frame.segs[Barrier.N]
-    assert(seg.flash._alpha > 0.5, "the emptied top segment flashes")
+    local seg = Barrier.frame.segs[Barrier.frame.nSegs]
+    assert(seg.flash._alpha > 0.5, "the emptied top segment flashes " .. tostring(seg.flash._alpha) .. " " .. Barrier.frame.nSegs .. " " .. tostring(seg.fill))
     assert(Barrier.disp > 409 and Barrier.disp < 818, "the bar eases down, not jumps: " .. tostring(Barrier.disp))
     for _ = 1, 20 do advance(0.05) Barrier:Update() end
     eq(Barrier.disp, 409, "settles on the real value") eq(seg.flash._alpha, 0, "flash gone")
@@ -1705,7 +1718,7 @@ test("barrier: review fixes: a damaged barrier read after combat keeps its size;
     C_UnitAuras = { GetPlayerAuraBySpellID = function() return { points = { 200 } } end }
     Barrier.ClearPoints() Barrier:Update()
     eq(Barrier.Current().max, 818, "200 is what is left, not the size")
-    eq(segValues(), 3, "200 of 818")
+    eq(segValues(), 2, "200 of 818")
     C_UnitAuras = nil Barrier.ClearPoints()
     barrierReset()
     cast(10193) COMBAT = true
@@ -1744,10 +1757,10 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     cast(13033)
     UnitGetTotalAbsorbs = function() return 200 end
     Barrier:Update()
-    eq(Barrier.source, "game") eq(segValues(), 3, "200 of 818: 3 full segments")
+    eq(Barrier.source, "game") eq(segValues(), 2, "200 of 818: 2 full boxes")
     UnitGetTotalAbsorbs = function() return SECRET end
     Barrier:Update()
-    eq(Barrier.source, "hits", "secret out of combat: not trusted") eq(segValues(), Barrier.N, "full")
+    eq(Barrier.source, "hits", "secret out of combat: not trusted") eq(segValues(), Barrier.frame.nSegs, "full")
     COMBAT = true Barrier:Update()
     eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret in combat goes straight to the bars")
     COMBAT = false
@@ -1758,7 +1771,7 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     barrierReset() COMBAT = true
     UnitGetTotalAbsorbs = function() return SECRET end
     cast(10193) Barrier:Update()
-    eq(Barrier.source, "hits", "Mana Shield never uses the game total (0 on Forever)") eq(segValues(), Barrier.N, "full")
+    eq(Barrier.source, "hits", "Mana Shield never uses the game total (0 on Forever)") eq(segValues(), Barrier.frame.nSegs, "full")
     COMBAT = false
     UnitGetTotalAbsorbs = nil
 end)

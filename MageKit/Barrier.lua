@@ -515,12 +515,20 @@ function Barrier.ColorOf(key)
 end
 
 -- ---------------------------------------------------------------------------
--- The bar: N segments along a gentle curve, a thin time line on the outside.
+-- The bar: one box per PER absorb (up to MAXSEG) along a gentle curve, always
+-- filling the whole height; a thin time line on the outside.
 -- ---------------------------------------------------------------------------
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-Barrier.H, Barrier.N, Barrier.PIECES = 150, 16, 60
-local H, N, PIECES = Barrier.H, Barrier.N, Barrier.PIECES
+Barrier.H, Barrier.PER, Barrier.MAXSEG, Barrier.PIECES = 150, 100, 30, 60
+local H, PER, MAXSEG, PIECES = Barrier.H, Barrier.PER, Barrier.MAXSEG, Barrier.PIECES
+
+-- How many boxes a barrier of `max` gets, and how much one box holds.
+function Barrier.Boxes(max)
+    local n = math.max(1, math.ceil((max or 0) / PER - 0.001))
+    if n > MAXSEG then return MAXSEG, max / MAXSEG end
+    return n, PER
+end
 local BULGE, SEG_W, GAP, LINE_GAP, LINE_W = 14, 14, 2, 5, 2.5
 local W = SEG_W + BULGE + LINE_GAP + LINE_W + 8
 
@@ -556,9 +564,9 @@ function Barrier:Create()
         if button == "RightButton" and Barrier.unlocked then Barrier:SetUnlocked(false) end
     end)
     f.segs, f.pieces = {}, {}
-    for i = 1, N do
+    for i = 1, MAXSEG do
         local s = CreateFrame("StatusBar", nil, f)
-        s:SetSize(SEG_W, H / N - GAP)
+        s:SetSize(SEG_W, 4)
         s:SetStatusBarTexture(WHITE)
         s.bg = s:CreateTexture(nil, "BACKGROUND")
         s.bg:SetAllPoints()
@@ -698,14 +706,8 @@ function Barrier:Apply()
     local side = d.side == "right" and "right" or "left"
     local outer = side == "right" and 1 or -1
     self.outer = outer
-    for i, s in ipairs(f.segs) do
-        local t = (i - 0.5) / N
-        s.bx, s.by = Barrier.CurveX(t, side), (t - 0.5) * H + 11
-        s:ClearAllPoints()
-        s:SetPoint("CENTER", f, "CENTER", s.bx, s.by)
-        s:SetAlpha(1)
-        if s.SetReverseFill then s:SetReverseFill(side == "right") end
-    end
+    self.side = side
+    self:Layout(f.nSegs or 10)
     for j, piece in ipairs(f.pieces) do
         local t = (j - 0.5) / PIECES
         piece:ClearAllPoints()
@@ -717,6 +719,27 @@ function Barrier:Apply()
     f.number:ClearAllPoints()
     f.number:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
     self:Update()
+end
+
+-- Spreads `n` boxes over the whole height of the curve.
+function Barrier:Layout(n)
+    local f, side = self.frame, self.side or "left"
+    f.nSegs = n
+    local gap = H / n >= 8 and GAP or 1
+    for i, s in ipairs(f.segs) do
+        if i <= n then
+            local t = (i - 0.5) / n
+            s.bx, s.by = Barrier.CurveX(t, side), (t - 0.5) * H + 11
+            s:SetSize(SEG_W, H / n - gap)
+            s:ClearAllPoints()
+            s:SetPoint("CENTER", f, "CENTER", s.bx, s.by)
+            s:SetAlpha(1)
+            if s.SetReverseFill then s:SetReverseFill(side == "right") end
+            s:Show()
+        else
+            s:Hide()
+        end
+    end
 end
 
 -- While the Barrier options page is open, a sample shows so you can see it.
@@ -775,11 +798,13 @@ end
 
 -- Flash each segment whose fill just went down.
 local function Flash(self, f, left, max, now)
-    local per = max / N
+    local _, per = Barrier.Boxes(max)
     local busy = false
     for i, seg in ipairs(f.segs) do
+        if i > (f.nSegs or 0) then break end
         if Readable(left) then
-            local fill = math.max(0, math.min(1, (left - (i - 1) * per) / per))
+            local lo = (i - 1) * per
+            local fill = math.max(0, math.min(1, (left - lo) / (math.min(max, lo + per) - lo)))
             if seg.fill and fill < seg.fill - 0.01 then seg.flashAt = now end
             seg.fill = fill
         else
@@ -847,9 +872,12 @@ function Barrier:Paint(key, id, timeFrac, left, max)
     local d = db() or Barrier.DEFAULTS
     local c = Barrier.ColorOf(key)
     if f.pKey ~= key or f.pMax ~= max then
-        local per = max / N
+        local n, per = Barrier.Boxes(max)
+        if f.nSegs ~= n then self:Layout(n) end
         for i, seg in ipairs(f.segs) do
-            seg:SetMinMaxValues((i - 1) * per, i * per)
+            if i > n then break end
+            -- (the top box holds what is over the last full 100)
+            seg:SetMinMaxValues((i - 1) * per, math.min(max, i * per))
             seg:SetStatusBarColor(c[1], c[2], c[3], .92)
         end
         local lr, lg, lb = Mix(c, .45)
@@ -857,7 +885,7 @@ function Barrier:Paint(key, id, timeFrac, left, max)
         f.number:SetTextColor(c[1], c[2], c[3])
         f.pKey, f.pMax, f.pOn, f.pNum = key, max, nil, nil
     end
-    for _, seg in ipairs(f.segs) do seg:SetValue(left) end  -- secret or not, the bar draws it
+    for i = 1, f.nSegs do f.segs[i]:SetValue(left) end  -- secret or not, the bar draws it
     -- time line: piece j shows while (j - 0.5) / PIECES <= timeFrac
     local on = math.max(0, math.min(PIECES, math.floor(timeFrac * PIECES + 0.5)))
     if f.pOn ~= on then

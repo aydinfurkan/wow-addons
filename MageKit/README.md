@@ -53,7 +53,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 
 A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up (Barrier.lua):
 
-- **Outer line**: time left. **Segments**: damage the barrier can still take, with the number and spell icon under it.
+- **Outer line**: time left. **Boxes**: one per 100 damage the barrier can still take (the top box holds the rest; boxes always fill the full height), with the number and spell icon under it.
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
 - Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
 - Animations: absorb eases down and flashes the emptied segments; a break flashes and flies apart; running out fades.

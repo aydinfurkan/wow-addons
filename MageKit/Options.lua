@@ -1298,20 +1298,24 @@ local function BuildBarrier()
         end
         card:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         local c = Barrier.DEFAULTS.colors.default
-        local n, h = 10, 84
+        -- the arc in small: 4 boxes (3 full), time line 3/4 round
+        local h, sc, n = 84, 84 / Barrier.H, 34
         for k = 1, n do
             local t = (k - 0.5) / n
-            local x = Barrier.CurveX(t, sd.value) * 0.6
-            local seg = card:CreateTexture(nil, "ARTWORK")
-            seg:SetTexture("Interface\\Buttons\\WHITE8x8")
-            seg:SetSize(9, h / n - 2)
-            seg:SetPoint("CENTER", card, "CENTER", x, (t - 0.5) * h)
-            seg:SetVertexColor(c[1], c[2], c[3], k <= 7 and .92 or .25)
+            local x, y = Barrier.CurvePoint(t, sd.value)
+            local lx, ly = Barrier.CurvePoint(t, sd.value, 9)
+            if (k % math.floor(n / 4 + 0.5)) ~= 0 then  -- a gap between boxes
+                local seg = card:CreateTexture(nil, "ARTWORK")
+                seg:SetTexture("Interface\\Buttons\\WHITE8x8")
+                seg:SetSize(7, h / n + .4)
+                seg:SetPoint("CENTER", card, "CENTER", x * sc, y * sc)
+                seg:SetVertexColor(c[1], c[2], c[3], t <= .75 and .92 or .25)
+            end
             local line = card:CreateTexture(nil, "ARTWORK")
             line:SetTexture("Interface\\Buttons\\WHITE8x8")
-            line:SetSize(2, h / n + .5)
-            line:SetPoint("CENTER", card, "CENTER", x + (sd.value == "right" and 9 or -9), (t - 0.5) * h)
-            line:SetVertexColor(.9, .96, .9, k <= 8 and .9 or 0)
+            line:SetSize(1.5, h / n + .5)
+            line:SetPoint("CENTER", card, "CENTER", lx * sc, ly * sc)
+            line:SetVertexColor(.9, .96, .9, t <= .8 and .9 or 0)
         end
         Tip(card, sd.tip)
         card:SetScript("OnClick", function() ns.Barrier.SetSide(sd.value) Changed() end)

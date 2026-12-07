@@ -515,7 +515,7 @@ function Barrier.ColorOf(key)
 end
 
 -- ---------------------------------------------------------------------------
--- The bar: one box per PER absorb (up to MAXSEG) along a gentle curve, always
+-- The bar: one box per PER absorb (up to MAXSEG) along an arc, always
 -- filling the whole height; a thin time line on the outside.
 -- ---------------------------------------------------------------------------
 
@@ -529,17 +529,24 @@ function Barrier.Boxes(max)
     if n > MAXSEG then return MAXSEG, max / MAXSEG end
     return n, PER
 end
-local BULGE, SEG_W, GAP, LINE_GAP, LINE_W = 14, 14, 2, 5, 2.5
-local W = SEG_W + BULGE + LINE_GAP + LINE_W + 8
+-- The curve is part of a circle (an arc of 2 x ARC), drawn from thin slices.
+local ARC, SEG_W, GAP, LINE_GAP, LINE_W, SLICE = math.rad(50), 11, 3, 4, 2.5, 2.5
+local R = H / (2 * math.sin(ARC))                 -- radius that makes it H tall
+local CX = R * (1 + math.cos(ARC)) / 2            -- circle centre: arc middle at x = 0
+local BULGE = R * (1 - math.cos(ARC))
+local W = SEG_W + BULGE + 2 * (LINE_GAP + LINE_W) + 8
+Barrier.R = R
 
--- x (from the frame's middle) of the curve at height t (0 bottom .. 1 top).
--- side "left" bows out to the left, like (.
-function Barrier.CurveX(t, side)
-    local bow = BULGE * (1 - (2 * t - 1) ^ 2)
-    local x = BULGE / 2 - bow
+-- Point on the arc at height t (0 bottom .. 1 top), `out` pixels outside the
+-- bar's middle line. Side "left" bows out to the left, like (.
+function Barrier.CurvePoint(t, side, out)
+    local th = (2 * t - 1) * ARC
+    local r = R + (out or 0)
+    local x, y = CX - r * math.cos(th), r * math.sin(th)
     if side == "right" then x = -x end
-    return x
+    return x, y
 end
+function Barrier.CurveX(t, side) return (Barrier.CurvePoint(t, side)) end
 
 local function Mix(c, t) return c[1] + (1 - c[1]) * t, c[2] + (1 - c[2]) * t, c[3] + (1 - c[3]) * t end
 
@@ -564,32 +571,22 @@ function Barrier:Create()
         if button == "RightButton" and Barrier.unlocked then Barrier:SetUnlocked(false) end
     end)
     f.segs, f.pieces = {}, {}
-    for i = 1, MAXSEG do
-        local s = CreateFrame("StatusBar", nil, f)
-        s:SetSize(SEG_W, 4)
-        s:SetStatusBarTexture(WHITE)
-        s.bg = s:CreateTexture(nil, "BACKGROUND")
-        s.bg:SetAllPoints()
-        s.bg:SetTexture(WHITE)
-        s.bg:SetVertexColor(0, 0, 0, .45)
-        -- white flash when the segment loses absorb, and when it shatters
-        s.flash = s:CreateTexture(nil, "OVERLAY")
-        s.flash:SetAllPoints()
-        s.flash:SetTexture(WHITE)
-        s.flash:SetBlendMode("ADD")
-        s.flash:SetAlpha(0)
-        f.segs[i] = s
-    end
+    for i = 1, MAXSEG do f.segs[i] = Barrier.NewBox(f) end
     for j = 1, PIECES do
         local t = f:CreateTexture(nil, "ARTWORK")
         t:SetTexture(WHITE)
-        t:SetSize(LINE_W, H / PIECES + 0.6)
+        t:SetSize(LINE_W, H / PIECES + 0.8)
         f.pieces[j] = t
     end
-    f.icon = f:CreateTexture(nil, "ARTWORK")
+    -- icon and number in one row under the bar's bottom end
+    f.info = CreateFrame("Frame", nil, f)
+    f.info:SetSize(16 + 3 + 30, 16)
+    f.icon = f.info:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(16, 16)
-    if ns.Glass then ns.Glass.RoundIcon(f, f.icon) end
-    f.number = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.icon:SetPoint("LEFT", f.info, "LEFT", 0, 0)
+    if ns.Glass then ns.Glass.RoundIcon(f.info, f.icon) end
+    f.number = f.info:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.number:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
     f.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -4)
     f.moveHint:SetText("Drag to move. Right-click when done.")
@@ -711,33 +708,93 @@ function Barrier:Apply()
     for j, piece in ipairs(f.pieces) do
         local t = (j - 0.5) / PIECES
         piece:ClearAllPoints()
-        piece:SetPoint("CENTER", f, "CENTER",
-            Barrier.CurveX(t, side) + outer * (SEG_W / 2 + LINE_GAP), (t - 0.5) * H + 11)
+        local x, y = Barrier.CurvePoint(t, side, SEG_W / 2 + LINE_GAP + LINE_W / 2)
+        piece:SetPoint("CENTER", f, "CENTER", x, y + 11)
     end
-    f.icon:ClearAllPoints()
-    f.icon:SetPoint("TOP", f, "BOTTOM", Barrier.CurveX(0, side) - outer * 10, 22)
-    f.number:ClearAllPoints()
-    f.number:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
+    -- under the bottom end of the arc, centred on it
+    local bx, by = Barrier.CurvePoint(0, side)
+    f.info:ClearAllPoints()
+    f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 6)
     self:Update()
 end
 
--- Spreads `n` boxes over the whole height of the curve.
+-- A box: a frame of thin slices along the arc. It acts like one status bar
+-- (SetMinMaxValues / SetValue / SetStatusBarColor reach every slice), so a
+-- secret absorb still fills it, slice by slice from the bottom.
+local Box = {}
+function Box:SetMinMaxValues(lo, hi)
+    local k = self.k or 0
+    for j = 1, k do
+        self.slices[j]:SetMinMaxValues(lo + (hi - lo) * (j - 1) / k, lo + (hi - lo) * j / k)
+    end
+end
+function Box:SetValue(v) for j = 1, self.k or 0 do self.slices[j]:SetValue(v) end end
+function Box:SetStatusBarColor(r, g, b, a)
+    for j = 1, self.k or 0 do self.slices[j]:SetStatusBarColor(r, g, b, a) end
+end
+local BoxFlash = {}
+function BoxFlash:SetAlpha(a) for j = 1, self.box.k or 0 do self.box.slices[j].flash:SetAlpha(a) end end
+
+function Barrier.NewBox(f)
+    local b = CreateFrame("Frame", nil, f)
+    b:SetSize(1, 1)
+    for k, fn in pairs(Box) do b[k] = fn end
+    b.slices = {}
+    b.flash = setmetatable({ box = b }, { __index = BoxFlash })
+    return b
+end
+
+local function Slice(b, j)
+    local s = b.slices[j]
+    if s then return s end
+    s = CreateFrame("StatusBar", nil, b)
+    s:SetStatusBarTexture(WHITE)
+    s.bg = s:CreateTexture(nil, "BACKGROUND")
+    s.bg:SetAllPoints()
+    s.bg:SetTexture(WHITE)
+    s.bg:SetVertexColor(0, 0, 0, .45)
+    -- white flash when the box loses absorb, and when it shatters
+    s.flash = s:CreateTexture(nil, "OVERLAY")
+    s.flash:SetAllPoints()
+    s.flash:SetTexture(WHITE)
+    s.flash:SetBlendMode("ADD")
+    s.flash:SetAlpha(0)
+    b.slices[j] = s
+    return s
+end
+
+-- Spreads `n` boxes over the whole height of the arc.
 function Barrier:Layout(n)
     local f, side = self.frame, self.side or "left"
     f.nSegs = n
-    local gap = H / n >= 8 and GAP or 1
-    for i, s in ipairs(f.segs) do
+    local gap = H / n >= 10 and GAP or 1
+    for i, b in ipairs(f.segs) do
         if i <= n then
-            local t = (i - 0.5) / n
-            s.bx, s.by = Barrier.CurveX(t, side), (t - 0.5) * H + 11
-            s:SetSize(SEG_W, H / n - gap)
-            s:ClearAllPoints()
-            s:SetPoint("CENTER", f, "CENTER", s.bx, s.by)
-            s:SetAlpha(1)
-            if s.SetReverseFill then s:SetReverseFill(side == "right") end
-            s:Show()
+            local t0, t1 = (i - 1) / n, i / n
+            -- the gap is taken off the top of each box (not the very top)
+            local g = (i < n) and gap / H or 0
+            local x, y = Barrier.CurvePoint((t0 + t1) / 2, side)
+            b.bx, b.by = x, y + 11
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", f, "CENTER", b.bx, b.by)
+            b:SetAlpha(1)
+            local span = (t1 - g) - t0
+            local k = math.max(1, math.floor(span * H / SLICE + 0.5))
+            for j = 1, k do
+                local s = Slice(b, j)
+                local ta, tb = t0 + span * (j - 1) / k, t0 + span * j / k
+                local xa, ya = Barrier.CurvePoint(ta, side)
+                local xb, yb = Barrier.CurvePoint(tb, side)
+                s:SetSize(SEG_W, (yb - ya) + 0.6)
+                s:ClearAllPoints()
+                s:SetPoint("CENTER", b, "CENTER", (xa + xb) / 2 - x, (ya + yb) / 2 - y)
+                s:Show()
+            end
+            for j = k + 1, #b.slices do b.slices[j]:Hide() end
+            b.k = k
+            b:Show()
         else
-            s:Hide()
+            b:Hide()
         end
     end
 end

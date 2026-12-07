@@ -1663,10 +1663,10 @@ test("barrier: one box per 100 absorb, always the full height", function()
     local f = Barrier.frame
     eq(f.nSegs, 4, "390: 4 boxes") eq(f.segs[5]._shown, false)
     eq(f.segs[4]._max - f.segs[4]._min, 90, "the top box holds the last 90")
-    local h
-    for _, sg in ipairs(f.segs) do sg.SetSize = function(self, w, hh) self._h = hh end end
-    Barrier:Layout(4) h = f.segs[1]._h
-    eq(math.floor(h + 0.5), math.floor(Barrier.H / 4 - 2 + 0.5), "boxes stretch to fill the height")
+    eq(f.segs[1].k, 14, "a quarter of the height (minus the gap) in thin slices")
+    eq(f.segs[4].k, 15, "the top box has no gap above it")
+    local x1 = Barrier.CurvePoint(0.5, "left") local x0 = Barrier.CurvePoint(0, "left")
+    assert(x0 - x1 > 20, "a real arc: the middle bows out " .. (x0 - x1))
     eq(Barrier.Boxes(5000), Barrier.MAXSEG, "huge barriers stop at the cap")
 end)
 

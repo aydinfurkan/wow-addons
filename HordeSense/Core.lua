@@ -68,7 +68,9 @@ local DEFAULTS = {
     partyAlertSoundId = 6674,    -- sound for that: bell toll (0 = none)
     gyTrack = true,         -- count kills and deaths for the graveyard (Graveyard.lua)
     gyScale = 1.2,          -- graveyard window size
-    lbShare = true,         -- send my kill/death totals to my guild, friends and group (Leaderboard.lua)
+    lbShare = true,         -- send my kill/death totals to the leaderboard (Leaderboard.lua)
+    lbGlobal = true,        -- realm-wide leaderboard: join the hidden HordeSenseBoard channel
+    lbScope = "all",        -- the board shows "all" (realm) or "mine" (guild & friends)
 }
 
 local db

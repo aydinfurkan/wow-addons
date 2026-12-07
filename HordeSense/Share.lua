@@ -138,7 +138,7 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
     end
     -- graveyard visits come as whispers too (Graveyard.lua)
     if msg:find("^1;[^;]*;gy") then
-        if HS.GY and channel ~= "GUILD" then HS.GY.OnMessage(msg, channel, sender) end
+        if HS.GY and channel ~= "GUILD" and channel ~= "CHANNEL" then HS.GY.OnMessage(msg, channel, sender) end
         return
     end
     -- only from my group: guild copies (older versions) and whispers are

@@ -42,8 +42,10 @@ end
 
 function ns.ResetSettings()
     local db = ns.db
+    local seen = db.welcomeSeen
     wipe(db)
     ApplyDefaults(db, DEFAULTS)
+    db.welcomeSeen = seen  -- the welcome stays a one-time thing
     ns.MigrateWhen(db)
     ns.Supplies.MigrateGems(db)
     ns.XP.Migrate(db)
@@ -115,6 +117,8 @@ f:SetScript("OnEvent", function(self, event, arg1)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
+        -- First login with MageKit: the welcome, once the screen has settled.
+        C_Timer.After(3, function() ns.Welcome:MaybeShow(ns.db) end)
         Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         QB:SetCombat(true)
@@ -212,6 +216,7 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
+    print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
@@ -253,6 +258,10 @@ SlashCmdList.MAGEKIT = function(msg)
     arg = arg and arg:trim()
     if cmd == "portals" then
         ns.Portals:Toggle()
+        return
+    end
+    if cmd == "welcome" then
+        ns.Welcome:Show()
         return
     end
     if cmd == "macros" and Flag(arg) == nil then

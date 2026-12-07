@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Welcome.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -1884,6 +1884,43 @@ test("barrier: off, preview, move, slash", function()
     assert((CHAT[1] or ""):find("game absorb missing"), CHAT[1])
     ns.db.barrier.side = "left" Barrier:Apply()
     SlashCmdList.MAGEKIT("reset") eq(ns.db.barrier.side, "right", "right by default") eq(ns.db.barrier.enabled, true)
+end)
+
+test("welcome: once at first login, switches and Settings open the tab", function()
+    local W = ns.Welcome
+    ns.db.welcomeSeen = nil
+    W:MaybeShow(ns.db)
+    eq(W.frame._shown, true, "shown the first time")
+    eq(ns.db.welcomeSeen, true)
+    W.frame:Hide()
+    W:MaybeShow(ns.db)
+    eq(W.frame._shown, false, "not again")
+    SlashCmdList.MAGEKIT("reset")
+    eq(ns.db.welcomeSeen, true, "reset keeps it seen")
+    SlashCmdList.MAGEKIT("welcome")
+    eq(W.frame._shown, true, "/magekit welcome opens it")
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local opened
+    InterfaceOptionsFrame_OpenToCategory = function(pg) opened = pg end
+    local h, refresh, rows = W.Rows(UIParent, 0, 0, 500, function(name) ns.Options:Open(name) end)
+    eq(h, #ns.FEATURES * 56 - 6)
+    rows["Range"].check:SetChecked(false)
+    rows["Range"].check._scripts.OnClick(rows["Range"].check)
+    eq(ns.db.range.enabled, false, "On switch turns the feature off")
+    refresh()
+    eq(rows["Range"].icon._desat, true, "icon grey when off")
+    ns.db.range.enabled = true
+    refresh()
+    eq(rows["Range"].icon._desat or false, false, "icon in color when on")
+    ns.Options:Open("Range")
+    eq(opened and opened.name, "Range", "Settings opens the Range tab")
+    ns.Options:Open()
+    eq(opened and opened.name, "MageKit")
+    InterfaceOptionsFrame_OpenToCategory = nil
+    W.frame:Hide()
 end)
 
 test("options button on a non-mage: a message, no error", function()

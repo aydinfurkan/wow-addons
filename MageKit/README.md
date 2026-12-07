@@ -77,6 +77,10 @@ Gems and Healthstones are on a different cooldown from potions. Out of combat Ma
 In combat the game doesn't let addons edit macros, so the button alternates: free item, potion, free item, potion.
 You used the free item first, so its cooldown ends first. It starts over when combat ends.
 
+## Welcome
+
+The first time you log in with MageKit, a welcome window lists every feature: its icon, one line on what it does, an **On** switch and a **Settings** button that opens its tab. The main MageKit options page shows the same list. Open the window again with `/magekit welcome` or **Show welcome** on the options page.
+
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
@@ -92,6 +96,7 @@ Macros, Quick Buff, Reagents, Range, Barrier. The main MageKit page lists all th
 
 | Command | What it does |
 | --- | --- |
+| `/magekit welcome` | Open the welcome window again |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |

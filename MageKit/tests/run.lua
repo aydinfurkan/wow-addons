@@ -1556,6 +1556,11 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     UnitGetTotalAbsorbs = function() return 0 end
     Barrier:Update()
     eq(Barrier.frame._shown, false, "broke: gone")
+    barrierReset() COMBAT = true
+    UnitGetTotalAbsorbs = function() return SECRET end
+    cast(10193) Barrier:Update()
+    eq(Barrier.source, "hits", "Mana Shield never uses the game total (0 on Forever)") eq(segValues(), Barrier.N, "full")
+    COMBAT = false
     UnitGetTotalAbsorbs = nil
 end)
 

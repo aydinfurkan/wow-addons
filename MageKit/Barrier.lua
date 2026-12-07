@@ -30,7 +30,9 @@ Barrier.DEFAULTS = {
 Barrier.SPELLS = {
     { key = "ice", color = "default", duration = 60, coef = 0.1, sp = 5,
       ranks = { { 11426, 438 }, { 13031, 549 }, { 13032, 678 }, { 13033, 818 } } },
-    { key = "mana", color = "default", duration = 60,
+    -- Mana Shield isn't in the game's absorb total on Forever (it showed 0):
+    -- it counts down only from the hits it soaks.
+    { key = "mana", color = "default", duration = 60, noTotal = true,
       ranks = { { 1463, 120 }, { 8494, 210 }, { 8495, 300 }, { 10191, 390 }, { 10192, 480 }, { 10193, 570 } } },
     { key = "fire", color = "fire", duration = 30, school = 4,
       ranks = { { 543, 165 }, { 8457, 290 }, { 8458, 470 }, { 10223, 675 }, { 10225, 875 } } },
@@ -179,7 +181,7 @@ function Barrier.Left(s)
     end
     -- 2. In combat Forever hides buffs, but gives the game's total absorb as a
     --    secret number: the segment bars and the text can still show it.
-    if UnitGetTotalAbsorbs then
+    if UnitGetTotalAbsorbs and not BY_KEY[s.key].noTotal then
         local ok, v = pcall(UnitGetTotalAbsorbs, "player")
         if ok and v ~= nil then
             -- (secret: only trusted in combat, where buffs are hidden; out of

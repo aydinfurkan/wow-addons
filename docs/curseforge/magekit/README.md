@@ -25,4 +25,4 @@ The Range, Barrier, Quick Buff and Options mockups follow Furkan's in-game scree
 
 ## Re-rendering
 
-`node gallery.js /tmp/out` writes the PNGs (1920 x 1080, needs Playwright), then convert to JPG at 1920 x 1080. `node gallery.js /tmp/out 08` renders only the slides whose name starts with 08.
+`python3 cutout.py` cuts the addon parts out of the screenshots in shots/ (into shots/cut/), then `node gallery.js /tmp/out` writes the PNGs (1920 x 1080, needs Playwright), then convert to JPG at 1920 x 1080. `node gallery.js /tmp/out 08` renders only the slides whose name starts with 08.

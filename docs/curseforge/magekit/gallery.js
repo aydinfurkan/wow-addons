@@ -187,6 +187,16 @@ const shot = (f, x, y, w, h, cap = '') => {
 ${cap ? `<div class="label" style="position:static;margin-top:16px">${cap}</div>` : ''}</div>`;
 };
 
+// Size of a PNG from its header.
+const pngSize = (file) => { const b = fs.readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+// A cut-out addon part (shots/cut/, made by cutout.py) on the drawn scene,
+// scaled to `w` wide (or to fit h), centred on (cx, top y).
+const cut = (f, cx, y, w, h = 9999, cap = '') => {
+  const file = path.join(__dirname, 'shots', 'cut', f), [iw, ih] = pngSize(file), k = Math.min(w / iw, h / ih);
+  const W = Math.round(iw * k), H = Math.round(ih * k);
+  return `<img src="data:image/png;base64,${fs.readFileSync(file).toString('base64')}" style="position:absolute;left:${cx - W / 2}px;top:${y}px;width:${W}px;height:${H}px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))">
+${cap ? `<div class="label" style="left:${cx - 300}px;width:600px;text-align:center;top:${y + H + 18}px">${cap}</div>` : ''}`;
+};
 const qb = (icon, who, more, extra = '') => `<div class="qb">${ic(icon)}<div><div class="who">${who}</div><div class="more">${more}</div></div></div>${extra}`;
 const queue = (items, more) => `<div class="queue">${items.map(([c, n]) => ic(c, n || '')).join('')}${more ? `<span>&nbsp;+${more} more</span>` : ''}</div>`;
 const allset = (gem = 1, water = 40, food = 20, lowWater = false) => `<div class="strip"><div class="s">${ic('ruby')}<span>${gem}</span></div><div class="s">${ic('water')}<span class="${lowWater ? 'r' : ''}">${water}</span></div><div class="s">${ic('food')}<span>${food}</span></div></div>`;
@@ -236,7 +246,7 @@ const party = (bf) => pf('Aldrin', 'mage', 'mpb', bf[0]) + pf('Brakka', 'warrior
 
 const slides = {};
 
-slides['02-quick-buff'] = page(`<div class="scene ui">${shot('quick-buff-solo.png', 50, 60, 880, 780, 'Solo: under your portrait')}</div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
+slides['02-quick-buff'] = page(`<div class="scene grass">${cut('quick-buff-solo.png', 490, 150, 820, 560, 'Solo: under your portrait')}</div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
   'Shows the spell and the target, always <b>as wide as your party frame</b>. The small box under it lists what comes next.',
   'Covers <b>Arcane Intellect</b>, your <b>armor</b> and optional <b>Amplify / Dampen Magic</b>, plus your target outside the group.',
   'Hover to see <b>who is missing what</b> and who is out of range.',
@@ -311,7 +321,7 @@ slides['06-xp-bonus'] = page(`<div class="scene grass">
   'Choose where each one is on: Solo, Group, Dungeon or Raid.',
 ]);
 
-slides['09-portal-ring'] = page(`<div class="scene ui">${shot('portal-ring.png', 40, 50, 900, 800, 'MK Portals')}</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
+slides['09-portal-ring'] = page(`<div class="scene night">${cut('portal-ring.png', 490, 60, 900, 760, 'MK Portals')}</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
   'Click the <b>MK Portals</b> macro and a ring opens in the middle of your screen.',
   '<b>Teleports inside, portals outside</b>, city names around the edge.',
   'Hover a spell for its name and your <b>rune count</b>. No rune? It is greyed out.',
@@ -403,11 +413,11 @@ const wstp = (t) => `<span class="wstp"><b>&#9664;</b>${t}<b>&#9654;</b></span>`
 const whead = (now = 'Group') => `<div class="wh"><span class="now">Now: <span class="y">${now}</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>`;
 
 // ---------------------------------------------------------------- slides
-slides['01-overview'] = page(`<div class="scene ui">
-${shot('quick-buff-solo.png', 30, 30, 440, 380, 'Quick Buff')}
-${shot('barrier.png', 500, 30, 450, 380, 'Barrier')}
-${shot('portal-ring.png', 30, 440, 440, 430, 'Portal ring')}
-${shot('range-half-ring.png', 500, 440, 450, 430, 'Range')}
+slides['01-overview'] = page(`<div class="scene grass">
+${cut('quick-buff-solo.png', 250, 70, 400, 330, 'Quick Buff')}
+${cut('barrier.png', 740, 50, 300, 340, 'Barrier')}
+${cut('portal-ring.png', 250, 470, 440, 360, 'Portal ring')}
+${cut('range-half-ring.png', 740, 560, 380, 220, 'Range')}
 </div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
   '<b>Quick Buff</b>: one click or keybind casts your next missing buff, removes curses and conjures what you are low on.',
   '<b>Range</b>: how far your enemy is, on a half ring under your feet.',
@@ -445,14 +455,14 @@ const ruler = `<div style="position:absolute;left:40px;top:832px;width:900px;hei
  ${[[148, -12, NOVA], [188, -6, AE], [388, -12, FIRE], [588, -6, FROST], [688, -12, FIRE]].map(([x, y, bg]) => `<div style="position:absolute;left:${x}px;top:${y}px">${ICOL(bg)}</div>`).join('')}
 </div>`;
 const pbtn = (bg, t, on) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid ${on ? '#ffd100' : '#4a4a55'};border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff">${ICOL(bg)}${t}</div>`;
-slides['07-range'] = page(`<div class="scene ui">${shot('range-half-ring.png', 50, 50, 880, 800, 'Half ring under your feet')}</div>`, 'Range', 'Know your distance', [
+slides['07-range'] = page(`<div class="scene night">${cut('range-half-ring.png', 490, 260, 820, 420, 'Half ring under your feet')}</div>`, 'Range', 'Know your distance', [
   'Target an enemy and a <b>half ring</b> under your feet shows <b>how far it is</b>. It pulses when the enemy is too close.',
   '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
   '<b>Profiles</b> for Arcane, Fire and Frost set your colors in one click.',
   'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
 ]);
 
-slides['08-barrier'] = page(`<div class="scene ui">${shot('barrier.png', 40, 60, 900, 780, 'Ice Barrier, right of you')}</div>`, 'Barrier', 'See your shield hold', [
+slides['08-barrier'] = page(`<div class="scene">${cut('barrier.png', 490, 140, 600, 600, 'Ice Barrier, right of your character')}</div>`, 'Barrier', 'See your shield hold', [
   'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up right of you.',
   '<b>One box per 100 damage</b> it can still take. The thin <b>outer line</b> is the time left.',
   '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. When it breaks, the bar turns red and shakes.',

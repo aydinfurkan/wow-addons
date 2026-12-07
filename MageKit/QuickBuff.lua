@@ -243,7 +243,7 @@ function QB:Scan()
     -- Curses to take off (Remove Lesser Curse step).
     result.cursed = {}
     local D = ns.Decurse
-    if D and D.Known() and D.Wanted(active.context) then
+    if D and D.On() and D.Known() and D.Wanted(active.context) then
         local spell = D.Spell()
         for _, u in ipairs(units) do
             if Buffable(u) then
@@ -602,6 +602,11 @@ function QB:Refresh()
         return
     end
     local db = ns.db
+    if not db.shown then
+        -- Quick Buff switched off: nothing to scan, the button does nothing.
+        if not InCombatLockdown() then SetCast(nil) button:Hide() end
+        return
+    end
     lastScan = self:Scan()
     lastAction = self:PickAction(lastScan)
     local a = lastAction

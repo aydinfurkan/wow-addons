@@ -132,9 +132,13 @@ function S.MigrateGems(db)
     end
 end
 
+-- The Conjure tab's Enable switch.
+function S.On() return not (ns.db and ns.db.conjureOn == false) end
+
 -- All three, in the order Quick Buff conjures them.
 function S.ConjuredAll()
     local out = {}
+    if not S.On() then return out end  -- Conjure tab switched off
     for _, def in ipairs(S.CONJURE) do out[#out + 1] = S.Conjured(def) end
     return out
 end
@@ -184,7 +188,9 @@ function S.AddTooltip(tt)
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then lines[#lines + 1] = r end
     end
-    for _, r in ipairs(S.Reagents()) do lines[#lines + 1] = r end
+    if ns.db.cityReminder then
+        for _, r in ipairs(S.Reagents()) do lines[#lines + 1] = r end
+    end
     if #lines == 0 then return end
     tt:AddLine(" ")
     tt:AddLine("Supplies (have / keep):", 1, 0.82, 0)

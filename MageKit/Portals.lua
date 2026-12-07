@@ -356,6 +356,11 @@ local function Layout()
 end
 
 function P:Toggle()
+    if ns.db and ns.db.portalsOn == false then
+        if ring and ring:IsShown() then Close() return end
+        Util.Print("Portals are off. Turn them on in /magekit > Portals.")
+        return
+    end
     if InCombatLockdown() then
         Util.Print("Teleports and portals open out of combat.")
         return

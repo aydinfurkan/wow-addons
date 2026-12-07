@@ -28,6 +28,9 @@ function D.Set(db, ctx, on)
     db.decurseWhen[ctx] = on or nil
 end
 
+-- The Remove Curse tab's Enable switch.
+function D.On() return not (ns.db and ns.db.decurseOn == false) end
+
 function D.Known() return Util.KnowsAny({ D.SPELL }) end
 
 -- The game's name and icon for the spell (localized), with English fallbacks.

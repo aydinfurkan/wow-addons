@@ -16,11 +16,11 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
-- Right-click the button to open the options. The **Quick Buff** page is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up. "Reset order" puts it back.
+- Right-click the button to open the options. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up. "Reset order" puts it back.
 - Each row has **Solo**, **Group**, **Dungeon** and **Raid** ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the main MageKit page.
-- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the main MageKit page or with `/magekit city off`.
+- Mana gems are ticked per gem on the Conjure tab (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reagents tab.
+- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reagents tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box says **In combat** and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
@@ -32,7 +32,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 
-Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **Quick Buff** options page, or turn them all on or off with `/magekit xp on|off`.
+Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **XP Bonus** tab, or turn them all on or off with `/magekit xp on|off`.
 
 ## Range
 
@@ -47,7 +47,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - The half ring pulses when the target is within 8 yd.
 - **Close range counts** (each off by default, Range page > Close range): Frost Nova (8 yd), Arcane Explosion (10 yd) and Cone of Cold (10 yd, counted all around you), each its own switch. One small label shows the icon and the number of living enemies in range for each one you turned on, only when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
 - More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
-- Range options page, top to bottom: **Show** checkboxes (Show range, Only in combat, Show yards, Soft glow), **Profiles** (Arcane, Fire, Frost set the colors and the close range counts in one click), **Look** (style pictures, Size, Move on screen, Reset position), **Close range** icon switches (Frost Nova, Arcane Explosion, Cone of Cold; a warning with [V] when enemy nameplates are off), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; a pin for every spell you know at its range). Every icon has a tooltip.
+- Range options page, top to bottom: **Show** checkboxes (Enable Range, Only in combat, Show yards, Soft glow), **Profiles** (Arcane, Fire, Frost set the colors and the close range counts in one click), **Look** (style pictures, Size, Move on screen, Reset position), **Close range** icon switches (Frost Nova, Arcane Explosion, Cone of Cold; a warning with [V] when enemy nameplates are off), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; a pin for every spell you know at its range). Every icon has a tooltip.
 
 ## Barrier
 
@@ -57,7 +57,7 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
 - Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
 - Animations: absorb eases down and flashes the emptied segments; a break or running out turns the bar red and shakes it, then fades.
-- Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
+- Barrier options page: Enable Barrier, which way it curves (two picture cards), show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
 
 ## Portal ring
 
@@ -77,6 +77,16 @@ Gems and Healthstones are on a different cooldown from potions. Out of combat Ma
 In combat the game doesn't let addons edit macros, so the button alternates: free item, potion, free item, potion.
 You used the free item first, so its cooldown ends first. It starts over when combat ends.
 
+## Options
+
+`/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
+Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals, Potions. The main MageKit page lists all the switches in one place.
+
+- **Quick Buff**: pin under party frames, the step order table (buffs ticked here; the other steps point to their tab), settings for all buffs.
+- **Remove Curse**, **Conjure**, **XP Bonus**: where each runs (Solo / Group / Dungeon / Raid); Conjure also sets how much water and food to keep.
+- **Reagents**: how many of each reagent to carry; the capital reminder.
+- **Portals** and **Potions**: the macros to drag to your bars.
+
 ## Commands
 
 `/magekit` opens the options page (also in Esc > Options > AddOns > MageKit, and the addons button by the minimap). `/magekit help` lists the commands. The main ones:
@@ -90,6 +100,9 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
+| `/magekit curse on\|off` | Remove Curse step |
+| `/magekit conjure on\|off` | Conjure gems, water and food |
+| `/magekit potions on\|off` | Keep MK Health and MK Mana up to date |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |

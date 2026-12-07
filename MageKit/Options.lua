@@ -202,7 +202,7 @@ local FEATURES = {
       get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
     { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
       get = function() return db().shown end, set = function(v) db().shown = v end },
-    { name = "Reagents", desc = "In a capital, reminds you to buy reagents that are low.",
+    { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
       get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
     { name = "Range", desc = "How far your enemy target is, under your character.",
       get = function() return db().range.enabled end, set = function(v) db().range.enabled = v end },
@@ -1532,9 +1532,9 @@ local function BuildBarrier()
     return p
 end
 
--- Reagents: how many to carry; reminded in capitals when low.
+-- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
-    local p = Page("Reagents", "Reminds you in a capital when a reagent is low. Once per visit.")
+    local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
     Header(p, "Keep", 16, -96)
     local S = ns.Supplies
     local function keepSlider(key, label, x, y, step)
@@ -1543,7 +1543,7 @@ local function BuildReagents()
             function(v) db().keep[key] = v end,
             function(v) return v == 0 and "off" or tostring(v) end)
     end
-    GreyWhenOff("Reagents", {
+    GreyWhenOff("Reminder", {
         keepSlider("powder", "Arcane Powder", 20, -124, 5),
         keepSlider("teleport", "Rune of Teleportation", 20, -172, 1),
         keepSlider("portal", "Rune of Portals", 20, -220, 1),

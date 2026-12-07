@@ -19,8 +19,8 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Right-click the button to open the options. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up. "Reset order" puts it back.
 - Each row has **Solo**, **Group**, **Dungeon** and **Raid** ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reagents tab.
-- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reagents tab or with `/magekit city off`.
+- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reminder tab.
+- When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reminder tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
@@ -84,11 +84,11 @@ The first time you log in with MageKit, a welcome window lists every feature: it
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reagents, Range, Barrier. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
-- **Reagents**: how many of each reagent to carry; the capital reminder.
+- **Reminder**: how many of each reagent to carry; the capital reminder.
 
 ## Commands
 

@@ -879,7 +879,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reagents, Range, Barrier", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -892,7 +892,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
     local saved = {
         ["Macros"] = function() return ns.db.macrosOn end,
         ["Quick Buff"] = function() return ns.db.shown end,
-        ["Reagents"] = function() return ns.db.cityReminder end,
+        ["Reminder"] = function() return ns.db.cityReminder end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
     }
     for i = 2, #panels do
@@ -1907,8 +1907,7 @@ test("welcome: once at first login, switches and Settings open the tab", functio
     InterfaceOptionsFrame_OpenToCategory = function(pg) opened = pg end
     local h, refresh, rows = W.Rows(UIParent, 0, 0, 500, function(name) ns.Options:Open(name) end)
     eq(h, #ns.FEATURES * 56 - 6)
-    rows["Range"].check:SetChecked(false)
-    rows["Range"].check._scripts.OnClick(rows["Range"].check)
+    rows["Range"].switch._scripts.OnClick(rows["Range"].switch)
     eq(ns.db.range.enabled, false, "On switch turns the feature off")
     refresh()
     eq(rows["Range"].icon._desat, true, "icon grey when off")

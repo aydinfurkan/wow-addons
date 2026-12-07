@@ -23,7 +23,8 @@ Welcome.ICONS = {
 local ROW_H, ROW_GAP, ICON_SIZE = 50, 6, 36
 
 -- A feature list: one soft row per feature. Returns the list's height and a
--- function that sets every switch from the saved settings.
+-- function that greys the icons of features that are off (the switches
+-- follow the options' own refresh).
 -- onSettings(name) runs when a row's Settings button is clicked.
 function Welcome.Rows(parent, x, y, width, onSettings)
     local rows = {}
@@ -56,25 +57,16 @@ function Welcome.Rows(parent, x, y, width, onSettings)
         btn:SetText("Settings")
         btn:SetScript("OnClick", function() onSettings(ft.name) end)
 
-        local cb = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
-        cb:SetSize(24, 24)
-        cb:SetPoint("RIGHT", btn, "LEFT", -40, 0)
-        local on = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        on:SetPoint("LEFT", cb, "RIGHT", 1, 0)
-        on:SetText("On")
-        cb:SetHitRectInsets(0, -26, 0, 0)
-        cb:SetScript("OnClick", function(self)
-            ft.set(self:GetChecked() and true or false)
-            ns.Options.Changed()
-        end)
-        rows[ft.name] = { frame = r, check = cb, icon = icon }
+        -- The same on / off switch as the options tabs, no label.
+        local sw = ns.Options.Switch(r, "", nil, 0, 0, ft.get, ft.set)
+        sw:ClearAllPoints()
+        sw:SetPoint("RIGHT", btn, "LEFT", -16, 0)
+        sw:SetHitRectInsets(-4, -4, -4, -4)
+        rows[ft.name] = { frame = r, switch = sw, icon = icon }
     end
     local function refresh()
         for _, ft in ipairs(ns.FEATURES) do
-            local row = rows[ft.name]
-            local isOn = ft.get() and true or false
-            row.check:SetChecked(isOn)
-            row.icon:SetDesaturated(not isOn)
+            rows[ft.name].icon:SetDesaturated(not ft.get())
         end
     end
     return #ns.FEATURES * (ROW_H + ROW_GAP) - ROW_GAP, refresh, rows
@@ -146,7 +138,7 @@ end
 
 function Welcome:Show()
     self:Create():Show()
-    self.refresh()
+    ns.Options.RefreshAll()
 end
 
 function Welcome:Refresh()

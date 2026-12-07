@@ -174,6 +174,19 @@ ${scene}
 <div class="text"><div class="kicker">${kicker}</div><h1>${title}</h1><ul>${bullets.map(b => `<li>${b}</li>`).join('')}</ul>
 <div class="foot">${LOGO}<span>MageKit &middot; for WoW Forever</span></div></div></div></body></html>`;
 
+// ---------------------------------------------------------------- real in-game screenshots (shots/)
+const path = require('path');
+const shotURI = (f) => 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'shots', f)).toString('base64');
+// Natural size of each screenshot (px), so it can be scaled up to fit.
+const SHOT = { 'barrier.png': [330, 273], 'options.png': [817, 762], 'quick-buff-solo.png': [275, 226], 'range-half-ring.png': [262, 265], 'portal-ring.png': [557, 487] };
+// One screenshot in a frame, as big as fits the box (x, y, w, h), centred.
+const shot = (f, x, y, w, h, cap = '') => {
+  const [iw, ih] = SHOT[f], hh = cap ? h - 46 : h, k = Math.min(w / iw, hh / ih);
+  return `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:center">
+<img src="${shotURI(f)}" style="width:${Math.round(iw * k)}px;height:${Math.round(ih * k)}px;border:2px solid #b88f42;border-radius:8px;box-shadow:0 10px 34px rgba(0,0,0,.75)">
+${cap ? `<div class="label" style="position:static;margin-top:16px">${cap}</div>` : ''}</div>`;
+};
+
 const qb = (icon, who, more, extra = '') => `<div class="qb">${ic(icon)}<div><div class="who">${who}</div><div class="more">${more}</div></div></div>${extra}`;
 const queue = (items, more) => `<div class="queue">${items.map(([c, n]) => ic(c, n || '')).join('')}${more ? `<span>&nbsp;+${more} more</span>` : ''}</div>`;
 const allset = (gem = 1, water = 40, food = 20, lowWater = false) => `<div class="strip"><div class="s">${ic('ruby')}<span>${gem}</span></div><div class="s">${ic('water')}<span class="${lowWater ? 'r' : ''}">${water}</span></div><div class="s">${ic('food')}<span>${food}</span></div></div>`;
@@ -223,18 +236,7 @@ const party = (bf) => pf('Aldrin', 'mage', 'mpb', bf[0]) + pf('Brakka', 'warrior
 
 const slides = {};
 
-slides['02-quick-buff'] = page(`<div class="scene grass">
-<div style="position:absolute;left:60px;top:70px">${party([['ma', 'ai'], ['ai'], [], ['ai'], []])}
-<div style="margin-top:6px">${qb('ai', '<span style="color:#fff">Lunessa</span>', 'Arcane Intellect')}${queue([['ai', 2], ['amp']], 1)}</div></div>
-<div class="tt" style="left:400px;top:330px">
-<div class="t">MageKit Quick Buff</div><div class="w">Click: Arcane Intellect on Lunessa</div><div class="sp"></div>
-<div class="y">Arcane Intellect missing (3):</div><div>&nbsp;&nbsp;Lunessa</div><div>&nbsp;&nbsp;Torvald</div><div>&nbsp;&nbsp;Brakka <span class="r">out of range</span></div><div class="sp"></div>
-<div class="y">Amplify Magic missing (5):</div><div>&nbsp;&nbsp;Aldrin, Brakka, Lunessa, Vex, Torvald</div><div class="sp"></div>
-<div class="gr">Right-click: options</div><div class="gr">Shift+drag: move.</div></div>
-<div class="cap" style="left:400px;top:520px;display:none"></div>
-<div class="cap" style="left:400px;top:120px">Sits right under your party frames</div>
-<div class="cap" style="left:400px;top:190px">Shows who gets what next</div>
-</div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
+slides['02-quick-buff'] = page(`<div class="scene ui">${shot('quick-buff-solo.png', 50, 60, 880, 780, 'Solo: under your portrait')}</div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
   'Shows the spell and the target, always <b>as wide as your party frame</b>. The small box under it lists what comes next.',
   'Covers <b>Arcane Intellect</b>, your <b>armor</b> and optional <b>Amplify / Dampen Magic</b>, plus your target outside the group.',
   'Hover to see <b>who is missing what</b> and who is out of range.',
@@ -309,12 +311,7 @@ slides['06-xp-bonus'] = page(`<div class="scene grass">
   'Choose where each one is on: Solo, Group, Dungeon or Raid.',
 ]);
 
-slides['09-portal-ring'] = page(`<div class="scene night">
-<div style="position:absolute;left:170px;top:90px">${wheel(640)}</div>
-<div class="abar" style="left:360px;top:790px">
- <div class="slot">${ic('port', '', 64)}<span class="k">1</span><span class="mn">MK Portals</span></div>
- <div class="slot empty"></div><div class="slot empty"></div><div class="slot empty"></div></div>
-</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
+slides['09-portal-ring'] = page(`<div class="scene ui">${shot('portal-ring.png', 40, 50, 900, 800, 'MK Portals')}</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
   'Click the <b>MK Portals</b> macro and a ring opens in the middle of your screen.',
   '<b>Teleports inside, portals outside</b>, city names around the edge.',
   'Hover a spell for its name and your <b>rune count</b>. No rune? It is greyed out.',
@@ -343,6 +340,7 @@ slides['11-macros'] = page(`<div class="scene stone">
 const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * t)); return `rgb(${c.join(',')})`; };
 const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;left:${x}px;top:${y}px"><div class="pt" style="background:radial-gradient(circle at 40% 35%,#fff 0%,${color} 30%,#222 95%)"></div>
 <div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
+
 // ---------------------------------------------------------------- shared bits for the newer slides
 const ICOL = (c) => `<span style="display:inline-block;width:26px;height:26px;border-radius:5px;vertical-align:middle;background:${c};box-shadow:0 0 0 1px #000"></span>`;
 const NOVA = 'radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a)', AE = 'radial-gradient(circle,#fff,#c084fc 55%,#3b0764)',
@@ -405,19 +403,11 @@ const wstp = (t) => `<span class="wstp"><b>&#9664;</b>${t}<b>&#9654;</b></span>`
 const whead = (now = 'Group') => `<div class="wh"><span class="now">Now: <span class="y">${now}</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>`;
 
 // ---------------------------------------------------------------- slides
-slides['01-overview'] = page(`<div class="scene">
-<div class="label" style="left:60px;top:56px">Quick Buff</div>
-<div class="qbw" style="left:60px;top:94px">${qb('ice', '<span style="color:#3fc7eb">Candle</span>', 'Ice Armor')}${queue([['decurse'], ['fed'], ['bag'], ['food'], ['water']], 5)}</div>
-<div class="qbw" style="left:60px;top:236px">${allset(2, 40, 20)}</div>
-<div class="label" style="left:60px;top:350px">Portal ring</div>
-<div style="position:absolute;left:20px;top:380px">${wheel(500)}</div>
-<div class="label" style="left:600px;top:56px">Barrier</div>
-${mage(640, 170, 1.15)}
-<div style="position:absolute;left:740px;top:120px">${barrierArc({ col: '#9ee6a8', n: 4, left: .85, time: .9, num: 390, icon: 'ice', k: 1.3 })}</div>
-<div class="label" style="left:600px;top:470px">Range</div>
-${mage(712, 520, 1)}
-<div style="position:absolute;left:600px;top:655px">${halfRing('#7fd88a', '10-30', 260)}</div>
-<div style="position:absolute;left:700px;top:694px">${novaLabel([[NOVA, 2]])}</div>
+slides['01-overview'] = page(`<div class="scene ui">
+${shot('quick-buff-solo.png', 30, 30, 440, 380, 'Quick Buff')}
+${shot('barrier.png', 500, 30, 450, 380, 'Barrier')}
+${shot('portal-ring.png', 30, 440, 440, 430, 'Portal ring')}
+${shot('range-half-ring.png', 500, 440, 450, 430, 'Range')}
 </div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
   '<b>Quick Buff</b>: one click or keybind casts your next missing buff, removes curses and conjures what you are low on.',
   '<b>Range</b>: how far your enemy is, on a half ring under your feet.',
@@ -455,72 +445,21 @@ const ruler = `<div style="position:absolute;left:40px;top:832px;width:900px;hei
  ${[[148, -12, NOVA], [188, -6, AE], [388, -12, FIRE], [588, -6, FROST], [688, -12, FIRE]].map(([x, y, bg]) => `<div style="position:absolute;left:${x}px;top:${y}px">${ICOL(bg)}</div>`).join('')}
 </div>`;
 const pbtn = (bg, t, on) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid ${on ? '#ffd100' : '#4a4a55'};border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff">${ICOL(bg)}${t}</div>`;
-slides['07-range'] = page(`<div class="scene night">
-${tframe(30, 26, 'Candle Burner', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
-${enemy(260, 190)}
-<div style="position:absolute;left:298px;top:270px;height:60px;border-left:2px dashed rgba(255,255,255,.22)"></div>
-${mage(268, 332, 1.2)}
-<div style="position:absolute;left:148px;top:440px">${halfRing('#7fd88a', '10-30', 300)}</div>
-<div class="cap" style="left:470px;top:470px">Half ring under your feet</div>
-<div class="label" style="left:640px;top:160px">Too close</div>
-${mage(700, 200, .8)}
-<div style="position:absolute;left:640px;top:296px">${halfRing('#8cbcff', '0-8', 190, true)}</div>
-<div style="position:absolute;left:690px;top:318px">${novaLabel([[NOVA, 3]])}</div>
-<div class="label" style="left:40px;top:660px">Or range text</div>
-<div style="position:absolute;left:40px;top:696px"><span style="display:inline-flex;padding:7px 16px;border-radius:12px;font-size:20px;font-weight:bold;color:#a6e8b0;background:linear-gradient(180deg,rgba(44,44,56,.88),rgba(24,24,32,.9));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)">20-30 yd</span></div>
-<div class="label" style="left:420px;top:660px">Profiles</div>
-<div style="position:absolute;left:420px;top:692px;display:flex;gap:12px">${pbtn(AE, 'Arcane')}${pbtn(FIRE, 'Fire')}${pbtn(FROST, 'Frost', true)}</div>
-<div class="label" style="left:40px;top:772px">Colors by distance</div>
-${ruler}
-</div>`, 'Range', 'Know your distance', [
+slides['07-range'] = page(`<div class="scene ui">${shot('range-half-ring.png', 50, 50, 880, 800, 'Half ring under your feet')}</div>`, 'Range', 'Know your distance', [
   'Target an enemy and a <b>half ring</b> under your feet shows <b>how far it is</b>. It pulses when the enemy is too close.',
   '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
   '<b>Profiles</b> for Arcane, Fire and Frost set your colors in one click.',
   'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
 ]);
 
-slides['08-barrier'] = page(`<div class="scene night">
-${tframe(30, 26, 'Candle Burner', '#69ccf0')}${tframe(350, 26, 'Blackrock Sorcerer', '#ff5555')}
-${mage(250, 260, 1.7, '0 0 40px rgba(125,211,252,.35)')}
-<div style="position:absolute;left:360px;top:180px">${barrierArc({ col: '#9ee6a8', n: 6, left: .72, time: .8, num: 512, icon: 'ice', k: 2.3 })}</div>
-<div class="cap" style="left:600px;top:250px">Time left</div>
-<div class="cap" style="left:600px;top:360px">One box per 100 damage</div>
-<div class="cap" style="left:600px;top:470px">Icon and absorb left</div>
-<div class="label" style="left:40px;top:640px">Wards</div>
-<div style="position:absolute;left:40px;top:678px;display:flex;gap:44px;align-items:flex-start">
- <div style="text-align:center">${barrierArc({ col: '#ff8c40', n: 7, left: .6, time: .55, num: 412, icon: 'fed', k: .95 })}<div class="gr" style="font-size:15px">Fire Ward</div></div>
- <div style="text-align:center">${barrierArc({ col: '#73bfff', n: 7, left: .35, time: .8, num: 245, icon: 'ice', k: .95 })}<div class="gr" style="font-size:15px">Frost Ward</div></div>
- <div style="text-align:center">${barrierArc({ col: '#9ee6a8', n: 5, left: .5, time: .45, num: 285, icon: 'ma', k: .95 })}<div class="gr" style="font-size:15px">Mana Shield</div></div>
-</div>
-<div class="label" style="left:560px;top:640px">Broken</div>
-<div style="position:absolute;left:600px;top:678px">
- <div style="position:absolute;left:-14px;top:0;opacity:.25">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
- <div style="position:absolute;left:14px;top:0;opacity:.25">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
- <div style="position:absolute;left:0;top:0;opacity:.9">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
-</div>
-<div class="gr" style="position:absolute;left:700px;top:740px;font-size:16px;width:200px">Turns red, shakes<br>and fades</div>
-</div>`, 'Barrier', 'See your shield hold', [
+slides['08-barrier'] = page(`<div class="scene ui">${shot('barrier.png', 40, 60, 900, 780, 'Ice Barrier, right of you')}</div>`, 'Barrier', 'See your shield hold', [
   'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up right of you.',
   '<b>One box per 100 damage</b> it can still take. The thin <b>outer line</b> is the time left.',
   '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. When it breaks, the bar turns red and shakes.',
   'Pick the side, size and colors on the <b>Barrier</b> options page.',
 ]);
 
-slides['10-options'] = page(`<div class="scene ui">
-<div class="wwin" style="left:26px;top:22px;width:928px;padding:16px 18px 10px">
-<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step by its dots to move it. Tick where it runs.</div>
-${whead('Solo')}
-${wstep(1, wrow('Remove Lesser Curse', 'decurse', [1, 1, 1, 1]))}
-${wstep(2, wrow('Arcane Intellect', 'ai', [1, 1, 1, 1]) + wrow('Arcane Brilliance', 'ab', [1, 1, 1, 1], wstp('at 3<br>missing')))}
-${wstep(3, wrow('Mage Armor', 'ma', [0, 0, 1, 0]) + wrow('Ice Armor', 'ice', [1, 1, 0, 1]) + wrow('Frost Armor', 'ice', [0, 0, 0, 0]))}
-${wstep(4, wrow('Conjure water', 'water', null, wstp('keep 10')), 'drag')}
-${wstep(5, wrow('Amplify Magic', 'amp', [0, 0, 0, 0]) + wrow('Dampen Magic', 'amp', [1, 0, 0, 0]))}
-${wstep(6, wrow('Mana Ruby', 'ruby', [0, 0, 0, 0]) + wrow('Mana Citrine', 'citrine', [1, 1, 1, 1]) + wrow('Mana Jade', 'jade', [0, 0, 0, 0]))}
-${wstep(7, wrow('Conjure food', 'food', null, wstp('keep 10')))}
-${wstep(8, wrow('Well Fed food', 'fed', [1, 1, 1, 1]))}
-${wstep(9, wrow('Cozy Sleeping Bag', 'bag', [1, 1, 1, 1]))}
-</div>
-</div>`, 'Options', 'Every step in one table', [
+slides['10-options'] = page(`<div class="scene ui">${shot('options.png', 30, 30, 920, 840)}</div>`, 'Options', 'Every step in one table', [
   'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
   '<b>Drag a step</b> by its dots, or use its arrows, to choose what comes first.',
   'Tick <b>Solo, Group, Dungeon or Raid</b> per row. Ice Armor solo, Mage Armor in dungeons? Done.',

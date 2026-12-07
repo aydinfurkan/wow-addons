@@ -676,6 +676,13 @@ function Barrier.PointOf(f)
     return { "CENTER", "UIParent", "CENTER", math.floor(x - ux + 0.5), math.floor(y - uy + 0.5) }
 end
 
+-- Where the bar starts: left of your character, or right of it on the right side.
+function Barrier.DefaultPoint(side)
+    local p = Barrier.DEFAULTS.point
+    local x = side == "right" and -p[4] or p[4]
+    return { p[1], p[2], p[3], x, p[5] }
+end
+
 -- Bar on the other side: it moves across to the other side of your character
 -- too (its spot mirrored round the middle of the screen).
 function Barrier.SetSide(side)

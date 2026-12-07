@@ -1342,8 +1342,7 @@ local function BuildBarrier()
     reset:SetPoint("TOPLEFT", L + 4, TOP - 114)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
-        local d = Barrier.DEFAULTS.point
-        bdb().point = { d[1], d[2], d[3], d[4], d[5] }
+        bdb().point = Barrier.DefaultPoint(bdb().side)
         Changed()
     end)
     local move = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")

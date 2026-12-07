@@ -1702,6 +1702,8 @@ test("barrier: switching side moves the bar to the other side of you", function(
     eq(ns.db.barrier.point[4], 130, "same side: stays")
     Barrier.SetSide("left")
     eq(ns.db.barrier.point[4], -130)
+    eq(Barrier.DefaultPoint("right")[4], 130, "reset on the right side: right of you")
+    eq(Barrier.DefaultPoint("left")[4], -130)
     ns.db.barrier.side, ns.db.barrier.point = nil, nil
 end)
 

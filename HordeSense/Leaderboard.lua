@@ -63,10 +63,17 @@ end
 
 local function Short(n) return n and n:match("^[^-]+") or n end
 local function Key(n) n = Short(n) return n and n:lower() end
+-- my name, kept once read: in combat Forever can hide it (a secret value),
+-- and then my own guild/group echo used to be saved as someone else, so I
+-- showed up twice
+local myName
 local function MyName()
+    if myName then return myName end
     local n = UnitName("player")
-    return Usable(n) and n or nil
+    if Usable(n) and type(n) == "string" and n ~= "" then myName = Short(n) end
+    return myName
 end
+LB.MyName = MyName
 function LB.WeekId(t) return math.floor(((t or time()) - MONDAY) / WEEK) end
 
 ----------------------------------------------------------------------
@@ -549,6 +556,11 @@ function LB.Rows(scope)
     local guild = LB.MyGuild()
     local friends = LB.Friends()
     local now, week = time(), LB.WeekId()
+    local me = MyName()
+    -- a copy of me saved by an older version: drop it, I'm the "(you)" row
+    if me then
+        for name in pairs(db.lb) do if Key(name) == Key(me) then db.lb[name] = nil end end
+    end
     for name, e in pairs(db.lb) do
         local why
         if guild and e.guild == guild then why = "Guild"
@@ -567,7 +579,7 @@ function LB.Rows(scope)
         end
     end
     local m = LB.Mine()
-    rows[#rows + 1] = { name = MyName() or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
+    rows[#rows + 1] = { name = me or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
         wd = m.wd, gy = m.gy, classTag = m.classTag, me = true }
     return rows
 end
@@ -1034,6 +1046,7 @@ LB.events:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
+        MyName()    -- read it now, before combat can hide it
         if loggedIn then return end
         loggedIn = true
         -- the guild roster and friends list arrive a little after login

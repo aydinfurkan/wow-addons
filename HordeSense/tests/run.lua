@@ -788,4 +788,19 @@ do
   GetGuildInfo = oldGuild
   IsInGuild, JoinTemporaryChannel, LeaveChannelByName, GetChannelName = nil, nil, nil, nil
 end
+-- I show up once: a copy of me saved by an older version (my echo while my
+-- name was hidden) is dropped, and the name stays known while it is hidden
+do
+  local LB = HS.LB
+  HordeSenseDB.lb["Me"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  HordeSenseDB.lb["me-OtherRealm"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  local n = 0
+  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name:lower() == "me" then n = n + 1 assert(r.me) end end
+  assert(n == 1 and not HordeSenseDB.lb.Me, "me twice")
+  local oldName = UnitName
+  UnitName = function() return nil end      -- hidden in combat
+  HS.OnAddonMessage("HordeSense", ("1;Horde;lb;5;0;0;%d;0;0;1;R;1"):format(LB.WeekId()), "PARTY", "Me")
+  assert(not HordeSenseDB.lb.Me and LB.MyName() == "Me")
+  UnitName = oldName
+end
 print("REALM BOARD OK")

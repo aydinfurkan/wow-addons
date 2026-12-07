@@ -134,8 +134,17 @@ end
 ----------------------------------------------------------------------
 -- Sending
 ----------------------------------------------------------------------
+-- my totals as I sent them ("lbq" counted as "lb") -> when: an echo of
+-- one of these from "Candle Burner" a moment later is me
+local recent = {}
+LB.recent = recent
+local function Norm(msg) return (msg:gsub("^(1;[^;]*;)lbq;", "%1lb;")) end
+local function Remember(msg)
+    if msg:find("^1;[^;]*;lbq?;") then recent[Norm(msg)] = GetTime() end
+end
 local function Send(msg, channel, to)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    Remember(msg)
     if send then pcall(send, PREFIX, msg, channel, to) end
 end
 
@@ -222,9 +231,12 @@ end
 
 -- no "Joined Channel: HordeSenseBoard" lines in chat
 if ChatFrame_AddMessageEventFilter then
-    pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_CHANNEL_NOTICE", function(_, _, ...)
+    local function Ours(_, _, ...)
         return IsOurChannel((select(4, ...))) or IsOurChannel((select(9, ...)))
-    end)
+    end
+    -- joined / left, and owner or password changes
+    pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_CHANNEL_NOTICE", Ours)
+    pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_CHANNEL_NOTICE_USER", Ours)
 end
 
 function LB.JoinChannel()
@@ -241,6 +253,7 @@ end
 -- answer true/nil, newer ones a result code where 0 is success)
 local function SendTo(prefix, msg, channel, to)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    Remember(msg)
     if not send then return false end
     local ok, r = pcall(send, prefix, msg, channel, to)
     if not ok or r == false then return false end
@@ -472,10 +485,11 @@ function LB.OnMessage(msg, channel, sender, board)
     local who = Short(sender)
     if not who or who == "" then return end
     local mine = IsMe(who)
-    if not mine and ns.MaybeMe(who) and (kind == "lb" or kind == "lbq") then
-        -- "Candle Burner" sending exactly my totals: my own echo, and my full name
-        local body = msg:gsub("^(1;[^;]*;)lbq;", "%1lb;")
-        if body == Payload("lb") then ns.LearnMyName(who) mine = true end
+    if not mine and ns.MaybeMe(who) and (kind == "lb" or kind == "lbq") and channel ~= "WHISPER" then
+        -- "Candle Burner" sending exactly what I sent a moment ago: my own
+        -- echo, and my full name
+        local at = recent[Norm(msg)]
+        if at and GetTime() - at <= 15 then ns.LearnMyName(who) mine = true end
     end
     if channel == "CHANNEL" then
         if not board then return end
@@ -524,7 +538,8 @@ function LB.OnMessage(msg, channel, sender, board)
     if guild then e.guild = guild end
     if group then e.group = now end
     if friend then e.friend = now end
-    if channel == "CHANNEL" then e.realm = now end
+    if channel == "CHANNEL" then e.realm = now
+    elseif not e.pub then e.realm = nil end    -- they turned the realm board off
     if LB.frame and LB.frame:IsShown() then LB.Update() end
 end
 
@@ -558,8 +573,13 @@ function LB.Rows(scope)
     -- a copy of me saved by an older version: drop it, I'm the "(you)" row.
     -- "Candle Burner" with exactly my totals is me under my full name.
     local m = LB.Mine()
+    -- (only with some kills or deaths and the same class and level: two
+    -- fresh players with my first name would both be 0 / 0)
     for name, e in pairs(db.lb) do
-        if not IsMe(name) and ns.MaybeMe(name) and e.k == m.k and e.a == m.a and e.d == m.d then ns.LearnMyName(name) end
+        if not IsMe(name) and ns.MaybeMe(name) and m.k + m.a + m.d > 0 and e.k == m.k and e.a == m.a
+            and e.d == m.d and e.gy == m.gy and (not e.classTag or e.classTag == m.classTag) then
+            ns.LearnMyName(name)
+        end
     end
     for name in pairs(db.lb) do if IsMe(name) then db.lb[name] = nil end end
     local me = MyName()

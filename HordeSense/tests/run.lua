@@ -810,7 +810,7 @@ do
   local code = "R"
   local mine = ("1;Horde;lb;%d;%d;%d;%d;%d;%d;%d;%s;1"):format(m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy, code)
   -- an older version saved me under my full name; a stranger with my first name stays
-  HordeSenseDB.lb["Me Burner"] = { k = m.k, a = m.a, d = m.d, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  HordeSenseDB.lb["Me Burner"] = { k = m.k, a = m.a, d = m.d, week = m.week, wk = 0, wd = 0, gy = m.gy, t = time(), realm = time() }
   HordeSenseDB.lb["Me Other"] = { k = 999, a = 0, d = 1, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
   local rows, mes, other = LB.Sorted(1, "all"), 0, false
   for _, r in ipairs(rows) do
@@ -822,6 +822,10 @@ do
   -- and from now on my echo under the full name is ignored, on any channel
   HS.OnAddonMessage("HordeSense", mine, "GUILD", "Me Burner")
   assert(not HordeSenseDB.lb["Me Burner"])
+  -- learning from the echo itself: only what I sent a moment ago counts
+  HordeSenseDB.myFullNames = nil
+  HS.OnAddonMessage("HordeSense", "1;Horde;lb;0;0;0;" .. m.week .. ";0;0;1;R;1", "PARTY", "Me Twin")
+  assert(HordeSenseDB.lb["Me Twin"], "a stranger with my first name and the same zero totals is not me")
   assert(HS.IsMe("Me Burner-Realm") and HS.IsMe("me") and not HS.IsMe("Me Other"))
   -- names with a surname pass through dumps
   LB.OnMessage("1;Horde;lbr;Lalidra Microburst,14,0,9," .. LB.WeekId() .. ",2,0,3,M,1|Bad  Space,1,1,1,1,1,1,1,W,1", "CHANNEL", "Someone", true)

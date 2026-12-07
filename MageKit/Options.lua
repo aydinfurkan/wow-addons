@@ -64,6 +64,62 @@ local function Check(parent, text, desc, x, y, get, set)
     return cb
 end
 
+-- An on / off switch: a rounded track with a sliding knob, green when on, grey
+-- when off, with its text on the right. font: the label's font object.
+local DOT = "Interface\\AddOns\\MageKit\\Media\\Dot"
+local function Switch(parent, text, desc, x, y, get, set, font, w, h)
+    w, h = w or 36, h or 18
+    local sw = CreateFrame("Button", nil, parent)
+    sw:SetSize(w, h)
+    sw:SetPoint("TOPLEFT", x, y)
+    local parts = {}
+    local function piece(layer)
+        local t = sw:CreateTexture(nil, layer)
+        parts[#parts + 1] = t
+        return t
+    end
+    local l = piece("BACKGROUND") l:SetTexture(DOT) l:SetSize(h, h) l:SetPoint("LEFT")
+    local r = piece("BACKGROUND") r:SetTexture(DOT) r:SetSize(h, h) r:SetPoint("RIGHT")
+    local mid = piece("BACKGROUND") mid:SetTexture("Interface\\Buttons\\WHITE8x8")
+    mid:SetPoint("TOPLEFT", h / 2, 0) mid:SetPoint("BOTTOMRIGHT", -h / 2, 0)
+    local knob = sw:CreateTexture(nil, "ARTWORK")
+    knob:SetTexture(DOT)
+    knob:SetSize(h - 4, h - 4)
+    sw.knob = knob
+    sw.label = sw:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+    sw.label:SetPoint("LEFT", sw, "RIGHT", 8, 0)
+    sw.label:SetText(text)
+    sw:SetHitRectInsets(0, -math.max(sw.label:GetStringWidth() + 12, 120), -2, -2)
+    sw:SetScript("OnClick", function()
+        set(not get())
+        if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+            pcall(PlaySound, get() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+        end
+        Changed()
+    end)
+    if desc then
+        sw:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(text)
+            GameTooltip:AddLine(desc, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    OnRefresh(function()
+        local on = get() and true or false
+        sw.on = on
+        for _, t in ipairs(parts) do
+            if on then t:SetVertexColor(.30, .72, .42, 1) else t:SetVertexColor(.28, .28, .32, 1) end
+        end
+        knob:ClearAllPoints()
+        knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+        knob:SetVertexColor(on and 1 or .75, on and 1 or .75, on and 1 or .78, 1)
+    end)
+    function sw:SetUsable(on) self:SetEnabled(on) self:SetAlpha(on and 1 or .45) end
+    return sw
+end
+
 -- A row of checkboxes acting as radio buttons.
 local function Radio(parent, label, x, y, choices, get, set)
     local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -162,11 +218,7 @@ for _, ft in ipairs(FEATURES) do FEATURE[ft.name] = ft end
 -- can't be clicked (see FadeWhenOff).
 local function EnableHeader(p, name)
     local ft = FEATURE[name]
-    local cb = Check(p, "Enable " .. name, ft.desc, 12, -14, ft.get, ft.set)
-    cb:SetSize(30, 30)
-    cb.label:SetFontObject("GameFontNormalHuge")
-    cb.label:SetPoint("LEFT", cb, "RIGHT", 4, 1)
-    cb:SetHitRectInsets(0, -math.max(cb.label:GetStringWidth() + 8, 200), 0, 0)
+    local cb = Switch(p, "Enable " .. name, ft.desc, 16, -18, ft.get, ft.set, "GameFontNormalHuge", 44, 22)
     function cb:SetUsable() end    -- the header itself never greys out
     p.enable = cb
 
@@ -273,10 +325,10 @@ local function Build()
     Header(p, "Features", 16, -70)
     p.features = {}
     for i, ft in ipairs(FEATURES) do
-        p.features[ft.name] = Check(p, ft.name, ft.desc, 16, -96 - (i - 1) * 26, ft.get, ft.set)
+        p.features[ft.name] = Switch(p, ft.name, ft.desc, 20, -98 - (i - 1) * 28, ft.get, ft.set)
     end
 
-    local y = -96 - #FEATURES * 26 - 16
+    local y = -98 - #FEATURES * 28 - 14
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
     reset:SetPoint("TOPLEFT", 16, y)

@@ -9,6 +9,7 @@ GlowEdge    64x64  top edge of that glow (fades along y only).
 Ring        64x64  top-left quarter of the rounded outline, OUTLINE units thick.
 Circle     256x256 a soft thin ring with a faint haze on both sides (Range half ring).
 CircleLine 256x256 the same ring without the haze (Show glow off).
+Dot         64x64  a filled circle (on / off switch track ends and knob).
 Glow sizes match QuickBuff.lua: RADIUS units of rounding inside, GLOW units of fade outside.
 """
 import math, os, struct, sys
@@ -89,4 +90,5 @@ tga("GlowEdge", glow_edge)
 tga("Ring", ring)
 tga("Circle", circle, 256)
 tga("CircleLine", lambda x, y: circle(x, y, glow=False), 256)
+tga("Dot", lambda x, y: aa(math.hypot(x - N / 2, y - N / 2) - (N / 2 - 1)))
 print("written to", os.path.abspath(OUT))

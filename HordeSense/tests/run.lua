@@ -760,6 +760,9 @@ do
   for _, r in ipairs(LB.shown) do assert(r.name ~= "Grommash") end
   LB.frame.scopes[1]._scripts.OnClick(LB.frame.scopes[1])
   assert(LB.myRank and LB.frame.hint.text:GetText():find("^You: #"))
+  for i, r in ipairs(LB.frame.rows) do
+    if r.row then assert(r.mine._shown == (r.row.me and true or false), "my row background") end
+  end
   LB.frame.hint._scripts.OnClick(LB.frame.hint)
   slash("lb")
   slash("lb status")

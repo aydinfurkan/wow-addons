@@ -25,7 +25,7 @@ def fit(im):
 
 def tga(name, im):
     data = bytearray()
-    for r, g, b, a in im.getdata():
+    for r, g, b, a in im.convert("RGBA").getdata():
         data += bytes((b, g, r, a))
     # 32-bit uncompressed, origin top-left (descriptor bit 5) with 8 alpha bits.
     head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, W, H, 32, 0x28)
@@ -46,5 +46,5 @@ both = Image.new("RGBA", (max(ring.width, count.width), ring.height + count.heig
 both.alpha_composite(count, ((both.width - count.width) // 2, 0))
 both.alpha_composite(ring, ((both.width - ring.width) // 2, count.height + 10))
 tga("WelcomeRange", fit(both))
-# Barrier: the bar beside you, turned on its side to fit the row.
-tga("WelcomeBarrier", fit(cut("barrier").rotate(90, expand=True)))
+# Barrier: the bar beside you, upright as in game.
+tga("WelcomeBarrier", fit(cut("barrier")))

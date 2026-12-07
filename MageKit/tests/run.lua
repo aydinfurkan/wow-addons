@@ -1576,6 +1576,27 @@ test("barrier: in combat a lost buff button next to a soaked hit = Mana Shield b
     COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
 end)
 
+test("barrier: damage per hit is learned per enemy (name and level), nearby levels share it", function()
+    barrierReset()
+    ns.db.barrier.perHit, ns.db.barrier.hitBy = nil, nil
+    UNITS.boar = { name = "Boar", class = "WARRIOR", level = 30 }
+    TARGET = "boar"
+    local realCanAttack = UnitCanAttack
+    UnitCanAttack = function() return true end
+    eq(Barrier.EnemyKey(), "Boar (30)")
+    Barrier.Learn(60, { ["Boar (30)"] = true })
+    eq(Barrier.PerHit("Boar (30)"), 60) eq(ns.db.barrier.perHit, 60, "overall too")
+    eq(Barrier.PerHit("Wolf (31)"), 60, "a level 31 enemy uses the level 30 one")
+    Barrier.Learn(20, { ["Kobold (10)"] = true, ["Rat (10)"] = true })
+    eq(ns.db.barrier.hitBy["Kobold (10)"], nil, "several enemies: only overall")
+    eq(Barrier.PerHit("Kobold (10)"), 40, "falls back to overall (60+20)/2")
+    cast(10193) bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    eq(Barrier.shields.mana.absorbed, 60, "the boar's own value")
+    COMBAT = false TARGET = nil UnitCanAttack = realCanAttack
+    ns.db.barrier.perHit, ns.db.barrier.hitBy = nil, nil
+end)
+
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors

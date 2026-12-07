@@ -265,11 +265,51 @@ local function Show(v) if v == nil then return "nil" end return Readable(v) and 
 Barrier.PER_HIT = 24
 Barrier.fight = { hits = 0 }
 
-function Barrier.PerHit()
+-- The enemy a hit is put on: your hostile target, as "Name (level)".
+function Barrier.EnemyKey()
+    local ok, hostile = pcall(UnitCanAttack, "player", "target")
+    if not ok or not Readable(hostile) or not hostile then return nil end
+    local okN, name = pcall(UnitName, "target")
+    local okL, level = pcall(UnitLevel, "target")
+    if not (okN and okL and Readable(name) and Readable(level)) then return nil end
+    if type(name) ~= "string" or name == "" or type(level) ~= "number" then return nil end
+    return name .. " (" .. level .. ")"
+end
+
+local function LevelOf(key) return key and tonumber(key:match("%((%-?%d+)%)$")) end
+
+-- Damage per soaked hit: learned for this enemy; else the average of enemies
+-- within 2 levels of it; else over all fights; else 24.
+function Barrier.PerHit(key)
     local d = db()
+    local by = d and d.hitBy
+    if key and by and type(by[key]) == "number" and by[key] > 0 then return by[key] end
+    local level = LevelOf(key)
+    if level and by then
+        local sum, n = 0, 0
+        for k, v in pairs(by) do
+            local l = LevelOf(k)
+            if l and math.abs(l - level) <= 2 and type(v) == "number" and v > 0 then sum, n = sum + v, n + 1 end
+        end
+        if n > 0 then return sum / n end
+    end
     local v = d and d.perHit
     if type(v) == "number" and v > 0 then return v end
     return Barrier.PER_HIT
+end
+
+-- Learn a damage-per-hit sample: overall, and for the enemy when every hit came from one.
+function Barrier.Learn(sample, keys)
+    local d = db()
+    if not d or not sample or sample <= 0 then return end
+    local function mix(old) return (type(old) == "number" and old > 0) and (old * 0.5 + sample * 0.5) or sample end
+    d.perHit = mix(d.perHit)
+    local only, n = nil, 0
+    for k in pairs(keys or {}) do only, n = k, n + 1 end
+    if n == 1 and only ~= "?" then
+        d.hitBy = d.hitBy or {}
+        d.hitBy[only] = mix(d.hitBy[only])
+    end
 end
 
 function Barrier:OnUnitCombat(action, amount, school, flag)
@@ -296,9 +336,15 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
             return
         end
     end
-    mana.absorbed = math.min(mana.max, mana.absorbed + Barrier.PerHit())
+    local key = Barrier.EnemyKey()
+    mana.absorbed = math.min(mana.max, mana.absorbed + Barrier.PerHit(key))
     mana.hits = (mana.hits or 0) + 1
+    key = key or "?"
+    mana.keys = mana.keys or {}
+    mana.keys[key] = true
     self.fight.hits = self.fight.hits + 1
+    self.fight.keys = self.fight.keys or {}
+    self.fight.keys[key] = true
 end
 
 -- What the damage meter says Mana Shield soaked this session (readable after combat).
@@ -334,11 +380,7 @@ function Barrier:FightEnd()
     local soaked = total
     if fight.base and total >= fight.base then soaked = total - fight.base end
     if soaked <= 0 or fight.hits <= 0 then return end
-    local d = db()
-    if d then
-        local sample = soaked / fight.hits
-        d.perHit = d.perHit and (d.perHit * 0.5 + sample * 0.5) or sample
-    end
+    Barrier.Learn(soaked / fight.hits, fight.keys)
     local mana = shields.mana
     if mana and fight.manaId == mana.made then
         mana.absorbed = math.min(mana.max, (fight.manaBefore or 0) + soaked)
@@ -381,11 +423,7 @@ function Barrier:CheckBreak()
     if Near(self.castAt, t, 0.5) then return end
     if not (Near(self.soakAt, t) or Near(self.woundAt, t)) then return end
     if (mana.hits or 0) > 0 and not self.fight.unsure then
-        local d = db()
-        if d then
-            local sample = mana.max / mana.hits
-            d.perHit = d.perHit and (d.perHit * 0.5 + sample * 0.5) or sample
-        end
+        Barrier.Learn(mana.max / mana.hits, mana.keys)
     end
     self.fight.manaBroke = true
     shields.mana = nil
@@ -675,7 +713,7 @@ function Barrier.Report()
     Util.Print(("Barrier: game absorb %s, buff %s, hits %s (%d per Mana Shield hit), combat log %s."):format(game,
         s and Barrier.AuraDump(s.id) or "-",
         Barrier.sawCombatAbsorb and "seen" or Barrier.combatReadable and "readable" or "not seen",
-        math.floor(Barrier.PerHit() + 0.5),
+        math.floor(Barrier.PerHit(Barrier.EnemyKey()) + 0.5),
         not Barrier.useLog and "off" or Barrier.logReadable and "readable" or "not seen"))
     if not s then Util.Print("Now: no barrier up.") return end
     local left, from = Barrier.Left(s)

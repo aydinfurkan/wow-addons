@@ -397,24 +397,24 @@ ${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5
 <div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
 <div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
 <div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('8-30 yd', RG.g[0], RG.g[1], '', true)}</div>
-<div class="label" style="left:40px;top:660px">Two styles</div>
-<div style="position:absolute;left:40px;top:704px;display:flex;align-items:flex-start;gap:30px">
- <div style="text-align:center;padding-top:18px">${rpill('0-8 yd', RG.b[0], RG.b[1], '')}<div class="gr" style="font-size:16px;margin-top:22px">Range text</div></div>
- <div style="text-align:center">${rring(RG.r[0], '30-35')}<div class="gr" style="font-size:16px;margin-top:6px">Half ring</div></div>
+<div style="position:absolute;left:640px;top:640px;transform:translateX(-50%)"><span style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:12px;font-weight:bold;font-size:18px;color:#8cbcff;background:linear-gradient(180deg,rgba(52,46,66,.85),rgba(20,18,28,.88));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(110,160,255,.5)"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a);box-shadow:0 0 0 1px #000"></span> 2 <span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span> 3</span></div>
+<div class="label" style="left:40px;top:666px">Profiles</div>
+<div style="position:absolute;left:40px;top:698px;display:flex;gap:12px">
+ <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #4a4a55;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span>Arcane</div><div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #4a4a55;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span>Fire</div><div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #ffd100;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e0f2fe,#38bdf8 60%,#0c4a6e);box-shadow:0 0 0 1px #000"></span>Frost</div>
 </div>
-<div class="label" style="left:500px;top:660px">Colors by distance</div>
-<div style="position:absolute;left:500px;top:700px;width:380px;background:rgba(12,12,16,.88);border:1px solid #3a3a44;border-radius:4px;padding:8px 12px;font-size:17px">
- <div style="display:flex;color:#ffd100;font-size:14px;margin-bottom:4px"><span style="width:190px">Yards</span><span style="width:70px">Color</span></div>
- ${[['0', '8', RG.b[0]], ['8', '30', RG.g[0]], ['30', '35', RG.r[0]], ['35', null, RG.gr[0]]].map(([a, b, col], i) => `<div style="display:flex;align-items:center;height:32px;background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.04)'}">
- <span style="width:190px;color:#fff">${b ? `${a} - ` : ''}<span class="gr">◀</span> <span class="y">${b || a + '+'}</span> <span class="gr">▶</span> yd</span>
- <span style="width:70px"><span style="display:inline-block;width:30px;height:16px;background:${col};border:1px solid #888;vertical-align:middle"></span></span>
- <span style="color:#9c96aa;font-size:20px">+&nbsp;&nbsp;×</span></div>`).join('')}
+<div class="label" style="left:40px;top:762px">Colors by distance</div>
+<div style="position:absolute;left:40px;top:828px;width:900px;height:58px">
+ <div style="position:absolute;left:0;top:26px;width:900px;height:22px;display:flex;border-radius:3px;overflow:hidden">
+  <div style="width:160px;background:#8cbcff"></div><div style="width:40px;background:#66d9d9"></div><div style="width:400px;background:#a6e8b0"></div><div style="width:100px;background:#f0a094"></div><div style="flex:1;background:rgba(168,164,176,.55)"></div>
+ </div>
+ <div style="position:absolute;left:159px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:154px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:199px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:194px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:599px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:594px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:699px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:694px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div>
+ <div style="position:absolute;left:148px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:188px;top:-6px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:388px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:588px;top:-6px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e0f2fe,#38bdf8 60%,#0c4a6e);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:688px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span></div>
 </div>
 </div>`, 'Range', 'Know your distance', [
   'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
-  'By default <b>blue</b> inside Frost Nova, <b>green</b> in casting range, <b>red</b> at Fireball range only, <b>grey</b> out of range.',
-  '<b>Two styles</b>: a text label, or a half ring under your feet that pulses when too close.',
-  'On the <b>Range page</b>, split any row with +, move its ends with the arrows, pick each color.',
+  '<b>Profiles</b> for Arcane, Fire and Frost set your colors and counts in one click.',
+  'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
+  '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
 ]);
 
 // ---------------------------------------------------------------- remove curse

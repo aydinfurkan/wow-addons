@@ -590,11 +590,9 @@ do
   assert(rows[4].me and rows[3].name == "Fren")
   local kd = LB.Sorted(3)
   assert(kd[1].name == "Aldren", "K/D " .. kd[1].name)     -- 712 / 88
-  local wk = LB.Sorted(4)
-  assert(wk[1].name == "Brannoc" and wk[2].name == "Aldren")
   -- someone from an older week shows 0 this week
   HordeSenseDB.lb.Fren.week = week - 1 HordeSenseDB.lb.Fren.wk = 99
-  for _, r in ipairs(LB.Sorted(4)) do if r.name == "Fren" then assert(r.wk == 0) end end
+  for _, r in ipairs(LB.Sorted(2)) do if r.name == "Fren" then assert(r.wk == 0) end end
   -- left the guild: guild mates are gone from the board; friends stay
   GetGuildInfo = function() return "Other Guild" end
   for _, r in ipairs(LB.Sorted(2)) do assert(r.name ~= "Brannoc", "old guild hidden") end

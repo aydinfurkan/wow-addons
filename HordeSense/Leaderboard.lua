@@ -15,7 +15,8 @@
 --     comes online, and when you open the board.
 -- Totals are kept per account in HordeSenseDB.lb (name -> entry), so the
 -- board shows people who are offline too, with when they were last heard.
--- "This week" starts Monday 00:00 UTC, the same for everyone.
+-- Week totals (week, weekKills, weekDeaths) are still sent for older versions;
+-- the board no longer shows them (2.5.0). A week starts Monday 00:00 UTC.
 --
 -- Realm-wide (2.4.0): a hidden chat channel, HordeSenseBoard, that every
 -- HordeSense user joins. Chat channels are per realm and faction, so the
@@ -351,7 +352,6 @@ function LB.DumpRows()
     end
     Top(30, function(x, y) return x.r > y.r end, function(r) return r.r >= 0 end)
     Top(30, function(x, y) return x.kills > y.kills end)
-    Top(15, function(x, y) return x.wk > y.wk end, function(r) return r.wk > 0 end)
     Top(10, function(x, y) return x.kills / math.max(1, x.d) > y.kills / math.max(1, y.d) end,
         function(r) return r.kills + r.d >= 10 end)
     Top(DUMP_MAX, function(x, y) return x.gy > y.gy end)
@@ -636,10 +636,6 @@ LB.SORTS = {
         if rx ~= ry then return rx > ry end
         if x.kills ~= y.kills then return x.kills > y.kills end
     end },
-    { "This week", function(x, y)
-        if x.wk ~= y.wk then return x.wk > y.wk end
-        if x.wd ~= y.wd then return x.wd < y.wd end
-    end },
     { "Graveyard", function(x, y)
         if x.gy ~= y.gy then return x.gy > y.gy end
         if x.kills ~= y.kills then return x.kills > y.kills end
@@ -662,7 +658,7 @@ end
 ----------------------------------------------------------------------
 local PER_PAGE = 15
 local ROW_H = 18
-local W = 560
+local W = 510
 local PAD = 16                -- left and right margin of the table
 local RANK_R = 36             -- right edge of the rank numbers
 local NAME_X = 46             -- left edge of the names
@@ -672,7 +668,7 @@ local ROWS_Y = HEAD_Y - 20    -- top of the first row
 local FOOT = 36               -- the hint and "updated" line at the bottom
 local PAGER = 22              -- the "< 1 / 3 >" line, only when there is more than one page
 local COLS = {   -- header, right edge (x from the window's left)
-    { "Rating", 284 }, { "Kills", 340 }, { "Deaths", 398 }, { "K/D", 446 }, { "Week", 496 }, { "GY", W - PAD - 4 },
+    { "Rating", 284 }, { "Kills", 340 }, { "Deaths", 398 }, { "K/D", 446 }, { "GY", W - PAD - 4 },
 }
 -- names stop short of the widest rating ("1,234 ")
 local NAME_W = COLS[1][2] - 50 - NAME_X
@@ -934,7 +930,6 @@ local function Build()
             GameTooltip:AddDoubleLine("Killing blows", Fmt(row.k), 1, 1, 1, 0.33, 1, 0.33)
             GameTooltip:AddDoubleLine("Assists", Fmt(row.a), 1, 1, 1, 0.65, 0.9, 0.65)
             GameTooltip:AddDoubleLine("Deaths", Fmt(row.d), 1, 1, 1, 1, 0.33, 0.33)
-            GameTooltip:AddDoubleLine("This week", ("%s / %s"):format(Fmt(row.wk), Fmt(row.wd)), 1, 1, 1, 0.9, 0.9, 0.9)
             if row.t then GameTooltip:AddDoubleLine("Last heard", Ago(row.t) .. " ago", 1, 1, 1, 0.7, 0.7, 0.7) end
             GameTooltip:AddLine(row.me and "Click: open your graveyard" or "Click: visit their graveyard", 0.5, 0.5, 0.5)
             GameTooltip:Show()
@@ -972,7 +967,7 @@ end
 
 local MEDAL = { { 1, 0.84, 0 }, { 0.75, 0.75, 0.75 }, { 0.8, 0.5, 0.2 } }
 -- which column each tab sorts by: its header turns gold
-local SORT_COL = { 1, 2, 4, 5, 6 }
+local SORT_COL = { 1, 2, 4, 5 }
 
 function LB.Update()
     if not f or not db then return end
@@ -1015,8 +1010,7 @@ function LB.Update()
             r.cols[2]:SetText(Fmt(row.kills)) r.cols[2]:SetTextColor(0.33, 1, 0.33)
             r.cols[3]:SetText(Fmt(row.d)) r.cols[3]:SetTextColor(1, 0.33, 0.33)
             r.cols[4]:SetText(kd) r.cols[4]:SetTextColor(0.93, 0.93, 0.93)
-            r.cols[5]:SetText(Fmt(row.wk)) r.cols[5]:SetTextColor(0.75, 0.9, 0.75)
-            r.cols[6]:SetText(row.gy) r.cols[6]:SetTextColor(0.67, 0.67, 0.67)
+            r.cols[5]:SetText(row.gy) r.cols[5]:SetTextColor(0.67, 0.67, 0.67)
             if row.me then for _, fs in ipairs(r.cols) do fs:SetTextColor(1, 1, 1) end end
             -- the rating in its tier's colour, mine too
             local tier = HS.Rating and HS.Rating.Tier(row.r)

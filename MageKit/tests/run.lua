@@ -1657,6 +1657,18 @@ test("barrier: a cast next to a lost buff button doesn't hide the break when a h
     COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
 end)
 
+test("barrier: switching side moves the bar to the other side of you", function()
+    barrierReset()
+    ns.db.barrier.side, ns.db.barrier.point = "left", { "CENTER", "UIParent", "CENTER", -130, -40 }
+    Barrier.SetSide("right")
+    eq(ns.db.barrier.side, "right") eq(ns.db.barrier.point[4], 130) eq(ns.db.barrier.point[5], -40)
+    Barrier.SetSide("right")
+    eq(ns.db.barrier.point[4], 130, "same side: stays")
+    Barrier.SetSide("left")
+    eq(ns.db.barrier.point[4], -130)
+    ns.db.barrier.side, ns.db.barrier.point = nil, nil
+end)
+
 test("barrier: animations: absorb eases down and flashes, a break flies apart, then hides", function()
     barrierReset()
     Barrier.instant = false

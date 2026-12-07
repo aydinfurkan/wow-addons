@@ -1314,7 +1314,7 @@ local function BuildBarrier()
             line:SetVertexColor(.9, .96, .9, k <= 8 and .9 or 0)
         end
         Tip(card, sd.tip)
-        card:SetScript("OnClick", function() bdb().side = sd.value Changed() end)
+        card:SetScript("OnClick", function() ns.Barrier.SetSide(sd.value) Changed() end)
         OnRefresh(function()
             local on = (bdb().side == "right" and "right" or "left") == sd.value
             if card.SetBackdropBorderColor then

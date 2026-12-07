@@ -1263,7 +1263,7 @@ test("range: /magekit range off and reset", function()
     ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
-    eq(ns.db.range.arcPoint[5], -70) eq(ns.db.range.style, "text")
+    eq(ns.db.range.arcPoint[5], -82) eq(ns.db.range.style, "text")
 end)
 test("range page: ruler markers step and snap; switches grey out when off", function()
     enemyAt(15)

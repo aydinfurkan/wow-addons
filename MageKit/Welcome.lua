@@ -9,7 +9,7 @@ local Welcome = {}
 ns.Welcome = Welcome
 
 local ICON = "Interface\\Icons\\"
-Welcome.LOGO = ICON .. "Spell_Holy_MagicalSentry"
+Welcome.LOGO = "Interface\\AddOns\\MageKit\\Media\\Logo"   -- the MageKit logo (mage hat)
 -- One icon per feature, by its tab name.
 Welcome.ICONS = {
     ["Macros"] = ICON .. "Spell_Arcane_PortalStormwind",
@@ -126,11 +126,9 @@ end
 -- window and the options page. Returns the subtitle font string.
 function Welcome.Title(parent, x, y, subText)
     local logo = parent:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(44, 44)
-    logo:SetPoint("TOPLEFT", x, y)
+    logo:SetSize(52, 52)
+    logo:SetPoint("TOPLEFT", x, y + 4)
     logo:SetTexture(Welcome.LOGO)
-    logo:SetTexCoord(.07, .93, .07, .93)
-    Glass.RoundIcon(parent, logo)
     local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
     title:SetText("Welcome to MageKit")

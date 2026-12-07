@@ -595,8 +595,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- The look: one box per PER absorb (up to MAXSEG) along an arc, always filling
--- the whole height. Rounded glass boxes with a soft glow under the filled part,
--- lighter toward the top; a thin time line on the outside with a glowing tip.
+-- the whole height. Glass boxes, lighter toward the top; a thin time line on
+-- the outside with a dot at its tip.
 -- ---------------------------------------------------------------------------
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -638,7 +638,7 @@ local function Shade(r, g, b, t)
 end
 Barrier.Shade = Shade
 
--- A box: a frame of thin slices along the arc and a soft glow behind it. It acts
+-- A box: a frame of thin slices along the arc. It acts
 -- like one status bar (SetMinMaxValues / SetValue / SetStatusBarColor reach
 -- every slice), so a secret absorb still fills it, slice by slice from the bottom.
 local Box = {}
@@ -647,11 +647,9 @@ function Box:SetMinMaxValues(lo, hi)
     for j = 1, k do
         self.slices[j]:SetMinMaxValues(lo + (hi - lo) * (j - 1) / k, lo + (hi - lo) * j / k)
     end
-    self.glow:SetMinMaxValues(lo, hi)
 end
 function Box:SetValue(v)
     for j = 1, self.k or 0 do self.slices[j]:SetValue(v) end
-    self.glow:SetValue(v)
 end
 function Box:SetStatusBarColor(r, g, b, a)
     for j = 1, self.k or 0 do
@@ -659,7 +657,6 @@ function Box:SetStatusBarColor(r, g, b, a)
         local sr, sg, sb = Shade(r, g, b, s.t or 0.5)
         s:SetStatusBarColor(sr, sg, sb, a)
     end
-    self.glow:SetStatusBarColor(r, g, b, .32)
 end
 local BoxFlash = {}
 function BoxFlash:SetAlpha(a) for j = 1, self.box.k or 0 do self.box.slices[j].flash:SetAlpha(a) end end
@@ -670,14 +667,6 @@ function Barrier.NewBox(f)
     for k, fn in pairs(Box) do b[k] = fn end
     b.slices = {}
     b.flash = setmetatable({ box = b }, { __index = BoxFlash })
-    -- the soft glow under the filled part (fills with the box)
-    local g = CreateFrame("StatusBar", nil, b)
-    g:SetFrameLevel(math.max(0, (f:GetFrameLevel() or 1) - 1))
-    g:SetStatusBarTexture(MEDIA .. "BarGlow")
-    if g.SetOrientation then g:SetOrientation("VERTICAL") end
-    local gt = g.GetStatusBarTexture and g:GetStatusBarTexture()
-    if gt and gt.SetBlendMode then gt:SetBlendMode("ADD") end
-    b.glow = g
     return b
 end
 
@@ -716,11 +705,7 @@ local function NewBar(index)
         t:SetSize(LINE_W, H / PIECES + 0.8)
         f.pieces[j] = t
     end
-    -- the time line's tip: a small glowing dot
-    f.tipGlow = f:CreateTexture(nil, "ARTWORK", nil, 1)
-    f.tipGlow:SetTexture(MEDIA .. "BarGlow")
-    f.tipGlow:SetSize(16, 16)
-    f.tipGlow:SetBlendMode("ADD")
+    -- the time line's tip: a small dot
     f.tip = f:CreateTexture(nil, "OVERLAY")
     f.tip:SetTexture(MEDIA .. "Dot")
     f.tip:SetSize(5, 5)
@@ -900,9 +885,6 @@ function Barrier:Layout(f, n)
             end
             for j = k + 1, #b.slices do b.slices[j]:Hide() end
             b.k = k
-            b.glow:ClearAllPoints()
-            b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
-            b.glow:SetSize(SEG_W + 14, span * H + 12)
             b:Show()
         else
             b:Hide()
@@ -1098,7 +1080,6 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
         local lr, lg, lb = Mix(c, .5)
         f.lineColor = { lr, lg, lb }
         f.tip:SetVertexColor(Mix(c, .75))
-        f.tipGlow:SetVertexColor(c[1], c[2], c[3], .7)
         f.number:SetTextColor(Mix(c, .35))
         f.pKey, f.pMax, f.pRange, f.pOn, f.pNum = key, max, range, nil, nil
     end
@@ -1114,13 +1095,10 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
         end
         local top = f.pieces[on]
         f.tip:ClearAllPoints()
-        f.tipGlow:ClearAllPoints()
         if top then
             f.tip:SetPoint("CENTER", f, "CENTER", top.x or 0, top.y or 0)
-            f.tipGlow:SetPoint("CENTER", f, "CENTER", top.x or 0, top.y or 0)
         end
         f.tip:SetShown(top ~= nil)
-        f.tipGlow:SetShown(top ~= nil)
         f.pOn = on
     end
     if f.pId ~= id then

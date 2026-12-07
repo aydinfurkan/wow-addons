@@ -4,8 +4,6 @@
 
 BarFill  32x32  the fill of a box: a soft tube, darker at both long edges and a
                 faint light streak down the middle (glass look); opaque.
-BarGlow  64x64  a soft blurred blob: the glow under the filled part and around
-                the time line's tip (alpha only, drawn with ADD).
 """
 import math, os, struct
 
@@ -32,15 +30,5 @@ def fill(u, v):
     return min(1.0, tube + streak), 1.0
 
 
-def glow(u, v):
-    # rounded-rectangle falloff, soft on every side
-    dx = max(0.0, abs(2 * u - 1) - 0.25) / 0.75
-    dy = max(0.0, abs(2 * v - 1) - 0.25) / 0.75
-    d = min(1.0, math.hypot(dx, dy))
-    a = (1 - d) ** 2
-    return 1.0, a
-
-
 if __name__ == "__main__":
     tga("BarFill", 32, fill)
-    tga("BarGlow", 64, glow)

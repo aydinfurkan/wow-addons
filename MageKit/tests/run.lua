@@ -1489,9 +1489,10 @@ local function cast(id) bev(Barrier.events, "UNIT_SPELLCAST_SUCCEEDED", "player"
 local function barrierReset()
     reset()
     Barrier.instant = true  -- no animations (each has its own test)
-    Barrier.ending = nil
-    Barrier:Apply()  -- clears the paint cache
+    for _, f in ipairs(Barrier.bars) do f.ending, f.showing = nil, nil end
     for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
+    wipe(Barrier.slots)
+    Barrier:Apply()  -- clears the paint cache
     Barrier:SetPreview(false)
     UnitGetTotalAbsorbs = nil
 end
@@ -1510,7 +1511,7 @@ for _, s in ipairs(Barrier.frame.segs) do
 end
 local function timeShown()
     local n = 0
-    for _, p in ipairs(Barrier.frame.pieces) do if p._shown then n = n + 1 end end
+    for _, p in ipairs(Barrier.frame.pieces) do if p.on then n = n + 1 end end
     return n
 end
 
@@ -1737,8 +1738,8 @@ test("barrier: one box per 100 absorb, always the full height", function()
     local f = Barrier.frame
     eq(f.nSegs, 4, "390: 4 boxes") eq(f.segs[5]._shown, false)
     eq(f.segs[4]._max - f.segs[4]._min, 90, "the top box holds the last 90")
-    eq(f.segs[1].k, 14, "a quarter of the height (minus the gap) in thin slices")
-    eq(f.segs[4].k, 15, "the top box has no gap above it")
+    eq(f.segs[1].k, 18, "a quarter of the height (minus the gap) in thin slices")
+    eq(f.segs[4].k, 19, "the top box has no gap above it")
     local x1 = Barrier.CurvePoint(0.5, "left") local x0 = Barrier.CurvePoint(0, "left")
     assert(x0 - x1 > 20, "a real arc: the middle bows out " .. (x0 - x1))
     eq(Barrier.Boxes(5000), Barrier.MAXSEG, "huge barriers stop at the cap")
@@ -1772,9 +1773,9 @@ test("barrier: animations: absorb eases down and flashes, a break turns red and 
     advance(0.05) Barrier:Update()
     local seg = Barrier.frame.segs[Barrier.frame.nSegs]
     assert(seg.flash._alpha > 0.5, "the emptied top segment flashes " .. tostring(seg.flash._alpha) .. " " .. Barrier.frame.nSegs .. " " .. tostring(seg.fill))
-    assert(Barrier.disp > 409 and Barrier.disp < 818, "the bar eases down, not jumps: " .. tostring(Barrier.disp))
+    assert(Barrier.frame.disp > 409 and Barrier.frame.disp < 818, "the bar eases down, not jumps: " .. tostring(Barrier.frame.disp))
     for _ = 1, 20 do advance(0.05) Barrier:Update() end
-    eq(Barrier.disp, 409, "settles on the real value") eq(seg.flash._alpha, 0, "flash gone")
+    eq(Barrier.frame.disp, 409, "settles on the real value") eq(seg.flash._alpha, 0, "flash gone")
     -- break: red and shaking for a moment, then hidden and put back
     Barrier:Remove("ice", "break")
     advance(0.3) Barrier:Update()
@@ -1812,9 +1813,9 @@ test("barrier: opening the options mid-break puts the segments back", function()
     cast(13033) Barrier:Update()
     Barrier:Remove("ice", "break")
     advance(0.2) Barrier:Update()
-    eq(Barrier.ending ~= nil, true)
+    eq(Barrier.frame.ending ~= nil, true)
     Barrier:SetPreview(true)
-    eq(Barrier.ending, nil, "stopped") eq(Barrier.frame._shown, true, "the sample shows")
+    eq(Barrier.frame.ending, nil, "stopped") eq(Barrier.frame._shown, true, "the sample shows")
     Barrier:SetPreview(false)
     Barrier.instant = true
 end)
@@ -1851,6 +1852,91 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     eq(Barrier.source, "hits", "Mana Shield never uses the game total (0 on Forever)") eq(segValues(), Barrier.frame.nSegs, "full")
     COMBAT = false
     UnitGetTotalAbsorbs = nil
+end)
+
+for _, s in ipairs(Barrier.frame2.segs) do
+    s.SetMinMaxValues = function(self, lo, hi) self._min, self._max = lo, hi end
+    s.SetValue = function(self, v) self._value = v end
+    s.SetStatusBarColor = function(self, r, g, b) self._color = { r, g, b } end
+end
+
+test("barrier: a second barrier up at the same time shows on the other side; each keeps its side", function()
+    barrierReset()
+    ns.db.barrier.side, ns.db.barrier.point = "right", Barrier.DefaultPoint("right")
+    Barrier:Apply()
+    local f1, f2 = Barrier.frame, Barrier.frame2
+    eq(f1.side, "right") eq(f2.side, "left", "the second bar curves the other way")
+    eq(f2._points and true or true, true)
+    cast(13033)
+    eq(f1._shown, true) eq(f2._shown, false, "one barrier: one bar")
+    advance(2) cast(10225)
+    eq(f1._shown, true) eq(f2._shown, true, "two barriers: both sides")
+    eq(f1.showing.key, "ice", "Ice Barrier stays on your side")
+    eq(f2.showing.key, "fire", "the ward goes on the other side")
+    eq(f2.segs[1]._color[1], ns.db.barrier.colors.fire[1], "in its own color")
+    Barrier:Remove("ice", "break") Barrier:Update()
+    eq(f1._shown, false, "Ice Barrier gone")
+    eq(f2.showing.key, "fire", "the ward keeps its side")
+    cast(13033)
+    eq(f1.showing.key, "ice", "a new Ice Barrier takes your side again")
+end)
+
+test("barrier: the second bar sits mirrored round you", function()
+    barrierReset()
+    local got
+    Barrier.frame2.SetPoint = function(_, _, _, _, x, y) got = { x, y } end
+    ns.db.barrier.side, ns.db.barrier.point = "left", { "CENTER", "UIParent", "CENTER", -150, -20 }
+    Barrier:Apply()
+    eq(got[1], 150) eq(got[2], -20)
+    Barrier.frame2.SetPoint = nil
+    ns.db.barrier.side, ns.db.barrier.point = "right", Barrier.DefaultPoint("right")
+    Barrier:Apply()
+end)
+
+test("barrier: two barriers in the game's total: the ward is the back layer, Ice Barrier on top", function()
+    barrierReset()
+    cast(13033) advance(1) cast(10225)  -- Ice Barrier 818, Fire Ward 875
+    UnitGetTotalAbsorbs = function() return 1200 end
+    Barrier:Update()
+    eq(Barrier.frame2.shownLeft, 875, "the ward: still full")
+    eq(Barrier.frame.shownLeft, 325, "Ice Barrier: the rest of the total")
+    UnitGetTotalAbsorbs = function() return SECRET end
+    COMBAT = true Barrier:Update()
+    local ice, ward = Barrier.frame.segs[1], Barrier.frame2.segs[1]
+    eq(ice._value, SECRET, "secret total straight to both bars")
+    eq(ice._min, 875, "Ice Barrier's boxes start above the ward")
+    eq(ward._min, 0, "the ward's boxes from 0")
+    eq(Barrier.frame.number._shown, false, "the shared total isn't either one's number")
+    COMBAT = false
+end)
+
+test("barrier: the options page shows a sample on both sides", function()
+    barrierReset()
+    Barrier:SetPreview(true)
+    eq(Barrier.frame._shown, true) eq(Barrier.frame2._shown, true)
+    eq(Barrier.frame2.pKey, "fire", "a Fire Ward on the other side")
+    Barrier:SetPreview(false)
+    eq(Barrier.frame._shown, false) eq(Barrier.frame2._shown, false)
+end)
+
+test("barrier: Ice Barrier and a ward: a physical hit next to a lost buff button broke Ice Barrier", function()
+    barrierReset()
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    cast(13033) advance(1) cast(10225)
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    Barrier:CountButtons()
+    eq(Barrier.shields.fire ~= nil, true, "both up")
+    Barrier.absorbAt = GetTime()
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    shownButtons = 2 Barrier:CountButtons()
+    advance(0.35) Barrier:CheckBreak()
+    eq(Barrier.shields.ice, nil, "Ice Barrier broke")
+    eq(Barrier.shields.fire ~= nil, true, "the Fire Ward is still up")
+    COMBAT = false BuffFrame = nil
 end)
 
 test("barrier: a barrier already up at login shows from your buffs; gone when the buff is", function()

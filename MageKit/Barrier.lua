@@ -1,6 +1,7 @@
 -- MageKit Barrier: a curved bar beside your character while Ice Barrier, Mana Shield,
 -- Fire Ward or Frost Ward is up. The thin outer line is the time left; the
--- segments are how much damage the barrier can still take.
+-- segments are how much damage the barrier can still take. A second barrier
+-- up at the same time gets its own bar on the other side of you.
 -- Classic has no "absorb left" for addons, and Forever adds more limits (no
 -- combat log, buffs hidden in combat, secret numbers). So the bar uses:
 --   out of combat: the amount on the buff itself (exact);
@@ -155,7 +156,8 @@ local function SoakBySchool(school, amount)
 end
 
 -- How much the barrier `s` can still take: a number (maybe one Forever keeps
--- secret, which the bars can still show) and where it came from.
+-- secret, which the bars can still show), where it came from, and for a shared
+-- secret total how much of it lies under this barrier.
 function Barrier.Left(s)
     -- 1. Out of combat the buff itself says what is left (its first reading is
     --    the real full size, talents and spell power included).
@@ -165,7 +167,7 @@ function Barrier.Left(s)
         -- reading, e.g. after a cast in combat, is what is left, not the size)
         if not s.sized and (Now() - s.made < 1.5 or pts > s.max) then s.max, s.sized = pts, true end
         if pts > s.max then s.max = pts end
-        return math.min(pts, s.max), "buff"
+        return math.min(pts, s.max), "buff", 0
     end
     -- 2. In combat Forever hides buffs, but gives the game's total absorb as a
     --    secret number: the segment bars and the text can still show it.
@@ -174,18 +176,25 @@ function Barrier.Left(s)
         if ok and v ~= nil then
             -- (secret: only trusted in combat, where buffs are hidden; out of
             -- combat Forever may hand a secret 0 for Classic barriers)
+            -- (with two barriers up the total holds both: `base` is how much
+            -- of it lies under this one, see Barrier.Base)
+            local base = Barrier.Base(s)
             if not Readable(v) then
-                if InCombatLockdown() then return v, "game" end
+                if InCombatLockdown() then return v, "game", base end
                 v = nil
             end
-            if v ~= nil and type(v) == "number" and (v > 0 or s.gameSeen) then
-                s.gameSeen = true
-                return math.min(v, s.max), "game"
+            if v ~= nil and type(v) == "number" then
+                local mine = math.max(0, v - base)
+                if s.known and Barrier.Covered(s) then mine = math.min(mine, s.known) end
+                if mine > 0 or s.gameSeen then
+                    s.gameSeen = true
+                    return math.min(mine, s.max), "game", 0
+                end
             end
         end
     end
     -- 3. Its full absorb minus the hits UNIT_COMBAT saw it soak (exact, or learned per hit).
-    return math.max(0, s.max - s.absorbed), "hits"
+    return math.max(0, s.max - s.absorbed), "hits", 0
 end
 
 -- The amount on your barrier buff (the game's tooltip number), if this client
@@ -326,7 +335,10 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     if not Readable(action) then return end
     self.combatReadable = true
     local soaked = action == "ABSORB" or (Readable(flag) and flag == "ABSORB")
-    if soaked then self.soakAt = Now() elseif action == "WOUND" then self.woundAt = Now() end
+    if soaked then
+        self.soakAt = Now()
+        self.soakSchool = Readable(school) and type(school) == "number" and school or nil
+    elseif action == "WOUND" then self.woundAt = Now() end
     if soaked then self:Unbreak() elseif action == "WOUND" then self:Wounded() end
     if not soaked or not next(shields) then return end
     if not Readable(school) or type(school) ~= "number" then school = nil end
@@ -477,6 +489,11 @@ function Barrier:CheckBreak()
                 fits = Near(sh.lastSoak, t, 1) or Near(self.woundAt, t, 1)
             else
                 fits = Near(self.absorbAt, t, 1) or hit
+                -- a ward only takes its own school: a hit of another school
+                -- next to the lost button didn't break it
+                local school = BY_KEY[key].school
+                if fits and school and Near(self.soakAt, t, 1) and self.soakSchool
+                    and not HasSchool(self.soakSchool, school) then fits = false end
             end
             if fits then pick, n = sh, n + 1 end
         end
@@ -497,7 +514,7 @@ function Barrier:CheckBreak()
     self:Broke(pick.key)
 end
 
--- The barrier the bar shows: the newest one up.
+-- The newest barrier up (for /magekit barrier).
 function Barrier.Current()
     local best
     for _, s in pairs(shields) do
@@ -515,11 +532,75 @@ function Barrier.ColorOf(key)
 end
 
 -- ---------------------------------------------------------------------------
--- The bar: one box per PER absorb (up to MAXSEG) along an arc, always
--- filling the whole height; a thin time line on the outside.
+-- Two bars: the first barrier you put up shows on your side (right or left of
+-- you), a second one up at the same time on the other side, mirrored. Each
+-- keeps its side until it ends.
+-- ---------------------------------------------------------------------------
+
+Barrier.slots = {}
+
+-- Which barrier each bar shows: slots[1] = your side, slots[2] = the other side.
+function Barrier.AssignSlots()
+    local slots = Barrier.slots
+    for i = 1, 2 do
+        if slots[i] and not shields[slots[i]] then slots[i] = nil end
+    end
+    local new = {}
+    for key, s in pairs(shields) do
+        if key ~= slots[1] and key ~= slots[2] then new[#new + 1] = s end
+    end
+    -- (several at once, e.g. after a reload: Ice Barrier / Mana Shield before
+    -- the wards, then the newest)
+    table.sort(new, function(a, b)
+        local wa, wb = BY_KEY[a.key].school and 1 or 0, BY_KEY[b.key].school and 1 or 0
+        if wa ~= wb then return wa < wb end
+        return a.start > b.start
+    end)
+    for _, s in ipairs(new) do
+        if not slots[1] then slots[1] = s.key elseif not slots[2] then slots[2] = s.key end
+    end
+    return slots
+end
+
+-- In combat Forever gives one secret total for every barrier the game counts
+-- (all but Mana Shield). With two of them up, they are drawn as layers of that
+-- total: a ward (it only takes its school) or else the older one is the back
+-- layer, used up last; the other sits on top of it.
+local function Counted(s) return s and not BY_KEY[s.key].noTotal end
+local function Behind(o, s)
+    local wo, ws = BY_KEY[o.key].school ~= nil, BY_KEY[s.key].school ~= nil
+    if wo ~= ws then return wo end
+    return o.start < s.start
+end
+function Barrier.Known(s) return s.known or math.max(0, s.max - s.absorbed) end
+
+-- How much of the total lies under `s` (0 = it is the back layer, or alone).
+function Barrier.Base(s)
+    if not Counted(s) then return 0 end
+    local base = 0
+    for key, o in pairs(shields) do
+        if key ~= s.key and Counted(o) and Behind(o, s) then base = base + Barrier.Known(o) end
+    end
+    return base
+end
+
+-- Another counted barrier on top of `s`: then `s` holds at most what it had.
+function Barrier.Covered(s)
+    if not Counted(s) then return false end
+    for key, o in pairs(shields) do
+        if key ~= s.key and Counted(o) and Behind(s, o) then return true end
+    end
+    return false
+end
+
+-- ---------------------------------------------------------------------------
+-- The look: one box per PER absorb (up to MAXSEG) along an arc, always filling
+-- the whole height. Rounded glass boxes with a soft glow under the filled part,
+-- lighter toward the top; a thin time line on the outside with a glowing tip.
 -- ---------------------------------------------------------------------------
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
+local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 Barrier.H, Barrier.PER, Barrier.MAXSEG, Barrier.PIECES = 150, 100, 30, 60
 local H, PER, MAXSEG, PIECES = Barrier.H, Barrier.PER, Barrier.MAXSEG, Barrier.PIECES
 
@@ -530,11 +611,11 @@ function Barrier.Boxes(max)
     return n, PER
 end
 -- The curve is part of a circle (an arc of 2 x ARC), drawn from thin slices.
-local ARC, SEG_W, GAP, LINE_GAP, LINE_W, SLICE = math.rad(50), 11, 3, 4, 2.5, 2.5
+local ARC, SEG_W, GAP, LINE_GAP, LINE_W, SLICE = math.rad(50), 9, 2, 5, 2, 2
 local R = H / (2 * math.sin(ARC))                 -- radius that makes it H tall
 local CX = R * (1 + math.cos(ARC)) / 2            -- circle centre: arc middle at x = 0
 local BULGE = R * (1 - math.cos(ARC))
-local W = SEG_W + BULGE + 2 * (LINE_GAP + LINE_W) + 8
+local W = SEG_W + BULGE + 2 * (LINE_GAP + LINE_W) + 16
 Barrier.R = R
 
 -- Point on the arc at height t (0 bottom .. 1 top), `out` pixels outside the
@@ -549,15 +630,119 @@ end
 function Barrier.CurveX(t, side) return (Barrier.CurvePoint(t, side)) end
 
 local function Mix(c, t) return c[1] + (1 - c[1]) * t, c[2] + (1 - c[2]) * t, c[3] + (1 - c[3]) * t end
+-- The fill's tone at height t: deeper at the bottom, lighter at the top.
+local function Shade(r, g, b, t)
+    local k = 0.8 + 0.2 * t
+    local w = 0.22 * t
+    return r * k + (1 - r * k) * w, g * k + (1 - g * k) * w, b * k + (1 - b * k) * w
+end
+Barrier.Shade = Shade
+
+-- A box: a frame of thin slices along the arc and a soft glow behind it. It acts
+-- like one status bar (SetMinMaxValues / SetValue / SetStatusBarColor reach
+-- every slice), so a secret absorb still fills it, slice by slice from the bottom.
+local Box = {}
+function Box:SetMinMaxValues(lo, hi)
+    local k = self.k or 0
+    for j = 1, k do
+        self.slices[j]:SetMinMaxValues(lo + (hi - lo) * (j - 1) / k, lo + (hi - lo) * j / k)
+    end
+    self.glow:SetMinMaxValues(lo, hi)
+end
+function Box:SetValue(v)
+    for j = 1, self.k or 0 do self.slices[j]:SetValue(v) end
+    self.glow:SetValue(v)
+end
+function Box:SetStatusBarColor(r, g, b, a)
+    for j = 1, self.k or 0 do
+        local s = self.slices[j]
+        local sr, sg, sb = Shade(r, g, b, s.t or 0.5)
+        s:SetStatusBarColor(sr, sg, sb, a)
+    end
+    self.glow:SetStatusBarColor(r, g, b, .32)
+end
+local BoxFlash = {}
+function BoxFlash:SetAlpha(a) for j = 1, self.box.k or 0 do self.box.slices[j].flash:SetAlpha(a) end end
+
+function Barrier.NewBox(f)
+    local b = CreateFrame("Frame", nil, f)
+    b:SetSize(1, 1)
+    for k, fn in pairs(Box) do b[k] = fn end
+    b.slices = {}
+    b.flash = setmetatable({ box = b }, { __index = BoxFlash })
+    -- the soft glow under the filled part (fills with the box)
+    local g = CreateFrame("StatusBar", nil, b)
+    g:SetFrameLevel(math.max(0, (f:GetFrameLevel() or 1) - 1))
+    g:SetStatusBarTexture(MEDIA .. "BarGlow")
+    if g.SetOrientation then g:SetOrientation("VERTICAL") end
+    local gt = g.GetStatusBarTexture and g:GetStatusBarTexture()
+    if gt and gt.SetBlendMode then gt:SetBlendMode("ADD") end
+    b.glow = g
+    return b
+end
+
+local function Slice(b, j)
+    local s = b.slices[j]
+    if s then return s end
+    s = CreateFrame("StatusBar", nil, b)
+    s:SetStatusBarTexture(MEDIA .. "BarFill")
+    s.bg = s:CreateTexture(nil, "BACKGROUND")
+    s.bg:SetAllPoints()
+    s.bg:SetTexture(MEDIA .. "BarFill")
+    s.bg:SetVertexColor(.04, .05, .08, .55)
+    -- white flash when the box loses absorb, and when it shatters
+    s.flash = s:CreateTexture(nil, "OVERLAY")
+    s.flash:SetAllPoints()
+    s.flash:SetTexture(WHITE)
+    s.flash:SetBlendMode("ADD")
+    s.flash:SetAlpha(0)
+    b.slices[j] = s
+    return s
+end
+
+local function NewBar(index)
+    local f = CreateFrame("Frame", index == 1 and "MageKitBarrier" or "MageKitBarrier2", UIParent)
+    f.index = index
+    f:SetSize(W, H + 22)
+    f:SetFrameStrata("MEDIUM")
+    f:SetFrameLevel(5)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(false)
+    f.segs, f.pieces = {}, {}
+    for i = 1, MAXSEG do f.segs[i] = Barrier.NewBox(f) end
+    for j = 1, PIECES do
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(WHITE)
+        t:SetSize(LINE_W, H / PIECES + 0.8)
+        f.pieces[j] = t
+    end
+    -- the time line's tip: a small glowing dot
+    f.tipGlow = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.tipGlow:SetTexture(MEDIA .. "BarGlow")
+    f.tipGlow:SetSize(16, 16)
+    f.tipGlow:SetBlendMode("ADD")
+    f.tip = f:CreateTexture(nil, "OVERLAY")
+    f.tip:SetTexture(MEDIA .. "Dot")
+    f.tip:SetSize(5, 5)
+    -- icon and number in one row under the bar's bottom end
+    f.info = CreateFrame("Frame", nil, f)
+    f.info:SetSize(16 + 4 + 34, 16)
+    f.icon = f.info:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(16, 16)
+    f.icon:SetPoint("LEFT", f.info, "LEFT", 0, 0)
+    if ns.Glass then ns.Glass.RoundIcon(f.info, f.icon) end
+    f.number = f.info:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
+    if font then f.number:SetFont(font, 13, "OUTLINE") end
+    f.number:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
+    f:Hide()
+    return f
+end
 
 function Barrier:Create()
     if self.frame then return end
-    local f = CreateFrame("Frame", "MageKitBarrier", UIParent)
-    f:SetSize(W, H + 22)
-    f:SetFrameStrata("MEDIUM")
-    f:SetClampedToScreen(true)
+    local f = NewBar(1)
     f:SetMovable(true)
-    f:EnableMouse(false)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(fr) if Barrier.unlocked or IsShiftKeyDown() then fr:StartMoving() end end)
     f:SetScript("OnDragStop", function(fr)
@@ -570,29 +755,13 @@ function Barrier:Create()
     f:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" and Barrier.unlocked then Barrier:SetUnlocked(false) end
     end)
-    f.segs, f.pieces = {}, {}
-    for i = 1, MAXSEG do f.segs[i] = Barrier.NewBox(f) end
-    for j = 1, PIECES do
-        local t = f:CreateTexture(nil, "ARTWORK")
-        t:SetTexture(WHITE)
-        t:SetSize(LINE_W, H / PIECES + 0.8)
-        f.pieces[j] = t
-    end
-    -- icon and number in one row under the bar's bottom end
-    f.info = CreateFrame("Frame", nil, f)
-    f.info:SetSize(16 + 3 + 30, 16)
-    f.icon = f.info:CreateTexture(nil, "ARTWORK")
-    f.icon:SetSize(16, 16)
-    f.icon:SetPoint("LEFT", f.info, "LEFT", 0, 0)
-    if ns.Glass then ns.Glass.RoundIcon(f.info, f.icon) end
-    f.number = f.info:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.number:SetPoint("LEFT", f.icon, "RIGHT", 3, 0)
     f.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -4)
     f.moveHint:SetText("Drag to move. Right-click when done.")
     f.moveHint:Hide()
-    f:Hide()
     self.frame = f
+    self.frame2 = NewBar(2)
+    self.bars = { self.frame, self.frame2 }
 
     local ev = CreateFrame("Frame")
     if ev.RegisterUnitEvent then
@@ -655,7 +824,7 @@ function Barrier:Create()
             Barrier:CountButtons()
             if Barrier.lostAt then Barrier:CheckBreak() end
         end
-        if Barrier.preview or Barrier.unlocked or Barrier.ending or Barrier.busy then return Barrier:Update() end
+        if Barrier.preview or Barrier.unlocked or Barrier.busy then return Barrier:Update() end
         if not next(shields) then return end
         if not (d and d.enabled) then return end  -- off: nothing to draw
         Barrier:Update()
@@ -683,6 +852,12 @@ function Barrier.DefaultPoint(side)
     return { p[1], p[2], p[3], x, p[5] }
 end
 
+-- The other side's spot: yours mirrored round the middle of the screen (you).
+function Barrier.Mirror(p, side)
+    if p[1] == "CENTER" and p[3] == "CENTER" then return { p[1], p[2], p[3], -(p[4] or 0), p[5] } end
+    return Barrier.DefaultPoint(side == "left" and "right" or "left")
+end
+
 -- Bar on the other side: it moves across to the other side of your character
 -- too (its spot mirrored round the middle of the screen).
 function Barrier.SetSide(side)
@@ -690,89 +865,14 @@ function Barrier.SetSide(side)
     if not d then return end
     side = side == "left" and "left" or "right"
     if (d.side == "left" and "left" or "right") == side then return end
+    local p = d.point or Barrier.DEFAULTS.point
+    d.point = Barrier.Mirror(p, d.side)
     d.side = side
-    local p = d.point or Barrier.DEFAULTS.point
-    if p[1] == "CENTER" and p[3] == "CENTER" then
-        d.point = { p[1], p[2], p[3], -(p[4] or 0), p[5] }
-    end
 end
 
--- Settings changed: position, size, side.
-function Barrier:Apply()
-    local d, f = db(), self.frame
-    if not f or not d then return end
-    f:SetScale(d.scale or 1)
-    f.pKey, f.pMax, f.pOn, f.pId, f.pNum = nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
-    f:ClearAllPoints()
-    local p = d.point or Barrier.DEFAULTS.point
-    f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-    f:EnableMouse((self.preview or self.unlocked) and true or false)
-    local side = d.side == "left" and "left" or "right"
-    local outer = side == "right" and 1 or -1
-    self.outer = outer
-    self.side = side
-    self:Layout(f.nSegs or 10)
-    for j, piece in ipairs(f.pieces) do
-        local t = (j - 0.5) / PIECES
-        piece:ClearAllPoints()
-        local x, y = Barrier.CurvePoint(t, side, SEG_W / 2 + LINE_GAP + LINE_W / 2)
-        piece:SetPoint("CENTER", f, "CENTER", x, y + 11)
-    end
-    -- under the bottom end of the arc, centred on it
-    local bx, by = Barrier.CurvePoint(0, side)
-    f.info:ClearAllPoints()
-    f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 14)
-    self:Update()
-end
-
--- A box: a frame of thin slices along the arc. It acts like one status bar
--- (SetMinMaxValues / SetValue / SetStatusBarColor reach every slice), so a
--- secret absorb still fills it, slice by slice from the bottom.
-local Box = {}
-function Box:SetMinMaxValues(lo, hi)
-    local k = self.k or 0
-    for j = 1, k do
-        self.slices[j]:SetMinMaxValues(lo + (hi - lo) * (j - 1) / k, lo + (hi - lo) * j / k)
-    end
-end
-function Box:SetValue(v) for j = 1, self.k or 0 do self.slices[j]:SetValue(v) end end
-function Box:SetStatusBarColor(r, g, b, a)
-    for j = 1, self.k or 0 do self.slices[j]:SetStatusBarColor(r, g, b, a) end
-end
-local BoxFlash = {}
-function BoxFlash:SetAlpha(a) for j = 1, self.box.k or 0 do self.box.slices[j].flash:SetAlpha(a) end end
-
-function Barrier.NewBox(f)
-    local b = CreateFrame("Frame", nil, f)
-    b:SetSize(1, 1)
-    for k, fn in pairs(Box) do b[k] = fn end
-    b.slices = {}
-    b.flash = setmetatable({ box = b }, { __index = BoxFlash })
-    return b
-end
-
-local function Slice(b, j)
-    local s = b.slices[j]
-    if s then return s end
-    s = CreateFrame("StatusBar", nil, b)
-    s:SetStatusBarTexture(WHITE)
-    s.bg = s:CreateTexture(nil, "BACKGROUND")
-    s.bg:SetAllPoints()
-    s.bg:SetTexture(WHITE)
-    s.bg:SetVertexColor(0, 0, 0, .45)
-    -- white flash when the box loses absorb, and when it shatters
-    s.flash = s:CreateTexture(nil, "OVERLAY")
-    s.flash:SetAllPoints()
-    s.flash:SetTexture(WHITE)
-    s.flash:SetBlendMode("ADD")
-    s.flash:SetAlpha(0)
-    b.slices[j] = s
-    return s
-end
-
--- Spreads `n` boxes over the whole height of the arc.
-function Barrier:Layout(n)
-    local f, side = self.frame, self.side or "right"
+-- Spreads `n` boxes over the whole height of bar `f`'s arc.
+function Barrier:Layout(f, n)
+    local side = f.side or "right"
     f.nSegs = n
     local gap = H / n >= 10 and GAP or 1
     for i, b in ipairs(f.segs) do
@@ -792,6 +892,7 @@ function Barrier:Layout(n)
                 local ta, tb = t0 + span * (j - 1) / k, t0 + span * j / k
                 local xa, ya = Barrier.CurvePoint(ta, side)
                 local xb, yb = Barrier.CurvePoint(tb, side)
+                s.t = (ta + tb) / 2
                 s:SetSize(SEG_W, (yb - ya) + 0.6)
                 s:ClearAllPoints()
                 s:SetPoint("CENTER", b, "CENTER", (xa + xb) / 2 - x, (ya + yb) / 2 - y)
@@ -799,6 +900,9 @@ function Barrier:Layout(n)
             end
             for j = k + 1, #b.slices do b.slices[j]:Hide() end
             b.k = k
+            b.glow:ClearAllPoints()
+            b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+            b.glow:SetSize(SEG_W + 14, span * H + 12)
             b:Show()
         else
             b:Hide()
@@ -806,10 +910,43 @@ function Barrier:Layout(n)
     end
 end
 
+-- Settings changed: position, size, side.
+function Barrier:Apply()
+    local d = db()
+    if not self.frame or not d then return end
+    local side = d.side == "left" and "left" or "right"
+    self.side = side
+    local p = d.point or Barrier.DEFAULTS.point
+    for i, f in ipairs(self.bars) do
+        f:SetScale(d.scale or 1)
+        f.pKey, f.pMax, f.pOn, f.pId, f.pNum, f.pRange = nil, nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
+        f.side = i == 1 and side or (side == "left" and "right" or "left")
+        local at = i == 1 and p or Barrier.Mirror(p, side)
+        f:ClearAllPoints()
+        f:SetPoint(at[1], UIParent, at[3], at[4], at[5])
+        self:Layout(f, f.nSegs or 10)
+        for j, piece in ipairs(f.pieces) do
+            local t = (j - 0.5) / PIECES
+            piece:ClearAllPoints()
+            local x, y = Barrier.CurvePoint(t, f.side, SEG_W / 2 + LINE_GAP + LINE_W / 2)
+            piece:SetPoint("CENTER", f, "CENTER", x, y + 11)
+            piece.x, piece.y = x, y + 11
+        end
+        -- under the bottom end of the arc, centred on it
+        local bx, by = Barrier.CurvePoint(0, f.side)
+        f.info:ClearAllPoints()
+        f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 14)
+    end
+    self.frame:EnableMouse((self.preview or self.unlocked) and true or false)
+    self:Update()
+end
+
 -- While the Barrier options page is open, a sample shows so you can see it.
 function Barrier:SetPreview(on)
     self.preview = on and true or false
-    if self.preview and self.ending then self:StopEnding() end
+    if self.preview then
+        for _, f in ipairs(self.bars or {}) do if f.ending then self:StopEnding(f) end end
+    end
     if self.frame then self.frame:EnableMouse(self.preview or self.unlocked) end
     self:Update()
 end
@@ -824,12 +961,13 @@ function Barrier:SetUnlocked(on)
     self:Update()
 end
 
+-- The samples: Ice Barrier on your side, Fire Ward on the other.
 Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
+Barrier.SAMPLE2 = { key = "fire", id = 10225, time = .45, left = .85 }
 
 -- ---------------------------------------------------------------------------
 -- Animations: absorb going down eases and flashes the segments it leaves;
--- a barrier that breaks flashes white and its segments fly apart; one that
--- runs out fades.
+-- a barrier that breaks (or runs out) turns red, shakes and fades.
 -- ---------------------------------------------------------------------------
 
 local EASE, FLASH, BREAK = 12, 0.45, 0.7
@@ -838,30 +976,34 @@ function Barrier:Remove(key, how)
     local s = shields[key]
     if not s then return end
     shields[key] = nil
-    -- (Barrier.instant: set by the tests to skip animations)
-    if s == self.showing and self.frame and self.frame:IsShown() and not self.instant then
-        self.ending = { how = how, t = Now(), key = s.key, id = s.id, max = s.max,
-            left = self.shownLeft or s.max, timeFrac = self.shownTime or 0 }
+    for _, f in ipairs(self.bars or {}) do
+        -- (Barrier.instant: set by the tests to skip animations)
+        if f.showing == s then
+            if f:IsShown() and not self.instant then
+                f.ending = { how = how, t = Now(), key = s.key, id = s.id, max = s.max,
+                    left = f.shownLeft or s.max, timeFrac = f.shownTime or 0 }
+            end
+            f.showing = nil
+        end
     end
-    if self.showing == s then self.showing = nil end
 end
 
 -- The number shown eases toward the real one (readable values only).
-local function Ease(self, s, left, now)
-    if not Readable(left) or self.instant then self.disp = nil return left end
-    if self.dispFor ~= s or not self.disp then
-        self.dispFor, self.disp = s, left
+local function Ease(f, s, left, now)
+    if not Readable(left) or Barrier.instant then f.disp = nil return left end
+    if f.dispFor ~= s or not f.disp then
+        f.dispFor, f.disp = s, left
     else
-        local dt = math.min(0.2, now - (self.dispAt or now))
-        self.disp = self.disp + (left - self.disp) * math.min(1, dt * EASE)
-        if math.abs(self.disp - left) < 0.5 then self.disp = left end
+        local dt = math.min(0.2, now - (f.dispAt or now))
+        f.disp = f.disp + (left - f.disp) * math.min(1, dt * EASE)
+        if math.abs(f.disp - left) < 0.5 then f.disp = left end
     end
-    self.dispAt = now
-    return self.disp
+    f.dispAt = now
+    return f.disp
 end
 
 -- Flash each segment whose fill just went down.
-local function Flash(self, f, left, max, now)
+local function Flash(f, left, max, now)
     local _, per = Barrier.Boxes(max)
     local busy = false
     for i, seg in ipairs(f.segs) do
@@ -885,10 +1027,8 @@ local function Flash(self, f, left, max, now)
 end
 
 -- Puts the segments back after a break animation.
-function Barrier:StopEnding()
-    local f = self.frame
-    self.ending = nil
-    if not f then return end
+function Barrier:StopEnding(f)
+    f.ending = nil
     for _, seg in ipairs(f.segs) do
         seg:ClearAllPoints()
         seg:SetPoint("CENTER", f, "CENTER", seg.bx or 0, seg.by or 0)
@@ -901,15 +1041,15 @@ function Barrier:StopEnding()
 end
 
 -- The break animation (also when the time runs out); false once it is over.
-function Barrier:PlayEnding(now)
-    local e, f = self.ending, self.frame
+function Barrier:PlayEnding(f, now)
+    local e = f.ending
     local dur = BREAK  -- (breaking and running out look the same)
     local p = (now - e.t) / dur
     if p >= 1 then
-        self:StopEnding()
+        self:StopEnding(f)
         return false
     end
-    self:Paint(e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
+    self:Paint(f, e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
     do
         -- the whole bar turns red and shakes side to side, calming down, then fades
         local n = f.nSegs or 0
@@ -932,31 +1072,55 @@ function Barrier:PlayEnding(now)
     return true
 end
 
--- Paints the bar: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
+-- Paints bar `f`: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
+-- `base`: how much of a shared total lies under this barrier (its boxes start
+-- there); `cap`: it can't hold more than this (boxes above stay empty).
 -- Runs 20 times a second, so it only touches what changed (Apply clears the cache).
-function Barrier:Paint(key, id, timeFrac, left, max)
-    local f = self.frame
+function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
     local d = db() or Barrier.DEFAULTS
     local c = Barrier.ColorOf(key)
-    if f.pKey ~= key or f.pMax ~= max then
+    base = base or 0
+    local range = base .. ":" .. tostring(cap)
+    if f.pKey ~= key or f.pMax ~= max or f.pRange ~= range then
         local n, per = Barrier.Boxes(max)
-        if f.nSegs ~= n then self:Layout(n) end
+        if f.nSegs ~= n then self:Layout(f, n) end
         for i, seg in ipairs(f.segs) do
             if i > n then break end
             -- (the top box holds what is over the last full 100)
-            seg:SetMinMaxValues((i - 1) * per, math.min(max, i * per))
-            seg:SetStatusBarColor(c[1], c[2], c[3], .92)
+            local lo, hi = (i - 1) * per, math.min(max, i * per)
+            if cap and lo >= cap then
+                seg:SetMinMaxValues(1e9, 1e9 + 1)  -- above what it holds: always empty
+            else
+                seg:SetMinMaxValues(base + lo, base + hi)
+            end
+            seg:SetStatusBarColor(c[1], c[2], c[3], .95)
         end
-        local lr, lg, lb = Mix(c, .45)
-        for _, piece in ipairs(f.pieces) do piece:SetVertexColor(lr, lg, lb, .9) end
-        f.number:SetTextColor(c[1], c[2], c[3])
-        f.pKey, f.pMax, f.pOn, f.pNum = key, max, nil, nil
+        local lr, lg, lb = Mix(c, .5)
+        f.lineColor = { lr, lg, lb }
+        f.tip:SetVertexColor(Mix(c, .75))
+        f.tipGlow:SetVertexColor(c[1], c[2], c[3], .7)
+        f.number:SetTextColor(Mix(c, .35))
+        f.pKey, f.pMax, f.pRange, f.pOn, f.pNum = key, max, range, nil, nil
     end
     for i = 1, f.nSegs do f.segs[i]:SetValue(left) end  -- secret or not, the bar draws it
-    -- time line: piece j shows while (j - 0.5) / PIECES <= timeFrac
+    -- time line: the part still to run is bright, the part gone a faint track
     local on = math.max(0, math.min(PIECES, math.floor(timeFrac * PIECES + 0.5)))
     if f.pOn ~= on then
-        for j, piece in ipairs(f.pieces) do piece:SetShown(j <= on) end
+        local lc = f.lineColor
+        for j, piece in ipairs(f.pieces) do
+            piece.on = j <= on
+            if piece.on then piece:SetVertexColor(lc[1], lc[2], lc[3], .95)
+            else piece:SetVertexColor(1, 1, 1, .1) end
+        end
+        local top = f.pieces[on]
+        f.tip:ClearAllPoints()
+        f.tipGlow:ClearAllPoints()
+        if top then
+            f.tip:SetPoint("CENTER", f, "CENTER", top.x or 0, top.y or 0)
+            f.tipGlow:SetPoint("CENTER", f, "CENTER", top.x or 0, top.y or 0)
+        end
+        f.tip:SetShown(top ~= nil)
+        f.tipGlow:SetShown(top ~= nil)
         f.pOn = on
     end
     if f.pId ~= id then
@@ -966,8 +1130,8 @@ function Barrier:Paint(key, id, timeFrac, left, max)
     end
     local show = d.showNumber ~= false
     f.icon:SetShown(show)
-    f.number:SetShown(show)
-    if show then
+    f.number:SetShown(show and not noNumber)
+    if show and not noNumber then
         if Readable(left) then
             local n = math.floor(left + 0.5)
             if f.pNum ~= n then f.number:SetFormattedText("%d", n) f.pNum = n end
@@ -979,51 +1143,71 @@ function Barrier:Paint(key, id, timeFrac, left, max)
     end
 end
 
+-- Draws barrier `s` on bar `f`; false when it turned out to be gone.
+function Barrier:Draw(f, s, now)
+    local left, source, base = Barrier.Left(s)
+    base = base or 0
+    self.source = source
+    -- Used up by readable hits: gone. (An estimate only empties the bar;
+    -- CheckBreak or the buff scan removes it.)
+    if (source == "hits" and s.exact and s.absorbed >= s.max)
+        or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
+        self:Remove(s.key, "break")
+        return false
+    end
+    if Readable(left) and type(left) == "number" then s.known = left end
+    if f.ending then self:StopEnding(f) end  -- a new barrier while the old one still breaks
+    local secret = not Readable(left)
+    -- a shared secret total: the layer under another holds at most what it had
+    local cap = secret and Barrier.Covered(s) and Barrier.Known(s) or nil
+    local timeFrac = (s.expires - now) / BY_ID[s.id].spell.duration
+    local shown = Ease(f, s, left, now)
+    f.showing, f.shownTime = s, timeFrac
+    f.shownLeft = Readable(left) and left or nil
+    -- (a shared secret total is not this barrier's own number: no number then)
+    self:Paint(f, s.key, s.id, timeFrac, shown, s.max, base, cap, secret and (base > 0 or cap ~= nil))
+    f.busy = Flash(f, left, s.max, now) or (f.disp ~= nil and f.disp ~= left)
+    -- a secret total: the bar's alpha is the total itself, so it fades out at 0
+    if secret then
+        if not pcall(f.SetAlpha, f, left) then f:SetAlpha(1) end
+    else
+        f:SetAlpha(1)
+    end
+    f:Show()
+    return true
+end
+
 function Barrier:Update()
-    local f, d = self.frame, db()
-    if not f or not d then return end
+    local d = self.frame and db()
+    if not d then return end
     local now = Now()
     for key, s in pairs(shields) do
         if s.expires <= now then self:Remove(key, "fade") end
     end
-    local s = Barrier.Current()
-    if s and d.enabled then
-        local left, source = Barrier.Left(s)
-        self.source = source
-        -- Used up by readable hits: gone. (An estimate only empties the bar;
-        -- CheckBreak or the buff scan removes it.)
-        if (source == "hits" and s.exact and s.absorbed >= s.max)
-            or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
-            self:Remove(s.key, "break")
-            return self:Update()
-        end
-        if self.ending then self:StopEnding() end  -- a new barrier while the old one still breaks
-        local timeFrac = (s.expires - now) / BY_ID[s.id].spell.duration
-        local shown = Ease(self, s, left, now)
-        self.showing, self.shownTime = s, timeFrac
-        self.shownLeft = Readable(left) and left or nil
-        self:Paint(s.key, s.id, timeFrac, shown, s.max)
-        self.busy = Flash(self, f, left, s.max, now) or (self.disp ~= nil and self.disp ~= left)
-        -- a secret total: the bar's alpha is the total itself, so it fades out at 0
-        if not Readable(left) then
-            if not pcall(f.SetAlpha, f, left) then f:SetAlpha(1) end
-        else
+    local slots = d.enabled and Barrier.AssignSlots() or {}
+    local busy = false
+    for i, f in ipairs(self.bars) do
+        local s = slots[i] and shields[slots[i]]
+        if s and not self:Draw(f, s, now) then return self:Update() end
+        if s then
+            busy = busy or f.busy
+        elseif self.preview or self.unlocked then
+            local smp = i == 1 and Barrier.SAMPLE or Barrier.SAMPLE2
+            local max = Barrier.MaxAbsorb(smp.id)
+            if f.ending then self:StopEnding(f) end
             f:SetAlpha(1)
+            self:Paint(f, smp.key, smp.id, smp.time, max * smp.left, max)
+            f:Show()
+        elseif f.ending and self:PlayEnding(f, now) then
+            busy = true
+        else
+            f.showing = nil
+            f:Hide()
         end
-        f:Show()
-    elseif self.preview or self.unlocked then
-        local smp = Barrier.SAMPLE
-        local max = Barrier.MaxAbsorb(smp.id)
-        f:SetAlpha(1)
-        self:Paint(smp.key, smp.id, smp.time, max * smp.left, max)
-        f:Show()
-    elseif self.ending and self:PlayEnding(now) then
-        self.busy = true
-    else
-        self.busy = false
-        f:Hide()
     end
+    self.busy = busy
 end
+
 
 -- /magekit barrier: what this client tells the bar (for checking in game).
 function Barrier.Report()

@@ -1422,7 +1422,7 @@ local function Tip(frame, title, text)
 end
 
 local function BuildBarrier()
-    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take.")
+    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take. A second barrier shows on the other side.")
     local Barrier = ns.Barrier
     local function bdb() return db().barrier end
     local DOWN = -10  -- everything sits under the Enable header

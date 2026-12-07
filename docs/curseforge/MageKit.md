@@ -108,16 +108,16 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 
 Every feature has its own tab under MageKit, and each tab starts with **Enable** for that feature.
 
-- Tabs: Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals and Potions. The main MageKit page lists every switch in one place.
-- On the **Quick Buff** tab, drag a step or use its arrows to choose what comes first. Water before buffs? Move it up.
-- Tick each buff, Remove Lesser Curse, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
-- **Conjure** sets how much water and food to keep, **Reagents** how many of each reagent to carry and the city reminder.
+- Tabs: Macros, Quick Buff, Reagents, Range and Barrier. The main MageKit page lists every switch in one place.
+- The **Quick Buff** tab is one table of every step, top to bottom in the order Quick Buff does them. Drag a step or use its arrows to choose what comes first.
+- Tick Remove Lesser Curse and each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
+- Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep. **Reagents** sets how many of each reagent to carry and the city reminder.
 
 ![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-options.jpg)
 
 ## Macros
 
-Drag them from the **Portals** and **Potions** tabs to your action bar. Each one shows the icon and count of what it will use.
+Drag them from the **Macros** tab to your action bar. Each one shows the icon and count of what it will use.
 
 - **MK Mana**: your biggest mana gem, then your biggest mana potion.
 - **MK Health**: your best Healthstone, then your biggest healing potion.

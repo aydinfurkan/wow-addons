@@ -356,9 +356,9 @@ local function Layout()
 end
 
 function P:Toggle()
-    if ns.db and ns.db.portalsOn == false then
+    if not ns.MacrosOn() then
         if ring and ring:IsShown() then Close() return end
-        Util.Print("Portals are off. Turn them on in /magekit > Portals.")
+        Util.Print("Macros are off. Turn them on in /magekit > Macros.")
         return
     end
     if InCombatLockdown() then

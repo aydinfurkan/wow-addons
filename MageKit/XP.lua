@@ -23,7 +23,7 @@ X.ROWS = {
 X.DEFAULT_WHEN = {
     food = { solo = true, group = true, dungeon = true },
     bag = { solo = true, group = true },
-    tent = {},   -- off by default: tick it on the XP Bonus tab
+    tent = {},   -- off by default: tick it on the Quick Buff options page
 }
 
 -- Ids and names. Names are a fallback for ids that differ on Forever (English client).
@@ -229,7 +229,7 @@ end
 --   { key, label, have (buff is up), item (to use now, or nil), why (when it can't) }
 function X.Status()
     local out = {}
-    if not ns.db or ns.db.xpOn == false or not X.Leveling() then return out end
+    if not ns.db or not X.Leveling() then return out end
     local ctx = ns.Context and ns.Context() or "solo"
     local s = X.PlayerState()
     for _, row in ipairs(X.ROWS) do

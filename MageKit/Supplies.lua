@@ -132,13 +132,9 @@ function S.MigrateGems(db)
     end
 end
 
--- The Conjure tab's Enable switch.
-function S.On() return not (ns.db and ns.db.conjureOn == false) end
-
 -- All three, in the order Quick Buff conjures them.
 function S.ConjuredAll()
     local out = {}
-    if not S.On() then return out end  -- Conjure tab switched off
     for _, def in ipairs(S.CONJURE) do out[#out + 1] = S.Conjured(def) end
     return out
 end

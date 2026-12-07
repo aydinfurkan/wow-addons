@@ -19,7 +19,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Right-click the button to open the options. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up. "Reset order" puts it back.
 - Each row has **Solo**, **Group**, **Dungeon** and **Raid** ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- Mana gems are ticked per gem on the Conjure tab (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reagents tab.
+- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reagents tab.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reagents tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box says **In combat** and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
@@ -32,7 +32,7 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 
-Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **XP Bonus** tab, or turn them all on or off with `/magekit xp on|off`.
+Hover the button to see which bonuses are up and why one can't be used now. Pick where each one is on (Solo / Group / Dungeon / Raid) on the **Quick Buff** tab, or turn them all on or off with `/magekit xp on|off`.
 
 ## Range
 
@@ -68,7 +68,7 @@ Click a spell to cast it. Esc, right-click, the center or the macro again closes
 
 ## Potion macros
 
-**MK Health** and **MK Mana** sit next to it on the options page. Each shows the icon and count of the best item in your bags, and one click uses it.
+**MK Health** and **MK Mana** sit next to it on the Macros tab. Each shows the icon and count of the best item in your bags, and one click uses it.
 
 - **MK Mana**: your biggest mana gem (Ruby, Citrine, Jade, Agate), then your biggest mana potion.
 - **MK Health**: your best Healthstone, then your biggest healing potion.
@@ -80,12 +80,11 @@ You used the free item first, so its cooldown ends first. It starts over when co
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals, Potions. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reagents, Range, Barrier. The main MageKit page lists all the switches in one place.
 
-- **Quick Buff**: pin under party frames, the step order table (buffs ticked here; the other steps point to their tab), settings for all buffs.
-- **Remove Curse**, **Conjure**, **XP Bonus**: where each runs (Solo / Group / Dungeon / Raid); Conjure also sets how much water and food to keep.
+- **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
+- **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
 - **Reagents**: how many of each reagent to carry; the capital reminder.
-- **Portals** and **Potions**: the macros to drag to your bars.
 
 ## Commands
 
@@ -100,14 +99,12 @@ Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals, 
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
-| `/magekit curse on\|off` | Remove Curse step |
-| `/magekit conjure on\|off` | Conjure gems, water and food |
-| `/magekit potions on\|off` | Keep MK Health and MK Mana up to date |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
+| `/magekit macros on\|off` | Turn the three macros on or off |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |
 | `/magekit reset` | Reset settings and position |
 

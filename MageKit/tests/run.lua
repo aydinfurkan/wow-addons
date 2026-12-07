@@ -876,7 +876,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals, Potions", "a tab per feature")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reagents, Range, Barrier", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -887,14 +887,10 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
     local saved = {
+        ["Macros"] = function() return ns.db.macrosOn end,
         ["Quick Buff"] = function() return ns.db.shown end,
-        ["Remove Curse"] = function() return ns.db.decurseOn end,
-        ["Conjure"] = function() return ns.db.conjureOn end,
-        ["XP Bonus"] = function() return ns.db.xpOn end,
         ["Reagents"] = function() return ns.db.cityReminder end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
-        ["Portals"] = function() return ns.db.portalsOn end,
-        ["Potions"] = function() return ns.db.potionsOn end,
     }
     for i = 2, #panels do
         local pg = panels[i]
@@ -906,34 +902,21 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
             eq(saved[pg.name](), false, pg.name .. " off")
         end
     end
-    eq(panels[7].showRange.label._text, "Enable Range", "range switch first")
+    eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
     reset()
 end)
 
 test("enable switches: each feature off does nothing", function()
     reset()
-    UNITS.player.debuffs = { 1714 }
-    eq(act().spell, "Remove Lesser Curse", "curse on")
-    ns.db.decurseOn = false
-    eq(act().spell, "Arcane Intellect", "Remove Curse off: skipped")
-    UNITS.player.debuffs = nil
     supplied()
-    ITEMS[8079] = 6
-    for _ = 1, 6 do QB.MoveStep("conjure:water", -1) end
-    eq(act().spell, "Conjure Water", "conjure on")
-    ns.db.conjureOn = false
-    eq(act().spell ~= "Conjure Water", true, "Conjure off: skipped")
-    eq(#ns.Supplies.ConjuredAll(), 0, "no supplies counted")
-    QB.ResetOrder()
-    ns.db.conjureOn = true
     ns.db.shown = false
     QB:Refresh()
     eq(button._attr.type, nil, "Quick Buff off: button casts nothing")
     ns.db.shown = true
-    ns.db.portalsOn = false
+    ns.db.macrosOn = false
     ns.Portals:Toggle()
-    eq(ns.Portals:IsOpen(), false, "Portals off: wheel stays shut")
-    ns.db.portalsOn = true
+    eq(ns.Portals:IsOpen(), false, "Macros off: portal wheel stays shut")
+    ns.db.macrosOn = true
     reset()
 end)
 
@@ -1038,15 +1021,14 @@ test("quick buff page: one box per step, laid out in your order", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[2]
+    local page = panels[3]
     page._scripts.OnShow(page)
     local n = 0
     for _ in pairs(page.boxes) do n = n + 1 end
     eq(n, #QB.Steps(), "a box per step")
     eq(page.boxes["decurse"].index, 1, "curses first")
     eq(page.boxes["buff:intellect"].index, 2, "then intellect")
-    eq(page.boxes["conjure:gem"].h, page.boxes["conjure:water"].h, "gems live on the Conjure tab: one line here")
-    eq(#panels[4].table.rows, 6, "Conjure tab: four gems, water, food")
+    eq(page.boxes["conjure:gem"].h > page.boxes["conjure:water"].h, true, "gem box holds a row per gem")
     page.boxes["conjure:water"].down._scripts.OnClick()
     eq(QB.Order()[6].id, "conjure:food", "arrow moved water down")
     eq(page.boxes["conjure:water"].index, 7, "box follows")
@@ -1059,7 +1041,7 @@ test("quick buff page: the wheel glides instead of jumping", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local sc = panels[2].scroll
+    local sc = panels[3].scroll
     local pos = 0
     sc.GetVerticalScroll = function() return pos end
     sc.SetVerticalScroll = function(_, v) pos = v end
@@ -1083,7 +1065,7 @@ test("quick buff page: drag a step to a new place", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[2]
+    local page = panels[3]
     page._scripts.OnShow(page)
     page.GetEffectiveScale = function() return 1 end
     IsMouseButtonDown = function() return true end
@@ -1355,7 +1337,7 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[7]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(page.markers[1].label._text, "8") eq(page.markers[3].label._text, "35")
     eq(page.markers[4]._shown, false, "no marker at the open end")
@@ -1467,7 +1449,7 @@ test("range page: Arcane, Fire and Frost presets fill the table", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[7]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(#page.presets, 3)
     page.presets[3]._scripts.OnClick()

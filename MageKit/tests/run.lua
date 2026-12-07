@@ -1532,7 +1532,7 @@ test("barrier: Ice Barrier cast shows a full bar that drains with time", functio
     eq(Barrier.frame._shown, false, "gone when it runs out")
 end)
 
-test("barrier: readable soaked hits go to the ward of that school, then the newest other barrier", function()
+test("barrier: readable soaked hits go to the ward of that school, then Mana Shield", function()
     barrierReset()
     cast(10193)  -- Mana Shield
     advance(1)
@@ -1909,6 +1909,33 @@ test("barrier: two barriers in the game's total: the ward is the back layer, Ice
     COMBAT = false
 end)
 
+
+test("barrier: Ice Barrier with another barrier always cracks first", function()
+    barrierReset()
+    cast(10225) advance(1) cast(13033)  -- Fire Ward, then Ice Barrier
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", 300, 4)
+    eq(Barrier.shields.ice.absorbed, 300, "a fire hit: Ice Barrier takes it, not the ward")
+    eq(Barrier.shields.fire.absorbed, 0)
+    UnitGetTotalAbsorbs = function() return 1200 end
+    Barrier.shields.ice.absorbed, Barrier.shields.ice.exact = 0, nil
+    Barrier:Update()
+    eq(Barrier.shields.fire.known, 875, "the ward still full") eq(Barrier.shields.ice.known, 325, "Ice Barrier down first")
+    UnitGetTotalAbsorbs = nil
+    -- in combat a fire hit next to a lost buff button: Ice Barrier broke
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    Barrier:CountButtons()
+    Barrier.absorbAt = GetTime()
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 4)
+    shownButtons = 2 Barrier:CountButtons()
+    advance(0.35) Barrier:CheckBreak()
+    eq(Barrier.shields.ice, nil, "Ice Barrier broke") eq(Barrier.shields.fire ~= nil, true, "the ward stays")
+    COMBAT = false BuffFrame = nil
+end)
 test("barrier: the options page shows a sample on both sides", function()
     barrierReset()
     Barrier:SetPreview(true)

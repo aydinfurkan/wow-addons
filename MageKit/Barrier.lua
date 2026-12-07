@@ -141,9 +141,10 @@ local function HasSchool(mask, school)
     return mask == school
 end
 
--- Old clients give only "absorbed N" on the hit: the ward of that school takes
--- it first, then the newest Ice Barrier or Mana Shield.
+-- Old clients give only "absorbed N" on the hit: Ice Barrier always takes it
+-- first (Furkan: it cracks first), then the ward of that school, then Mana Shield.
 local function SoakBySchool(school, amount)
+    if shields.ice then return Soak("ice", amount) end
     for _, key in ipairs({ "fire", "frost" }) do
         if shields[key] and HasSchool(school, BY_KEY[key].school) then return Soak(key, amount) end
     end
@@ -498,6 +499,10 @@ function Barrier:CheckBreak()
             if fits then pick, n = sh, n + 1 end
         end
     end
+    -- Ice Barrier with another barrier: Ice Barrier always cracks first
+    if n > 1 and shields.ice and shields.ice.made < t and not Near(shields.ice.expires, t, 1.5) then
+        pick, n = shields.ice, 1
+    end
     if n ~= 1 then
         if self.debug then Util.Print("buff gone: " .. n .. " barriers fit, none removed") end
         return
@@ -564,10 +569,12 @@ end
 
 -- In combat Forever gives one secret total for every barrier the game counts
 -- (all but Mana Shield). With two of them up, they are drawn as layers of that
--- total: a ward (it only takes its school) or else the older one is the back
--- layer, used up last; the other sits on top of it.
+-- total: Ice Barrier is always the top layer (it cracks first); otherwise a ward
+-- (it only takes its school) or else the older one is the back layer.
 local function Counted(s) return s and not BY_KEY[s.key].noTotal end
 local function Behind(o, s)
+    if o.key == "ice" then return false end
+    if s.key == "ice" then return true end
     local wo, ws = BY_KEY[o.key].school ~= nil, BY_KEY[s.key].school ~= nil
     if wo ~= ws then return wo end
     return o.start < s.start

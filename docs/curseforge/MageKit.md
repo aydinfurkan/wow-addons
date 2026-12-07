@@ -9,7 +9,7 @@
 - **Remove curses**: casts Remove Lesser Curse on whoever in your party is cursed, before anything else.
 - **Conjuring**: makes mana gems, water and food when you run low, then shows your counts in a grey outline.
 - **XP bonus**: keeps Well Fed, your sleeping bag and your camp tent up while you level.
-- **Range**: shows how far your enemy target is in yards, as text or a half ring under your feet.
+- **Range**: shows how far your enemy target is in yards, with Arcane, Fire and Frost profiles and close range counts.
 - **Portal ring**: every teleport and portal you know in one wheel, with your Hearthstone in the middle.
 - **MK Health and MK Mana**: one macro each that uses your best gem, Healthstone or potion.
 
@@ -73,9 +73,9 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 Target an enemy and MageKit shows how far it is, in yards, colored your way.
 
 - Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
-- Set **your own colors by distance** in a table: by default 0-8 blue, 8-30 green, 30-35 red, 35+ grey. Split any row with +, and move where each one starts or ends with the arrows.
-- Edges step through the yards the game can tell: 8, 28 and your spells' ranges, talents included.
-- Turn the yards or the glow off if you only want the color.
+- **Profiles** for Arcane, Fire and Frost set your colors and close range counts in one click.
+- Drag the edges on the **distance ruler** to set your own colors. Your spells sit on it at their ranges.
+- **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range. Turn on enemy nameplates (V).
 - Move it with **Move on screen** on the **Range** options page and drag it where you like.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)

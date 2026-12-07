@@ -327,6 +327,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     self.combatReadable = true
     local soaked = action == "ABSORB" or (Readable(flag) and flag == "ABSORB")
     if soaked then self.soakAt = Now() elseif action == "WOUND" then self.woundAt = Now() end
+    if soaked then self:Unbreak() elseif action == "WOUND" then self:Wounded() end
     if not soaked or not next(shields) then return end
     if not Readable(school) or type(school) ~= "number" then school = nil end
     self.sawCombatAbsorb = true
@@ -342,7 +343,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
             return
         end
     end
-    mana.lastSoak = Now()
+    mana.lastSoak, mana.wounds = Now(), 0
     local key = Barrier.EnemyKey()
     -- an estimate never empties it fully: only a real break removes it
     mana.absorbed = math.min(mana.max - 1, mana.absorbed + Barrier.PerHit(key))
@@ -350,6 +351,39 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     self.fight.hits = self.fight.hits + 1
     self.fight.keys = self.fight.keys or {}
     self.fight.keys[key] = true
+end
+
+-- Mana Shield takes every school, so while it is up (and no Ice Barrier in
+-- front of it) a hit that isn't soaked means it is gone: the hit that breaks
+-- it comes partly soaked, the one after it not at all. Two in a row = broken.
+function Barrier:Wounded()
+    local mana = shields.mana
+    if not mana or shields.ice or not InCombatLockdown() then return end
+    mana.wounds = (mana.wounds or 0) + 1
+    if mana.wounds >= 2 then
+        if self.debug then Util.Print("mana: 2 hits not soaked, broke") end
+        self:Broke("mana")
+    end
+end
+
+-- A barrier removed in combat on a guess (no buff to check): remember it, and
+-- bring it back if a soaked hit shows it was still up.
+function Barrier:Broke(key)
+    local s = shields[key]
+    if not s then return end
+    self.guessed = s
+    self:Remove(key, "break")
+    self:Update()
+end
+
+function Barrier:Unbreak()
+    local s = self.guessed
+    if not s then return end
+    if s.expires <= Now() or shields[s.key] or next(shields) then self.guessed = nil return end
+    if self.debug then Util.Print(s.key .. ": soaked a hit, still up") end
+    self.guessed, s.wounds = nil, 0
+    shields[s.key] = s
+    self:Update()
 end
 
 -- What the damage meter says Mana Shield soaked this session (readable after combat).
@@ -376,7 +410,9 @@ function Barrier:FightStart()
     local mana = shields.mana
     self.fight = { hits = 0, keys = {}, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed,
         manaId = mana and mana.made, capacity = mana and (mana.max - mana.absorbed) or 0 }
-    self.buttons, self.lostAt = Barrier.BuffButtons(), nil
+    self.buttons, self.lostAt, self.guessed = Barrier.BuffButtons(), nil, nil
+    if mana then mana.wounds = 0 end
+    Barrier.ClearPoints()  -- a value read before the fight would freeze
 end
 
 function Barrier:FightEnd()
@@ -429,10 +465,11 @@ function Barrier:CheckBreak()
     if not t or now - t < 0.3 then return end   -- wait: the hit may come right after
     self.lostAt = nil
     if not InCombatLockdown() or not next(shields) then return end
-    -- something else went: your own cast used up a buff, or a buff ran out
-    if Near(self.castAt, t, 0.5) then return end
-    for _, e in ipairs(self.buffExpiries or {}) do if Near(e, t, 1.5) then return end end
+    -- something else went: your own cast used up a buff (unless a hit landed
+    -- right then too), or a buff ran out
     local hit = Near(self.soakAt, t, 1) or Near(self.woundAt, t, 1)
+    if Near(self.castAt, t, 0.5) and not (Near(self.soakAt, t, 0.5) or Near(self.woundAt, t, 0.5)) then return end
+    for _, e in ipairs(self.buffExpiries or {}) do if Near(e, t, 1.5) then return end end
     if not hit and not Near(self.absorbAt, t, 1) then return end
     local pick, n = nil, 0
     for key, sh in pairs(shields) do
@@ -460,8 +497,7 @@ function Barrier:CheckBreak()
         Barrier.Learn(pick.max / (f.hits + 0.5), f.keys)
     end
     if self.debug then Util.Print(pick.key .. " broke") end
-    self:Remove(pick.key, "break")
-    self:Update()
+    self:Broke(pick.key)
 end
 
 -- The barrier the bar shows: the newest one up.
@@ -610,11 +646,16 @@ function Barrier:Create()
         wait = wait - (elapsed or 0)
         if wait > 0 then return end
         wait = 0.05
+        local d = db()
+        if next(shields) and d and d.enabled and InCombatLockdown() then
+            -- (the game's buff bar may redraw after UNIT_AURA reached us: count
+            -- every tick, also while the bar animates)
+            Barrier:CountButtons()
+            if Barrier.lostAt then Barrier:CheckBreak() end
+        end
         if Barrier.preview or Barrier.unlocked or Barrier.ending or Barrier.busy then return Barrier:Update() end
         if not next(shields) then return end
-        local d = db()
         if not (d and d.enabled) then return end  -- off: nothing to draw
-        if Barrier.lostAt then Barrier:CheckBreak() end
         Barrier:Update()
     end)
     self.events = ev

@@ -1600,6 +1600,64 @@ test("barrier: in combat Ice Barrier breaking (buff button gone + absorb changed
     COMBAT = false BuffFrame = nil
 end)
 
+test("barrier: in combat the buff bar is counted every tick (it may redraw after UNIT_AURA)", function()
+    barrierReset()
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    cast(10191)
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    shownButtons = 2  -- no UNIT_AURA after the redraw
+    local tick = Barrier.events._scripts.OnUpdate
+    tick(Barrier.events, 0.1)
+    eq(Barrier.lostAt ~= nil, true, "lost seen")
+    Barrier.busy = true  -- the bar is still animating the last hit
+    advance(0.35) tick(Barrier.events, 0.1)
+    eq(Barrier.shields.mana, nil, "seen by the tick")
+    COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
+end)
+
+test("barrier: Mana Shield gone after 2 hits it didn't soak; a soaked hit brings it back", function()
+    barrierReset()
+    cast(10191)
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    eq(Barrier.shields.mana ~= nil, true, "one hit: may be the breaking hit")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    eq(Barrier.shields.mana ~= nil, true, "a soak in between starts over")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    eq(Barrier.shields.mana, nil, "2 in a row: broke")
+    eq(Barrier.frame._shown, false)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    eq(Barrier.shields.mana ~= nil, true, "soaked a hit: it was still up")
+    eq(Barrier.frame._shown, true)
+    COMBAT = false ns.db.barrier.perHit = nil
+end)
+
+test("barrier: a cast next to a lost buff button doesn't hide the break when a hit landed too", function()
+    barrierReset()
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    cast(10191)
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    Barrier:CountButtons()
+    cast(116)  -- Frostbolt lands as the shield breaks
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    shownButtons = 2 Barrier:CountButtons()
+    advance(0.35) Barrier:CheckBreak()
+    eq(Barrier.shields.mana, nil, "broke")
+    COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
+end)
+
 test("barrier: animations: absorb eases down and flashes, a break flies apart, then hides", function()
     barrierReset()
     Barrier.instant = false

@@ -182,8 +182,13 @@ function Barrier.Left(s)
     if UnitGetTotalAbsorbs then
         local ok, v = pcall(UnitGetTotalAbsorbs, "player")
         if ok and v ~= nil then
-            if not Readable(v) then return v, "game" end
-            if type(v) == "number" and (v > 0 or s.gameSeen) then
+            -- (secret: only trusted in combat, where buffs are hidden; out of
+            -- combat Forever may hand a secret 0 for Classic barriers)
+            if not Readable(v) then
+                if InCombatLockdown() then return v, "game" end
+                v = nil
+            end
+            if v ~= nil and type(v) == "number" and (v > 0 or s.gameSeen) then
                 s.gameSeen = true
                 return math.min(v, s.max), "game"
             end
@@ -193,16 +198,56 @@ function Barrier.Left(s)
     return math.max(0, s.max - s.absorbed), "hits"
 end
 
--- The amount on your barrier buff (the game's tooltip number), if this client gives it.
-function Barrier.AuraPoints(id)
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
-    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-    if not ok or not Readable(a) or type(a) ~= "table" then return nil end
+-- The amount on your barrier buff (the game's tooltip number), if this client
+-- gives it: the biggest readable number in its points (some spells keep a 0
+-- or a dummy value in the first one).
+local function Biggest(a)
+    if not Readable(a) or type(a) ~= "table" then return nil end
     local p = a.points
     if not Readable(p) or type(p) ~= "table" then return nil end
-    local v = p[1]
-    if Readable(v) and type(v) == "number" and v >= 0 then return v end
+    local best
+    for i = 1, 4 do
+        local v = p[i]
+        if Readable(v) and type(v) == "number" and v > 0 and (not best or v > best) then best = v end
+    end
+    return best
+end
+
+function Barrier.AuraPoints(id)
+    if not C_UnitAuras then return nil end
+    if C_UnitAuras.GetPlayerAuraBySpellID then
+        local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+        local v = ok and Biggest(a)
+        if v then return v end
+    end
+    -- else look through your buffs for it
+    if C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or not a then break end
+            if Readable(a.spellId) and a.spellId == id then return Biggest(a) end
+        end
+    end
     return nil
+end
+
+-- What the buff holds, for /magekit barrier.
+function Barrier.AuraDump(id)
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return "no aura API" end
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if not ok then return "error" end
+    if a == nil then return "not found" end
+    if not Readable(a) then return "secret" end
+    local p = a.points
+    if p == nil then return "no points" end
+    if not Readable(p) then return "points secret" end
+    local out = {}
+    for i = 1, 4 do
+        local v = p[i]
+        if v == nil then break end
+        out[#out + 1] = Readable(v) and tostring(v) or "secret"
+    end
+    return "points {" .. table.concat(out, ", ") .. "}"
 end
 
 -- UNIT_COMBAT on you: the same event the game uses for the numbers on your
@@ -480,9 +525,8 @@ function Barrier.Report()
         else game = tostring(v) end
     end
     local s = Barrier.Current()
-    local pts = s and Barrier.AuraPoints(s.id)
-    Util.Print(("Barrier: game absorb %s, buff number %s, hits %s, combat log %s."):format(game,
-        s and (pts and tostring(pts) or "none") or "-",
+    Util.Print(("Barrier: game absorb %s, buff %s, hits %s, combat log %s."):format(game,
+        s and Barrier.AuraDump(s.id) or "-",
         Barrier.sawCombatAbsorb and "seen" or Barrier.combatReadable and "readable" or "not seen",
         not Barrier.useLog and "off" or Barrier.logReadable and "readable" or "not seen"))
     if not s then Util.Print("Now: no barrier up.") return end

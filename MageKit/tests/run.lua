@@ -1520,7 +1520,7 @@ test("barrier: out of combat the buff's own number wins (0 = not given)", functi
     eq(Barrier.source, "hits", "0 on the buff: ignored") eq(segValues(), Barrier.N, "full")
     barrierReset()
     pts = 900
-    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { 0, pts } } end }
     cast(13033)
     eq(Barrier.source, "buff") eq(Barrier.Current().max, 900, "real size from the first reading") eq(segValues(), Barrier.N)
     pts = 450 Barrier:Update()
@@ -1548,7 +1548,10 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     eq(Barrier.source, "game") eq(segValues(), 3, "200 of 818: 3 full segments")
     UnitGetTotalAbsorbs = function() return SECRET end
     Barrier:Update()
-    eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret goes straight to the bars")
+    eq(Barrier.source, "hits", "secret out of combat: not trusted") eq(segValues(), Barrier.N, "full")
+    COMBAT = true Barrier:Update()
+    eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret in combat goes straight to the bars")
+    COMBAT = false
     eq(Barrier.frame._shown, true)
     UnitGetTotalAbsorbs = function() return 0 end
     Barrier:Update()

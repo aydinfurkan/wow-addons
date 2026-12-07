@@ -139,11 +139,11 @@ end)
 
 -- The macros the options tabs show as icons to drag. on = the tab whose Enable switch they follow.
 ns.MACRO_LIST = {
-    { key = "portals", name = "MK Portals", desc = "Opens a wheel of your teleports and portals.",
+    { key = "portals", name = "MK Portals", desc = "Opens a wheel of every teleport and portal you know, Hearthstone in the middle. Click one to cast it.",
       icon = function() return ns.Portals:Icon() end },
-    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion.",
+    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion. Always the best one that is ready.",
       icon = function() return ns.Consumables:Icon("health") end },
-    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
+    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion. Back to the gem when its cooldown ends.",
       icon = function() return ns.Consumables:Icon("mana") end },
 }
 

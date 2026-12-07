@@ -287,6 +287,7 @@ local function MacroIcon(parent, m, x, y)
     local label = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     label:SetPoint("TOP", b, "BOTTOM", 0, -4)
     label:SetText(m.name)
+    b.label = label
     local function pickup() ns.PickupMacro(m.key) end
     b:SetScript("OnDragStart", pickup)
     b:SetScript("OnClick", pickup)
@@ -305,8 +306,20 @@ local function MacroIcon(parent, m, x, y)
 end
 
 -- The macros in a row of icons, each with its name under it.
+-- One row per macro: icon to drag, then its name and what it does.
 local function Macros(parent, y)
-    for i, m in ipairs(ns.MACRO_LIST) do MacroIcon(parent, m, 36 + (i - 1) * 72, y) end
+    for i, m in ipairs(ns.MACRO_LIST) do
+        local b = MacroIcon(parent, m, 26, y - (i - 1) * 64)
+        b.label:Hide()
+        local name = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        name:SetPoint("TOPLEFT", b, "TOPRIGHT", 16, -3)
+        name:SetText(m.name)
+        local what = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        what:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+        what:SetWidth(460)
+        what:SetJustifyH("LEFT")
+        what:SetText(m.desc)
+    end
 end
 
 -- Main page: every feature's switch in one place.
@@ -1553,8 +1566,8 @@ end
 
 -- Macros: the three macros as icons to drag, at the top of the list.
 local function BuildMacros()
-    local p = Page("Macros", "Drag them to your action bars.")
-    Macros(p, -110)
+    local p = Page("Macros", "Drag an icon to your action bars. Each one picks the right spell or item for you.")
+    Macros(p, -86)
     return p
 end
 

@@ -56,35 +56,58 @@ li b { color: #fff; }
 .cursed { background: radial-gradient(circle at 50% 45%, #f5d0ff 0%, #a21caf 40%, #3b0742 85%); }
 .healthstone { background: radial-gradient(circle at 45% 40%, #dcfce7 0%, #22c55e 40%, #14532d 85%); }
 
-/* Quick Buff box */
+/* Quick Buff box (Glass, as in game) */
 .qbw { position: absolute; }
-.qb { position: relative; width: 300px; height: 54px; border-radius: 12px;
-  background: linear-gradient(180deg, rgba(52,46,66,.80) 0%, rgba(20,18,28,.82) 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.55);
-  display: flex; align-items: center; padding: 6px; gap: 11px; }
+.qb { position: relative; width: 320px; height: 60px; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(44,44,56,.90) 0%, rgba(24,24,32,.92) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.55);
+  display: flex; align-items: center; padding: 6px 8px; gap: 12px; }
 .qb:has(+ .queue), .qb:has(+ .strip) { border-radius: 12px 12px 0 0; }
-.qb .ic { width: 42px; height: 42px; border: none; border-radius: 7px; }
-.qb .who { font-size: 19px; color: #f3f0f8; white-space: nowrap; }
-.qb .more { font-size: 15px; color: #b6b0c4; margin-top: 3px; white-space: nowrap; }
+.qb .ic { width: 46px; height: 46px; border: none; border-radius: 6px; }
+.qb .who { font-size: 20px; color: #f3f0f8; white-space: nowrap; letter-spacing: .3px; }
+.qb .more { font-size: 19px; color: #c9c6d0; margin-top: 2px; white-space: nowrap; letter-spacing: .3px; }
 .qb .y { color: #f2d27a; } .qb .gr { color: #9c96aa; } .qb .r { color: #e8968a; }
-.qb.set { background: linear-gradient(180deg, rgba(40,72,52,.80) 0%, rgba(18,34,24,.82) 100%); justify-content: center;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 18px rgba(90,210,120,.38); }
-.qb.set .big { font-size: 24px; color: #a6e8b0; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
-.qb.combat { background: linear-gradient(180deg, rgba(72,40,44,.80) 0%, rgba(32,18,22,.82) 100%);
+.qb.combat { background: linear-gradient(180deg, rgba(72,40,44,.85) 0%, rgba(32,18,22,.88) 100%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.55); }
-.queue { width: 300px; height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 6px;
-  background: rgba(20,18,28,.82); border-top: 1px solid rgba(255,255,255,.08); border-radius: 0 0 12px 12px;
-  box-shadow: 0 6px 18px rgba(0,0,0,.55); font-size: 14px; color: #aaa3b8; }
-.queue .ic { width: 24px; height: 24px; border: none; border-radius: 5px; }
-.queue .ic .n { font-size: 11px; }
-.strip { width: 300px; height: 54px; display: flex; background: transparent; border: 2px solid rgba(118,112,133,.75); border-radius: 12px; }
-.strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: bold; color: #eee; }
+.queue { width: 320px; height: 42px; display: flex; align-items: center; gap: 5px; padding: 0 8px;
+  background: rgba(22,22,30,.92); border-top: 2px solid rgba(255,255,255,.10); border-radius: 0 0 12px 12px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.55); font-size: 18px; color: #c9c6d0; letter-spacing: .3px; }
+.queue .ic { width: 30px; height: 30px; border: none; border-radius: 5px; }
+.queue .ic .n { font-size: 12px; }
+.strip { width: 320px; height: 56px; display: flex; background: transparent; border: 2px solid rgba(118,112,133,.75); border-radius: 12px; }
+.strip .s { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 18px; font-weight: bold; color: #eee; }
 .strip .s + .s { border-left: 1px solid rgba(255,255,255,.07); }
 .strip .r { color: #f0a094; }
-.strip .ic { width: 28px; height: 28px; border: none; border-radius: 6px; }
+.strip .ic { width: 30px; height: 30px; border: none; border-radius: 6px; }
+
+/* WoW options window (as in game) */
+.wwin { position: absolute; background: rgba(14,14,16,.96); border: 2px solid #5a5a60; border-radius: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.7); padding: 20px 22px; color: #fff; }
+.wwin h2 { font-family: 'Liberation Serif', Georgia, serif; font-size: 34px; color: #ffd100; font-weight: normal; margin-bottom: 2px; text-shadow: 1px 1px 0 #000; }
+.wwin .sub { font-size: 15px; color: #eee; margin-bottom: 14px; }
+.wh { display: flex; align-items: center; font-size: 17px; color: #ffd100; margin-bottom: 6px; }
+.wh .now { width: 314px; padding-left: 60px; color: #eee; font-size: 15px; }
+.wh .now .y { color: #ffd100; }
+.wh .c, .wr .c { width: 66px; text-align: center; flex: none; }
+.ws { display: flex; align-items: center; background: rgba(30,30,34,.92); border: 2px solid #46464c; border-radius: 4px; padding: 3px 8px 3px 6px; margin-bottom: 6px; }
+.ws.drag { background: #3b2d61; border-color: #c9b6ff; transform: translateX(14px) rotate(-.5deg); box-shadow: 0 8px 22px rgba(0,0,0,.7); }
+.ws .grip { width: 12px; display: grid; grid-template-columns: 4px 4px; gap: 4px; flex: none; }
+.ws .grip i { width: 4px; height: 4px; background: #9a9a9a; border-radius: 1px; }
+.ws .no { width: 36px; flex: none; text-align: right; padding-right: 8px; font-family: 'Liberation Serif', serif; font-size: 22px; color: #ffd100; align-self: flex-start; margin-top: 3px; }
+.ws .rows { flex: 1; }
+.ws .ud { display: flex; gap: 6px; flex: none; }
+.ws .ud span { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #6a6a6a, #2a2a2a); border: 1px solid #000; color: #ffd100; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.wr { display: flex; align-items: center; height: 33px; font-size: 17px; letter-spacing: .3px; }
+.wr .nm { width: 250px; flex: none; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.wr .nm .ic { width: 26px; height: 26px; border: 1px solid #000; border-radius: 2px; }
+.wr .every { width: 264px; flex: none; text-align: center; color: #8a8a8a; font-size: 14px; }
+.wr .set { flex: 1; display: flex; justify-content: center; }
+.wcb { display: inline-block; width: 22px; height: 22px; border: 2px solid #5c5c5c; border-radius: 3px; background: #121214; position: relative; vertical-align: middle; box-shadow: inset 0 0 4px #000; }
+.wcb.on::after { content: '✔'; position: absolute; left: 1px; top: -7px; font-size: 22px; color: #ffd100; text-shadow: 0 0 2px #000; }
+.wstp { display: inline-flex; align-items: center; gap: 8px; color: #ffd100; font-size: 16px; text-align: center; line-height: 1.05; }
+.wstp b { width: 20px; height: 20px; border: 1px solid #7a6a2a; border-radius: 3px; background: #1c1a10; color: #ffd100; font-size: 10px; display: flex; align-items: center; justify-content: center; font-weight: normal; }
 
 /* party frames */
-.pf { width: 300px; height: 62px; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.pf { width: 320px; height: 62px; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .pf .pt { width: 54px; height: 54px; border-radius: 50%; border: 3px solid #c9a24c; flex: none; box-shadow: 0 0 0 2px #000; }
 .pf .bars { flex: 1; background: rgba(0,0,0,.7); border: 1px solid #555; padding: 3px; border-radius: 2px; }
 .pf .nm { font-size: 15px; font-weight: bold; margin: 0 0 3px 2px; text-shadow: 1px 1px 0 #000; }
@@ -161,33 +184,37 @@ const pf = (name, cls, pw, buffs = [], hp = 100) => `<div class="pf"><div class=
 <div class="bf">${buffs.map(b => ic(b)).join('')}</div></div></div>`;
 
 // ---------------------------------------------------------------- wheel (SVG)
-function wheel(size = 640, hover = 'Undercity') {
-  const c = size / 2, R1 = size * 0.17, R2 = size * 0.29, Rr = size * 0.355;
-  const cities = [['Orgrimmar', '#c0392b'], ['Undercity', '#6c2d91'], ['Thunder Bluff', '#b8770b'], ['Stormwind', '#2e86c1'], ['Ironforge', '#7f8c8d'], ['Darnassus', '#16a085']];
-  let s = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><defs>
-  <filter id="gl"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  <radialGradient id="ctr"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#7c93ad"/><stop offset="1" stop-color="#2b3a4d"/></radialGradient></defs>`;
-  // hover slice
-  const hi = cities.findIndex(x => x[0] === hover);
-  const a0 = (-90 + hi * 60 - 30) * Math.PI / 180, a1 = (-90 + hi * 60 + 30) * Math.PI / 180;
-  if (hi >= 0) s += `<path d="M${c} ${c} L${c + Rr * Math.cos(a0)} ${c + Rr * Math.sin(a0)} A${Rr} ${Rr} 0 0 1 ${c + Rr * Math.cos(a1)} ${c + Rr * Math.sin(a1)} Z" fill="rgba(167,139,250,.28)"/>`;
-  for (let i = 0; i < 6; i++) { const a = (-90 + i * 60 + 30) * Math.PI / 180; s += `<line x1="${c + size * .11 * Math.cos(a)}" y1="${c + size * .11 * Math.sin(a)}" x2="${c + Rr * Math.cos(a)}" y2="${c + Rr * Math.sin(a)}" stroke="rgba(200,190,255,.35)" stroke-width="1.5"/>`; }
-  for (const [r, w] of [[Rr, 3], [R2 + size * .055, 0], [R1 + size * .055, 0]]) if (w) s += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#c4b5fd" stroke-width="${w}" filter="url(#gl)"/>`;
-  s += `<circle cx="${c}" cy="${c}" r="${(R1 + R2) / 2}" fill="none" stroke="#c4b5fd" stroke-width="2.5" filter="url(#gl)"/>`;
-  s += `<circle cx="${c}" cy="${c}" r="${Rr + 14}" fill="none" stroke="#8b7cf6" stroke-width="2" stroke-dasharray="3 9"/>`;
-  for (let t = 0; t < 72; t++) { const a = t * 5 * Math.PI / 180, l = t % 6 === 0 ? 14 : 6; s += `<line x1="${c + Rr * Math.cos(a)}" y1="${c + Rr * Math.sin(a)}" x2="${c + (Rr - l) * Math.cos(a)}" y2="${c + (Rr - l) * Math.sin(a)}" stroke="#c4b5fd" stroke-width="1.5"/>`; }
-  const orb = (x, y, r, col, letter, dim) => `<g opacity="${dim ? .35 : 1}"><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" stroke="#d4a84a" stroke-width="4"/><circle cx="${x - r * .3}" cy="${y - r * .35}" r="${r * .35}" fill="rgba(255,255,255,.25)"/><text x="${x}" y="${y + r * .32}" text-anchor="middle" font-size="${r * .9}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1.2" font-family="Liberation Sans">${letter}</text></g>`;
-  cities.forEach(([name, col], i) => {
-    const a = (-90 + i * 60) * Math.PI / 180;
-    s += orb(c + R1 * Math.cos(a), c + R1 * Math.sin(a), size * .052, col, 'T', name === 'Darnassus');
-    s += orb(c + R2 * Math.cos(a), c + R2 * Math.sin(a), size * .052, col, 'P', name === 'Darnassus' || name === 'Ironforge');
-    const lx = c + (Rr + 38) * Math.cos(a), ly = c + (Rr + 38) * Math.sin(a) + 7;
-    s += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${size * .03}" fill="${name === hover ? '#fff' : '#ffd100'}" stroke="#000" stroke-width="3" paint-order="stroke" font-family="Liberation Sans" font-weight="bold">${name}</text>`;
-  });
-  s += `<circle cx="${c}" cy="${c}" r="${size * .11}" fill="rgba(20,16,40,.75)" stroke="#a78bfa" stroke-width="2"/>`;
-  s += `<circle cx="${c}" cy="${c - size * .025}" r="${size * .045}" fill="url(#ctr)" stroke="#d4a84a" stroke-width="3"/>`;
-  s += `<text x="${c}" y="${c + size * .055}" text-anchor="middle" font-size="${size * .024}" fill="#fff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Portal: ' + hover : 'Orgrimmar'}</text>`;
-  s += `<text x="${c}" y="${c + size * .085}" text-anchor="middle" font-size="${size * .021}" fill="#b69cff" font-family="Liberation Sans" stroke="#000" stroke-width="2.5" paint-order="stroke">${hover ? 'Rune of Portals: 6' : ''}</text>`;
+function wheel(size = 640) {
+  // As in game (Alliance mage): three cities, thin lavender rings with ticks,
+  // teleports on the inner ring, portals on the outer one, Hearthstone in the middle.
+  const c = size / 2, Rr = size * .40, R0 = Rr * .46, Rm = Rr * .73, ir = size * .052;
+  const cities = [['Stormwind', -90, ['#3b82f6', '#e0f2fe']], ['Ironforge', 30, ['#2563eb', '#dbeafe']], ['Darnassus', 150, ['#7e22ce', '#f3e8ff']]];
+  const P = (r, deg) => [c + r * Math.cos(deg * Math.PI / 180), c + r * Math.sin(deg * Math.PI / 180)];
+  let s = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="overflow:visible"><defs>
+  <filter id="wgl"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <radialGradient id="whs" cx="40%" cy="35%"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#9aa6b5"/><stop offset="1" stop-color="#1e2733"/></radialGradient></defs>`;
+  const L = '#c9b8ff';
+  for (const r of [R0, Rm, Rr]) s += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${L}" stroke-width="${size * .004}" opacity=".85" filter="url(#wgl)"/>`;
+  for (const a of [-150, -30, 90]) { const [x0, y0] = P(R0, a), [x1, y1] = P(Rr, a); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${L}" stroke-width="${size * .003}" opacity=".55"/>`; }
+  for (let t = 0; t < 72; t++) { const a = t * 5, l = t % 6 === 0 ? size * .03 : size * .012; const [x0, y0] = P(Rr, a), [x1, y1] = P(Rr + l, a); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${L}" stroke-width="${size * .003}" opacity=".8"/>`; }
+  const orb = (x, y, kind, col) => {
+    const art = kind === 'P'
+      ? `<path d="M${x} ${y - ir * .55} C ${x + ir * .7} ${y - ir * .5}, ${x + ir * .45} ${y + ir * .2}, ${x} ${y} C ${x - ir * .45} ${y - ir * .2}, ${x - ir * .1} ${y + ir * .6}, ${x + ir * .55} ${y + ir * .45} M${x - ir * .6} ${y + ir * .1} C ${x - ir * .5} ${y - ir * .6}, ${x + ir * .1} ${y - ir * .7}, ${x + ir * .2} ${y - ir * .3}" fill="none" stroke="${col[1]}" stroke-width="${ir * .16}" stroke-linecap="round" opacity=".9"/>`
+      : `<path d="M${x - ir * .8} ${y + ir * .3} Q ${x - ir * .3} ${y - ir * .5} ${x} ${y - ir * .05} T ${x + ir * .8} ${y - ir * .25} L ${x + ir * .8} ${y + ir * .8} L ${x - ir * .8} ${y + ir * .8} Z" fill="#3f7d3a" opacity=".9"/><circle cx="${x + ir * .2}" cy="${y - ir * .45}" r="${ir * .28}" fill="#e8f5d0" opacity=".8"/>`;
+    return `<g><clipPath id="cl${Math.round(x)}${Math.round(y)}"><circle cx="${x}" cy="${y}" r="${ir}"/></clipPath>
+<circle cx="${x}" cy="${y}" r="${ir}" fill="${kind === 'P' ? col[0] : '#6fb0d8'}"/>
+<g clip-path="url(#cl${Math.round(x)}${Math.round(y)})">${art}<circle cx="${x - ir * .35}" cy="${y - ir * .45}" r="${ir * .55}" fill="rgba(255,255,255,.18)"/></g>
+<circle cx="${x}" cy="${y}" r="${ir}" fill="none" stroke="#c9a04a" stroke-width="${size * .008}"/><circle cx="${x}" cy="${y}" r="${ir + size * .006}" fill="none" stroke="#000" stroke-width="${size * .003}" opacity=".7"/></g>`;
+  };
+  for (const [name, a, col] of cities) {
+    const [tx, ty] = P(R0, a), [px, py] = P(Rr * .8, a), [lx, ly] = P(Rr + size * .085, a);
+    s += orb(tx, ty, 'T', col) + orb(px, py, 'P', col);
+    s += `<text x="${lx}" y="${ly + size * .012}" text-anchor="middle" font-size="${size * .033}" fill="#ffd100" stroke="#000" stroke-width="${size * .006}" paint-order="stroke" font-family="Liberation Serif" font-weight="bold">${name}</text>`;
+  }
+  s += `<circle cx="${c}" cy="${c}" r="${ir * .95}" fill="url(#whs)"/><path d="M${c - ir * .5} ${c + ir * .1} Q ${c} ${c - ir * .7} ${c + ir * .5} ${c + ir * .1}" fill="none" stroke="#2b3440" stroke-width="${ir * .18}"/>
+<circle cx="${c}" cy="${c}" r="${ir * .95}" fill="none" stroke="#c9a04a" stroke-width="${size * .008}"/>`;
+  s += `<text x="${c}" y="${c + ir + size * .04}" text-anchor="middle" font-size="${size * .03}" fill="#fff" stroke="#000" stroke-width="${size * .005}" paint-order="stroke" font-family="Liberation Serif">Gadgetzan</text>`;
+  s += `<text x="${c}" y="${c + ir + size * .075}" text-anchor="middle" font-size="${size * .027}" fill="#e8e8e8" stroke="#000" stroke-width="${size * .005}" paint-order="stroke" font-family="Liberation Serif">Tanaris</text>`;
   return s + '</svg>';
 }
 
@@ -195,26 +222,6 @@ function wheel(size = 640, hover = 'Undercity') {
 const party = (bf) => pf('Aldrin', 'mage', 'mpb', bf[0]) + pf('Brakka', 'warrior', 'rb', bf[1], 92) + pf('Lunessa', 'priest', 'mpb', bf[2]) + pf('Vex', 'rogue', 'eb', bf[3], 80) + pf('Torvald', 'hunter', 'mpb', bf[4]);
 
 const slides = {};
-
-slides['01-overview'] = page(`<div class="scene">
-<div class="label" style="left:60px;top:60px">Quick Buff</div>
-<div class="qbw" style="left:60px;top:100px">${qb('ai', '<span style="color:#fff">Lunessa</span>', 'Arcane Intellect')}${queue([['ai', 2], ['ma'], ['ruby']], 1)}</div>
-<div class="qbw" style="left:60px;top:250px">${allset(2, 40, 20)}</div>
-<div class="label" style="left:60px;top:400px">Macros</div>
-<div class="abar" style="left:60px;top:440px">
- <div class="slot">${ic('port', '', 64)}<span class="mn">MK Portals</span></div>
- <div class="slot">${ic('healthstone', '3', 64)}<span class="mn">MK Health</span></div>
- <div class="slot">${ic('ruby', '1', 64)}<span class="mn">MK Mana</span></div></div>
-<div class="label" style="left:60px;top:580px">XP bonus</div>
-<div class="qbw" style="left:60px;top:620px">${qb('fed', '<span class="y">Roasted Boar Meat</span>', 'XP bonus: +5% kill XP')}</div>
-<div style="position:absolute;left:420px;top:150px">${wheel(540, 'Undercity')}</div>
-<div class="label" style="left:600px;top:110px">Portal ring</div>
-</div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
-  '<b>Quick Buff</b>: one click (or keybind) casts your next missing buff on the right person.',
-  '<b>Conjures</b> mana gems, water and food when you run low, then shows just your counts in a grey outline.',
-  '<b>XP bonus</b> reminders while leveling: Well Fed, sleeping bag, camp tent.',
-  '<b>Portal ring</b> with every teleport and portal, plus smart <b>MK Health / MK Mana</b> macros.',
-]);
 
 slides['02-quick-buff'] = page(`<div class="scene grass">
 <div style="position:absolute;left:60px;top:70px">${party([['ma', 'ai'], ['ai'], [], ['ai'], []])}
@@ -257,7 +264,7 @@ ${raidGroup(4, [['Holt', CLASS.warrior], ['Neri', CLASS.mage], ['Quill', CLASS.r
   'Never wastes a single Arcane Intellect where you only want Brilliance.',
 ]);
 
-slides['04-conjure-all-set'] = page(`<div class="scene">
+slides['05-conjure'] = page(`<div class="scene">
 <div class="label" style="left:60px;top:70px">Running low</div>
 <div class="qbw" style="left:60px;top:110px">${qb('ruby', '<span class="y">Conjure Mana Ruby</span>', 'No mana gem')}${queue([['water'], ['food']], 0)}</div>
 <div class="qbw" style="left:60px;top:240px">${qb('water', '<span class="y">Conjure Water</span>', '12 left (keep 20)')}</div>
@@ -279,7 +286,7 @@ slides['04-conjure-all-set'] = page(`<div class="scene">
   'In combat it says so and waits, then picks up right after the fight.',
 ]);
 
-slides['05-xp-bonus'] = page(`<div class="scene grass">
+slides['06-xp-bonus'] = page(`<div class="scene grass">
 <div class="label" style="left:60px;top:70px">While leveling</div>
 <div class="qbw" style="left:60px;top:110px">${qb('fed', '<span class="y">Roasted Boar Meat</span>', 'XP bonus: +5% kill XP')}${queue([['bag'], ['tent']], 0)}</div>
 <div class="qbw" style="left:60px;top:250px">${qb('bag', '<span class="y">Cozy Sleeping Bag</span>', 'XP bonus: XP buff')}</div>
@@ -302,8 +309,8 @@ slides['05-xp-bonus'] = page(`<div class="scene grass">
   'Choose where each one is on: Solo, Group, Dungeon or Raid.',
 ]);
 
-slides['06-portal-ring'] = page(`<div class="scene night">
-<div style="position:absolute;left:150px;top:70px">${wheel(690, 'Undercity')}</div>
+slides['09-portal-ring'] = page(`<div class="scene night">
+<div style="position:absolute;left:170px;top:90px">${wheel(640)}</div>
 <div class="abar" style="left:360px;top:790px">
  <div class="slot">${ic('port', '', 64)}<span class="k">1</span><span class="mn">MK Portals</span></div>
  <div class="slot empty"></div><div class="slot empty"></div><div class="slot empty"></div></div>
@@ -314,56 +321,9 @@ slides['06-portal-ring'] = page(`<div class="scene night">
   'Your <b>Hearthstone</b> sits in the center, with where it goes and its cooldown.',
 ]);
 
-const cbs = (on) => on.map(o => `<span class="c">${o === null ? '' : `<span class="cb ${o ? 'on' : ''}"></span>`}</span>`).join('');
-const qrow = (name, icon, on, set = '') => `<div class="qr"><span class="nm">${ic(icon)}${name}</span>${on ? cbs(on) : '<span class="every">everywhere</span>'}<span class="set">${set}</span></div>`;
-const step = (n, rows, cls = '') => `<div class="step ${cls}"><span class="grip"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="no">${n}.</span><div class="rows">${rows}</div><span class="arr">▲<br>▼</span></div>`;
-const stepper = (t) => `<span class="stp">◀ <span class="y">${t}</span> ▶</span>`;
-slides['07-options'] = page(`<div class="scene ui">
-<style>
-.win.qbt { width: 900px; padding: 20px 22px; }
-.qbt .head { display: flex; font-size: 16px; color: #ffd100; margin: 0 0 6px 0; }
-.qbt .head .now { width: 320px; padding-left: 44px; color: #ddd; font-size: 14px; }
-.qbt .head .c { width: 78px; text-align: center; }
-.step { position: relative; display: flex; align-items: center; background: #1b1b21; border: 1px solid #3a3a44; border-radius: 3px; padding: 3px 6px; margin-bottom: 5px; }
-.step .grip { width: 14px; display: grid; grid-template-columns: 4px 4px; gap: 4px 4px; align-self: center; margin-left: 2px; }
-.step .grip i { width: 4px; height: 4px; background: #999; border-radius: 1px; }
-.step.drag .grip i { background: #fff; }
-.step.drag { outline: 3px solid rgba(155,123,255,.45); outline-offset: 2px; }
-.step .no { width: 30px; align-self: flex-start; margin-top: 6px; color: #ffd100; font-size: 18px; text-align: right; padding-right: 8px; }
-.step .rows { flex: 1; }
-.step .arr { width: 40px; text-align: center; color: #c8c8c8; font-size: 13px; line-height: 1.3; }
-.step.drag { background: #4a3378; border-color: #d9c8ff; transform: translateX(16px) rotate(-.6deg); box-shadow: 0 8px 22px rgba(0,0,0,.7); z-index: 2; }
-.step.gap { height: 12px; background: transparent; border: 1px dashed #9b7bff; }
-.qr { display: flex; align-items: center; height: 31px; font-size: 16px; }
-.qr .nm { width: 280px; display: flex; align-items: center; gap: 8px; color: #fff; white-space: nowrap; }
-.qr .nm .ic { width: 24px; height: 24px; border-width: 1px; }
-.qr .c { width: 78px; text-align: center; }
-.qr .every { width: 312px; color: #777; font-size: 14px; padding-left: 26px; }
-.qr .set { flex: 1; font-size: 15px; white-space: nowrap; }
-.stp { color: #c8c8c8; }
-</style>
-<div class="win qbt" style="left:40px;top:40px">
-<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step by its dots to move it. Tick where it runs.</div>
-<div class="head"><span class="now">Now: <span class="y">Group</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>
-${step(1, qrow('Arcane Intellect', 'ai', [1, 1, 1, 0]) + qrow('Arcane Brilliance', 'ab', [0, 1, 1, 1], stepper('at 3 missing')))}
-${step(2, qrow('Mage Armor', 'ma', [0, 1, 1, 1]) + qrow('Ice Armor', 'ice', [1, 0, 0, 0]) + qrow('Frost Armor', 'ice', [0, 0, 0, 0]))}
-${step(3, qrow('Conjure water', 'water', null, stepper('keep 20')), 'drag')}
-${step(4, qrow('Mana Ruby', 'ruby', [1, 1, 1, 1]) + qrow('Mana Citrine', 'citrine', [0, 1, 1, 1]) + qrow('Mana Jade', 'jade', [0, 0, 1, 1]))}
-${step(5, qrow('Amplify Magic', 'amp', [0, 0, 1, 0]) + qrow('Dampen Magic', 'amp', [0, 0, 0, 0]))}
-${step(6, qrow('Conjure food', 'food', null, stepper('keep 20')))}
-${step(7, qrow('Well Fed food', 'fed', [1, 1, 1, 0]))}
-${step(8, qrow('Cozy Sleeping Bag', 'bag', [1, 1, 0, 0]))}
-</div>
-</div>`, 'Options', 'Every step in one table', [
-  'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
-  '<b>Drag a step</b> by its dots, or use its arrows, to choose what comes first.',
-  'Tick <b>Solo, Group, Dungeon or Raid</b> per buff, gem and XP bonus. Ice Armor solo, Mage Armor in dungeons? Done.',
-  'Thresholds sit in the same row: <b>Brilliance at 3 missing</b>, keep 20 water.',
-]);
-
-slides['08-macros-city'] = page(`<div class="scene stone">
+slides['11-macros'] = page(`<div class="scene stone">
 <div class="rw" style="top:150px">Buy reagents: Arcane Powder 3/20, Rune of Portals 0/5</div>
-<div style="position:absolute;left:0;right:0;top:240px;text-align:center;font-family:'Liberation Serif';font-size:44px;color:#ffd100;text-shadow:2px 2px 0 #000;opacity:.85">Orgrimmar</div>
+<div style="position:absolute;left:0;right:0;top:240px;text-align:center;font-family:'Liberation Serif';font-size:44px;color:#ffd100;text-shadow:2px 2px 0 #000;opacity:.85">Stormwind</div>
 <div class="chat" style="left:40px;top:380px;width:640px">
 <div><span class="p">[MageKit]</span> <span class="w">Buy reagents: Arcane Powder 3/20, Rune of Portals 0/5</span></div>
 <div class="gr">[General] Trade - City: WTB Arcane Powder</div></div>
@@ -380,108 +340,191 @@ slides['08-macros-city'] = page(`<div class="scene stone">
   'Walk into a capital low on <b>Arcane Powder or runes</b> and MageKit reminds you, once per visit.',
 ]);
 
-// ---------------------------------------------------------------- range label
-const rpill = (txt, col, glow, yd, big) => `<span style="display:inline-flex;align-items:center;gap:10px;padding:${big ? '10px 20px' : '7px 16px'};border-radius:13px;font-size:${big ? 24 : 19}px;font-weight:bold;
- background:linear-gradient(180deg,rgba(52,46,66,.80) 0%,rgba(20,18,28,.82) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 ${big ? 20 : 16}px ${glow}">
- <span style="color:${col}">${txt}</span>${yd ? `<span style="font-size:${big ? 17 : 15}px;color:#b6b0c4;font-weight:normal">${yd}</span>` : ''}</span>`;
-const RG = { r: ['#f0a094', 'rgba(220,90,80,.55)'], g: ['#a6e8b0', 'rgba(90,205,120,.5)'], y: ['#f2d27a', 'rgba(235,195,85,.5)'], b: ['#8cbcff', 'rgba(110,160,255,.5)'], gr: ['#a8a4b0', 'rgba(150,145,160,.4)'] };
+const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * t)); return `rgb(${c.join(',')})`; };
 const tframe = (x, y, name, color) => `<div class="pf" style="position:absolute;left:${x}px;top:${y}px"><div class="pt" style="background:radial-gradient(circle at 40% 35%,#fff 0%,${color} 30%,#222 95%)"></div>
 <div class="bars"><div class="nm" style="color:${color === '#ff5555' ? '#ff7a66' : '#fff'}">${name}</div><div class="hpb"></div><div class="${color === '#ff5555' ? 'rb' : 'mpb'}"></div></div></div>`;
-const rring = (col, txt) => `<div style="position:relative;width:170px;height:78px;margin:0 auto;overflow:hidden">
-<div style="position:absolute;left:10px;top:-42px;width:150px;height:84px;border-radius:50%;border:3px solid ${col};box-shadow:0 0 14px ${col},inset 0 0 10px ${col};opacity:.85"></div></div>
-<div style="text-align:center;margin-top:-30px;font-size:18px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${txt}</div>`;
-slides['09-range'] = page(`<div class="scene grass">
-${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
-<div style="position:absolute;left:452px;top:216px;width:76px;height:64px;border-radius:36px 36px 12px 12px;background:linear-gradient(#8b5a2b,#3b240f);box-shadow:0 0 0 2px #000"></div>
-<div style="position:absolute;left:438px;top:262px;width:104px;height:34px;border:3px solid rgba(255,60,60,.8);border-radius:50%"></div>
-<div style="position:absolute;left:466px;top:470px;width:48px;height:96px;border-radius:24px 24px 9px 9px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000"></div>
-<div style="position:absolute;left:490px;top:300px;height:165px;border-left:2px dashed rgba(255,255,255,.25)"></div>
-<div style="position:absolute;left:490px;top:588px;transform:translateX(-50%)">${rpill('8-30 yd', RG.g[0], RG.g[1], '', true)}</div>
-<div style="position:absolute;left:640px;top:640px;transform:translateX(-50%)"><span style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:12px;font-weight:bold;font-size:18px;color:#8cbcff;background:linear-gradient(180deg,rgba(52,46,66,.85),rgba(20,18,28,.88));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(110,160,255,.5)"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a);box-shadow:0 0 0 1px #000"></span> 2 <span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span> 3</span></div>
-<div class="label" style="left:40px;top:666px">Profiles</div>
-<div style="position:absolute;left:40px;top:698px;display:flex;gap:12px">
- <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #4a4a55;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span>Arcane</div><div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #4a4a55;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span>Fire</div><div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid #ffd100;border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e0f2fe,#38bdf8 60%,#0c4a6e);box-shadow:0 0 0 1px #000"></span>Frost</div>
-</div>
-<div class="label" style="left:40px;top:762px">Colors by distance</div>
-<div style="position:absolute;left:40px;top:828px;width:900px;height:58px">
- <div style="position:absolute;left:0;top:26px;width:900px;height:22px;display:flex;border-radius:3px;overflow:hidden">
-  <div style="width:160px;background:#8cbcff"></div><div style="width:40px;background:#66d9d9"></div><div style="width:400px;background:#a6e8b0"></div><div style="width:100px;background:#f0a094"></div><div style="flex:1;background:rgba(168,164,176,.55)"></div>
- </div>
- <div style="position:absolute;left:159px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:154px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:199px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:194px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:599px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:594px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div><div style="position:absolute;left:699px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:694px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div>
- <div style="position:absolute;left:148px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:188px;top:-6px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff,#c084fc 55%,#3b0764);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:388px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:588px;top:-6px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#e0f2fe,#38bdf8 60%,#0c4a6e);box-shadow:0 0 0 1px #000"></span></div><div style="position:absolute;left:688px;top:-12px"><span style="display:inline-block;width:24px;height:24px;border-radius:6px;vertical-align:middle;background:radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12);box-shadow:0 0 0 1px #000"></span></div>
-</div>
-</div>`, 'Range', 'Know your distance', [
-  'Target an enemy and a small label under you shows <b>how far it is</b>, in yards.',
-  '<b>Profiles</b> for Arcane, Fire and Frost set your colors and counts in one click.',
-  'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
-  '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
+// ---------------------------------------------------------------- shared bits for the newer slides
+const ICOL = (c) => `<span style="display:inline-block;width:26px;height:26px;border-radius:5px;vertical-align:middle;background:${c};box-shadow:0 0 0 1px #000"></span>`;
+const NOVA = 'radial-gradient(circle,#e6f3ff,#3b82f6 70%,#0b2a5a)', AE = 'radial-gradient(circle,#fff,#c084fc 55%,#3b0764)',
+  FIRE = 'radial-gradient(circle,#fff3c4,#f97316 60%,#7c2d12)', FROST = 'radial-gradient(circle,#e0f2fe,#38bdf8 60%,#0c4a6e)';
+// A simple standing mage seen from behind (scene figure).
+const mage = (x, y, k = 1, glow = '') => `<div style="position:absolute;left:${x}px;top:${y}px;width:${60 * k}px;height:${130 * k}px">
+<div style="position:absolute;left:${16 * k}px;top:0;width:${28 * k}px;height:${28 * k}px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f1c9a5,#8a5a3a);box-shadow:0 0 0 2px #000"></div>
+<div style="position:absolute;left:${10 * k}px;top:${-6 * k}px;width:${40 * k}px;height:${18 * k}px;border-radius:${20 * k}px ${20 * k}px 4px 4px;background:linear-gradient(#a78bfa,#5b21b6);box-shadow:0 0 0 2px #000"></div>
+<div style="position:absolute;left:0;top:${26 * k}px;width:${60 * k}px;height:${104 * k}px;border-radius:${26 * k}px ${26 * k}px ${8 * k}px ${8 * k}px;background:linear-gradient(#7c3aed,#3b0f7a);box-shadow:0 0 0 2px #000${glow ? ',' + glow : ''}"></div></div>`;
+const enemy = (x, y, k = 1) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${76 * k}px;height:${64 * k}px;border-radius:${36 * k}px ${36 * k}px ${12 * k}px ${12 * k}px;background:linear-gradient(#8b5a2b,#3b240f);box-shadow:0 0 0 2px #000"></div>
+<div style="position:absolute;left:${x - 14 * k}px;top:${y + 46 * k}px;width:${104 * k}px;height:${34 * k}px;border:3px solid rgba(255,60,60,.8);border-radius:50%"></div>`;
+
+// ---------------------------------------------------------------- barrier arc (same geometry as Barrier.lua)
+// H 150 tall, arc of 2 x 50 deg, boxes 11 wide with 3 px gaps, time line 2.5 wide 4 px outside.
+const barrierArc = ({ col, n = 4, left = 1, time = 1, num = '', icon = 'ice', k = 1, side = 'right', red = false }) => {
+  const H = 150, ARC = 50 * Math.PI / 180, SEG = 11, GAP = 3, LGAP = 4, LW = 2.5;
+  const R = H / (2 * Math.sin(ARC)), CX = R * (1 + Math.cos(ARC)) / 2;
+  const W = 80, PADY = 6;
+  const pt = (t, out = 0) => { const th = (2 * t - 1) * ARC, r = R + out; let x = CX - r * Math.cos(th); if (side === 'right') x = -x; return [W / 2 + x, PADY + H / 2 - r * Math.sin(th)]; };
+  const band = (t0, t1, r0, r1) => { const N = 24; const a = [], b = [];
+    for (let i = 0; i <= N; i++) { const t = t0 + (t1 - t0) * i / N; a.push(pt(t, r0)); b.push(pt(t, r1)); }
+    return 'M' + a.map(p => p.map(v => v.toFixed(2)).join(' ')).join(' L') + ' L' + b.reverse().map(p => p.map(v => v.toFixed(2)).join(' ')).join(' L') + ' Z'; };
+  const c = red ? '#ff4d4d' : col;
+  let g = '';
+  const gap = GAP / H;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n - (i < n - 1 ? gap : 0);
+    g += `<path d="${band(t0, t1, -SEG / 2, SEG / 2)}" fill="rgba(0,0,0,.45)"/>`;
+    const f = Math.max(0, Math.min(1, left * n - i));
+    if (f > 0) g += `<path d="${band(t0, t0 + (t1 - t0) * f, -SEG / 2, SEG / 2)}" fill="${c}" opacity=".95"/>`;
+  }
+  const lo = SEG / 2 + LGAP;
+  if (time > 0) g += `<path d="${band(0, time, lo, lo + LW)}" fill="${mix(c, .35)}" opacity=".95"/>`;
+  const [bx, by] = pt(0);
+  const svg = `<svg width="${W * k}" height="${(H + PADY * 2) * k}" viewBox="0 0 ${W} ${H + PADY * 2}" style="position:absolute;left:0;top:0;overflow:visible;filter:drop-shadow(0 0 ${3 * k}px rgba(0,0,0,.6))">${g}</svg>`;
+  const info = num === '' ? '' : `<div style="position:absolute;left:${(bx - 26) * k}px;top:${(by + 8) * k}px;display:flex;align-items:center;gap:${4 * k}px;white-space:nowrap">
+<span class="ic ${icon}" style="width:${17 * k}px;height:${17 * k}px;border:none;border-radius:${4 * k}px"></span><span style="font-size:${15 * k}px;color:${mix(c, .55)};text-shadow:0 1px 2px #000;letter-spacing:.5px">${num}</span></div>`;
+  return `<div style="position:relative;width:${W * k}px;height:${(H + PADY * 2 + 30) * k}px">${svg}${info}</div>`;
+};
+
+// ---------------------------------------------------------------- half ring under your feet
+const halfRing = (col, txt, w = 300, pulse = false) => {
+  const h = w * .32;
+  return `<div style="position:relative;width:${w}px;height:${h + 60}px">
+<svg width="${w}" height="${h + 10}" viewBox="0 0 ${w} ${h + 10}" style="position:absolute;left:0;top:0;overflow:visible">
+<defs><filter id="rg${col.slice(1)}"><feGaussianBlur stdDeviation="3"/></filter></defs>
+${pulse ? `<path d="M6 2 A ${w / 2 - 6} ${h} 0 0 0 ${w - 6} 2" fill="none" stroke="${col}" stroke-width="12" opacity=".35" filter="url(#rg${col.slice(1)})"/>` : ''}
+<path d="M6 2 A ${w / 2 - 6} ${h} 0 0 0 ${w - 6} 2" fill="none" stroke="${col}" stroke-width="6" opacity=".55" filter="url(#rg${col.slice(1)})"/>
+<path d="M6 2 A ${w / 2 - 6} ${h} 0 0 0 ${w - 6} 2" fill="none" stroke="${col}" stroke-width="2.5" opacity=".95"/></svg>
+${txt ? `<div style="position:absolute;left:0;right:0;top:${h + 14}px;text-align:center;font-family:'Liberation Serif',serif;font-size:30px;color:${col};text-shadow:1px 1px 0 #000,0 0 6px rgba(0,0,0,.8);letter-spacing:1px">${txt}</div>` : ''}</div>`;
+};
+const novaLabel = (items) => `<span style="display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:11px;font-size:18px;font-weight:bold;color:#dfe9ff;
+ background:linear-gradient(180deg,rgba(44,44,56,.88),rgba(24,24,32,.9));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)">${items.map(([bg, n]) => `${ICOL(bg)} ${n}`).join('&nbsp;')}</span>`;
+
+// ---------------------------------------------------------------- Quick Buff options table (as in game)
+const wcbs = (on) => on.map(o => `<span class="c"><span class="wcb ${o ? 'on' : ''}"></span></span>`).join('');
+const wrow = (name, icon, on, set = '') => `<div class="wr"><span class="nm">${ic(icon)}${name}</span>${on ? wcbs(on) : '<span class="every">everywhere</span>'}<span class="set">${set}</span></div>`;
+const wstep = (n, rows, cls = '') => `<div class="ws ${cls}"><span class="grip"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="no">${n}.</span><div class="rows">${rows}</div><span class="ud"><span>&#9650;</span><span>&#9660;</span></span></div>`;
+const wstp = (t) => `<span class="wstp"><b>&#9664;</b>${t}<b>&#9654;</b></span>`;
+const whead = (now = 'Group') => `<div class="wh"><span class="now">Now: <span class="y">${now}</span></span><span class="c">Solo</span><span class="c">Group</span><span class="c">Dungeon</span><span class="c">Raid</span></div>`;
+
+// ---------------------------------------------------------------- slides
+slides['01-overview'] = page(`<div class="scene">
+<div class="label" style="left:60px;top:56px">Quick Buff</div>
+<div class="qbw" style="left:60px;top:94px">${qb('ice', '<span style="color:#3fc7eb">Candle</span>', 'Ice Armor')}${queue([['decurse'], ['fed'], ['bag'], ['food'], ['water']], 5)}</div>
+<div class="qbw" style="left:60px;top:236px">${allset(2, 40, 20)}</div>
+<div class="label" style="left:60px;top:350px">Portal ring</div>
+<div style="position:absolute;left:20px;top:380px">${wheel(500)}</div>
+<div class="label" style="left:600px;top:56px">Barrier</div>
+${mage(640, 170, 1.15)}
+<div style="position:absolute;left:740px;top:120px">${barrierArc({ col: '#9ee6a8', n: 4, left: .85, time: .9, num: 390, icon: 'ice', k: 1.3 })}</div>
+<div class="label" style="left:600px;top:470px">Range</div>
+${mage(712, 520, 1)}
+<div style="position:absolute;left:600px;top:655px">${halfRing('#7fd88a', '10-30', 260)}</div>
+<div style="position:absolute;left:700px;top:694px">${novaLabel([[NOVA, 2]])}</div>
+</div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
+  '<b>Quick Buff</b>: one click or keybind casts your next missing buff, removes curses and conjures what you are low on.',
+  '<b>Range</b>: how far your enemy is, on a half ring under your feet.',
+  '<b>Barrier bar</b>: the time and damage left on Ice Barrier, Mana Shield and your wards.',
+  '<b>Portal ring</b> with every teleport and portal, plus <b>MK Health</b> and <b>MK Mana</b> macros.',
 ]);
 
-// ---------------------------------------------------------------- remove curse
 const dpf = (name, cls, pw, buffs, curse, hp = 100) => pf(name, cls, pw, buffs, hp).replace('<div class="bf">',
   `<div class="bf">${curse ? `<span class="ic cursed" style="width:14px;height:14px;border:1px solid #c040ff;box-shadow:0 0 6px #c040ff"></span>` : ''}`);
-slides['10-remove-curse'] = page(`<div class="scene night">
-<div style="position:absolute;left:60px;top:70px">
+slides['04-remove-curse'] = page(`<div class="scene night">
+<div style="position:absolute;left:60px;top:60px">
 ${dpf('Aldrin', 'mage', 'mpb', ['ma', 'ai'], false)}${dpf('Brakka', 'warrior', 'rb', ['ai'], true, 76)}${dpf('Lunessa', 'priest', 'mpb', ['ai'], false)}${dpf('Vex', 'rogue', 'eb', ['ai'], true, 64)}${dpf('Torvald', 'hunter', 'mpb', ['ai'], false)}
 <div style="margin-top:6px">${qb('decurse', '<span style="color:#c79c6e">Brakka</span>', 'Curse of Recklessness')}${queue([['decurse', 1], ['amp', 5]])}</div></div>
-<div class="tt" style="left:410px;top:120px">
+<div class="tt" style="left:430px;top:110px">
 <div class="t">MageKit Quick Buff</div><div class="w">Click: Remove Lesser Curse on Brakka</div><div class="sp"></div>
 <div class="y">Cursed (2):</div><div>&nbsp;&nbsp;<span style="color:#c79c6e">Brakka</span> <span class="gr">Curse of Recklessness</span></div><div>&nbsp;&nbsp;<span style="color:#fff569">Vex</span> <span class="gr">Curse of Weakness</span></div><div class="sp"></div>
 <div class="gr">Right-click: options</div></div>
-<div class="win" style="left:410px;top:470px;width:530px;padding:16px 18px">
-<div class="hdr" style="margin-top:0">Quick Buff order</div>
-<table style="width:100%"><tr><th></th><th>Solo</th><th>Group</th><th>Dungeon</th><th>Raid</th></tr>
-<tr><td><span class="gr">1.</span> ${ic('decurse', '', 22)} Remove Lesser Curse</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
-<tr><td><span class="gr">2.</span> ${ic('ai', '', 22)} Arcane Intellect</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
-<tr><td><span class="gr">3.</span> ${ic('ma', '', 22)} Mage Armor</td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td><td><span class="cb on"></span></td></tr>
-</table></div>
+<div class="wwin" style="left:30px;top:560px;width:920px;padding:16px 18px">
+${whead('Group')}
+${wstep(1, wrow('Remove Lesser Curse', 'decurse', [1, 1, 1, 1]))}
+${wstep(2, wrow('Arcane Intellect', 'ai', [1, 1, 1, 1]) + wrow('Arcane Brilliance', 'ab', [1, 1, 1, 1], wstp('at 3<br>missing')))}
+</div>
 </div>`, 'Remove curses', 'Curses off first', [
   'When you or a party member has a <b>curse</b>, Quick Buff casts <b>Remove Lesser Curse</b> on them.',
   'The button names the person and the curse. The row under it counts who else is cursed.',
-  'It is a step in your <b>Quick Buff order</b>: first by default, drag it lower if you like.',
+  'It is step 1 of your <b>Quick Buff</b> order. Drag it lower if buffs matter more to you.',
   'Tick it for <b>Solo, Group, Dungeon and Raid</b>. Works between pulls, like the rest of the button.',
 ]);
 
-// ---------------------------------------------------------------- barrier bar
-// Same shape as Barrier.lua: 16 segments on a curve, 60 pieces of time line outside.
-const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * t)); return `rgb(${c.join(',')})`; };
-const barrier = (col, time, left, num, icon, k = 1, side = 'left') => {
-  const H = 150, N = 16, P = 60, BULGE = 14, SEG = 14, W = 60;
-  const cx = (t) => { const bow = BULGE * (1 - (2 * t - 1) ** 2); const x = BULGE / 2 - bow; return side === 'right' ? -x : x; };
-  const out = side === 'right' ? 1 : -1;
-  let h = `<div style="position:relative;width:${W * k}px;height:${(H + 30) * k}px">`;
-  for (let i = 1; i <= N; i++) {
-    const t = (i - 0.5) / N, x = W / 2 + cx(t), y = H - t * H, hh = H / N - 2;
-    const f = Math.max(0, Math.min(1, left * N - (i - 1)));
-    h += `<div style="position:absolute;left:${(x - SEG / 2) * k}px;top:${(y - hh / 2) * k}px;width:${SEG * k}px;height:${hh * k}px;background:rgba(0,0,0,.45);border-radius:${1.5 * k}px;overflow:hidden">
-<div style="position:absolute;${side === 'right' ? 'right' : 'left'}:0;top:0;bottom:0;width:${f * 100}%;background:${col};opacity:.92;box-shadow:0 0 ${4 * k}px ${col}"></div></div>`;
-  }
-  for (let j = 1; j <= P; j++) {
-    const t = (j - 0.5) / P; if (t > time) break;
-    const x = W / 2 + cx(t) + out * (SEG / 2 + 5), y = H - t * H, hh = H / P + 0.6;
-    h += `<div style="position:absolute;left:${(x - 1.25) * k}px;top:${(y - hh / 2) * k}px;width:${2.5 * k}px;height:${hh * k}px;background:${mix(col, .45)};opacity:.9"></div>`;
-  }
-  const ix = W / 2 + cx(0) - out * 10;
-  h += `<div style="position:absolute;left:${(ix - 8) * k}px;top:${(H + 6) * k}px;display:flex;align-items:center;gap:${3 * k}px"><span class="ic ${icon}" style="width:${16 * k}px;height:${16 * k}px;border:none;border-radius:50%"></span><span style="font-size:${11 * k}px;font-weight:bold;color:${col};text-shadow:0 1px 2px #000">${num}</span></div>`;
-  return h + '</div>';
-};
-slides['11-barrier'] = page(`<div class="scene night">
-${tframe(30, 26, 'Furkan', '#69ccf0')}${tframe(350, 26, 'Blackrock Sorcerer', '#ff5555')}
-<div style="position:absolute;left:470px;top:330px;width:62px;height:124px;border-radius:31px 31px 12px 12px;background:linear-gradient(#a78bfa,#4c1d95);box-shadow:0 0 0 2px #000, 0 0 40px rgba(125,211,252,.35)"></div>
-<div style="position:absolute;left:330px;top:250px">${barrier('#9ee6a8', .7, .6, 491, 'ice', 2)}</div>
-<div class="cap" style="left:90px;top:300px">Time left</div>
-<div class="cap" style="left:96px;top:420px">Damage it can still take</div>
-<div class="label" style="left:40px;top:640px">Wards get their own color</div>
-<div style="position:absolute;left:40px;top:680px;display:flex;gap:70px;align-items:flex-end">
- <div style="text-align:center">${barrier('#ff8c40', .45, .8, 700, 'fed', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Fire Ward</div></div>
- <div style="text-align:center">${barrier('#73bfff', .9, .35, 306, 'ice', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Frost Ward</div></div>
- <div style="text-align:center">${barrier('#9ee6a8', .5, .5, 285, 'ma', .9)}<div class="gr" style="font-size:15px;margin-top:4px">Mana Shield</div></div>
+const ruler = `<div style="position:absolute;left:40px;top:832px;width:900px;height:58px">
+ <div style="position:absolute;left:0;top:26px;width:900px;height:22px;display:flex;border-radius:3px;overflow:hidden">
+  <div style="width:160px;background:#8cbcff"></div><div style="width:440px;background:#7fd88a"></div><div style="width:100px;background:#f0a094"></div><div style="flex:1;background:rgba(168,164,176,.55)"></div>
+ </div>
+ ${[159, 599, 699].map(x => `<div style="position:absolute;left:${x}px;top:22px;width:2px;height:30px;background:#fff"></div><div style="position:absolute;left:${x - 5}px;top:48px;width:11px;height:11px;background:#ffd100;transform:rotate(45deg)"></div>`).join('')}
+ ${[[148, -12, NOVA], [188, -6, AE], [388, -12, FIRE], [588, -6, FROST], [688, -12, FIRE]].map(([x, y, bg]) => `<div style="position:absolute;left:${x}px;top:${y}px">${ICOL(bg)}</div>`).join('')}
+</div>`;
+const pbtn = (bg, t, on) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid ${on ? '#ffd100' : '#4a4a55'};border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff">${ICOL(bg)}${t}</div>`;
+slides['07-range'] = page(`<div class="scene night">
+${tframe(30, 26, 'Candle Burner', '#69ccf0')}${tframe(350, 26, 'Defias Pillager', '#ff5555')}
+${enemy(260, 190)}
+<div style="position:absolute;left:298px;top:270px;height:60px;border-left:2px dashed rgba(255,255,255,.22)"></div>
+${mage(268, 332, 1.2)}
+<div style="position:absolute;left:148px;top:440px">${halfRing('#7fd88a', '10-30', 300)}</div>
+<div class="cap" style="left:470px;top:470px">Half ring under your feet</div>
+<div class="label" style="left:640px;top:160px">Too close</div>
+${mage(700, 200, .8)}
+<div style="position:absolute;left:640px;top:296px">${halfRing('#8cbcff', '0-8', 190, true)}</div>
+<div style="position:absolute;left:690px;top:318px">${novaLabel([[NOVA, 3]])}</div>
+<div class="label" style="left:40px;top:660px">Or range text</div>
+<div style="position:absolute;left:40px;top:696px"><span style="display:inline-flex;padding:7px 16px;border-radius:12px;font-size:20px;font-weight:bold;color:#a6e8b0;background:linear-gradient(180deg,rgba(44,44,56,.88),rgba(24,24,32,.9));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)">20-30 yd</span></div>
+<div class="label" style="left:420px;top:660px">Profiles</div>
+<div style="position:absolute;left:420px;top:692px;display:flex;gap:12px">${pbtn(AE, 'Arcane')}${pbtn(FIRE, 'Fire')}${pbtn(FROST, 'Frost', true)}</div>
+<div class="label" style="left:40px;top:772px">Colors by distance</div>
+${ruler}
+</div>`, 'Range', 'Know your distance', [
+  'Target an enemy and a <b>half ring</b> under your feet shows <b>how far it is</b>. It pulses when the enemy is too close.',
+  '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
+  '<b>Profiles</b> for Arcane, Fire and Frost set your colors in one click.',
+  'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
+]);
+
+slides['08-barrier'] = page(`<div class="scene night">
+${tframe(30, 26, 'Candle Burner', '#69ccf0')}${tframe(350, 26, 'Blackrock Sorcerer', '#ff5555')}
+${mage(250, 260, 1.7, '0 0 40px rgba(125,211,252,.35)')}
+<div style="position:absolute;left:360px;top:180px">${barrierArc({ col: '#9ee6a8', n: 6, left: .72, time: .8, num: 512, icon: 'ice', k: 2.3 })}</div>
+<div class="cap" style="left:600px;top:250px">Time left</div>
+<div class="cap" style="left:600px;top:360px">One box per 100 damage</div>
+<div class="cap" style="left:600px;top:470px">Icon and absorb left</div>
+<div class="label" style="left:40px;top:640px">Wards</div>
+<div style="position:absolute;left:40px;top:678px;display:flex;gap:44px;align-items:flex-start">
+ <div style="text-align:center">${barrierArc({ col: '#ff8c40', n: 7, left: .6, time: .55, num: 412, icon: 'fed', k: .95 })}<div class="gr" style="font-size:15px">Fire Ward</div></div>
+ <div style="text-align:center">${barrierArc({ col: '#73bfff', n: 7, left: .35, time: .8, num: 245, icon: 'ice', k: .95 })}<div class="gr" style="font-size:15px">Frost Ward</div></div>
+ <div style="text-align:center">${barrierArc({ col: '#9ee6a8', n: 5, left: .5, time: .45, num: 285, icon: 'ma', k: .95 })}<div class="gr" style="font-size:15px">Mana Shield</div></div>
 </div>
+<div class="label" style="left:560px;top:640px">Broken</div>
+<div style="position:absolute;left:600px;top:678px">
+ <div style="position:absolute;left:-14px;top:0;opacity:.25">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
+ <div style="position:absolute;left:14px;top:0;opacity:.25">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
+ <div style="position:absolute;left:0;top:0;opacity:.9">${barrierArc({ col: '#9ee6a8', n: 4, left: .6, time: .3, red: true, k: .95 })}</div>
+</div>
+<div class="gr" style="position:absolute;left:700px;top:740px;font-size:16px;width:200px">Turns red, shakes<br>and fades</div>
 </div>`, 'Barrier', 'See your shield hold', [
-  'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up beside you.',
-  'The <b>outer line</b> is the time left. The <b>segments</b> are the damage it can still take.',
-  '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. Pick your own colors on the Barrier page.',
-  'Drag it anywhere, flip which way it curves, or hide the number.',
+  'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up right of you.',
+  '<b>One box per 100 damage</b> it can still take. The thin <b>outer line</b> is the time left.',
+  '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. When it breaks, the bar turns red and shakes.',
+  'Pick the side, size and colors on the <b>Barrier</b> options page.',
+]);
+
+slides['10-options'] = page(`<div class="scene ui">
+<div class="wwin" style="left:26px;top:22px;width:928px;padding:16px 18px 10px">
+<h2>MageKit Quick Buff</h2><div class="sub">Top goes first. Drag a step by its dots to move it. Tick where it runs.</div>
+${whead('Solo')}
+${wstep(1, wrow('Remove Lesser Curse', 'decurse', [1, 1, 1, 1]))}
+${wstep(2, wrow('Arcane Intellect', 'ai', [1, 1, 1, 1]) + wrow('Arcane Brilliance', 'ab', [1, 1, 1, 1], wstp('at 3<br>missing')))}
+${wstep(3, wrow('Mage Armor', 'ma', [0, 0, 1, 0]) + wrow('Ice Armor', 'ice', [1, 1, 0, 1]) + wrow('Frost Armor', 'ice', [0, 0, 0, 0]))}
+${wstep(4, wrow('Conjure water', 'water', null, wstp('keep 10')), 'drag')}
+${wstep(5, wrow('Amplify Magic', 'amp', [0, 0, 0, 0]) + wrow('Dampen Magic', 'amp', [1, 0, 0, 0]))}
+${wstep(6, wrow('Mana Ruby', 'ruby', [0, 0, 0, 0]) + wrow('Mana Citrine', 'citrine', [1, 1, 1, 1]) + wrow('Mana Jade', 'jade', [0, 0, 0, 0]))}
+${wstep(7, wrow('Conjure food', 'food', null, wstp('keep 10')))}
+${wstep(8, wrow('Well Fed food', 'fed', [1, 1, 1, 1]))}
+${wstep(9, wrow('Cozy Sleeping Bag', 'bag', [1, 1, 1, 1]))}
+</div>
+</div>`, 'Options', 'Every step in one table', [
+  'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
+  '<b>Drag a step</b> by its dots, or use its arrows, to choose what comes first.',
+  'Tick <b>Solo, Group, Dungeon or Raid</b> per row. Ice Armor solo, Mage Armor in dungeons? Done.',
+  'Settings sit in the same row: <b>Brilliance at 3 missing</b>, keep 10 water.',
 ]);
 
 (async () => {

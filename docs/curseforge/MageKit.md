@@ -1,6 +1,6 @@
 **One button for every mage chore on WoW Forever: buffs, conjuring, XP bonuses, range, barriers and portals.**
 
-![MageKit overview](https://media.forgecdn.net/attachments/2345/525/01-overview-jpg.jpg)
+![MageKit overview](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/01-overview.jpg)
 
 ## At a glance
 
@@ -24,7 +24,7 @@ Press one key over and over and everyone gets buffed: MageKit picks the next mis
 - Low-level players get the highest rank they can take. A buff with less than 5 minutes left counts as missing.
 - Hover it to see who is missing what, and who is out of range.
 
-![Quick Buff](https://media.forgecdn.net/attachments/2345/526/02-quick-buff-jpg.jpg)
+![Quick Buff](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/02-quick-buff.jpg)
 
 ## Parties and raids
 
@@ -34,7 +34,7 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 - In a raid it goes group by group: the group with the most people missing it is next.
 - Tick only Arcane Brilliance for a situation and it never casts single Arcane Intellect there.
 
-![Parties and raids](https://media.forgecdn.net/attachments/2345/527/03-raid-brilliance-jpg.jpg)
+![Parties and raids](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/03-raid-brilliance.jpg)
 
 ## Remove curses
 
@@ -45,7 +45,7 @@ When you or someone in your party has a curse, Quick Buff casts **Remove Lesser 
 - It is a step in your Quick Buff order, at the top by default. Drag it lower if buffs matter more to you.
 - Tick it for Solo, Group, Dungeon or Raid. With "Buff the whole raid" on, it covers the whole raid.
 
-![Remove curses](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-remove-curse.jpg)
+![Remove curses](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/04-remove-curse.jpg)
 
 ## Conjure and supplies
 
@@ -56,7 +56,7 @@ Once everyone has their buffs, the same button conjures what you are low on: man
 - Hover it to see every supply and reagent you carry against the amount you want to keep.
 - Walk into a capital low on Arcane Powder, Rune of Teleportation or Rune of Portals and MageKit reminds you to buy them, once per visit.
 
-![Conjure and supplies](https://media.forgecdn.net/attachments/2345/528/04-conjure-all-set-jpg.jpg)
+![Conjure and supplies](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/05-conjure.jpg)
 
 ## XP bonus
 
@@ -67,30 +67,27 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Camp Tent** (off by default): at a campfire, places your tent when your rested XP is low.
 - Turn each one on for Solo, Group, Dungeon or Raid.
 
-![XP bonus](https://media.forgecdn.net/attachments/2345/529/05-xp-bonus-jpg.jpg)
+![XP bonus](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/06-xp-bonus.jpg)
 
 ## Range
 
 Target an enemy and MageKit shows how far it is, in yards, colored your way.
 
-- Pick a style: **Range text** under your character, or a **Half ring** under your feet that pulses when too close.
+- Pick a style: a **Half ring** under your feet that pulses when the enemy is too close, or **Range text** under your character.
 - **Profiles** for Arcane, Fire and Frost set your colors and close range counts in one click.
 - Drag the edges on the **distance ruler** to set your own colors. Your spells sit on it at their ranges.
-- **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range. Turn on enemy nameplates (V).
-- Move it with **Move on screen** on the **Range** options page and drag it where you like.
-
-![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-range.jpg)
+- **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range, just above the ring. Turn on enemy nameplates (V).
+- Move it with **Move on screen** on the **Range** options page. **Reset position** puts it back under your feet.
 
 ## Barrier
 
-Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up beside you.
+Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up right of your character.
 
-- The thin **outer line** is the time left. The **segments** are the damage the barrier can still take.
+- The bar is made of **boxes, one per 100 damage** the barrier can still take. They empty from the top as you get hit.
+- The thin **outer line** is the time left. Your spell's icon and the absorb left sit under the bottom tip.
 - **Fire Ward** turns the bar orange and **Frost Ward** blue. Ice Barrier and Mana Shield use your default color.
-- The number under it is the absorb left, next to the spell's icon.
-- On the **Barrier** options page: pick which way it curves, its size and colors, hide the number, or **Move on screen**.
-
-![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/11-barrier.jpg)
+- When the barrier breaks or runs out, the bar flashes red, shakes and fades.
+- On the **Barrier** options page: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
 
 ## Portal ring
 
@@ -101,7 +98,7 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 - Your Hearthstone sits in the center, with where it takes you and its cooldown.
 - Esc, right-click or the macro again closes it.
 
-![Portal ring](https://media.forgecdn.net/attachments/2345/530/06-portal-ring-jpg.jpg)
+![Portal ring](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-portal-ring.jpg)
 
 ## Options
 
@@ -112,7 +109,7 @@ Every Quick Buff step sits in one table, top to bottom in the order Quick Buff d
 - Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep (0 turns one off).
 - Reagent amounts and the city reminder are on the main MageKit page.
 
-![Options](https://media.forgecdn.net/attachments/2345/531/07-options-jpg.jpg)
+![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-options.jpg)
 
 ## Macros
 
@@ -122,7 +119,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 - **MK Health**: your best Healthstone, then your biggest healing potion.
 - **MK Portals**: opens the portal ring.
 
-![Macros and reminders](https://media.forgecdn.net/attachments/2345/532/08-macros-city-jpg.jpg)
+![Macros and reminders](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/11-macros.jpg)
 
 ## Getting started
 
@@ -153,7 +150,7 @@ Drag them from the options page to your action bar. Each one shows the icon and 
 - Remove Lesser Curse works between pulls, not mid-fight, like every Quick Buff step.
 - In combat, if something is still to do, the box says **In combat** and waits. The game doesn't let addons change the button mid-fight, and Forever hides buffs in combat.
 - Range works on enemy targets only, and hides when the game won't tell an addon the range.
-- Classic gives addons no "absorb left" number. The barrier bar uses the game's absorb total when Forever has one, else your rank's absorb minus what the combat log says it soaked.
+- Forever hides how much a barrier has left during a fight. The bar reads it from the buff out of combat, and in combat counts the hits it soaked, so Mana Shield can be a little off.
 - Shift+drag moves the button anywhere. Tick "Pin under party frames" to put it back.
 - In combat the macros can't be rewritten, so MK Health and MK Mana alternate: free item, potion, free item, potion.
 

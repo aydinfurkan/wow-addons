@@ -40,16 +40,44 @@ local function ApplyDefaults(db, defaults)
     end
 end
 
-function ns.ResetSettings()
+-- A fresh copy of every default setting, as a first login would make it.
+local function Fresh()
+    local fresh = {}
+    ApplyDefaults(fresh, DEFAULTS)
+    ns.MigrateWhen(fresh)
+    ns.Supplies.MigrateGems(fresh)
+    ns.XP.Migrate(fresh)
+    ns.Decurse.Migrate(fresh)
+    return fresh
+end
+
+-- Which saved settings belong to which options tab. Quick Buff has the rest.
+local REAGENTS = { powder = true, teleport = true, portal = true }
+local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier",
+              bindZones = false, welcomeSeen = false, keep = false }
+
+-- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
+-- that tab's settings.
+function ns.ResetSettings(tab)
     local db = ns.db
-    local seen = db.welcomeSeen
-    wipe(db)
-    ApplyDefaults(db, DEFAULTS)
-    db.welcomeSeen = seen  -- the welcome stays a one-time thing
-    ns.MigrateWhen(db)
-    ns.Supplies.MigrateGems(db)
-    ns.XP.Migrate(db)
-    ns.Decurse.Migrate(db)
+    local fresh = Fresh()
+    if not tab then
+        local seen = db.welcomeSeen
+        wipe(db)
+        for k, v in pairs(fresh) do db[k] = v end
+        db.welcomeSeen = seen  -- the welcome stays a one-time thing
+        return
+    end
+    for k, v in pairs(fresh) do
+        local owner = OWN[k]
+        if owner == nil and type(k) == "string" and k:find("Version$") then owner = false end
+        if (owner or "Quick Buff") == tab and owner ~= false then db[k] = v end
+    end
+    -- keep: reagents belong to Reminder, water / food / gems to Quick Buff.
+    db.keep = db.keep or {}
+    for k, v in pairs(fresh.keep) do
+        if (REAGENTS[k] and "Reminder" or "Quick Buff") == tab then db.keep[k] = v end
+    end
 end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
@@ -87,6 +115,10 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Supplies.MigrateGems(MageKitDB)
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
+        if (MageKitDB.range.novaVersion or 0) < 1 then
+            MageKitDB.range.novaCount = true  -- 0.19.0: Frost Nova count on for everyone, once
+            MageKitDB.range.novaVersion = 1
+        end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")

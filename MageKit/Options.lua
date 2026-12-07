@@ -227,6 +227,24 @@ local function EnableHeader(p, name)
     function cb:SetUsable() end    -- the header itself never greys out
     p.enable = cb
 
+    -- Reset to defaults, top right: only this tab's settings.
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(130, 22)
+    reset:SetPoint("TOPRIGHT", -16, -16)
+    reset:SetText("Reset to defaults")
+    reset:SetScript("OnClick", function()
+        ns.ResetSettings(name)
+        Changed()
+    end)
+    reset:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Reset to defaults")
+        GameTooltip:AddLine("Puts every setting on this tab back. Other tabs stay as they are.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.reset = reset
+
     -- Covers the rest of the tab while it is off, so nothing under it reacts.
     local block = CreateFrame("Frame", nil, p)
     block:SetPoint("TOPLEFT", 0, -46)
@@ -241,7 +259,7 @@ local function EnableHeader(p, name)
         local on = ft.get() and true or false
         local fade = on and 1 or 0.35
         for _, k in ipairs({ p:GetChildren() }) do
-            if k ~= cb and k ~= block then k:SetAlpha(fade) end
+            if k ~= cb and k ~= block and k ~= reset then k:SetAlpha(fade) end
         end
         for _, r in ipairs({ p:GetRegions() }) do r:SetAlpha(fade) end
         block:SetFrameLevel((p:GetFrameLevel() or 0) + 200)
@@ -336,21 +354,12 @@ local function Build()
 
     ns.Welcome.Title(p, 16, -16, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
     Header(p, "Features", 16, -76)
-    local h, refresh = ns.Welcome.Rows(p, 16, -102, 580, function(name) Options:Open(name) end)
+    local h, refresh = ns.Welcome.Rows(p, 16, -102, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)
 
-    local y = -102 - h - 18
-    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", 16, y)
-    reset:SetText("Reset to defaults")
-    reset:SetScript("OnClick", function()
-        ns.ResetSettings()
-        Changed()
-    end)
     local again = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     again:SetSize(120, 22)
-    again:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+    again:SetPoint("TOPLEFT", 16, -102 - h - 18)
     again:SetText("Show welcome")
     again:SetScript("OnClick", function() ns.Welcome:Show() end)
 

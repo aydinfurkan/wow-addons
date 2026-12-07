@@ -45,7 +45,7 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
-- **Close range counts** (each off by default, Range page > Close range): Frost Nova (8 yd), Arcane Explosion (10 yd) and Cone of Cold (10 yd, counted all around you), each its own switch. One small label shows the icon and the number of living enemies in range for each one you turned on, only when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
+- **Close range counts** (Range page > Close range): Frost Nova (8 yd, on by default and in every profile), Arcane Explosion (10 yd) and Cone of Cold (10 yd, counted all around you), each its own switch. One small label shows the icon and the number of living enemies in range for each one you turned on, only when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
 - More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
 - Range options page, top to bottom: **Show** checkboxes (Enable Range, Only in combat, Show yards, Soft glow), **Profiles** (Arcane, Fire, Frost set the colors and the close range counts in one click), **Look** (style pictures, Size, Move on screen, Reset position), **Close range** icon switches (Frost Nova, Arcane Explosion, Cone of Cold; a warning with [V] when enemy nameplates are off), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; a pin for every spell you know at its range). Every icon has a tooltip.
 
@@ -79,7 +79,9 @@ You used the free item first, so its cooldown ends first. It starts over when co
 
 ## Welcome
 
-The first time you log in with MageKit, a welcome window lists every feature: its icon, one line on what it does, an **On** switch and a **Settings** button that opens its tab. The main MageKit options page shows the same list. Open the window again with `/magekit welcome` or **Show welcome** on the options page.
+The first time you log in with MageKit, a welcome window lists every feature: its icon, one line on what it does, an **On** switch and a **Settings** button that opens its tab. The main MageKit options page shows the same list. Each row has a picture of the feature in game. Open the window again with `/magekit welcome` or **Show welcome** on the options page.
+
+Every tab has **Reset to defaults** at the top right: it puts only that tab's settings back. `/magekit reset` resets everything.
 
 ## Options
 
@@ -111,7 +113,7 @@ Macros, Quick Buff, Reminder, Range, Barrier. The main MageKit page lists all th
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |
-| `/magekit reset` | Reset settings and position |
+| `/magekit reset` | Reset every setting and position (each tab also has its own Reset to defaults) |
 
 Keybind: Esc > Options > Keybindings > AddOns > MageKit > Quick Buff.
 

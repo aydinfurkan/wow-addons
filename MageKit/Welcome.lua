@@ -20,11 +20,57 @@ Welcome.ICONS = {
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
 }
 
-local ROW_H, ROW_GAP, ICON_SIZE = 50, 6, 36
+-- A picture of each feature from Furkan's in-game screenshots (256x128,
+-- made by docs/media/magekit_welcome.py). Reminder has none: it shows the
+-- reagent icons themselves.
+local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
+Welcome.PICTURES = {
+    ["Macros"] = MEDIA .. "WelcomeMacros",
+    ["Quick Buff"] = MEDIA .. "WelcomeQuickBuff",
+    ["Range"] = MEDIA .. "WelcomeRange",
+    ["Barrier"] = MEDIA .. "WelcomeBarrier",
+}
+local REAGENTS = { 17020, 17031, 17032 }   -- Arcane Powder, Rune of Teleportation, Rune of Portals
 
--- A feature list: one soft row per feature. Returns the list's height and a
--- function that greys the icons of features that are off (the switches
--- follow the options' own refresh).
+local ROW_H, ROW_GAP, ICON_SIZE = 76, 6, 18
+local PIC_W, PIC_H = 136, 68
+
+-- The picture box at the left of a row. Returns the textures to grey out when off.
+local function Picture(r, name)
+    local box = CreateFrame("Frame", nil, r)
+    box:SetSize(PIC_W, PIC_H)
+    box:SetPoint("LEFT", 4, 0)
+    local bg = Glass.Panel(box)
+    bg:SetColors({ 0, 0, 0, .35 }, { 0, 0, 0, .45 }, PIC_H)
+    local greys = {}
+    if Welcome.PICTURES[name] then
+        local pic = box:CreateTexture(nil, "ARTWORK")
+        pic:SetSize(PIC_W, PIC_W / 2)
+        pic:SetPoint("CENTER")
+        pic:SetTexture(Welcome.PICTURES[name])
+        greys[1] = pic
+    else
+        -- Reminder: the reagents it watches, as their bag icons.
+        for i, id in ipairs(REAGENTS) do
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetSize(28, 28)
+            t:SetPoint("CENTER", (i - 2) * 34, 8)
+            t:SetTexture((ns.Supplies.ItemIcon and ns.Supplies.ItemIcon(id)) or 134400)
+            t:SetTexCoord(.07, .93, .07, .93)
+            Glass.RoundIcon(box, t)
+            greys[#greys + 1] = t
+        end
+        local warn = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        warn:SetPoint("BOTTOM", 0, 7)
+        warn:SetTextColor(1, .45, .2)
+        warn:SetText("Buy Arcane Powder")
+    end
+    return greys
+end
+
+-- A feature list: one soft row per feature, with its picture. Returns the
+-- list's height and a function that greys the pictures of features that are
+-- off (the switches follow the options' own refresh).
 -- onSettings(name) runs when a row's Settings button is clicked.
 function Welcome.Rows(parent, x, y, width, onSettings)
     local rows = {}
@@ -35,19 +81,22 @@ function Welcome.Rows(parent, x, y, width, onSettings)
         local bg = Glass.Panel(r)
         bg:SetColors({ 1, 1, 1, .05 }, { 1, 1, 1, .03 }, ROW_H)
 
+        local greys = Picture(r, ft.name)
+
         local icon = r:CreateTexture(nil, "ARTWORK")
         icon:SetSize(ICON_SIZE, ICON_SIZE)
-        icon:SetPoint("LEFT", 8, 0)
+        icon:SetPoint("TOPLEFT", PIC_W + 16, -14)
         icon:SetTexture(Welcome.ICONS[ft.name] or 134400)
         icon:SetTexCoord(.07, .93, .07, .93)
         Glass.RoundIcon(r, icon)
+        greys[#greys + 1] = icon
 
         local name = r:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -1)
+        name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
         name:SetText(ft.name)
         local desc = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        desc:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
-        desc:SetPoint("RIGHT", r, "RIGHT", -170, 0)
+        desc:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", 0, -6)
+        desc:SetPoint("RIGHT", r, "RIGHT", -160, 0)
         desc:SetJustifyH("LEFT")
         desc:SetText(ft.desc)
 
@@ -60,13 +109,14 @@ function Welcome.Rows(parent, x, y, width, onSettings)
         -- The same on / off switch as the options tabs, no label.
         local sw = ns.Options.Switch(r, "", nil, 0, 0, ft.get, ft.set)
         sw:ClearAllPoints()
-        sw:SetPoint("RIGHT", btn, "LEFT", -16, 0)
+        sw:SetPoint("RIGHT", btn, "LEFT", -14, 0)
         sw:SetHitRectInsets(-4, -4, -4, -4)
-        rows[ft.name] = { frame = r, switch = sw, icon = icon }
+        rows[ft.name] = { frame = r, switch = sw, icon = icon, greys = greys }
     end
     local function refresh()
         for _, ft in ipairs(ns.FEATURES) do
-            rows[ft.name].icon:SetDesaturated(not ft.get())
+            local off = not ft.get()
+            for _, t in ipairs(rows[ft.name].greys) do t:SetDesaturated(off) end
         end
     end
     return #ns.FEATURES * (ROW_H + ROW_GAP) - ROW_GAP, refresh, rows
@@ -91,7 +141,7 @@ function Welcome.Title(parent, x, y, subText)
     return sub
 end
 
-local WIDTH = 600
+local WIDTH = 640
 
 function Welcome:Create()
     if self.frame then return self.frame end

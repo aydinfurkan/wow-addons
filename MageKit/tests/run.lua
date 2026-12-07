@@ -1370,7 +1370,7 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     ns.db.range.enabled = true
     page.counts.aeCount._scripts.OnClick(page.counts.aeCount)
     eq(ns.db.range.aeCount, true, "Arcane Explosion count on by itself")
-    eq(ns.db.range.novaCount, false) eq(ns.db.range.coneCount, false)
+    eq(ns.db.range.novaCount, true, "Frost Nova count on by default") eq(ns.db.range.coneCount, false)
     ns.db.range.aeCount = false
     page._scripts.OnHide(page)
 end)
@@ -1468,10 +1468,10 @@ test("range page: Arcane, Fire and Frost presets fill the table", function()
     eq(ns.db.range.novaCount, true, "Frost: Nova count") eq(ns.db.range.coneCount, true) eq(ns.db.range.aeCount, false)
     page.presets[2]._scripts.OnClick()
     eq(Range.Bands()[2].to, 20, "Fire: Fire Blast step")
-    eq(ns.db.range.novaCount, false, "Fire: counts off") eq(ns.db.range.coneCount, false)
+    eq(ns.db.range.novaCount, true, "Fire: Frost Nova count") eq(ns.db.range.coneCount, false) eq(ns.db.range.aeCount, false)
     page.presets[1]._scripts.OnClick()
     eq(Range.Bands()[1].to, 10, "Arcane: Arcane Explosion")
-    eq(ns.db.range.aeCount, true, "Arcane: Arcane Explosion count") eq(ns.db.range.novaCount, false)
+    eq(ns.db.range.aeCount, true, "Arcane: Arcane Explosion count") eq(ns.db.range.novaCount, true, "Arcane: Frost Nova count")
     Range.Bands()[1].color[1] = 0
     eq(Range.PRESETS[1].bands[1].color[1] ~= 0, true, "presets are copied, not shared")
     Range.ResetBands()
@@ -1906,7 +1906,7 @@ test("welcome: once at first login, switches and Settings open the tab", functio
     local opened
     InterfaceOptionsFrame_OpenToCategory = function(pg) opened = pg end
     local h, refresh, rows = W.Rows(UIParent, 0, 0, 500, function(name) ns.Options:Open(name) end)
-    eq(h, #ns.FEATURES * 56 - 6)
+    eq(h, #ns.FEATURES * 82 - 6)
     rows["Range"].switch._scripts.OnClick(rows["Range"].switch)
     eq(ns.db.range.enabled, false, "On switch turns the feature off")
     refresh()
@@ -1920,6 +1920,33 @@ test("welcome: once at first login, switches and Settings open the tab", functio
     eq(opened and opened.name, "MageKit")
     InterfaceOptionsFrame_OpenToCategory = nil
     W.frame:Hide()
+end)
+
+test("reset on a tab: only that tab's settings go back", function()
+    ns.ResetSettings()
+    ns.db.range.scale = 2 ns.db.barrier.scale = 2 ns.db.expireMinutes = 9
+    ns.db.keep.powder = 40 ns.db.keep.water = 3 ns.db.cityReminder = false ns.db.macrosOn = false
+    ns.db.bindZones.x = "y"
+    ns.ResetSettings("Range")
+    eq(ns.db.range.scale, 1, "Range back") eq(ns.db.barrier.scale, 2, "Barrier kept") eq(ns.db.expireMinutes, 9)
+    ns.ResetSettings("Reminder")
+    eq(ns.db.cityReminder, true) eq(ns.db.keep.powder ~= 40, true, "powder back") eq(ns.db.keep.water, 3, "water kept")
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.expireMinutes, 5) eq(ns.db.keep.water ~= 3, true, "water back") eq(ns.db.macrosOn, false, "macros kept")
+    eq(ns.db.barrier.scale, 2) eq(ns.db.bindZones.x, "y", "learned places kept")
+    ns.ResetSettings("Macros") eq(ns.db.macrosOn, true)
+    ns.ResetSettings("Barrier") eq(ns.db.barrier.scale ~= 2, true)
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    for i = 2, #panels do eq(panels[i].reset ~= nil, true, "reset button on " .. panels[i].name) end
+    eq(panels[1].reset, nil, "none on the main page")
+    ns.db.barrier.scale = 2
+    local barrierPage
+    for _, pg in ipairs(panels) do if pg.name == "Barrier" then barrierPage = pg end end
+    barrierPage.reset._scripts.OnClick(barrierPage.reset)
+    eq(ns.db.barrier.scale ~= 2, true, "the button resets its tab")
 end)
 
 test("options button on a non-mage: a message, no error", function()

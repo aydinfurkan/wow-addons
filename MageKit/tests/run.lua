@@ -903,6 +903,12 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
             pg.enable._checked = false
             pg.enable._scripts.OnClick(pg.enable)
             eq(saved[pg.name](), false, pg.name .. " off")
+            eq(pg.block._shown, true, pg.name .. " off: the rest of the tab is greyed and blocked")
+            local save = ns.db.barrier.enabled
+            ns.db.barrier.enabled = true
+            panels[6]._scripts.OnShow(panels[6])
+            eq(panels[6].block._shown, false, "Barrier on: nothing blocked")
+            ns.db.barrier.enabled = save
         end
     end
     eq(panels[5].showRange.label._text, "Enable Range", "range switch first")

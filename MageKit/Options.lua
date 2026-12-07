@@ -157,26 +157,55 @@ local FEATURE = {}
 for _, ft in ipairs(FEATURES) do FEATURE[ft.name] = ft end
 
 -- "Enable <feature>": the first thing on each tab.
-local function EnableCheck(parent, name, x, y)
+-- "Enable <feature>" as the tab's header: a checkbox with the big title as its label,
+-- top left on every tab. While it is off, everything else on the tab greys out and
+-- can't be clicked (see FadeWhenOff).
+local function EnableHeader(p, name)
     local ft = FEATURE[name]
-    return Check(parent, "Enable " .. name, ft.desc, x, y, ft.get, ft.set)
+    local cb = Check(p, "Enable " .. name, ft.desc, 12, -14, ft.get, ft.set)
+    cb:SetSize(30, 30)
+    cb.label:SetFontObject("GameFontNormalHuge")
+    cb.label:SetPoint("LEFT", cb, "RIGHT", 4, 1)
+    cb:SetHitRectInsets(0, -math.max(cb.label:GetStringWidth() + 8, 200), 0, 0)
+    function cb:SetUsable() end    -- the header itself never greys out
+    p.enable = cb
+
+    -- Covers the rest of the tab while it is off, so nothing under it reacts.
+    local block = CreateFrame("Frame", nil, p)
+    block:SetPoint("TOPLEFT", 0, -46)
+    block:SetPoint("BOTTOMRIGHT", 0, 0)
+    block:EnableMouse(true)
+    block:EnableMouseWheel(true)
+    block:SetScript("OnMouseWheel", function() end)
+    block:Hide()
+    p.block = block
+
+    OnRefresh(function()
+        local on = ft.get() and true or false
+        local fade = on and 1 or 0.35
+        for _, k in ipairs({ p:GetChildren() }) do
+            if k ~= cb and k ~= block then k:SetAlpha(fade) end
+        end
+        for _, r in ipairs({ p:GetRegions() }) do r:SetAlpha(fade) end
+        block:SetFrameLevel((p:GetFrameLevel() or 0) + 200)
+        block:SetShown(not on)
+        p.faded = not on
+    end)
+    return cb
 end
 
--- A tab: big title, a short line under it, then its Enable switch.
+-- A tab: "Enable <feature>" as its header, a short line under it.
 -- Content starts at y = -96.
-local function Page(name, title, subText)
+local function Page(name, subText)
     local p = CreateFrame("Frame")
     p.name = name
     p:Hide()
-    local t = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    t:SetPoint("TOPLEFT", 16, -16)
-    t:SetText(title or name)
+    EnableHeader(p, name)
     if subText then
         local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        sub:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -4)
+        sub:SetPoint("TOPLEFT", 16, -50)
         sub:SetText(subText)
     end
-    p.enable = EnableCheck(p, name, 16, -60)
     p:SetScript("OnShow", RefreshAll)
     return p
 end
@@ -502,9 +531,9 @@ local function ColumnHeaders(p, y)
 end
 
 local function BuildQuickBuff()
-    local p = Page("Quick Buff", "Quick Buff", "Top goes first. Drag a step by its dots to move it. Tick where it runs.")
+    local p = Page("Quick Buff", "Top goes first. Drag a step by its dots to move it. Tick where it runs.")
     p.parent = "MageKit"
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 220, -60,
+    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 16, -64,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
     GreyWhenOff("Quick Buff", { p.pin })
@@ -727,6 +756,8 @@ local function BuildRange()
     local function rdb() return db().range end
     local ICON = "Interface\\Icons\\"
     local GOLD = { 1, .82, 0 }
+    local RDOWN = -34
+    p.showRange = EnableHeader(p, "Range")
 
     -- Every control is an icon; what it does lives in its tooltip.
     local function Tip(f, title, text, spellID)
@@ -749,6 +780,7 @@ local function BuildRange()
 
     -- A Glass card with its section name above it.
     local function Card(x, y, w, h, badge, title, text)
+        y = y + RDOWN   -- under the Enable header
         local c = CreateFrame("Frame", nil, p)
         c:SetSize(w, h)
         c:SetPoint("TOPLEFT", x, y)
@@ -861,19 +893,17 @@ local function BuildRange()
 
     -- A. Show: plain checkboxes ------------------------------------------------------
     local show = Card(10, -28, 620, 36, nil, "Show")
-    local on = Check(show, "Enable Range", FEATURE.Range.desc, 10, -6,
-        function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    local combat = Check(show, "Only in combat", "Hidden out of combat.", 160, -6,
+    local combat = Check(show, "Only in combat", "Hidden out of combat.", 10, -6,
         function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
-    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 320, -6,
+    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 170, -6,
         function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
-    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 470, -6,
+    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 330, -6,
         function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
     OnRefresh(function()
         local en = rdb().enabled and true or false
         combat:SetUsable(en) yards:SetUsable(en) glow:SetUsable(en)
     end)
-    p.showRange, p.onlyCombat, p.showYards, p.softGlow = on, combat, yards, glow
+    p.onlyCombat, p.showYards, p.softGlow = combat, yards, glow
 
     -- B. Close range: one icon switch per spell --------------------------------------
     local cc = Card(10, -254, 620, 72, nil, "Close range")
@@ -1315,10 +1345,10 @@ local function Tip(frame, title, text)
 end
 
 local function BuildBarrier()
-    local p = Page("Barrier", "Barrier", "Outer line: time left. Segments: damage it can still take.")
+    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take.")
     local Barrier = ns.Barrier
     local function bdb() return db().barrier end
-    local DOWN = -34  -- everything sits under the Enable switch
+    local DOWN = -10  -- everything sits under the Enable header
 
     local L, R = 16, 330
 
@@ -1452,7 +1482,7 @@ end
 
 -- Reagents: how many to carry; reminded in capitals when low.
 local function BuildReagents()
-    local p = Page("Reagents", "Reagents", "Reminds you in a capital when a reagent is low. Once per visit.")
+    local p = Page("Reagents", "Reminds you in a capital when a reagent is low. Once per visit.")
     Header(p, "Keep", 16, -96)
     local S = ns.Supplies
     local function keepSlider(key, label, x, y, step)
@@ -1471,7 +1501,7 @@ end
 
 -- Macros: the three macros as icons to drag, at the top of the list.
 local function BuildMacros()
-    local p = Page("Macros", "Macros", "Drag them to your action bars.")
+    local p = Page("Macros", "Drag them to your action bars.")
     Macros(p, -110)
     return p
 end

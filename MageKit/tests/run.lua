@@ -1597,6 +1597,34 @@ test("barrier: damage per hit is learned per enemy (name and level), nearby leve
     ns.db.barrier.perHit, ns.db.barrier.hitBy = nil, nil
 end)
 
+test("barrier: in combat Ice Barrier breaking (buff button gone + absorb changed) hides it; a buff running out doesn't", function()
+    barrierReset()
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    UNITS.player.auras = { ARMOR, 13033 }
+    cast(13033)
+    Barrier:ScanAuras()
+    Barrier.buffExpiries = { GetTime() + 3 }   -- some other buff runs out in 3 s
+    advance(1)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    advance(2)  -- the other buff runs out now
+    Barrier:CheckBreak() shownButtons = 2 Barrier:CheckBreak()
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    advance(0.35) Barrier:CheckBreak()
+    eq(Barrier.shields.ice ~= nil, true, "a buff ran out: not a break")
+    advance(5)
+    bev(Barrier.events, "UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 16)
+    shownButtons = 1 Barrier:CheckBreak()
+    advance(0.35) Barrier:CheckBreak()
+    eq(Barrier.shields.ice, nil, "broke")
+    eq(Barrier.frame._shown, false)
+    COMBAT = false BuffFrame = nil
+end)
+
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors

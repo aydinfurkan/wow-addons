@@ -90,8 +90,9 @@ end
 -- drop the ones that are gone. Forever hides buffs in combat: then the bars
 -- run on their own timers.
 function Barrier:ScanAuras()
-    local found = {}
+    local found, expiries = {}, {}
     local complete = Util.ForEachBuff("player", function(_, spellId, expires)
+        if expires and expires > 0 then expiries[#expiries + 1] = expires end
         local r = spellId and BY_ID[spellId]
         if not r then return end
         local key = r.spell.key
@@ -105,6 +106,7 @@ function Barrier:ScanAuras()
         end
     end)
     if complete then
+        self.buffExpiries = expiries  -- (for CheckBreak: a buff running out is not a break)
         for key, s in pairs(shields) do
             -- (a barrier cast this moment may not be on you yet)
             if not found[key] and Now() - s.made > 1 then shields[key] = nil end
@@ -336,6 +338,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
             return
         end
     end
+    mana.lastSoak = Now()
     local key = Barrier.EnemyKey()
     mana.absorbed = math.min(mana.max, mana.absorbed + Barrier.PerHit(key))
     mana.hits = (mana.hits or 0) + 1
@@ -415,18 +418,34 @@ function Barrier:CheckBreak()
     local t = self.lostAt
     if not t or now - t < 0.3 then return end   -- wait: the hit may come right after
     self.lostAt = nil
-    local mana = shields.mana
-    if not mana or not InCombatLockdown() then return end
-    for key, s in pairs(shields) do
-        if key ~= "mana" or Near(s.expires, t, 1.5) then return end  -- another shield, or its time ran out
-    end
+    if not InCombatLockdown() or not next(shields) then return end
+    -- something else went: your own cast used up a buff, or a buff ran out
     if Near(self.castAt, t, 0.5) then return end
-    if not (Near(self.soakAt, t) or Near(self.woundAt, t)) then return end
-    if (mana.hits or 0) > 0 and not self.fight.unsure then
-        Barrier.Learn(mana.max / mana.hits, mana.keys)
+    for _, e in ipairs(self.buffExpiries or {}) do if Near(e, t, 1.5) then return end end
+    local hit = Near(self.soakAt, t, 1) or Near(self.woundAt, t, 1)
+    if not hit and not Near(self.absorbAt, t, 1) then return end
+    local pick, n = nil, 0
+    for key, sh in pairs(shields) do
+        if sh.made < t and not Near(sh.expires, t, 1.5) then
+            local fits
+            if key == "mana" then
+                -- the hit that breaks it comes partly absorbed (no ABSORB flag)
+                fits = Near(sh.lastSoak, t, 1) or Near(self.woundAt, t, 1)
+            else
+                fits = Near(self.absorbAt, t, 1) or hit
+            end
+            if fits then pick, n = sh, n + 1 end
+        end
     end
-    self.fight.manaBroke = true
-    shields.mana = nil
+    if n ~= 1 then
+        if self.debug then Util.Print("buff gone: " .. n .. " barriers fit, none removed") end
+        return
+    end
+    if pick.key == "mana" and (pick.hits or 0) > 0 and not self.fight.unsure then
+        Barrier.Learn(pick.max / pick.hits, pick.keys)
+    end
+    if self.debug then Util.Print(pick.key .. " broke") end
+    shields[pick.key] = nil
     self:Update()
 end
 
@@ -547,6 +566,10 @@ function Barrier:Create()
         elseif event == "PLAYER_REGEN_ENABLED" then
             -- let the meter finish the fight
             C_Timer.After(0.5, function() Barrier:FightEnd() end)
+            Barrier:ScanAuras()
+            Barrier:Update()
+        elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+            if InCombatLockdown() then Barrier.absorbAt = Now() end
             Barrier:ScanAuras()
             Barrier:Update()
         elseif event == "UNIT_COMBAT" then

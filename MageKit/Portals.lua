@@ -356,6 +356,11 @@ local function Layout()
 end
 
 function P:Toggle()
+    if not ns.MacrosOn() then
+        if ring and ring:IsShown() then Close() return end
+        Util.Print("Macros are off. Turn them on in /magekit > Macros.")
+        return
+    end
     if InCombatLockdown() then
         Util.Print("Teleports and portals open out of combat.")
         return

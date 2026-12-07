@@ -19,7 +19,8 @@ local DEFAULTS = {
     -- when = { row = { solo, group, dungeon, raid } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
     keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
-    cityReminder = true,    -- remind to buy low reagents when you enter a capital
+    cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
+    macrosOn = true,        -- Macros tab: MK Portals, MK Health, MK Mana (off = they do nothing)
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
 }
@@ -136,20 +137,26 @@ f:SetScript("OnEvent", function(self, event, arg1)
     end
 end)
 
--- The macros the options page shows as icons to drag.
+-- The macros the options tabs show as icons to drag. on = the tab whose Enable switch they follow.
 ns.MACRO_LIST = {
-    { key = "portals", name = "MK Portals", desc = "Opens a wheel of your teleports and portals.",
+    { key = "portals", name = "MK Portals", desc = "Opens a wheel of every teleport and portal you know, Hearthstone in the middle. Click one to cast it.",
       icon = function() return ns.Portals:Icon() end },
-    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion.",
+    { key = "health", name = "MK Health", desc = "Uses your Healthstone, then your biggest healing potion. Always the best one that is ready.",
       icon = function() return ns.Consumables:Icon("health") end },
-    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion.",
+    { key = "mana", name = "MK Mana", desc = "Uses your biggest mana gem, then your biggest mana potion. Back to the gem when its cooldown ends.",
       icon = function() return ns.Consumables:Icon("mana") end },
 }
+
+function ns.MacrosOn() return not (ns.db and ns.db.macrosOn == false) end
 
 -- Puts a MageKit macro on the cursor, making it first if it doesn't exist.
 function ns.PickupMacro(key)
     local name
     for _, m in ipairs(ns.MACRO_LIST) do if m.key == key then name = m.name end end
+    if not ns.MacrosOn() then
+        Util.Print("Macros are off. Turn them on in /magekit > Macros.")
+        return
+    end
     local index = GetMacroIndexByName(name)
     if (not index or index == 0) and InCombatLockdown() then
         -- The game can't make macros in combat: make it as soon as combat ends.
@@ -174,6 +181,10 @@ function ns.CreateMacros()
     if InCombatLockdown() then
         ns.afterCombat = function() ns.CreateMacros() end
         Util.Print("Macros will be made when combat ends.")
+        return
+    end
+    if not ns.MacrosOn() then
+        Util.Print("Macros are off. Turn them on in /magekit > Macros.")
         return
     end
     local made, full = ns.Consumables:CreateMacros()
@@ -201,7 +212,7 @@ local function OnOff(v) return v and "|cff00ff00on|r" or "|cffff5555off|r" end
 local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
-    print("  /magekit show | hide  - show or hide Quick Buff")
+    print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
@@ -215,6 +226,7 @@ local function Help()
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
+    print("  /magekit macros on | off  - MK Portals, MK Health and MK Mana (now " .. OnOff(db.macrosOn) .. ")")
     print("  /magekit range on | off  - show how far your enemy target is (now " .. OnOff(db.range.enabled) .. ")")
     print("  /magekit range move  - drag the range label or ring on screen (right-click when done)")
     print("  /magekit barrier on | off  - the barrier bar for Ice Barrier, Mana Shield and wards (now " .. OnOff(db.barrier.enabled) .. ")")
@@ -243,7 +255,7 @@ SlashCmdList.MAGEKIT = function(msg)
         ns.Portals:Toggle()
         return
     end
-    if cmd == "macros" then
+    if cmd == "macros" and Flag(arg) == nil then
         ns.CreateMacros()
         return
     end
@@ -283,6 +295,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "barrier" and Flag(arg) ~= nil then db.barrier.enabled = Flag(arg)
     elseif cmd == "barrier" then ns.Barrier.Report() return
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
+    elseif cmd == "macros" and Flag(arg) ~= nil then db.macrosOn = Flag(arg) ns.Consumables:Update()
     elseif cmd == "keep" and arg then
         local key, n = strsplit(" ", arg)
         local max = ns.Supplies.MAX_KEEP[key or ""]

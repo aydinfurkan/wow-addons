@@ -19,6 +19,7 @@ Obj.__index = function(o, k)
     if k == "SetText" then return function(self, t) self._text = t end end
     if k == "GetText" then return function(self) return self._text end end
     if k == "SetFontObject" then return function(self, f) self._font = f end end
+    if k == "SetDesaturated" then return function(self, v) self._desat = v and true or false end end
     if k == "IsShown" or k == "IsVisible" then return function(self) return self._shown end end
     if k == "Show" then return function(self) self._shown = true end end
     if k == "Hide" then return function(self) self._shown = false end end

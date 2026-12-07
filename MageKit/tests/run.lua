@@ -226,9 +226,11 @@ test("combat: something to do: the box says In combat and the click does nothing
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
     eq(button._attr.type, nil, "no cast in combat")
-    eq(button.allset._text, "In combat", "says so")
-    eq(button.allset._shown, true, "shown")
-    eq(button.who._shown, false, "no spell text")
+    eq(button.more._text, "In combat", "says so under the name")
+    eq(button.lock._shown, true, "lock in the box")
+    eq(button.icon._shown, true, "the action stays in view")
+    eq(button.icon._desat, true, "greyed out")
+    eq(button.allset._shown, false, "no big In combat text")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
     eq(button._attr.type, nil, "still nothing")
@@ -236,7 +238,8 @@ test("combat: something to do: the box says In combat and the click does nothing
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button._attr.spell, "Arcane Intellect", "back after combat")
-    eq(button.allset._shown, false, "In combat gone")
+    eq(button.lock._shown, false, "lock gone")
+    eq(button.icon._desat, false, "color back")
 end)
 
 
@@ -874,8 +877,56 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    eq(#panels, 4, "MageKit, Quick Buff, Range, Barrier")
+    local names = {}
+    for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
+end)
+
+test("options tabs: each starts with Enable <feature>, wired to its switch", function()
+    reset()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local saved = {
+        ["Macros"] = function() return ns.db.macrosOn end,
+        ["Quick Buff"] = function() return ns.db.shown end,
+        ["Reminder"] = function() return ns.db.cityReminder end,
+        ["Barrier"] = function() return ns.db.barrier.enabled end,
+    }
+    for i = 2, #panels do
+        local pg = panels[i]
+        if pg.name ~= "Range" then
+            eq(pg.enable.label._text, "Enable " .. pg.name, pg.name .. " switch text")
+            eq(saved[pg.name](), true, pg.name .. " on by default")
+            pg.enable._checked = false
+            pg.enable._scripts.OnClick(pg.enable)
+            eq(saved[pg.name](), false, pg.name .. " off")
+            eq(pg.block._shown, true, pg.name .. " off: the rest of the tab is greyed and blocked")
+            local save = ns.db.barrier.enabled
+            ns.db.barrier.enabled = true
+            panels[6]._scripts.OnShow(panels[6])
+            eq(panels[6].block._shown, false, "Barrier on: nothing blocked")
+            ns.db.barrier.enabled = save
+        end
+    end
+    eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
+    reset()
+end)
+
+test("enable switches: each feature off does nothing", function()
+    reset()
+    supplied()
+    ns.db.shown = false
+    QB:Refresh()
+    eq(button._attr.type, nil, "Quick Buff off: button casts nothing")
+    ns.db.shown = true
+    ns.db.macrosOn = false
+    ns.Portals:Toggle()
+    eq(ns.Portals:IsOpen(), false, "Macros off: portal wheel stays shut")
+    ns.db.macrosOn = true
+    reset()
 end)
 
 -- Order page: the player sets what Quick Buff does first
@@ -979,7 +1030,7 @@ test("quick buff page: one box per step, laid out in your order", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[2]
+    local page = panels[3]
     page._scripts.OnShow(page)
     local n = 0
     for _ in pairs(page.boxes) do n = n + 1 end
@@ -999,7 +1050,7 @@ test("quick buff page: the wheel glides instead of jumping", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local sc = panels[2].scroll
+    local sc = panels[3].scroll
     local pos = 0
     sc.GetVerticalScroll = function() return pos end
     sc.SetVerticalScroll = function(_, v) pos = v end
@@ -1023,7 +1074,7 @@ test("quick buff page: drag a step to a new place", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[2]
+    local page = panels[3]
     page._scripts.OnShow(page)
     page.GetEffectiveScale = function() return 1 end
     IsMouseButtonDown = function() return true end
@@ -1295,7 +1346,7 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[3]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(page.markers[1].label._text, "8") eq(page.markers[3].label._text, "35")
     eq(page.markers[4]._shown, false, "no marker at the open end")
@@ -1407,7 +1458,7 @@ test("range page: Arcane, Fire and Frost presets fill the table", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[3]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(#page.presets, 3)
     page.presets[3]._scripts.OnClick()

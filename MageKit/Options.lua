@@ -64,6 +64,62 @@ local function Check(parent, text, desc, x, y, get, set)
     return cb
 end
 
+-- An on / off switch: a rounded track with a sliding knob, green when on, grey
+-- when off, with its text on the right. font: the label's font object.
+local DOT = "Interface\\AddOns\\MageKit\\Media\\Dot"
+local function Switch(parent, text, desc, x, y, get, set, font, w, h)
+    w, h = w or 36, h or 18
+    local sw = CreateFrame("Button", nil, parent)
+    sw:SetSize(w, h)
+    sw:SetPoint("TOPLEFT", x, y)
+    local parts = {}
+    local function piece(layer)
+        local t = sw:CreateTexture(nil, layer)
+        parts[#parts + 1] = t
+        return t
+    end
+    local l = piece("BACKGROUND") l:SetTexture(DOT) l:SetSize(h, h) l:SetPoint("LEFT")
+    local r = piece("BACKGROUND") r:SetTexture(DOT) r:SetSize(h, h) r:SetPoint("RIGHT")
+    local mid = piece("BACKGROUND") mid:SetTexture("Interface\\Buttons\\WHITE8x8")
+    mid:SetPoint("TOPLEFT", h / 2, 0) mid:SetPoint("BOTTOMRIGHT", -h / 2, 0)
+    local knob = sw:CreateTexture(nil, "ARTWORK")
+    knob:SetTexture(DOT)
+    knob:SetSize(h - 4, h - 4)
+    sw.knob = knob
+    sw.label = sw:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+    sw.label:SetPoint("LEFT", sw, "RIGHT", 8, 0)
+    sw.label:SetText(text)
+    sw:SetHitRectInsets(0, -math.max(sw.label:GetStringWidth() + 12, 120), -2, -2)
+    sw:SetScript("OnClick", function()
+        set(not get())
+        if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+            pcall(PlaySound, get() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+        end
+        Changed()
+    end)
+    if desc then
+        sw:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(text)
+            GameTooltip:AddLine(desc, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    OnRefresh(function()
+        local on = get() and true or false
+        sw.on = on
+        for _, t in ipairs(parts) do
+            if on then t:SetVertexColor(.30, .72, .42, 1) else t:SetVertexColor(.28, .28, .32, 1) end
+        end
+        knob:ClearAllPoints()
+        knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+        knob:SetVertexColor(on and 1 or .75, on and 1 or .75, on and 1 or .78, 1)
+    end)
+    function sw:SetUsable(on) self:SetEnabled(on) self:SetAlpha(on and 1 or .45) end
+    return sw
+end
+
 -- A row of checkboxes acting as radio buttons.
 local function Radio(parent, label, x, y, choices, get, set)
     local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -139,6 +195,134 @@ local function db() return ns.db end
 
 local ICON_SIZE = 40
 
+-- Every feature, in tab order. Each tab starts with its Enable switch; the main
+-- page lists them all. get / set read the saved switch.
+local FEATURES = {
+    { name = "Macros", desc = "MK Portals, MK Health and MK Mana.",
+      get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
+    { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
+      get = function() return db().shown end, set = function(v) db().shown = v end },
+    { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
+      get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
+    { name = "Range", desc = "How far your enemy target is, under your character.",
+      get = function() return db().range.enabled end, set = function(v) db().range.enabled = v end },
+    { name = "Barrier", desc = "A bar for Ice Barrier, Mana Shield and the wards.",
+      get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
+}
+local FEATURE = {}
+for _, ft in ipairs(FEATURES) do FEATURE[ft.name] = ft end
+
+-- "Enable <feature>": the first thing on each tab.
+-- "Enable <feature>" as the tab's header: a checkbox with the big title as its label,
+-- top left on every tab. While it is off, everything else on the tab greys out and
+-- can't be clicked (see FadeWhenOff).
+local function EnableHeader(p, name)
+    local ft = FEATURE[name]
+    local cb = Switch(p, "Enable " .. name, ft.desc, 16, -18, ft.get, ft.set, "GameFontNormalHuge", 44, 22)
+    function cb:SetUsable() end    -- the header itself never greys out
+    p.enable = cb
+
+    -- Covers the rest of the tab while it is off, so nothing under it reacts.
+    local block = CreateFrame("Frame", nil, p)
+    block:SetPoint("TOPLEFT", 0, -46)
+    block:SetPoint("BOTTOMRIGHT", 0, 0)
+    block:EnableMouse(true)
+    block:EnableMouseWheel(true)
+    block:SetScript("OnMouseWheel", function() end)
+    block:Hide()
+    p.block = block
+
+    OnRefresh(function()
+        local on = ft.get() and true or false
+        local fade = on and 1 or 0.35
+        for _, k in ipairs({ p:GetChildren() }) do
+            if k ~= cb and k ~= block then k:SetAlpha(fade) end
+        end
+        for _, r in ipairs({ p:GetRegions() }) do r:SetAlpha(fade) end
+        block:SetFrameLevel((p:GetFrameLevel() or 0) + 200)
+        block:SetShown(not on)
+        p.faded = not on
+    end)
+    return cb
+end
+
+-- A tab: "Enable <feature>" as its header, a short line under it.
+-- Content starts at y = -96.
+local function Page(name, subText)
+    local p = CreateFrame("Frame")
+    p.name = name
+    p:Hide()
+    EnableHeader(p, name)
+    if subText then
+        local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        sub:SetPoint("TOPLEFT", 16, -50)
+        sub:SetText(subText)
+    end
+    p:SetScript("OnShow", RefreshAll)
+    return p
+end
+
+-- Greys out `widgets` (anything with SetUsable) while the feature is off.
+local function GreyWhenOff(name, widgets)
+    OnRefresh(function()
+        local on = FEATURE[name].get() and true or false
+        for _, w in ipairs(widgets) do w:SetUsable(on) end
+    end)
+end
+
+-- A macro as an icon to drag to an action bar (or click to pick up).
+local function MacroIcon(parent, m, x, y)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(ICON_SIZE, ICON_SIZE)
+    b:SetPoint("TOPLEFT", x, y)
+    b:RegisterForDrag("LeftButton")
+    b:RegisterForClicks("LeftButtonUp")
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    border:SetPoint("CENTER")
+    border:SetSize(ICON_SIZE * 1.7, ICON_SIZE * 1.7)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    local label = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+    label:SetText(m.name)
+    b.label = label
+    local function pickup() ns.PickupMacro(m.key) end
+    b:SetScript("OnDragStart", pickup)
+    b:SetScript("OnClick", pickup)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(m.name)
+        GameTooltip:AddLine(m.desc, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    OnRefresh(function()
+        tex:SetTexture(m.icon() or 134400)
+        tex:SetDesaturated(not ns.MacrosOn())
+    end)
+    return b
+end
+
+-- The macros in a row of icons, each with its name under it.
+-- One row per macro: icon to drag, then its name and what it does.
+local function Macros(parent, y)
+    for i, m in ipairs(ns.MACRO_LIST) do
+        local b = MacroIcon(parent, m, 26, y - (i - 1) * 64)
+        b.label:Hide()
+        local name = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        name:SetPoint("TOPLEFT", b, "TOPRIGHT", 16, -3)
+        name:SetText(m.name)
+        local what = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        what:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+        what:SetWidth(460)
+        what:SetJustifyH("LEFT")
+        what:SetText(m.desc)
+    end
+end
+
+-- Main page: every feature's switch in one place.
 local function Build()
     local p = CreateFrame("Frame")
     p.name = "MageKit"
@@ -149,81 +333,26 @@ local function Build()
     title:SetText("MageKit")
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Quick Buff: one button for your missing buffs. Steps and order: Quick Buff page.")
+    sub:SetText("Each feature has its own tab on the left.")
 
-    local L = 16
+    Header(p, "Features", 16, -70)
+    p.features = {}
+    for i, ft in ipairs(FEATURES) do
+        p.features[ft.name] = Switch(p, ft.name, ft.desc, 20, -98 - (i - 1) * 28, ft.get, ft.set)
+    end
 
-    -- Left column: the button
-    Header(p, "Button", L, -70)
-    Check(p, "Show Quick Buff", "Paused in combat.", L, -96,
-        function() return db().shown end, function(v) db().shown = v end)
-    local pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", L, -122,
-        function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free" end)
-
+    local y = -98 - #FEATURES * 28 - 14
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", L, -156)
+    reset:SetPoint("TOPLEFT", 16, y)
     reset:SetText("Reset to defaults")
     reset:SetScript("OnClick", function()
         ns.ResetSettings()
         Changed()
     end)
 
-    -- Right column: the macros, as icons to drag to an action bar
-    local R = 330
-    Header(p, "Macros", R, -70)
-    local hint = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    hint:SetPoint("TOPLEFT", R, -94)
-    hint:SetWidth(280)
-    hint:SetJustifyH("LEFT")
-    hint:SetText("Drag to an action bar.")
-    for i, m in ipairs(ns.MACRO_LIST) do
-        local b = CreateFrame("Button", nil, p)
-        b:SetSize(ICON_SIZE, ICON_SIZE)
-        b:SetPoint("TOPLEFT", R + (i - 1) * 72 + 20, -116)
-        b:RegisterForDrag("LeftButton")
-        b:RegisterForClicks("LeftButtonUp")
-        local tex = b:CreateTexture(nil, "ARTWORK")
-        tex:SetAllPoints()
-        local border = b:CreateTexture(nil, "OVERLAY")
-        border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-        border:SetPoint("CENTER")
-        border:SetSize(ICON_SIZE * 1.7, ICON_SIZE * 1.7)
-        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        local label = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-        label:SetPoint("TOP", b, "BOTTOM", 0, -4)
-        label:SetText(m.name)
-        local function pickup() ns.PickupMacro(m.key) end
-        b:SetScript("OnDragStart", pickup)
-        b:SetScript("OnClick", pickup)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(m.name)
-            GameTooltip:AddLine(m.desc, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        OnRefresh(function() tex:SetTexture(m.icon() or 134400) end)
-    end
-
-    -- Reagents: how many to carry; reminded in capitals when low.
-    Header(p, "Reagents", L, -206)
-    local function keepSlider(key, label, x, y, step)
-        local S = ns.Supplies
-        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
-            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
-            function(v) db().keep[key] = v end,
-            function(v) return v == 0 and "off" or tostring(v) end)
-    end
-    keepSlider("powder", "Arcane Powder", L + 4, -234, 5)
-    keepSlider("teleport", "Rune of Teleportation", L + 4, -282, 1)
-    keepSlider("portal", "Rune of Portals", R, -234, 1)
-    Check(p, "Remind me in cities", "In a capital, when a reagent is low. Once per visit.", R, -284,
-        function() return db().cityReminder end, function(v) db().cityReminder = v end)
-
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", L, -340)
+    note:SetPoint("TOPLEFT", 16, y - 40)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
 
     p:SetScript("OnShow", RefreshAll)
@@ -361,9 +490,10 @@ local function keepStepper(key, step)
     end
 end
 
--- The rows inside each step's box. A row has get(ctx) / set(ctx, on) for the
--- columns (none = runs everywhere) and an optional setting(box, y).
-local function StepRows(st)
+-- The rows of a step. A row has get(ctx) / set(ctx, on) for the columns
+-- (none = runs everywhere) and an optional setting(box, y). Buff rows sit in the
+-- Quick Buff table; the other steps' rows sit on their own tab.
+local function FeatureRows(st)
     local rows = {}
     if st.kind == "buff" then
         for _, r in ipairs(ns.ROWS) do
@@ -413,31 +543,71 @@ local function StepRows(st)
     return rows
 end
 
-local function BuildQuickBuff()
-    local p = CreateFrame("Frame")
-    p.name = "Quick Buff"
-    p.parent = "MageKit"
-    p:Hide()
+-- Is a row doing anything: a tick set, or (water / food) a keep amount above 0?
+local function RowOn(st, row)
+    if row.get then
+        for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then return true end end
+        return false
+    end
+    return (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) > 0
+end
 
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit Quick Buff")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
+local StepRows = FeatureRows
 
-    -- Column headers stay put; the table scrolls under them.
+-- Draws rows into `parent` (a step box, or a table on a feature tab): icon and name,
+-- Solo / Group / Dungeon / Raid ticks, then the row's setting.
+local function DrawRows(parent, rows)
+    local icons, labels = {}, {}
+    for r, row in ipairs(rows) do
+        local y = -PAD - (r - 1) * ROW_H - 1
+        icons[r], labels[r] = RowLabel(parent, row, NAME_X, y)
+        if row.get then
+            for i, ctx in ipairs(ns.CONTEXTS) do
+                local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+                cb:SetSize(24, 24)
+                cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+                cb:SetScript("OnClick", function(self)
+                    row.set(ctx, self:GetChecked() and true or false)
+                    Changed()
+                end)
+                OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
+            end
+        else
+            local any = parent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            any:SetPoint("TOPLEFT", COL_X, y - 6)
+            any:SetWidth(COL_W * 4 - 28)
+            any:SetText("everywhere")
+        end
+        if row.setting then row.setting(parent, y) end
+    end
+    return icons, labels
+end
+
+-- Solo / Group / Dungeon / Raid over a table whose rows start at y (page coords).
+local function ColumnHeaders(p, y)
     local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    here:SetPoint("TOPLEFT", 16 + NAME_X, -66)
+    here:SetPoint("TOPLEFT", 16 + NAME_X, y)
     OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
     for i, ctx in ipairs(ns.CONTEXTS) do
         local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        h:SetPoint("TOP", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, -66)
+        h:SetPoint("TOP", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, y)
         h:SetText(ns.CONTEXT_LABELS[ctx])
     end
+end
+
+local function BuildQuickBuff()
+    local p = Page("Quick Buff", "Top goes first. Drag a step by its dots to move it. Tick where it runs.")
+    p.parent = "MageKit"
+    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 16, -64,
+        function() return db().anchor == "party" end,
+        function(v) db().anchor = v and "party" or "free" end)
+    GreyWhenOff("Quick Buff", { p.pin })
+
+    -- Column headers stay put; the table scrolls under them.
+    ColumnHeaders(p, -96)
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -84)
+    scroll:SetPoint("TOPLEFT", 16, -114)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -560,38 +730,10 @@ local function BuildQuickBuff()
         box.num:SetWidth(22)
         box.num:SetJustifyH("RIGHT")
 
-        local icons, labels = {}, {}
-        for r, row in ipairs(rows) do
-            local y = -PAD - (r - 1) * ROW_H - 1
-            icons[r], labels[r] = RowLabel(box, row, NAME_X, y)
-            if row.get then
-                for i, ctx in ipairs(ns.CONTEXTS) do
-                    local cb = CreateFrame("CheckButton", nil, box, "UICheckButtonTemplate")
-                    cb:SetSize(24, 24)
-                    cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-                    cb:SetScript("OnClick", function(self)
-                        row.set(ctx, self:GetChecked() and true or false)
-                        Changed()
-                    end)
-                    OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
-                end
-            else
-                local any = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-                any:SetPoint("TOPLEFT", COL_X, y - 6)
-                any:SetWidth(COL_W * 4 - 28)
-                any:SetText("everywhere")
-            end
-            if row.setting then row.setting(box, y) end
-            OnRefresh(function()
-                local on
-                if row.get then
-                    for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then on = true end end
-                else
-                    on = (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) > 0
-                end
-                icons[r]:SetDesaturated(not on)
-            end)
-        end
+        local icons, labels = DrawRows(box, rows)
+        OnRefresh(function()
+            for r, row in ipairs(rows) do icons[r]:SetDesaturated(not RowOn(st, row)) end
+        end)
 
         box.down = Arrow(box, "Down", function()
             if QB.MoveStep(st.id, 1) then Changed() end
@@ -679,6 +821,8 @@ local function BuildRange()
     local function rdb() return db().range end
     local ICON = "Interface\\Icons\\"
     local GOLD = { 1, .82, 0 }
+    local RDOWN = -34
+    p.showRange = EnableHeader(p, "Range")
 
     -- Every control is an icon; what it does lives in its tooltip.
     local function Tip(f, title, text, spellID)
@@ -701,6 +845,7 @@ local function BuildRange()
 
     -- A Glass card with its section name above it.
     local function Card(x, y, w, h, badge, title, text)
+        y = y + RDOWN   -- under the Enable header
         local c = CreateFrame("Frame", nil, p)
         c:SetSize(w, h)
         c:SetPoint("TOPLEFT", x, y)
@@ -813,19 +958,17 @@ local function BuildRange()
 
     -- A. Show: plain checkboxes ------------------------------------------------------
     local show = Card(10, -28, 620, 36, nil, "Show")
-    local on = Check(show, "Show range", "How far your enemy target is.", 10, -6,
-        function() return rdb().enabled end, function(v) rdb().enabled = v end)
-    local combat = Check(show, "Only in combat", "Hidden out of combat.", 160, -6,
+    local combat = Check(show, "Only in combat", "Hidden out of combat.", 10, -6,
         function() return rdb().combatOnly end, function(v) rdb().combatOnly = v end)
-    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 320, -6,
+    local yards = Check(show, "Show yards", "The distance as text, like 8-30 yd. Off: only the color shows.", 170, -6,
         function() return rdb().showText ~= false end, function(v) rdb().showText = v end)
-    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 470, -6,
+    local glow = Check(show, "Soft glow", "A soft glow in the distance color around the label.", 330, -6,
         function() return rdb().glow ~= false end, function(v) rdb().glow = v end)
     OnRefresh(function()
         local en = rdb().enabled and true or false
         combat:SetUsable(en) yards:SetUsable(en) glow:SetUsable(en)
     end)
-    p.showRange, p.onlyCombat, p.showYards, p.softGlow = on, combat, yards, glow
+    p.onlyCombat, p.showYards, p.softGlow = combat, yards, glow
 
     -- B. Close range: one icon switch per spell --------------------------------------
     local cc = Card(10, -254, 620, 72, nil, "Close range")
@@ -1267,18 +1410,10 @@ local function Tip(frame, title, text)
 end
 
 local function BuildBarrier()
-    local p = CreateFrame("Frame")
-    p.name = "Barrier"
-    p:Hide()
+    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take.")
     local Barrier = ns.Barrier
     local function bdb() return db().barrier end
-
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("Barrier")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Outer line: time left. Segments: damage it can still take.")
+    local DOWN = -10  -- everything sits under the Enable header
 
     local L, R = 16, 330
 
@@ -1291,7 +1426,7 @@ local function BuildBarrier()
     for i, sd in ipairs(SIDES) do
         local card = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
         card:SetSize(CARD_W, CARD_H)
-        card:SetPoint("TOPLEFT", L + (i - 1) * (CARD_W + 12), -62)
+        card:SetPoint("TOPLEFT", L + (i - 1) * (CARD_W + 12), -62 + DOWN)
         if card.SetBackdrop then
             card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
             card:SetBackdropColor(.08, .08, .1, .9)
@@ -1327,11 +1462,9 @@ local function BuildBarrier()
         end)
     end
 
-    local TOP = -190
+    local TOP = -164 + DOWN
     local checks = {}
-    Check(p, "Show barrier bar", "While Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up.", L, TOP,
-        function() return bdb().enabled end, function(v) bdb().enabled = v end)
-    checks[1] = Check(p, "Show number", "Absorb left and the spell icon, under the bar.", L + 20, TOP - 26,
+    checks[1] = Check(p, "Show number", "Absorb left and the spell icon, under the bar.", L, TOP - 26,
         function() return bdb().showNumber ~= false end, function(v) bdb().showNumber = v end)
     local size = Slider(p, "Size", L + 4, TOP - 62, 70, 150, 10,
         function() return math.floor((bdb().scale or 1) * 100 + 0.5) end,
@@ -1361,14 +1494,14 @@ local function BuildBarrier()
     end)
 
     -- Right: colors, one row per color, its spells as icons.
-    Header(p, "Colors", R, -62)
+    Header(p, "Colors", R, -62 + DOWN)
     local ROWS = {
         { color = "default", ids = { 11426, 1463 } },
         { color = "fire", ids = { 543 } },
         { color = "frost", ids = { 6143 } },
     }
     for i, row in ipairs(ROWS) do
-        local y = -88 - (i - 1) * 34
+        local y = -88 + DOWN - (i - 1) * 34
         local x = R
         for _, id in ipairs(row.ids) do
             local b = CreateFrame("Button", nil, p)
@@ -1400,7 +1533,7 @@ local function BuildBarrier()
     end
     local resetColors = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     resetColors:SetSize(110, 22)
-    resetColors:SetPoint("TOPLEFT", R, -88 - 3 * 34 - 4)
+    resetColors:SetPoint("TOPLEFT", R, -88 + DOWN - 3 * 34 - 4)
     resetColors:SetText("Reset colors")
     resetColors:SetScript("OnClick", function()
         for k, c in pairs(Barrier.DEFAULTS.colors) do bdb().colors[k] = { c[1], c[2], c[3] } end
@@ -1412,34 +1545,61 @@ local function BuildBarrier()
     return p
 end
 
-local qbPanel, rangePanel, barrierPanel
+-- Reminder tab (reagents): how many to carry; reminded in capitals when low.
+local function BuildReagents()
+    local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
+    Header(p, "Keep", 16, -96)
+    local S = ns.Supplies
+    local function keepSlider(key, label, x, y, step)
+        return Slider(p, label, x, y, 0, S.MAX_KEEP[key], step,
+            function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
+            function(v) db().keep[key] = v end,
+            function(v) return v == 0 and "off" or tostring(v) end)
+    end
+    GreyWhenOff("Reminder", {
+        keepSlider("powder", "Arcane Powder", 20, -124, 5),
+        keepSlider("teleport", "Rune of Teleportation", 20, -172, 1),
+        keepSlider("portal", "Rune of Portals", 20, -220, 1),
+    })
+    return p
+end
+
+-- Macros: the three macros as icons to drag, at the top of the list.
+local function BuildMacros()
+    local p = Page("Macros", "Drag an icon to your action bars. Each one picks the right spell or item for you.")
+    Macros(p, -86)
+    return p
+end
+
+-- Tabs in the order they show under MageKit.
+local pages = {}
 
 function Options:Init()
     panel = Build()
-    qbPanel = BuildQuickBuff()
-    rangePanel = BuildRange()
-    barrierPanel = BuildBarrier()
+    local subs = {
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(),
+    }
+    pages = { panel }
+    for _, sp in ipairs(subs) do pages[#pages + 1] = sp end
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
-            Settings.RegisterCanvasLayoutSubcategory(category, qbPanel, "Quick Buff")
-            Settings.RegisterCanvasLayoutSubcategory(category, rangePanel, "Range")
-            Settings.RegisterCanvasLayoutSubcategory(category, barrierPanel, "Barrier")
+            for _, sp in ipairs(subs) do Settings.RegisterCanvasLayoutSubcategory(category, sp, sp.name) end
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
-        InterfaceOptions_AddCategory(qbPanel)
-        rangePanel.parent = "MageKit"
-        InterfaceOptions_AddCategory(rangePanel)
-        barrierPanel.parent = "MageKit"
-        InterfaceOptions_AddCategory(barrierPanel)
+        for _, sp in ipairs(subs) do
+            sp.parent = "MageKit"
+            InterfaceOptions_AddCategory(sp)
+        end
     end
 end
 
 function Options:Refresh()
-    if (panel and panel:IsShown()) or (rangePanel and rangePanel:IsShown())
-        or (barrierPanel and barrierPanel:IsShown()) then RefreshAll() end
+    for _, pg in ipairs(pages) do
+        if pg:IsShown() then RefreshAll() return end
+    end
 end
 
 function Options:Open()

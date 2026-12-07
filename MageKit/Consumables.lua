@@ -122,6 +122,7 @@ end
 -- Rewrites the macros that exist (out of combat only) when their text isn't what it should be.
 function C:Update()
     if InCombatLockdown() or not EditMacro then return end
+    if not ns.MacrosOn() then self.waiting = false return end  -- Macros tab switched off
     local waiting = false
     local now = GetTime()
     for _, def in ipairs(C.MACROS) do

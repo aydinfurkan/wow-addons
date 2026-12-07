@@ -602,6 +602,11 @@ function QB:Refresh()
         return
     end
     local db = ns.db
+    if not db.shown then
+        -- Quick Buff switched off: nothing to scan, the button does nothing.
+        if not InCombatLockdown() then SetCast(nil) button:Hide() end
+        return
+    end
     lastScan = self:Scan()
     lastAction = self:PickAction(lastScan)
     local a = lastAction
@@ -648,6 +653,8 @@ function QB:Refresh()
     button.counts:SetShown(not a)
     button.allset:Hide()
     button:SetAlpha(1)
+    button.more:SetTextColor(TXT.sub[1], TXT.sub[2], TXT.sub[3])
+    if button.lock:IsShown() then button.lock:Hide() QB:LockRoom() end
 
     -- Box under the button with the icons of what comes next.
     local pending = a and math.max(QB.Pending(a.waiting), 1) or 0
@@ -778,6 +785,13 @@ function QB:Create()
     more:SetTextColor(TXT.sub[1], TXT.sub[2], TXT.sub[3])
     button.more = more
 
+    -- In combat: a lock inside the box, on the right.
+    local lock = button:CreateTexture(nil, "OVERLAY")
+    lock:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon")
+    lock:SetSize(16, 16)
+    lock:Hide()
+    button.lock = lock
+
     -- Small box under the button: how many more things are waiting.
     local queue = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
     queue:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, 0)
@@ -859,6 +873,7 @@ function QB:ShowQueue(list, extra)
         ic:ClearAllPoints()
         ic:SetPoint("LEFT", q, "LEFT", 3 + (i - 1) * (QUEUE_ICON + 2), 0)
         ic:SetTexture(list[i].icon or 134400)
+        ic:SetDesaturated(false)
         ic:Show()
         ic.count:SetText(list[i].count > 1 and list[i].count or "")
         ic.count:Show()
@@ -866,6 +881,7 @@ function QB:ShowQueue(list, extra)
     q.text:ClearAllPoints()
     q.text:SetPoint("LEFT", q, "LEFT", 5 + shown * (QUEUE_ICON + 2), 0)
     q.text:Show()
+    q:SetAlpha(1)
     q:Show()
     QB:FitHalo()
 end
@@ -945,7 +961,7 @@ function QB:ShowCounts(items)
     counts.items = items
 end
 
--- Combat: when something was still to do, the box just says "In combat" and the
+-- Combat: when something was still to do, the box stays as it was, greyed out with a lock and "In combat", and the
 -- click does nothing until the fight ends (the game won't let it follow changes).
 -- All set stays as it is. Called from PLAYER_REGEN_DISABLED, the last moment the
 -- button can still be changed.
@@ -957,16 +973,16 @@ function QB:SetCombat(inCombat)
         return   -- Refresh after combat sets everything up again
     end
     if not lastAction then return end
-    if not InCombatLockdown() then
-        SetCast(nil)
-        button.queue:Hide()
-    end
-    button.icon:Hide()
-    button.who:Hide()
-    button.more:Hide()
-    button.allset:SetText("In combat")
-    button.allset:SetTextColor(TXT.combat[1], TXT.combat[2], TXT.combat[3])
-    button.allset:Show()
+    if not InCombatLockdown() then SetCast(nil) end
+    -- The actions stay in view, greyed out, with a lock and "In combat" under the name.
+    button.icon:SetDesaturated(true)
+    button.more:SetText("In combat")
+    button.more:SetTextColor(TXT.combat[1], TXT.combat[2], TXT.combat[3])
+    button.lock:Show()
+    QB:LockRoom()
+    local q = button.queue
+    for _, ic in ipairs(q.icons) do ic:SetDesaturated(true) end
+    q:SetAlpha(0.6)
     QB:SetLook("combat")
 end
 
@@ -1020,6 +1036,18 @@ function QB:LayoutInner()
     button.more:ClearAllPoints()
     button.more:SetPoint("BOTTOMLEFT", button.icon, "BOTTOMRIGHT", 6, 1)
     button.more:SetPoint("RIGHT", -4, 0)
+    local lockSize = math.min(16, h - pad * 2)
+    button.lock:SetSize(lockSize, lockSize)
+    button.lock:ClearAllPoints()
+    button.lock:SetPoint("RIGHT", -pad - 2, 0)
+    QB:LockRoom()
+end
+
+-- While locked the texts stop short of the lock on the right.
+function QB:LockRoom()
+    local right = button.lock:IsShown() and -((button.lock:GetWidth() or 16) + 8) or -4
+    button.who:SetPoint("RIGHT", right, 0)
+    button.more:SetPoint("RIGHT", right, 0)
 end
 
 function QB:ApplyLayout()

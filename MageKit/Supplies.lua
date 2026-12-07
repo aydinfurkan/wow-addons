@@ -184,7 +184,9 @@ function S.AddTooltip(tt)
     for _, r in ipairs(S.ConjuredAll()) do
         if r.known or r.count > 0 then lines[#lines + 1] = r end
     end
-    for _, r in ipairs(S.Reagents()) do lines[#lines + 1] = r end
+    if ns.db.cityReminder then
+        for _, r in ipairs(S.Reagents()) do lines[#lines + 1] = r end
+    end
     if #lines == 0 then return end
     tt:AddLine(" ")
     tt:AddLine("Supplies (have / keep):", 1, 0.82, 0)

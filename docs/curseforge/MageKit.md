@@ -79,6 +79,8 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 - **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range, just above the ring. Turn on enemy nameplates (V).
 - Move it with **Move on screen** on the **Range** options page. **Reset position** puts it back under your feet.
 
+![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/07-range.jpg)
+
 ## Barrier
 
 Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up right of your character.
@@ -88,6 +90,8 @@ Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up
 - **Fire Ward** turns the bar orange and **Frost Ward** blue. Ice Barrier and Mana Shield use your default color.
 - When the barrier breaks or runs out, the bar flashes red, shakes and fades.
 - On the **Barrier** options page: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
+
+![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/08-barrier.jpg)
 
 ## Portal ring
 

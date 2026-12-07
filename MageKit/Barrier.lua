@@ -170,31 +170,24 @@ end
 -- How much the barrier `s` can still take: a number (maybe one Forever keeps
 -- secret, which the bars can still show) and where it came from.
 function Barrier.Left(s)
-    -- 1. The game's own absorb total.
+    -- 1. Out of combat the buff itself says what is left (its first reading is
+    --    the real full size, talents and spell power included).
+    local pts = Barrier.AuraPoints(s.id)
+    if pts and pts > 0 then
+        if not s.sized then s.max, s.sized = math.max(pts, 1), true end
+        return math.min(pts, s.max), "buff"
+    end
+    -- 2. In combat Forever hides buffs, but gives the game's total absorb as a
+    --    secret number: the segment bars and the text can still show it.
     if UnitGetTotalAbsorbs then
         local ok, v = pcall(UnitGetTotalAbsorbs, "player")
         if ok and v ~= nil then
-            -- A secret total can't be checked (Forever may give 0 for Classic
-            -- barriers), so it is only used once asked for: db.barrier.secretAbsorb.
-            if not Readable(v) then
-                local d = db()
-                if d and d.secretAbsorb then return v, "game" end
-                v = nil
-            end
-            if v ~= nil and type(v) == "number" and (v > 0 or s.gameSeen) then
+            if not Readable(v) then return v, "game" end
+            if type(v) == "number" and (v > 0 or s.gameSeen) then
                 s.gameSeen = true
                 return math.min(v, s.max), "game"
             end
         end
-    end
-    -- 2. The number on the buff itself, once it is seen going down.
-    local pts = Barrier.AuraPoints(s.id)
-    if pts then
-        -- Some clients give 0 (or the full amount) and never change it: only
-        -- trust it once it has been above 0 and then gone down.
-        if pts > 0 then s.pointsHigh = math.max(s.pointsHigh or 0, pts) end
-        if s.pointsHigh and pts < s.pointsHigh - 0.5 then s.pointsLive = true end
-        if s.pointsLive then return math.max(0, pts), "buff" end
     end
     -- 3. Its full absorb minus the hits we saw it soak (UNIT_COMBAT, or the combat log).
     return math.max(0, s.max - s.absorbed), "hits"
@@ -325,6 +318,7 @@ function Barrier:Create()
     Barrier.useLog = type(issecretvalue) ~= "function"
     if Barrier.useLog then pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED") end
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_ABSORB_AMOUNT_CHANGED", "player") end
     ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4, a5)
         local spellId = a3
         if event == "COMBAT_LOG_EVENT_UNFILTERED" then
@@ -439,8 +433,9 @@ function Barrier:Paint(key, id, timeFrac, left, max)
     f.icon:SetShown(show)
     f.number:SetShown(show)
     if show then
-        local ok = pcall(f.number.SetFormattedText, f.number, "%d", left)
-        if not ok then f.number:SetText("") end
+        local ok = Readable(left) and pcall(f.number.SetFormattedText, f.number, "%d", left)
+        -- a secret number: the game can still draw it
+        if not ok and not pcall(f.number.SetText, f.number, left) then f.number:SetText("") end
         f.number:SetTextColor(c[1], c[2], c[3])
     end
 end

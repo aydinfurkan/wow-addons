@@ -1512,20 +1512,19 @@ test("barrier: starts full, hits it soaks (UNIT_COMBAT ABSORB) take it down", fu
     eq(Barrier.frame._shown, false, "used up: gone")
 end)
 
-test("barrier: the number on the buff takes over once it goes down", function()
+test("barrier: out of combat the buff's own number wins (0 = not given)", function()
     barrierReset()
     local pts = 0
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
     cast(13033)
-    eq(Barrier.source, "hits", "a buff number of 0 from the start is ignored") eq(segValues(), Barrier.N, "full")
+    eq(Barrier.source, "hits", "0 on the buff: ignored") eq(segValues(), Barrier.N, "full")
     barrierReset()
-    pts = 818
+    pts = 900
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
     cast(13033)
-    eq(select(2, Barrier.Left(Barrier.Current())), "hits", "buff number not moving yet")
-    pts = 300
-    Barrier:Update()
-    eq(Barrier.source, "buff") eq(segValues(), 5, "300 of 818")
+    eq(Barrier.source, "buff") eq(Barrier.Current().max, 900, "real size from the first reading") eq(segValues(), Barrier.N)
+    pts = 450 Barrier:Update()
+    eq(segValues(), Barrier.N / 2, "half")
     C_UnitAuras = nil
     wipe(CHAT) SlashCmdList.MAGEKIT("barrier")
     assert((CHAT[2] or ""):find("from hits"), CHAT[2])
@@ -1549,12 +1548,7 @@ test("barrier: the game's absorb total wins, even when it's secret", function()
     eq(Barrier.source, "game") eq(segValues(), 3, "200 of 818: 3 full segments")
     UnitGetTotalAbsorbs = function() return SECRET end
     Barrier:Update()
-    eq(Barrier.source, "hits", "secret total: not trusted by default (Forever may say 0)")
-    eq(segValues(), Barrier.N, "starts full")
-    ns.db.barrier.secretAbsorb = true
-    Barrier:Update()
     eq(Barrier.source, "game") eq(Barrier.frame.segs[1]._value, SECRET, "secret goes straight to the bars")
-    ns.db.barrier.secretAbsorb = nil
     eq(Barrier.frame._shown, true)
     UnitGetTotalAbsorbs = function() return 0 end
     Barrier:Update()

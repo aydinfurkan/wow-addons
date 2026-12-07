@@ -77,7 +77,7 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 - **Profiles** for Arcane, Fire and Frost set your colors and close range counts in one click.
 - Drag the edges on the **distance ruler** to set your own colors. Your spells sit on it at their ranges.
 - **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range, just above the ring. Turn on enemy nameplates (V).
-- Move it with **Move on screen** on the **Range** options page. **Reset position** puts it back under your feet.
+- Move it with **Move on screen** on the **Range** tab. **Reset position** puts it back under your feet.
 
 ![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/07-range.jpg)
 
@@ -89,7 +89,7 @@ Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up
 - The thin **outer line** is the time left. Your spell's icon and the absorb left sit under the bottom tip.
 - **Fire Ward** turns the bar orange and **Frost Ward** blue. Ice Barrier and Mana Shield use your default color.
 - When the barrier breaks or runs out, the bar flashes red, shakes and fades.
-- On the **Barrier** options page: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
+- On the **Barrier** tab: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
 
 ![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/08-barrier.jpg)
 
@@ -106,18 +106,18 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 
 ## Options
 
-Every Quick Buff step sits in one table, top to bottom in the order Quick Buff does them.
+Every feature has its own tab under MageKit, and each tab starts with **Enable** for that feature.
 
-- Drag a step, or use its arrows, to choose what comes first. Water before buffs? Move it up.
-- Tick Remove Lesser Curse and each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
-- Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep (0 turns one off).
-- Reagent amounts and the city reminder are on the main MageKit page.
+- Tabs: Quick Buff, Remove Curse, Conjure, XP Bonus, Reagents, Range, Barrier, Portals and Potions. The main MageKit page lists every switch in one place.
+- On the **Quick Buff** tab, drag a step or use its arrows to choose what comes first. Water before buffs? Move it up.
+- Tick each buff, Remove Lesser Curse, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
+- **Conjure** sets how much water and food to keep, **Reagents** how many of each reagent to carry and the city reminder.
 
 ![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-options.jpg)
 
 ## Macros
 
-Drag them from the options page to your action bar. Each one shows the icon and count of what it will use.
+Drag them from the **Portals** and **Potions** tabs to your action bar. Each one shows the icon and count of what it will use.
 
 - **MK Mana**: your biggest mana gem, then your biggest mana potion.
 - **MK Health**: your best Healthstone, then your biggest healing potion.

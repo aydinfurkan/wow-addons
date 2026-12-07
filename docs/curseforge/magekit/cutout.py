@@ -61,3 +61,9 @@ al = np.clip(np.maximum.reduce([lav, gold, white, icons]), 0, 1)
 al *= region(a.shape, [(0, 0, 557, 462)])  # leave out the action bar bits at the bottom
 save('portal-ring.png', a, al, scale=2)
 print('ok')
+
+# Close range count: the small Glass label (Frost Nova and Arcane Explosion counts).
+a = load('close-range-count.png')
+al = region(a.shape, [(11, 14, 119, 46, 5)])
+save('close-range-count.png', a, al, scale=4)
+print('ok')

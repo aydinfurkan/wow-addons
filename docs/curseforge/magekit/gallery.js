@@ -417,10 +417,11 @@ slides['01-overview'] = page(`<div class="scene grass">
 ${cut('quick-buff-solo.png', 250, 70, 400, 330, 'Quick Buff')}
 ${cut('barrier.png', 740, 50, 300, 340, 'Barrier')}
 ${cut('portal-ring.png', 250, 470, 440, 360, 'Portal ring')}
-${cut('range-half-ring.png', 740, 560, 380, 220, 'Range')}
+${cut('range-half-ring.png', 740, 600, 380, 220, 'Range')}
+${cut('close-range-count.png', 740, 608, 160)}
 </div>`, 'MageKit for WoW Forever', 'One button for every mage chore', [
   '<b>Quick Buff</b>: one click or keybind casts your next missing buff, removes curses and conjures what you are low on.',
-  '<b>Range</b>: how far your enemy is, on a half ring under your feet.',
+  '<b>Range</b>: how far your enemy is on a half ring under your feet, and how many enemies are in Frost Nova range.',
   '<b>Barrier bar</b>: the time and damage left on Ice Barrier, Mana Shield and your wards.',
   '<b>Portal ring</b> with every teleport and portal, plus <b>MK Health</b> and <b>MK Mana</b> macros.',
 ]);

@@ -825,7 +825,7 @@ Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
 -- runs out fades.
 -- ---------------------------------------------------------------------------
 
-local EASE, FLASH, BREAK, FADE = 12, 0.45, 0.7, 0.35
+local EASE, FLASH, BREAK = 12, 0.45, 0.7
 
 function Barrier:Remove(key, how)
     local s = shields[key]
@@ -893,17 +893,17 @@ function Barrier:StopEnding()
     f:SetAlpha(1)
 end
 
--- The break / fade animation; false once it is over.
+-- The break animation (also when the time runs out); false once it is over.
 function Barrier:PlayEnding(now)
     local e, f = self.ending, self.frame
-    local dur = e.how == "break" and BREAK or FADE
+    local dur = BREAK  -- (breaking and running out look the same)
     local p = (now - e.t) / dur
     if p >= 1 then
         self:StopEnding()
         return false
     end
     self:Paint(e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
-    if e.how == "break" then
+    do
         -- the whole bar turns red and shakes side to side, calming down, then fades
         local n = f.nSegs or 0
         if not e.red then
@@ -920,8 +920,6 @@ function Barrier:PlayEnding(now)
             seg.flash:SetAlpha(math.max(0, 1 - p * 3) * .5)
         end
         f:SetAlpha(1)
-    else
-        f:SetAlpha(1 - p)
     end
     f:Show()
     return true

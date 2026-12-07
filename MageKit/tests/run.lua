@@ -1510,9 +1510,8 @@ for _, s in ipairs(Barrier.frame.segs) do
     s.SetStatusBarColor = function(self, r, g, b) self._color = { r, g, b } end
 end
 local function timeShown()
-    local n = 0
-    for _, p in ipairs(Barrier.frame.pieces) do if p.on then n = n + 1 end end
-    return n
+    -- the time line as a share of PIECES (the bright part is cropped to it)
+    return math.floor((Barrier.frame.timeFrac or 0) * Barrier.PIECES + 0.5)
 end
 
 test("barrier: never asks for the combat log (Forever blocks it)", function()
@@ -1738,8 +1737,8 @@ test("barrier: one box per 100 absorb, always the full height", function()
     local f = Barrier.frame
     eq(f.nSegs, 4, "390: 4 boxes") eq(f.segs[5]._shown, false)
     eq(f.segs[4]._max - f.segs[4]._min, 90, "the top box holds the last 90")
-    eq(f.segs[1].k, 18, "a quarter of the height (minus the gap) in thin slices")
-    eq(f.segs[4].k, 19, "the top box has no gap above it")
+    eq(f.segs[1].h < f.segs[4].h, true, "the top box has no gap above it")
+    eq(f.segs[1].mask ~= nil, true, "cut to the curve by the arc mask")
     local x1 = Barrier.CurvePoint(0.5, "left") local x0 = Barrier.CurvePoint(0, "left")
     assert(x0 - x1 > 20, "a real arc: the middle bows out " .. (x0 - x1))
     eq(Barrier.Boxes(5000), Barrier.MAXSEG, "huge barriers stop at the cap")

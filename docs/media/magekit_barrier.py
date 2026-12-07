@@ -1,34 +1,74 @@
-"""Writes the MageKit barrier bar textures (white, tinted in game) to MageKit/Media.
+"""Writes the MageKit barrier bar textures (white + alpha, tinted in game) to MageKit/Media.
 
     python3 docs/media/magekit_barrier.py
 
-BarFill  32x32  the fill of a box: a soft tube, darker at both long edges and a
-                faint light streak down the middle (glass look); opaque.
+One canvas covers the whole arc of a bar (CW x CH game units, centred where
+Barrier.lua puts it). L = curves like ( (left side), R = like ) (right side).
+ArcBandL/R  the boxes' band, anti-aliased: a mask, so the boxes have smooth curved edges.
+ArcLineL/R  the thin time line just outside the band.
+Keep H, ARC, SEG_W, LINE_GAP, LINE_W, CW, CH in sync with Barrier.lua.
 """
 import math, os, struct
 
+H, ARC, SEG_W, LINE_GAP, LINE_W = 150, math.radians(50), 9, 5, 2
+R = H / (2 * math.sin(ARC))
+CX = R * (1 + math.cos(ARC)) / 2
+BULGE = R * (1 - math.cos(ARC))
+CW, CH = BULGE + 28 * 2, H + 24          # = Barrier.ArcSize()
+OUT_LINE = SEG_W / 2 + LINE_GAP + LINE_W / 2
+TW, TH = 256, 512                         # texture pixels
+SS = 3                                    # supersampling per axis
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "MageKit", "Media")
 
 
-def tga(name, n, pixel):
+def tga(name, alpha):
     data = bytearray()
-    for y in range(n):
-        for x in range(n):
-            v, a = pixel((x + 0.5) / n, (y + 0.5) / n)
-            v = max(0, min(255, round(v * 255)))
-            a = max(0, min(255, round(a * 255)))
-            data += bytes((v, v, v, a))  # BGRA, grey so the tint shows as is
-    head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, n, n, 32, 0x28)
+    for py in range(TH):
+        for px in range(TW):
+            acc = 0.0
+            for sy in range(SS):
+                for sx in range(SS):
+                    u = (px + (sx + 0.5) / SS) / TW
+                    v = (py + (sy + 0.5) / SS) / TH
+                    x = (u - 0.5) * CW              # game units, canvas centre = 0
+                    y = (0.5 - v) * CH              # up is +
+                    acc += alpha(x, y)
+            a = max(0, min(255, round(acc / (SS * SS) * 255)))
+            data += bytes((255, 255, 255, a))
+    head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, TW, TH, 32, 0x28)
     with open(os.path.join(OUT, name + ".tga"), "wb") as f:
         f.write(head + data)
 
 
-def fill(u, v):
-    d = abs(2 * u - 1)                    # 0 middle .. 1 edge (across the box)
-    tube = 0.72 + 0.28 * math.sqrt(max(0.0, 1 - d * d))
-    streak = 0.12 * math.exp(-((u - 0.4) / 0.12) ** 2)
-    return min(1.0, tube + streak), 1.0
+def polar(x, y, side):
+    # Barrier.CurvePoint: x = CX - r cos th (left side), y = r sin th
+    if side == "R":
+        x = -x
+    dx = CX - x
+    return math.hypot(dx, y), math.atan2(y, dx)
+
+
+def band(side):
+    def f(x, y):
+        r, th = polar(x, y, side)
+        if abs(th) > ARC:
+            return 0.0
+        # the band's ends are cut flat (horizontal), like the boxes
+        return 1.0 if abs(r - R) <= SEG_W / 2 else 0.0
+    return f
+
+
+def line(side):
+    def f(x, y):
+        r, th = polar(x, y, side)
+        if abs(y) > (R + OUT_LINE) * math.sin(ARC):
+            return 0.0
+        return 1.0 if abs(r - (R + OUT_LINE)) <= LINE_W / 2 else 0.0
+    return f
 
 
 if __name__ == "__main__":
-    tga("BarFill", 32, fill)
+    for s in ("L", "R"):
+        tga("ArcBand" + s, band(s))
+        tga("ArcLine" + s, line(s))
+    print("CW %.3f CH %.3f" % (CW, CH))

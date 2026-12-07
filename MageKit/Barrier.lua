@@ -595,8 +595,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- The look: one box per PER absorb (up to MAXSEG) along an arc, always filling
--- the whole height. Glass boxes, lighter toward the top; a thin time line on
--- the outside with a dot at its tip.
+-- the whole height, with smooth curved edges, lighter toward the top; a thin
+-- time line on the outside with a dot at its tip.
 -- ---------------------------------------------------------------------------
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -610,12 +610,17 @@ function Barrier.Boxes(max)
     if n > MAXSEG then return MAXSEG, max / MAXSEG end
     return n, PER
 end
--- The curve is part of a circle (an arc of 2 x ARC), drawn from thin slices.
-local ARC, SEG_W, GAP, LINE_GAP, LINE_W, SLICE = math.rad(50), 9, 2, 5, 2, 2
+-- The curve is part of a circle (an arc of 2 x ARC). Each box is one plain
+-- status bar, cut to the curve by a smooth mask (Media/ArcBandL/R.tga); the time
+-- line is one smooth curved texture (Media/ArcLineL/R.tga), cropped from the top.
+local ARC, SEG_W, GAP, LINE_GAP, LINE_W = math.rad(50), 9, 2, 5, 2
 local R = H / (2 * math.sin(ARC))                 -- radius that makes it H tall
 local CX = R * (1 + math.cos(ARC)) / 2            -- circle centre: arc middle at x = 0
 local BULGE = R * (1 - math.cos(ARC))
 local W = SEG_W + BULGE + 2 * (LINE_GAP + LINE_W) + 16
+-- the canvas of the arc textures (keep in sync with docs/media/magekit_barrier.py)
+local CW, CH, ARC_Y = BULGE + 56, H + 24, 11
+local OUT_LINE = SEG_W / 2 + LINE_GAP + LINE_W / 2
 Barrier.R = R
 
 -- Point on the arc at height t (0 bottom .. 1 top), `out` pixels outside the
@@ -638,55 +643,41 @@ local function Shade(r, g, b, t)
 end
 Barrier.Shade = Shade
 
--- A box: a frame of thin slices along the arc. It acts
--- like one status bar (SetMinMaxValues / SetValue / SetStatusBarColor reach
--- every slice), so a secret absorb still fills it, slice by slice from the bottom.
-local Box = {}
-function Box:SetMinMaxValues(lo, hi)
-    local k = self.k or 0
-    for j = 1, k do
-        self.slices[j]:SetMinMaxValues(lo + (hi - lo) * (j - 1) / k, lo + (hi - lo) * j / k)
-    end
+local function Suffix(side) return side == "left" and "L" or "R" end
+
+-- A box: one vertical status bar over its stretch of the arc, its fill and
+-- background cut to the curve by the arc mask, so a secret absorb still fills it.
+local function BoxColor(self, r, g, b, a)
+    local sr, sg, sb = Shade(r, g, b, self.t or 0.5)
+    self:SetRawColor(sr, sg, sb, a)
 end
-function Box:SetValue(v)
-    for j = 1, self.k or 0 do self.slices[j]:SetValue(v) end
-end
-function Box:SetStatusBarColor(r, g, b, a)
-    for j = 1, self.k or 0 do
-        local s = self.slices[j]
-        local sr, sg, sb = Shade(r, g, b, s.t or 0.5)
-        s:SetStatusBarColor(sr, sg, sb, a)
-    end
-end
-local BoxFlash = {}
-function BoxFlash:SetAlpha(a) for j = 1, self.box.k or 0 do self.box.slices[j].flash:SetAlpha(a) end end
 
 function Barrier.NewBox(f)
-    local b = CreateFrame("Frame", nil, f)
+    local b = CreateFrame("StatusBar", nil, f)
     b:SetSize(1, 1)
-    for k, fn in pairs(Box) do b[k] = fn end
-    b.slices = {}
-    b.flash = setmetatable({ box = b }, { __index = BoxFlash })
-    return b
-end
-
-local function Slice(b, j)
-    local s = b.slices[j]
-    if s then return s end
-    s = CreateFrame("StatusBar", nil, b)
-    s:SetStatusBarTexture(MEDIA .. "BarFill")
-    s.bg = s:CreateTexture(nil, "BACKGROUND")
-    s.bg:SetAllPoints()
-    s.bg:SetTexture(MEDIA .. "BarFill")
-    s.bg:SetVertexColor(.04, .05, .08, .55)
+    b:SetStatusBarTexture(WHITE)
+    if b.SetOrientation then b:SetOrientation("VERTICAL") end
+    b.SetRawColor = b.SetStatusBarColor
+    b.SetStatusBarColor = BoxColor
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetTexture(WHITE)
+    b.bg:SetVertexColor(.04, .05, .08, .55)
     -- white flash when the box loses absorb, and when it shatters
-    s.flash = s:CreateTexture(nil, "OVERLAY")
-    s.flash:SetAllPoints()
-    s.flash:SetTexture(WHITE)
-    s.flash:SetBlendMode("ADD")
-    s.flash:SetAlpha(0)
-    b.slices[j] = s
-    return s
+    b.flash = b:CreateTexture(nil, "OVERLAY")
+    b.flash:SetAllPoints()
+    b.flash:SetTexture(WHITE)
+    b.flash:SetBlendMode("ADD")
+    b.flash:SetAlpha(0)
+    if b.CreateMaskTexture then
+        b.mask = b:CreateMaskTexture()
+        b.mask:SetSize(CW, CH)
+        local fill = b.GetStatusBarTexture and b:GetStatusBarTexture()
+        for _, tex in ipairs({ fill, b.bg, b.flash }) do
+            if tex and tex.AddMaskTexture then tex:AddMaskTexture(b.mask) end
+        end
+    end
+    return b
 end
 
 local function NewBar(index)
@@ -697,14 +688,13 @@ local function NewBar(index)
     f:SetFrameLevel(5)
     f:SetClampedToScreen(true)
     f:EnableMouse(false)
-    f.segs, f.pieces = {}, {}
+    f.segs = {}
     for i = 1, MAXSEG do f.segs[i] = Barrier.NewBox(f) end
-    for j = 1, PIECES do
-        local t = f:CreateTexture(nil, "ARTWORK")
-        t:SetTexture(WHITE)
-        t:SetSize(LINE_W, H / PIECES + 0.8)
-        f.pieces[j] = t
-    end
+    -- time line: a faint track the whole length, the time left bright over it
+    f.track = f:CreateTexture(nil, "ARTWORK")
+    f.track:SetSize(CW, CH)
+    f.track:SetVertexColor(1, 1, 1, .12)
+    f.time = f:CreateTexture(nil, "ARTWORK", nil, 1)
     -- the time line's tip: a small dot
     f.tip = f:CreateTexture(nil, "OVERLAY")
     f.tip:SetTexture(MEDIA .. "Dot")
@@ -860,31 +850,35 @@ function Barrier:Layout(f, n)
     local side = f.side or "right"
     f.nSegs = n
     local gap = H / n >= 10 and GAP or 1
+    local band = MEDIA .. "ArcBand" .. Suffix(side)
     for i, b in ipairs(f.segs) do
         if i <= n then
             local t0, t1 = (i - 1) / n, i / n
             -- the gap is taken off the top of each box (not the very top)
             local g = (i < n) and gap / H or 0
-            local x, y = Barrier.CurvePoint((t0 + t1) / 2, side)
-            b.bx, b.by = x, y + 11
+            t1 = t1 - g
+            -- the box: the rectangle around its stretch of the arc
+            local xa, ya = Barrier.CurvePoint(t0, side)
+            local xb, yb = Barrier.CurvePoint(t1, side)
+            local lo, hi = math.min(xa, xb), math.max(xa, xb)
+            if t0 < .5 and t1 > .5 then
+                local xm = Barrier.CurvePoint(.5, side)
+                lo, hi = math.min(lo, xm), math.max(hi, xm)
+            end
+            local w = hi - lo + SEG_W + 2
+            b.t = (t0 + t1) / 2
+            b.bx, b.by = (lo + hi) / 2, (ya + yb) / 2 + ARC_Y
+            b.w, b.h = w, yb - ya
+            b:SetSize(b.w, b.h)
             b:ClearAllPoints()
             b:SetPoint("CENTER", f, "CENTER", b.bx, b.by)
             b:SetAlpha(1)
-            local span = (t1 - g) - t0
-            local k = math.max(1, math.floor(span * H / SLICE + 0.5))
-            for j = 1, k do
-                local s = Slice(b, j)
-                local ta, tb = t0 + span * (j - 1) / k, t0 + span * j / k
-                local xa, ya = Barrier.CurvePoint(ta, side)
-                local xb, yb = Barrier.CurvePoint(tb, side)
-                s.t = (ta + tb) / 2
-                s:SetSize(SEG_W, (yb - ya) + 0.6)
-                s:ClearAllPoints()
-                s:SetPoint("CENTER", b, "CENTER", (xa + xb) / 2 - x, (ya + yb) / 2 - y)
-                s:Show()
+            if b.mask then
+                -- (on the box, so it shakes with it)
+                b.mask:SetTexture(band, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                b.mask:ClearAllPoints()
+                b.mask:SetPoint("CENTER", b, "CENTER", -b.bx, ARC_Y - b.by)
             end
-            for j = k + 1, #b.slices do b.slices[j]:Hide() end
-            b.k = k
             b:Show()
         else
             b:Hide()
@@ -907,13 +901,11 @@ function Barrier:Apply()
         f:ClearAllPoints()
         f:SetPoint(at[1], UIParent, at[3], at[4], at[5])
         self:Layout(f, f.nSegs or 10)
-        for j, piece in ipairs(f.pieces) do
-            local t = (j - 0.5) / PIECES
-            piece:ClearAllPoints()
-            local x, y = Barrier.CurvePoint(t, f.side, SEG_W / 2 + LINE_GAP + LINE_W / 2)
-            piece:SetPoint("CENTER", f, "CENTER", x, y + 11)
-            piece.x, piece.y = x, y + 11
-        end
+        local line = MEDIA .. "ArcLine" .. Suffix(f.side)
+        f.track:SetTexture(line)
+        f.track:ClearAllPoints()
+        f.track:SetPoint("CENTER", f, "CENTER", 0, ARC_Y)
+        f.time:SetTexture(line)
         -- under the bottom end of the arc, centred on it
         local bx, by = Barrier.CurvePoint(0, f.side)
         f.info:ClearAllPoints()
@@ -1078,27 +1070,34 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
             seg:SetStatusBarColor(c[1], c[2], c[3], .95)
         end
         local lr, lg, lb = Mix(c, .5)
-        f.lineColor = { lr, lg, lb }
+        f.time:SetVertexColor(lr, lg, lb, .95)
         f.tip:SetVertexColor(Mix(c, .75))
         f.number:SetTextColor(Mix(c, .35))
         f.pKey, f.pMax, f.pRange, f.pOn, f.pNum = key, max, range, nil, nil
     end
     for i = 1, f.nSegs do f.segs[i]:SetValue(left) end  -- secret or not, the bar draws it
-    -- time line: the part still to run is bright, the part gone a faint track
-    local on = math.max(0, math.min(PIECES, math.floor(timeFrac * PIECES + 0.5)))
+    -- time line: the part still to run is bright (the curved line cropped at
+    -- the height the time has reached), the rest the faint track
+    timeFrac = math.max(0, math.min(1, timeFrac))
+    local on = math.floor(timeFrac * PIECES * 5 + 0.5)
     if f.pOn ~= on then
-        local lc = f.lineColor
-        for j, piece in ipairs(f.pieces) do
-            piece.on = j <= on
-            if piece.on then piece:SetVertexColor(lc[1], lc[2], lc[3], .95)
-            else piece:SetVertexColor(1, 1, 1, .1) end
+        f.timeFrac = on / (PIECES * 5)
+        local x, y = Barrier.CurvePoint(f.timeFrac, f.side, OUT_LINE)
+        -- height from the canvas bottom up to the time's point
+        local h = math.max(0, math.min(CH, y + CH / 2))
+        if on > 0 and h > 0 then
+            f.time:ClearAllPoints()
+            f.time:SetPoint("BOTTOM", f, "CENTER", 0, ARC_Y - CH / 2)
+            f.time:SetSize(CW, h)
+            f.time:SetTexCoord(0, 1, 1 - h / CH, 1)
+            f.time:Show()
+            f.tip:ClearAllPoints()
+            f.tip:SetPoint("CENTER", f, "CENTER", x, y + ARC_Y)
+            f.tip:Show()
+        else
+            f.time:Hide()
+            f.tip:Hide()
         end
-        local top = f.pieces[on]
-        f.tip:ClearAllPoints()
-        if top then
-            f.tip:SetPoint("CENTER", f, "CENTER", top.x or 0, top.y or 0)
-        end
-        f.tip:SetShown(top ~= nil)
         f.pOn = on
     end
     if f.pId ~= id then

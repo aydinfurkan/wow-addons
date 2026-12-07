@@ -55,7 +55,7 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 
 - **Outer line**: time left. **Segments**: damage the barrier can still take, with the number and spell icon under it.
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
-- Classic has no absorb-left API. The bar uses `UnitGetTotalAbsorbs` when the client has it (secret values go straight to the status bars), else, on clients that allow the combat log (Forever forbids it: registering it pops the "blocked" dialog), the rank's absorb (Ice Barrier + 10% frost spell power) minus `SPELL_ABSORBED`, or the `absorbed` part of hits on old clients.
+- Classic has no absorb-left API. The bar uses `UnitGetTotalAbsorbs` when the client has it (secret values go straight to the status bars), else the absorb number on the buff (once it moves), else the rank's full absorb (Ice Barrier + 10% frost spell power) minus each soaked hit from `UNIT_COMBAT` "ABSORB" (or `SPELL_ABSORBED` on clients that allow the combat log; Forever forbids it and registering it pops the "blocked" dialog).
 - Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it.
 
 ## Portal ring

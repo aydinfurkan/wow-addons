@@ -1494,6 +1494,38 @@ test("barrier: old clients' damage 'absorbed' goes to the ward of that school", 
     eq(Barrier.shields.mana.absorbed, 75, "someone else's hit: ignored")
 end)
 
+test("barrier: starts full, hits it soaks (UNIT_COMBAT ABSORB) take it down", function()
+    barrierReset()
+    cast(13033)
+    eq(segValues(), Barrier.N, "full at the start")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", 120, 1)
+    eq(Barrier.Current().absorbed, 0, "a hit that got through: not soaked")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "ABSORB", "", 409, 1)
+    Barrier:Update()
+    eq(segValues(), Barrier.N / 2, "half left")
+    bev(Barrier.events, "UNIT_COMBAT", "target", "ABSORB", "", 409, 1)
+    eq(Barrier.Current().absorbed, 409, "someone else: ignored")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "ABSORB", "", SECRET, 1)
+    eq(Barrier.Current().absorbed, 409, "secret amount: ignored, no error")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "ABSORB", "", 409, 1)
+    Barrier:Update()
+    eq(Barrier.frame._shown, false, "used up: gone")
+end)
+
+test("barrier: the number on the buff takes over once it goes down", function()
+    barrierReset()
+    local pts = 818
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { pts } } end }
+    cast(13033)
+    eq(select(2, Barrier.Left(Barrier.Current())), "hits", "buff number not moving yet")
+    pts = 300
+    Barrier:Update()
+    eq(Barrier.source, "buff") eq(segValues(), 5, "300 of 818")
+    C_UnitAuras = nil
+    wipe(CHAT) SlashCmdList.MAGEKIT("barrier")
+    assert((CHAT[2] or ""):find("from hits"), CHAT[2])
+end)
+
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors

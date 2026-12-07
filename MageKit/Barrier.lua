@@ -170,6 +170,7 @@ end
 -- How much the barrier `s` can still take: a number (maybe one Forever keeps
 -- secret, which the bars can still show) and where it came from.
 function Barrier.Left(s)
+    -- 1. The game's own absorb total.
     if UnitGetTotalAbsorbs then
         local ok, v = pcall(UnitGetTotalAbsorbs, "player")
         if ok and v ~= nil then
@@ -180,7 +181,38 @@ function Barrier.Left(s)
             end
         end
     end
-    return math.max(0, s.max - s.absorbed), Barrier.logReadable and "log" or "full"
+    -- 2. The number on the buff itself, once it is seen going down.
+    local pts = Barrier.AuraPoints(s.id)
+    if pts then
+        if pts < s.max - 0.5 then s.pointsLive = true end
+        if s.pointsLive then return math.max(0, pts), "buff" end
+    end
+    -- 3. Its full absorb minus the hits we saw it soak (UNIT_COMBAT, or the combat log).
+    return math.max(0, s.max - s.absorbed), "hits"
+end
+
+-- The amount on your barrier buff (the game's tooltip number), if this client gives it.
+function Barrier.AuraPoints(id)
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if not ok or not Readable(a) or type(a) ~= "table" then return nil end
+    local p = a.points
+    if not Readable(p) or type(p) ~= "table" then return nil end
+    local v = p[1]
+    if Readable(v) and type(v) == "number" and v >= 0 then return v end
+    return nil
+end
+
+-- UNIT_COMBAT on you: the same event the game uses for the numbers on your
+-- portrait. "ABSORB" = a hit your barrier soaked.
+function Barrier:OnUnitCombat(action, amount, school)
+    if not Readable(action) then return end
+    self.combatReadable = true
+    if action ~= "ABSORB" or not next(shields) then return end
+    if not Readable(amount) or type(amount) ~= "number" then return end
+    if not Readable(school) then school = nil end
+    self.sawCombatAbsorb = true
+    SoakBySchool(school or 1, amount)
 end
 
 -- The barrier the bar shows: the newest one up.
@@ -273,22 +305,27 @@ function Barrier:Create()
     if ev.RegisterUnitEvent then
         pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
         pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+        pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player")
     else
         pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
         pcall(ev.RegisterEvent, ev, "UNIT_AURA")
+        pcall(ev.RegisterEvent, ev, "UNIT_COMBAT")
     end
     -- Forever (any client with secret values) forbids addons the combat log:
     -- even asking for it pops "MageKit has been blocked from an action".
     Barrier.useLog = type(issecretvalue) ~= "function"
     if Barrier.useLog then pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED") end
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
-    ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
+    ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4, a5)
+        local spellId = a3
         if event == "COMBAT_LOG_EVENT_UNFILTERED" then
             if CombatLogGetCurrentEventInfo then
                 pcall(Barrier.OnLog, Barrier, CombatLogGetCurrentEventInfo())
             end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Barrier:OnCast(spellId) end
+        elseif event == "UNIT_COMBAT" then
+            if unit == "player" then Barrier:OnUnitCombat(a2, a4, a5) end
         elseif event == "UNIT_AURA" then
             if unit == "player" then Barrier:ScanAuras() Barrier:Update() end
         else
@@ -411,7 +448,7 @@ function Barrier:Update()
         local left, source = Barrier.Left(s)
         self.source = source
         -- The combat log says it soaked all it can (its aura hidden in combat): gone.
-        if (source == "log" and s.absorbed >= s.max)
+        if (source == "hits" and s.absorbed >= s.max)
             or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
             shields[s.key] = nil
             return self:Update()
@@ -439,8 +476,13 @@ function Barrier.Report()
         else game = tostring(v) end
     end
     local s = Barrier.Current()
-    Util.Print(("Barrier: game absorb %s, combat log %s%s, now %s."):format(game,
-        not Barrier.useLog and "off (blocked on this client)" or Barrier.logReadable and "readable" or "not seen",
-        Barrier.sawAbsorbed and " (exact)" or "",
-        s and (s.key .. " " .. math.floor(s.expires - Now()) .. "s, soaked " .. s.absorbed .. "/" .. s.max) or "no barrier"))
+    local pts = s and Barrier.AuraPoints(s.id)
+    Util.Print(("Barrier: game absorb %s, buff number %s, hits %s, combat log %s."):format(game,
+        s and (pts and tostring(pts) or "none") or "-",
+        Barrier.sawCombatAbsorb and "seen" or Barrier.combatReadable and "readable" or "not seen",
+        not Barrier.useLog and "off" or Barrier.logReadable and "readable" or "not seen"))
+    if not s then Util.Print("Now: no barrier up.") return end
+    local left, from = Barrier.Left(s)
+    Util.Print(("Now: %s, %ds left, %s of %d left (from %s)."):format(s.key, math.floor(s.expires - Now()),
+        Readable(left) and tostring(math.floor(left)) or "secret", s.max, from))
 end

@@ -275,6 +275,10 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
     elseif cmd == "range" and arg == "move" then ns.Range:SetUnlocked(not ns.Range.unlocked) return
     elseif cmd == "range" and Flag(arg) ~= nil then db.range.enabled = Flag(arg)
+    elseif cmd == "barrier" and arg == "debug" then
+        ns.Barrier.debug = not ns.Barrier.debug
+        Util.Print("Barrier debug " .. (ns.Barrier.debug and "on: each hit on you prints here." or "off."))
+        return
     elseif cmd == "barrier" and arg == "move" then ns.Barrier:SetUnlocked(not ns.Barrier.unlocked) return
     elseif cmd == "barrier" and Flag(arg) ~= nil then db.barrier.enabled = Flag(arg)
     elseif cmd == "barrier" then ns.Barrier.Report() return

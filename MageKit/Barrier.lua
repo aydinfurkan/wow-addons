@@ -254,14 +254,93 @@ end
 
 -- UNIT_COMBAT on you: the same event the game uses for the numbers on your
 -- portrait. "ABSORB" = a hit your barrier soaked.
-function Barrier:OnUnitCombat(action, amount, school)
+local function Show(v) if v == nil then return "nil" end return Readable(v) and tostring(v) or "secret" end
+
+-- Forever keeps the amount of a hit secret, but flags hits a shield soaked
+-- ("ABSORB"). Mana Shield is not in the game's absorb total and its buff has
+-- no number, so each soaked hit takes a learned "damage per hit" off it
+-- (24 at first); after each fight the damage meter tells the real amount
+-- Mana Shield soaked and that value is learned again.
+Barrier.PER_HIT = 24
+Barrier.fight = { hits = 0 }
+
+function Barrier.PerHit()
+    local d = db()
+    local v = d and d.perHit
+    if type(v) == "number" and v > 0 then return v end
+    return Barrier.PER_HIT
+end
+
+function Barrier:OnUnitCombat(action, amount, school, flag)
+    if self.debug then
+        Util.Print(("hit: %s %s amount %s school %s"):format(Show(action), Show(flag), Show(amount), Show(school)))
+    end
     if not Readable(action) then return end
     self.combatReadable = true
-    if action ~= "ABSORB" or not next(shields) then return end
-    if not Readable(amount) or type(amount) ~= "number" then return end
-    if not Readable(school) then school = nil end
+    local soaked = action == "ABSORB" or (Readable(flag) and flag == "ABSORB")
+    if not soaked or not next(shields) then return end
+    if not Readable(school) or type(school) ~= "number" then school = nil end
     self.sawCombatAbsorb = true
-    SoakBySchool(school or 1, amount)
+    if Readable(amount) and type(amount) == "number" and amount > 0 then
+        return SoakBySchool(school or 1, amount)
+    end
+    -- secret amount: only Mana Shield needs it (the others use the game's total)
+    local mana = shields.mana
+    if not mana then return end
+    if school and school ~= 1 then return end
+    for key, other in pairs(shields) do
+        if key ~= "mana" and (not school or not BY_KEY[key].school or HasSchool(school, BY_KEY[key].school)) then
+            self.fight.unsure = true  -- another shield may have taken it
+            return
+        end
+    end
+    mana.absorbed = math.min(mana.max, mana.absorbed + Barrier.PerHit())
+    mana.hits = (mana.hits or 0) + 1
+    self.fight.hits = self.fight.hits + 1
+end
+
+-- What the damage meter says Mana Shield soaked this session (readable after combat).
+function Barrier.MeterManaShield()
+    local dm, E = C_DamageMeter, Enum
+    if not (dm and dm.GetCombatSessionSourceFromType and E and E.DamageMeterSessionType and E.DamageMeterType) then return nil end
+    local ok, src = pcall(dm.GetCombatSessionSourceFromType, E.DamageMeterSessionType.Current,
+        E.DamageMeterType.Absorbs, Barrier.guid)
+    if not ok or not Readable(src) or type(src) ~= "table" then return nil end
+    local spells = src.combatSpells
+    if not Readable(spells) or type(spells) ~= "table" then return nil end
+    local total = 0
+    for _, sp in ipairs(spells) do
+        local id, amount = sp.spellID, sp.totalAmount
+        if Readable(id) and BY_ID[id] and BY_ID[id].spell.key == "mana" then
+            if not Readable(amount) or type(amount) ~= "number" then return nil end
+            total = total + amount
+        end
+    end
+    return total
+end
+
+function Barrier:FightStart()
+    local mana = shields.mana
+    self.fight = { hits = 0, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed, manaId = mana and mana.made }
+end
+
+function Barrier:FightEnd()
+    local fight = self.fight
+    local total = Barrier.MeterManaShield()
+    if not total or fight.unsure then return end
+    local soaked = total
+    if fight.base and total >= fight.base then soaked = total - fight.base end
+    if soaked <= 0 or fight.hits <= 0 then return end
+    local d = db()
+    if d then
+        local sample = soaked / fight.hits
+        d.perHit = d.perHit and (d.perHit * 0.5 + sample * 0.5) or sample
+    end
+    local mana = shields.mana
+    if mana and fight.manaId == mana.made then
+        mana.absorbed = math.min(mana.max, (fight.manaBefore or 0) + soaked)
+    end
+    self:Update()
 end
 
 -- The barrier the bar shows: the newest one up.
@@ -365,6 +444,8 @@ function Barrier:Create()
     Barrier.useLog = type(issecretvalue) ~= "function"
     if Barrier.useLog then pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED") end
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
+    pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_ABSORB_AMOUNT_CHANGED", "player") end
     ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4, a5)
         local spellId = a3
@@ -374,8 +455,15 @@ function Barrier:Create()
             end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Barrier:OnCast(spellId) end
+        elseif event == "PLAYER_REGEN_DISABLED" then
+            Barrier:FightStart()
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            -- let the meter finish the fight
+            C_Timer.After(0.5, function() Barrier:FightEnd() end)
+            Barrier:ScanAuras()
+            Barrier:Update()
         elseif event == "UNIT_COMBAT" then
-            if unit == "player" then Barrier:OnUnitCombat(a2, a4, a5) end
+            if unit == "player" then Barrier:OnUnitCombat(a2, a4, a5, a3) end
         elseif event == "UNIT_AURA" then
             if unit == "player" then Barrier:ScanAuras() Barrier:Update() end
         else
@@ -505,10 +593,17 @@ function Barrier:Update()
             return self:Update()
         end
         self:Paint(s.key, s.id, (s.expires - now) / BY_ID[s.id].spell.duration, left, s.max)
+        -- a secret total: the bar's alpha is the total itself, so it fades out at 0
+        if not Readable(left) then
+            if not pcall(f.SetAlpha, f, left) then f:SetAlpha(1) end
+        else
+            f:SetAlpha(1)
+        end
         f:Show()
     elseif self.preview or self.unlocked then
         local smp = Barrier.SAMPLE
         local max = Barrier.MaxAbsorb(smp.id)
+        f:SetAlpha(1)
         self:Paint(smp.key, smp.id, smp.time, max * smp.left, max)
         f:Show()
     else
@@ -527,9 +622,10 @@ function Barrier.Report()
         else game = tostring(v) end
     end
     local s = Barrier.Current()
-    Util.Print(("Barrier: game absorb %s, buff %s, hits %s, combat log %s."):format(game,
+    Util.Print(("Barrier: game absorb %s, buff %s, hits %s (%d per Mana Shield hit), combat log %s."):format(game,
         s and Barrier.AuraDump(s.id) or "-",
         Barrier.sawCombatAbsorb and "seen" or Barrier.combatReadable and "readable" or "not seen",
+        math.floor(Barrier.PerHit() + 0.5),
         not Barrier.useLog and "off" or Barrier.logReadable and "readable" or "not seen"))
     if not s then Util.Print("Now: no barrier up.") return end
     local left, from = Barrier.Left(s)

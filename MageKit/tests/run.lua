@@ -1530,6 +1530,29 @@ test("barrier: out of combat the buff's own number wins (0 = not given)", functi
     assert((CHAT[2] or ""):find("from hits"), CHAT[2])
 end)
 
+test("barrier: Mana Shield counts down per soaked hit (secret amounts), learns from the damage meter", function()
+    barrierReset()
+    ns.db.barrier.perHit = nil
+    cast(10193)  -- 570
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    eq(Barrier.shields.mana.absorbed, 48, "2 soaked hits x 24")
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 4)
+    eq(Barrier.shields.mana.absorbed, 48, "fire hit: Mana Shield only stops physical")
+    -- after the fight the meter says it soaked 100 in those 2 hits
+    Enum = { DamageMeterSessionType = { Current = 1 }, DamageMeterType = { Absorbs = 2 } }
+    C_DamageMeter = { GetCombatSessionSourceFromType = function() return { combatSpells = { { spellID = 10193, totalAmount = 100 } } } end }
+    COMBAT = false
+    Barrier:FightEnd()
+    eq(Barrier.shields.mana.absorbed, 100, "exact after the fight")
+    eq(ns.db.barrier.perHit, 50, "learned 50 per hit")
+    eq(Barrier.PerHit(), 50)
+    C_DamageMeter, Enum = nil, nil
+    ns.db.barrier.perHit = nil
+end)
+
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors
@@ -1585,6 +1608,11 @@ test("barrier: off, preview, move, slash", function()
     Barrier:SetPreview(false) eq(Barrier.frame._shown, false)
     SlashCmdList.MAGEKIT("barrier move") eq(Barrier.unlocked, true) eq(Barrier.frame.moveHint._shown, true)
     Barrier.frame._scripts.OnMouseUp(Barrier.frame, "RightButton") eq(Barrier.unlocked, false)
+    SlashCmdList.MAGEKIT("barrier debug") eq(Barrier.debug, true)
+    wipe(CHAT)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    assert((CHAT[1] or ""):find("hit: WOUND  amount secret school 1"), CHAT[1])
+    SlashCmdList.MAGEKIT("barrier debug") eq(Barrier.debug, false)
     wipe(CHAT)
     SlashCmdList.MAGEKIT("barrier")
     assert((CHAT[1] or ""):find("game absorb missing"), CHAT[1])

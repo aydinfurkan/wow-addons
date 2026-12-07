@@ -714,7 +714,7 @@ function Barrier:Apply()
     -- under the bottom end of the arc, centred on it
     local bx, by = Barrier.CurvePoint(0, side)
     f.info:ClearAllPoints()
-    f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 6)
+    f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 14)
     self:Update()
 end
 

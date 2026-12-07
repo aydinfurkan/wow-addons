@@ -825,7 +825,7 @@ Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
 -- runs out fades.
 -- ---------------------------------------------------------------------------
 
-local EASE, FLASH, BREAK, FADE = 12, 0.45, 0.6, 0.35
+local EASE, FLASH, BREAK, FADE = 12, 0.45, 0.7, 0.35
 
 function Barrier:Remove(key, how)
     local s = shields[key]
@@ -889,6 +889,7 @@ function Barrier:StopEnding()
         seg.flash:SetAlpha(0)
         seg.fill, seg.flashAt, seg.flashA = nil, nil, 0
     end
+    f.pKey = nil  -- paint the real color again (the break turned it red)
     f:SetAlpha(1)
 end
 
@@ -903,16 +904,20 @@ function Barrier:PlayEnding(now)
     end
     self:Paint(e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
     if e.how == "break" then
-        -- every segment lights up, then the pieces fly outward and fall away
-        local out = self.outer or -1
-        for i, seg in ipairs(f.segs) do
-            local spread = 6 + (i * 7) % 11
-            local drop = (i * 5) % 9 - 4
+        -- the whole bar turns red and shakes side to side, calming down, then fades
+        local n = f.nSegs or 0
+        if not e.red then
+            for i = 1, n do f.segs[i]:SetStatusBarColor(.95, .15, .12, 1) end
+            e.red = true
+        end
+        local shake = math.sin(p * 38) * 6 * (1 - p)
+        local a = p < .6 and 1 or (1 - (p - .6) / .4)
+        for i = 1, n do
+            local seg = f.segs[i]
             seg:ClearAllPoints()
-            seg:SetPoint("CENTER", f, "CENTER", (seg.bx or 0) + out * spread * p * 2.2,
-                (seg.by or 0) + drop * p * 2 - 14 * p * p)
-            seg:SetAlpha(1 - p)
-            seg.flash:SetAlpha(math.max(0, 1 - p * 2.5) * .9)
+            seg:SetPoint("CENTER", f, "CENTER", (seg.bx or 0) + shake, seg.by or 0)
+            seg:SetAlpha(a)
+            seg.flash:SetAlpha(math.max(0, 1 - p * 3) * .5)
         end
         f:SetAlpha(1)
     else

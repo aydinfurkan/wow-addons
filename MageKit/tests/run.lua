@@ -1682,7 +1682,7 @@ test("barrier: switching side moves the bar to the other side of you", function(
     ns.db.barrier.side, ns.db.barrier.point = nil, nil
 end)
 
-test("barrier: animations: absorb eases down and flashes, a break flies apart, then hides", function()
+test("barrier: animations: absorb eases down and flashes, a break turns red and shakes, then hides", function()
     barrierReset()
     Barrier.instant = false
     for _, sg in ipairs(Barrier.frame.segs) do
@@ -1699,11 +1699,12 @@ test("barrier: animations: absorb eases down and flashes, a break flies apart, t
     assert(Barrier.disp > 409 and Barrier.disp < 818, "the bar eases down, not jumps: " .. tostring(Barrier.disp))
     for _ = 1, 20 do advance(0.05) Barrier:Update() end
     eq(Barrier.disp, 409, "settles on the real value") eq(seg.flash._alpha, 0, "flash gone")
-    -- break: shown for a moment, pieces fly out, then hidden and put back
+    -- break: red and shaking for a moment, then hidden and put back
     Barrier:Remove("ice", "break")
     advance(0.3) Barrier:Update()
     eq(Barrier.frame._shown, true, "still playing")
-    assert(seg._alpha < 1 and seg._x ~= seg.bx, "pieces fade and move")
+    assert(seg._x ~= seg.bx, "shakes")
+    eq(seg._color[1] > .9 and seg._color[2] < .2, true, "red")
     advance(0.4) Barrier:Update()
     eq(Barrier.frame._shown, false, "done") eq(seg._x, seg.bx, "back in place") eq(seg._alpha, 1)
     Barrier.instant = true

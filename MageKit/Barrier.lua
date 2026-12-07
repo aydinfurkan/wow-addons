@@ -109,7 +109,10 @@ function Barrier:ScanAuras()
         self.buffExpiries = expiries  -- (for CheckBreak: a buff running out is not a break)
         for key, s in pairs(shields) do
             -- (a barrier cast this moment may not be on you yet)
-            if not found[key] and Now() - s.made > 1 then shields[key] = nil end
+            if not found[key] and Now() - s.made > 1 then
+                -- gone before its time: it broke
+                Barrier:Remove(key, s.expires - Now() > 1 and "break" or "fade")
+            end
         end
     end
 end
@@ -445,7 +448,7 @@ function Barrier:CheckBreak()
         Barrier.Learn(pick.max / pick.hits, pick.keys)
     end
     if self.debug then Util.Print(pick.key .. " broke") end
-    shields[pick.key] = nil
+    self:Remove(pick.key, "break")
     self:Update()
 end
 
@@ -516,6 +519,12 @@ function Barrier:Create()
         s.bg:SetAllPoints()
         s.bg:SetTexture(WHITE)
         s.bg:SetVertexColor(0, 0, 0, .45)
+        -- white flash when the segment loses absorb, and when it shatters
+        s.flash = s:CreateTexture(nil, "OVERLAY")
+        s.flash:SetAllPoints()
+        s.flash:SetTexture(WHITE)
+        s.flash:SetBlendMode("ADD")
+        s.flash:SetAlpha(0)
         f.segs[i] = s
     end
     for j = 1, PIECES do
@@ -589,7 +598,7 @@ function Barrier:Create()
         if wait > 0 then return end
         wait = 0.05
         if next(shields) and InCombatLockdown() then Barrier:CheckBreak() end
-        if next(shields) or Barrier.preview or Barrier.unlocked then Barrier:Update() end
+        if next(shields) or Barrier.preview or Barrier.unlocked or Barrier.ending or Barrier.busy then Barrier:Update() end
     end)
     self.events = ev
     self:Apply()
@@ -618,10 +627,13 @@ function Barrier:Apply()
     f:EnableMouse((self.preview or self.unlocked) and true or false)
     local side = d.side == "right" and "right" or "left"
     local outer = side == "right" and 1 or -1
+    self.outer = outer
     for i, s in ipairs(f.segs) do
         local t = (i - 0.5) / N
+        s.bx, s.by = Barrier.CurveX(t, side), (t - 0.5) * H + 11
         s:ClearAllPoints()
-        s:SetPoint("CENTER", f, "CENTER", Barrier.CurveX(t, side), (t - 0.5) * H + 11)
+        s:SetPoint("CENTER", f, "CENTER", s.bx, s.by)
+        s:SetAlpha(1)
         if s.SetReverseFill then s:SetReverseFill(side == "right") end
     end
     for j, piece in ipairs(f.pieces) do
@@ -657,6 +669,96 @@ end
 Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
 
 -- Paints the bar: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
+-- ---------------------------------------------------------------------------
+-- Animations: absorb going down eases and flashes the segments it leaves;
+-- a barrier that breaks flashes white and its segments fly apart; one that
+-- runs out fades.
+-- ---------------------------------------------------------------------------
+
+local EASE, FLASH, BREAK, FADE = 12, 0.45, 0.6, 0.35
+
+function Barrier:Remove(key, how)
+    local s = shields[key]
+    if not s then return end
+    shields[key] = nil
+    if s == self.showing and self.frame and self.frame:IsShown() and not self.instant then
+        self.ending = { how = how, t = Now(), key = s.key, id = s.id, max = s.max,
+            left = self.shownLeft or s.max, timeFrac = self.shownTime or 0 }
+    end
+    if self.showing == s then self.showing = nil end
+end
+
+-- The number shown eases toward the real one (readable values only).
+local function Ease(self, s, left, now)
+    if not Readable(left) or self.instant then self.disp = nil return left end
+    if self.dispFor ~= s or not self.disp then
+        self.dispFor, self.disp = s, left
+    else
+        local dt = math.min(0.2, now - (self.dispAt or now))
+        self.disp = self.disp + (left - self.disp) * math.min(1, dt * EASE)
+        if math.abs(self.disp - left) < 0.5 then self.disp = left end
+    end
+    self.dispAt = now
+    return self.disp
+end
+
+-- Flash each segment whose fill just went down.
+local function Flash(self, f, left, max, now)
+    local per = max / N
+    local busy = false
+    for i, seg in ipairs(f.segs) do
+        if Readable(left) then
+            local fill = math.max(0, math.min(1, (left - (i - 1) * per) / per))
+            if seg.fill and fill < seg.fill - 0.01 then seg.flashAt = now end
+            seg.fill = fill
+        else
+            seg.fill = nil
+        end
+        local a = seg.flashAt and (1 - (now - seg.flashAt) / FLASH) or 0
+        if a > 0 then busy = true else seg.flashAt = nil end
+        seg.flash:SetAlpha(math.max(0, a) * .75)
+    end
+    return busy
+end
+
+-- The break / fade animation; false once it is over.
+function Barrier:PlayEnding(now)
+    local e, f = self.ending, self.frame
+    local dur = e.how == "break" and BREAK or FADE
+    local p = (now - e.t) / dur
+    if p >= 1 then
+        self.ending = nil
+        for _, seg in ipairs(f.segs) do
+            seg:ClearAllPoints()
+            seg:SetPoint("CENTER", f, "CENTER", seg.bx or 0, seg.by or 0)
+            seg:SetAlpha(1)
+            seg.flash:SetAlpha(0)
+            seg.fill, seg.flashAt = nil, nil
+        end
+        f:SetAlpha(1)
+        return false
+    end
+    self:Paint(e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
+    if e.how == "break" then
+        -- every segment lights up, then the pieces fly outward and fall away
+        local out = self.outer or -1
+        for i, seg in ipairs(f.segs) do
+            local spread = 6 + (i * 7) % 11
+            local drop = (i * 5) % 9 - 4
+            seg:ClearAllPoints()
+            seg:SetPoint("CENTER", f, "CENTER", (seg.bx or 0) + out * spread * p * 2.2,
+                (seg.by or 0) + drop * p * 2 - 14 * p * p)
+            seg:SetAlpha(1 - p)
+            seg.flash:SetAlpha(math.max(0, 1 - p * 2.5) * .9)
+        end
+        f:SetAlpha(1)
+    else
+        f:SetAlpha(1 - p)
+    end
+    f:Show()
+    return true
+end
+
 function Barrier:Paint(key, id, timeFrac, left, max)
     local f = self.frame
     local d = db() or Barrier.DEFAULTS
@@ -691,7 +793,7 @@ function Barrier:Update()
     if not f or not d then return end
     local now = Now()
     for key, s in pairs(shields) do
-        if s.expires <= now then shields[key] = nil end
+        if s.expires <= now then self:Remove(key, "fade") end
     end
     local s = Barrier.Current()
     if s and d.enabled then
@@ -700,10 +802,18 @@ function Barrier:Update()
         -- The combat log says it soaked all it can (its aura hidden in combat): gone.
         if (source == "hits" and s.absorbed >= s.max)
             or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
-            shields[s.key] = nil
+            self:Remove(s.key, "break")
             return self:Update()
         end
-        self:Paint(s.key, s.id, (s.expires - now) / BY_ID[s.id].spell.duration, left, s.max)
+        if self.ending then  -- a new barrier while the old one still breaks
+            self.ending.t = -100 self:PlayEnding(now)
+        end
+        local timeFrac = (s.expires - now) / BY_ID[s.id].spell.duration
+        local shown = Ease(self, s, left, now)
+        self.showing, self.shownTime = s, timeFrac
+        self.shownLeft = Readable(left) and left or nil
+        self:Paint(s.key, s.id, timeFrac, shown, s.max)
+        self.busy = Flash(self, f, left, s.max, now) or (self.disp ~= nil and self.disp ~= left)
         -- a secret total: the bar's alpha is the total itself, so it fades out at 0
         if not Readable(left) then
             if not pcall(f.SetAlpha, f, left) then f:SetAlpha(1) end
@@ -717,7 +827,10 @@ function Barrier:Update()
         f:SetAlpha(1)
         self:Paint(smp.key, smp.id, smp.time, max * smp.left, max)
         f:Show()
+    elseif self.ending and self:PlayEnding(now) then
+        self.busy = true
     else
+        self.busy = false
         f:Hide()
     end
 end

@@ -1417,6 +1417,8 @@ local function log(...) LOG = { ... } bev(Barrier.events, "COMBAT_LOG_EVENT_UNFI
 local function cast(id) bev(Barrier.events, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
 local function barrierReset()
     reset()
+    Barrier.instant = true  -- no animations (each has its own test)
+    Barrier.ending = nil
     for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
     Barrier.sawAbsorbed, Barrier.logReadable = nil, nil
     Barrier:SetPreview(false)
@@ -1623,6 +1625,33 @@ test("barrier: in combat Ice Barrier breaking (buff button gone + absorb changed
     eq(Barrier.shields.ice, nil, "broke")
     eq(Barrier.frame._shown, false)
     COMBAT = false BuffFrame = nil
+end)
+
+test("barrier: animations: absorb eases down and flashes, a break flies apart, then hides", function()
+    barrierReset()
+    Barrier.instant = false
+    for _, sg in ipairs(Barrier.frame.segs) do
+        sg.SetAlpha = function(self, a) self._alpha = a end
+        sg.flash.SetAlpha = function(self, a) self._alpha = a end
+        sg.SetPoint = function(self, _, _, _, x, y) self._x, self._y = x, y end
+    end
+    cast(13033)
+    advance(0.05) Barrier:Update()
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", 409, 1)
+    advance(0.05) Barrier:Update()
+    local seg = Barrier.frame.segs[Barrier.N]
+    assert(seg.flash._alpha > 0.5, "the emptied top segment flashes")
+    assert(Barrier.disp > 409 and Barrier.disp < 818, "the bar eases down, not jumps: " .. tostring(Barrier.disp))
+    for _ = 1, 20 do advance(0.05) Barrier:Update() end
+    eq(Barrier.disp, 409, "settles on the real value") eq(seg.flash._alpha, 0, "flash gone")
+    -- break: shown for a moment, pieces fly out, then hidden and put back
+    Barrier:Remove("ice", "break")
+    advance(0.3) Barrier:Update()
+    eq(Barrier.frame._shown, true, "still playing")
+    assert(seg._alpha < 1 and seg._x ~= seg.bx, "pieces fade and move")
+    advance(0.4) Barrier:Update()
+    eq(Barrier.frame._shown, false, "done") eq(seg._x, seg.bx, "back in place") eq(seg._alpha, 1)
+    Barrier.instant = true
 end)
 
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()

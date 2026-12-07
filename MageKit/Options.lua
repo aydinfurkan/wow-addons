@@ -23,6 +23,7 @@ local function Changed()
     RefreshAll()
     if ns.QuickBuff.button then ns.QuickBuff:ApplyLayout() end
     if ns.Range.frame then ns.Range:Apply() end
+    if ns.Barrier.frame then ns.Barrier:Apply() end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1232,17 +1233,198 @@ local function BuildRange()
     return p
 end
 
-local qbPanel, rangePanel
+-- ---------------------------------------------------------------------------
+-- Barrier page: the curved bar for Ice Barrier, Mana Shield and the wards.
+-- ---------------------------------------------------------------------------
+
+-- Opens the game's color picker for the color table `c` ({ r, g, b }), changed in place.
+local function PickColor(c)
+    local r, g, b = c[1], c[2], c[3]
+    local function set(nr, ng, nb) c[1], c[2], c[3] = nr, ng, nb Changed() end
+    local function cur() return ColorPickerFrame:GetColorRGB() end
+    if ColorPickerFrame.SetupColorPickerAndShow then
+        ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
+            swatchFunc = function() set(cur()) end, cancelFunc = function() set(r, g, b) end })
+    else
+        ColorPickerFrame.hasOpacity = false
+        ColorPickerFrame.previousValues = { r, g, b }
+        ColorPickerFrame.func = function() set(cur()) end
+        ColorPickerFrame.cancelFunc = function() set(r, g, b) end
+        ColorPickerFrame:SetColorRGB(r, g, b)
+        ColorPickerFrame:Hide()
+        ColorPickerFrame:Show()
+    end
+end
+
+local function Tip(frame, title, text)
+    frame:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(title)
+        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function BuildBarrier()
+    local p = CreateFrame("Frame")
+    p.name = "Barrier"
+    p:Hide()
+    local Barrier = ns.Barrier
+    local function bdb() return db().barrier end
+
+    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Barrier")
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("Outer line: time left. Segments: damage it can still take.")
+
+    local L, R = 16, 330
+
+    -- Which way it curves: two picture cards.
+    local CARD_W, CARD_H = 90, 110
+    local SIDES = {
+        { value = "left", tip = "Curves to the left" },
+        { value = "right", tip = "Curves to the right" },
+    }
+    for i, sd in ipairs(SIDES) do
+        local card = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
+        card:SetSize(CARD_W, CARD_H)
+        card:SetPoint("TOPLEFT", L + (i - 1) * (CARD_W + 12), -62)
+        if card.SetBackdrop then
+            card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+            card:SetBackdropColor(.08, .08, .1, .9)
+        end
+        card:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        local c = Barrier.DEFAULTS.colors.default
+        -- the arc in small: 4 boxes (3 full), time line 3/4 round
+        local h, sc, n = 84, 84 / Barrier.H, 34
+        for k = 1, n do
+            local t = (k - 0.5) / n
+            local x, y = Barrier.CurvePoint(t, sd.value)
+            local lx, ly = Barrier.CurvePoint(t, sd.value, 9)
+            if (k % math.floor(n / 4 + 0.5)) ~= 0 then  -- a gap between boxes
+                local seg = card:CreateTexture(nil, "ARTWORK")
+                seg:SetTexture("Interface\\Buttons\\WHITE8x8")
+                seg:SetSize(7, h / n + .4)
+                seg:SetPoint("CENTER", card, "CENTER", x * sc, y * sc)
+                seg:SetVertexColor(c[1], c[2], c[3], t <= .75 and .92 or .25)
+            end
+            local line = card:CreateTexture(nil, "ARTWORK")
+            line:SetTexture("Interface\\Buttons\\WHITE8x8")
+            line:SetSize(1.5, h / n + .5)
+            line:SetPoint("CENTER", card, "CENTER", lx * sc, ly * sc)
+            line:SetVertexColor(.9, .96, .9, t <= .8 and .9 or 0)
+        end
+        Tip(card, sd.tip)
+        card:SetScript("OnClick", function() ns.Barrier.SetSide(sd.value) Changed() end)
+        OnRefresh(function()
+            local on = (bdb().side == "left" and "left" or "right") == sd.value
+            if card.SetBackdropBorderColor then
+                if on then card:SetBackdropBorderColor(1, .82, 0, 1) else card:SetBackdropBorderColor(.35, .35, .4, 1) end
+            end
+        end)
+    end
+
+    local TOP = -190
+    local checks = {}
+    Check(p, "Show barrier bar", "While Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up.", L, TOP,
+        function() return bdb().enabled end, function(v) bdb().enabled = v end)
+    checks[1] = Check(p, "Show number", "Absorb left and the spell icon, under the bar.", L + 20, TOP - 26,
+        function() return bdb().showNumber ~= false end, function(v) bdb().showNumber = v end)
+    local size = Slider(p, "Size", L + 4, TOP - 62, 70, 150, 10,
+        function() return math.floor((bdb().scale or 1) * 100 + 0.5) end,
+        function(v) bdb().scale = v / 100 end,
+        function(v) return v .. "%" end)
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(120, 22)
+    reset:SetPoint("TOPLEFT", L + 4, TOP - 114)
+    reset:SetText("Reset position")
+    reset:SetScript("OnClick", function()
+        bdb().point = Barrier.DefaultPoint(bdb().side)
+        Changed()
+    end)
+    local move = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    move:SetSize(130, 22)
+    move:SetPoint("LEFT", reset, "RIGHT", 8, 0)
+    move:SetText("Move on screen")
+    move:SetScript("OnClick", function()
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
+        elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
+        Barrier:SetUnlocked(true)
+    end)
+    OnRefresh(function()
+        local on = bdb().enabled and true or false
+        checks[1]:SetUsable(on)
+        size:SetUsable(on)
+    end)
+
+    -- Right: colors, one row per color, its spells as icons.
+    Header(p, "Colors", R, -62)
+    local ROWS = {
+        { color = "default", ids = { 11426, 1463 } },
+        { color = "fire", ids = { 543 } },
+        { color = "frost", ids = { 6143 } },
+    }
+    for i, row in ipairs(ROWS) do
+        local y = -88 - (i - 1) * 34
+        local x = R
+        for _, id in ipairs(row.ids) do
+            local b = CreateFrame("Button", nil, p)
+            b:SetSize(26, 26)
+            b:SetPoint("TOPLEFT", x, y)
+            local icon = b:CreateTexture(nil, "ARTWORK")
+            icon:SetAllPoints()
+            local name, tex = Util.SpellNameIcon(id)
+            icon:SetTexture(tex)
+            Tip(b, name or "")
+            x = x + 30
+        end
+        local sw = CreateFrame("Button", nil, p)
+        sw:SetSize(40, 18)
+        sw:SetPoint("TOPLEFT", R + 70, y - 4)
+        local edge = sw:CreateTexture(nil, "BACKGROUND")
+        edge:SetAllPoints()
+        edge:SetColorTexture(.5, .5, .5)
+        local fill = sw:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", -1, 1)
+        fill:SetColorTexture(1, 1, 1)
+        Tip(sw, "Color", "Click to change.")
+        sw:SetScript("OnClick", function() PickColor(bdb().colors[row.color]) end)
+        OnRefresh(function()
+            local c = bdb().colors[row.color]
+            fill:SetVertexColor(c[1], c[2], c[3])
+        end)
+    end
+    local resetColors = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    resetColors:SetSize(110, 22)
+    resetColors:SetPoint("TOPLEFT", R, -88 - 3 * 34 - 4)
+    resetColors:SetText("Reset colors")
+    resetColors:SetScript("OnClick", function()
+        for k, c in pairs(Barrier.DEFAULTS.colors) do bdb().colors[k] = { c[1], c[2], c[3] } end
+        Changed()
+    end)
+
+    p:SetScript("OnShow", function() Barrier:SetPreview(true) RefreshAll() end)
+    p:SetScript("OnHide", function() Barrier:SetPreview(false) end)
+    return p
+end
+
+local qbPanel, rangePanel, barrierPanel
 
 function Options:Init()
     panel = Build()
     qbPanel = BuildQuickBuff()
     rangePanel = BuildRange()
+    barrierPanel = BuildBarrier()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
             Settings.RegisterCanvasLayoutSubcategory(category, qbPanel, "Quick Buff")
             Settings.RegisterCanvasLayoutSubcategory(category, rangePanel, "Range")
+            Settings.RegisterCanvasLayoutSubcategory(category, barrierPanel, "Barrier")
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
@@ -1250,11 +1432,14 @@ function Options:Init()
         InterfaceOptions_AddCategory(qbPanel)
         rangePanel.parent = "MageKit"
         InterfaceOptions_AddCategory(rangePanel)
+        barrierPanel.parent = "MageKit"
+        InterfaceOptions_AddCategory(barrierPanel)
     end
 end
 
 function Options:Refresh()
-    if (panel and panel:IsShown()) or (rangePanel and rangePanel:IsShown()) then RefreshAll() end
+    if (panel and panel:IsShown()) or (rangePanel and rangePanel:IsShown())
+        or (barrierPanel and barrierPanel:IsShown()) then RefreshAll() end
 end
 
 function Options:Open()

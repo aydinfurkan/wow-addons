@@ -49,6 +49,16 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 - More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
 - Range options page, top to bottom: **Show** checkboxes (Show range, Only in combat, Show yards, Soft glow), **Profiles** (Arcane, Fire, Frost set the colors and the close range counts in one click), **Look** (style pictures, Size, Move on screen, Reset position), **Close range** icon switches (Frost Nova, Arcane Explosion, Cone of Cold; a warning with [V] when enemy nameplates are off), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; a pin for every spell you know at its range). Every icon has a tooltip.
 
+## Barrier
+
+A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up (Barrier.lua):
+
+- **Outer line**: time left. **Boxes**: one per 100 damage the barrier can still take (the top box holds the rest; boxes always fill the full height), with the number and spell icon under it.
+- Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
+- Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
+- Animations: absorb eases down and flashes the emptied segments; a break or running out turns the bar red and shakes it, then fades.
+- Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -82,6 +92,7 @@ You used the free item first, so its cooldown ends first. It starts over when co
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
+| `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit portals` | Open the portal ring (what MK Portals does) |

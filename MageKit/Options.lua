@@ -1320,7 +1320,7 @@ local function BuildBarrier()
         Tip(card, sd.tip)
         card:SetScript("OnClick", function() ns.Barrier.SetSide(sd.value) Changed() end)
         OnRefresh(function()
-            local on = (bdb().side == "right" and "right" or "left") == sd.value
+            local on = (bdb().side == "left" and "left" or "right") == sd.value
             if card.SetBackdropBorderColor then
                 if on then card:SetBackdropBorderColor(1, .82, 0, 1) else card:SetBackdropBorderColor(.35, .35, .4, 1) end
             end

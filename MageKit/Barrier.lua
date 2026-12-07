@@ -19,9 +19,9 @@ ns.Barrier = Barrier
 Barrier.DEFAULTS = {
     enabled = true,
     showNumber = true,    -- absorb left under the bar, with the spell icon
-    side = "left",        -- "left": curves like ( ; "right": curves like )
+    side = "right",       -- "right": curves like ) right of you; "left": curves like ( left of you
     scale = 1,
-    point = { "CENTER", "UIParent", "CENTER", -130, -40 },
+    point = { "CENTER", "UIParent", "CENTER", 130, -40 },  -- (for the right side)
     colors = {
         default = { .62, .90, .66 },  -- Ice Barrier, Mana Shield
         fire = { 1, .55, .25 },       -- Fire Ward
@@ -679,7 +679,7 @@ end
 -- Where the bar starts: left of your character, or right of it on the right side.
 function Barrier.DefaultPoint(side)
     local p = Barrier.DEFAULTS.point
-    local x = side == "right" and -p[4] or p[4]
+    local x = side == "left" and -p[4] or p[4]
     return { p[1], p[2], p[3], x, p[5] }
 end
 
@@ -688,8 +688,8 @@ end
 function Barrier.SetSide(side)
     local d = db()
     if not d then return end
-    side = side == "right" and "right" or "left"
-    if (d.side == "right" and "right" or "left") == side then return end
+    side = side == "left" and "left" or "right"
+    if (d.side == "left" and "left" or "right") == side then return end
     d.side = side
     local p = d.point or Barrier.DEFAULTS.point
     if p[1] == "CENTER" and p[3] == "CENTER" then
@@ -707,7 +707,7 @@ function Barrier:Apply()
     local p = d.point or Barrier.DEFAULTS.point
     f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     f:EnableMouse((self.preview or self.unlocked) and true or false)
-    local side = d.side == "right" and "right" or "left"
+    local side = d.side == "left" and "left" or "right"
     local outer = side == "right" and 1 or -1
     self.outer = outer
     self.side = side
@@ -772,7 +772,7 @@ end
 
 -- Spreads `n` boxes over the whole height of the arc.
 function Barrier:Layout(n)
-    local f, side = self.frame, self.side or "left"
+    local f, side = self.frame, self.side or "right"
     f.nSegs = n
     local gap = H / n >= 10 and GAP or 1
     for i, b in ipairs(f.segs) do

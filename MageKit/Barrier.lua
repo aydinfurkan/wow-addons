@@ -343,7 +343,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
             return
         end
     end
-    mana.lastSoak, mana.wounds = Now(), 0
+    mana.lastSoak = Now()
     local key = Barrier.EnemyKey()
     -- an estimate never empties it fully: only a real break removes it
     mana.absorbed = math.min(mana.max - 1, mana.absorbed + Barrier.PerHit(key))
@@ -354,16 +354,14 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
 end
 
 -- Mana Shield takes every school, so while it is up (and no Ice Barrier in
--- front of it) a hit that isn't soaked means it is gone: the hit that breaks
--- it comes partly soaked, the one after it not at all. Two in a row = broken.
+-- front of it) a hit that isn't fully soaked means it is gone: the hit that
+-- breaks it comes only partly soaked (no ABSORB flag). If that was wrong, the
+-- next soaked hit brings it back (Unbreak).
 function Barrier:Wounded()
     local mana = shields.mana
     if not mana or shields.ice or not InCombatLockdown() then return end
-    mana.wounds = (mana.wounds or 0) + 1
-    if mana.wounds >= 2 then
-        if self.debug then Util.Print("mana: 2 hits not soaked, broke") end
-        self:Broke("mana")
-    end
+    if self.debug then Util.Print("mana: a hit not soaked, broke") end
+    self:Broke("mana")
 end
 
 -- A barrier removed in combat on a guess (no buff to check): remember it, and
@@ -381,7 +379,7 @@ function Barrier:Unbreak()
     if not s then return end
     if s.expires <= Now() or shields[s.key] or next(shields) then self.guessed = nil return end
     if self.debug then Util.Print(s.key .. ": soaked a hit, still up") end
-    self.guessed, s.wounds = nil, 0
+    self.guessed = nil
     shields[s.key] = s
     self:Update()
 end
@@ -411,7 +409,6 @@ function Barrier:FightStart()
     self.fight = { hits = 0, keys = {}, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed,
         manaId = mana and mana.made, capacity = mana and (mana.max - mana.absorbed) or 0 }
     self.buttons, self.lostAt, self.guessed = Barrier.BuffButtons(), nil, nil
-    if mana then mana.wounds = 0 end
     Barrier.ClearPoints()  -- a value read before the fight would freeze
 end
 

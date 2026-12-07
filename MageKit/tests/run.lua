@@ -1513,9 +1513,12 @@ test("barrier: Mana Shield counts down per soaked hit (secret amounts), learns f
     bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
-    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
     eq(Barrier.shields.mana.absorbed, 48, "2 soaked hits x 24")
+    local mana = Barrier.shields.mana
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
+    eq(Barrier.shields.mana, nil, "a hit not soaked: taken as broken")
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 4)
+    eq(Barrier.shields.mana, mana, "soaked again: back, same shield")
     eq(Barrier.shields.mana.absorbed, 72, "a fire hit counts too (Mana Shield takes every school)")
     -- after the fight the meter says it soaked 100 in those 2 hits
     Enum = { DamageMeterSessionType = { Current = 1 }, DamageMeterType = { Absorbs = 2 } }
@@ -1620,19 +1623,15 @@ test("barrier: in combat the buff bar is counted every tick (it may redraw after
     COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
 end)
 
-test("barrier: Mana Shield gone after 2 hits it didn't soak; a soaked hit brings it back", function()
+test("barrier: Mana Shield gone on the first hit it doesn't fully soak; a soaked hit brings it back", function()
     barrierReset()
     cast(10191)
     advance(5)
     bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
+    eq(Barrier.shields.mana ~= nil, true, "soaked: still up")
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
-    eq(Barrier.shields.mana ~= nil, true, "one hit: may be the breaking hit")
-    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
-    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
-    eq(Barrier.shields.mana ~= nil, true, "a soak in between starts over")
-    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
-    eq(Barrier.shields.mana, nil, "2 in a row: broke")
+    eq(Barrier.shields.mana, nil, "a hit it didn't soak: broke")
     eq(Barrier.frame._shown, false)
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1)
     eq(Barrier.shields.mana ~= nil, true, "soaked a hit: it was still up")

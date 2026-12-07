@@ -2236,7 +2236,7 @@ function GY.Visit(name)
     local db = DB()
     if not db or not name or name == "" then return end
     local who, key = Short(name), Key(name)
-    if key == Key(UnitName("player")) then return end
+    if key == Key(UnitName("player")) or (HS.IsMe and HS.IsMe(name)) then return end
     -- just seen: open it again without asking (they only answer every few seconds)
     for n, e in pairs(cache) do if GetTime() - e.t >= CACHE_TIME then cache[n] = nil end end
     local c = cache[key]

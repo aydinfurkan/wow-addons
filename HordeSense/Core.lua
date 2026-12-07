@@ -340,5 +340,48 @@ ns.RemoteList = RemoteList
 ns.RemoteNames = RemoteNames
 ns.Safe = Safe
 ns.Usable = Usable
+
+-- Who am I? Forever characters can have a surname: the game tells the
+-- addon "Candle", but my own addon messages come back from "Candle Burner".
+-- The full name is learned from the echo of my own leaderboard message
+-- (Leaderboard.lua) and kept in db.myFullNames[first name].
+local myFirst, myFull
+local function Base(n) return type(n) == "string" and n:match("^[^-]+") or nil end
+local function MyFirst()
+    if myFirst then return myFirst end
+    local n = UnitName and UnitName("player")
+    -- read once: in combat Forever can hide it
+    if Usable(n) and type(n) == "string" and n ~= "" then myFirst = Base(n) end
+    return myFirst
+end
+ns.MyFirstName = MyFirst
+-- my full name when known, else the one the game gives
+function ns.MyName()
+    local first = MyFirst()
+    if not myFull and first and db and type(db.myFullNames) == "table" then myFull = db.myFullNames[first] end
+    return myFull or first
+end
+function ns.LearnMyName(full)
+    full = Base(full)
+    local first = MyFirst()
+    if not full or not first or full == first or not db then return end
+    myFull = full
+    db.myFullNames = type(db.myFullNames) == "table" and db.myFullNames or {}
+    db.myFullNames[first] = full
+end
+-- is this name (a message's sender, a saved entry) me?
+function ns.IsMe(name)
+    local k = Base(name)
+    if not k then return false end
+    k = k:lower()
+    local first, full = MyFirst(), ns.MyName()
+    return (first and k == first:lower()) or (full and k == full:lower()) or false
+end
+HS.IsMe = ns.IsMe
+-- "Candle Burner" when I am "Candle": maybe me, check with what was sent
+function ns.MaybeMe(name)
+    local k, first = Base(name), MyFirst()
+    return k and first and k:lower():sub(1, #first + 1) == first:lower() .. " " or false
+end
 ns.remote = remote
 ns.seen = seen

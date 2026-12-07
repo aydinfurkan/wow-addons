@@ -715,13 +715,13 @@ do
   HS.OnAddonMessage("HordeSense", lb(1, 1, 1, 1, 1, "W"), "CHANNEL", "Sneaky")
   assert(not HordeSenseDB.lb.Sneaky)
   -- a dump: new names come in, junk names and old totals don't
-  board("1;Horde;lbr;Zugzug,100,50,20," .. week .. ",10,2,12,W,30|bad name,1,1,1,1,1,1,1,W,1|Grommash,1,1,1," .. week .. ",1,1,1,W,999|Me,9,9,9,1,1,1,1,W,1",
+  board("1;Horde;lbr;Zugzug,100,50,20," .. week .. ",10,2,12,W,30|Bad1Name,1,1,1,1,1,1,1,W,1|Grommash,1,1,1," .. week .. ",1,1,1,W,999|Me,9,9,9,1,1,1,1,W,1",
     "CHANNEL", "Relayer")
   local z = HordeSenseDB.lb.Zugzug
   assert(z and z.k == 100 and z.via == "Relayer" and z.pub and not z.realm, "dump stored")
   assert(math.abs(z.t - (time() - 1800)) <= 1)
   assert(HordeSenseDB.lb.Grommash.k == 5000, "older dump copy doesn't overwrite")
-  assert(not HordeSenseDB.lb["bad name"] and not HordeSenseDB.lb.Me)
+  assert(not HordeSenseDB.lb.Bad1Name and not HordeSenseDB.lb.Me)
   for _, r in ipairs(LB.Sorted(1, "all")) do if r.name == "Zugzug" then found = r end end
   assert(found.why == "Shared by Relayer")
   -- a guild-only (2.3.0) player is never passed on; realm players are
@@ -802,5 +802,27 @@ do
   HS.OnAddonMessage("HordeSense", ("1;Horde;lb;5;0;0;%d;0;0;1;R;1"):format(LB.WeekId()), "PARTY", "Me")
   assert(not HordeSenseDB.lb.Me and LB.MyName() == "Me")
   UnitName = oldName
+  -- Forever surnames: the game says "Me", my messages come back from "Me Burner"
+  local m = LB.Mine()
+  local code = "R"
+  local mine = ("1;Horde;lb;%d;%d;%d;%d;%d;%d;%d;%s;1"):format(m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy, code)
+  -- an older version saved me under my full name; a stranger with my first name stays
+  HordeSenseDB.lb["Me Burner"] = { k = m.k, a = m.a, d = m.d, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  HordeSenseDB.lb["Me Other"] = { k = 999, a = 0, d = 1, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  local rows, mes, other = LB.Sorted(1, "all"), 0, false
+  for _, r in ipairs(rows) do
+    if r.me then mes = mes + 1 assert(r.name == "Me Burner", r.name) end
+    assert(r.name ~= "Me Burner" or r.me)
+    if r.name == "Me Other" then other = true end
+  end
+  assert(mes == 1 and other and HordeSenseDB.myFullNames.Me == "Me Burner", "surname")
+  -- and from now on my echo under the full name is ignored, on any channel
+  HS.OnAddonMessage("HordeSense", mine, "GUILD", "Me Burner")
+  assert(not HordeSenseDB.lb["Me Burner"])
+  assert(HS.IsMe("Me Burner-Realm") and HS.IsMe("me") and not HS.IsMe("Me Other"))
+  -- names with a surname pass through dumps
+  LB.OnMessage("1;Horde;lbr;Lalidra Microburst,14,0,9," .. LB.WeekId() .. ",2,0,3,M,1|Bad  Space,1,1,1,1,1,1,1,W,1", "CHANNEL", "Someone", true)
+  assert(HordeSenseDB.lb["Lalidra Microburst"] and not HordeSenseDB.lb["Bad  Space"])
+  HordeSenseDB.lb["Me Other"], HordeSenseDB.lb["Lalidra Microburst"] = nil, nil
 end
 print("REALM BOARD OK")

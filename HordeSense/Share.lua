@@ -149,7 +149,7 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
         myName = Usable(n) and n or nil
     end
     local short = sender and sender:match("^[^-]+") or sender
-    if not short or short == myName then return end
+    if not short or short == myName or (ns.IsMe and ns.IsMe(short)) then return end
     -- a group member offering their blacklist ("Send my list")
     if msg:find("^1;[^;]*;bl;") then HS.OnBlacklistChunk(short, msg) return end
     -- the same message again (a heartbeat):

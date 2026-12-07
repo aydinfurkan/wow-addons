@@ -63,16 +63,9 @@ end
 
 local function Short(n) return n and n:match("^[^-]+") or n end
 local function Key(n) n = Short(n) return n and n:lower() end
--- my name, kept once read: in combat Forever can hide it (a secret value),
--- and then my own guild/group echo used to be saved as someone else, so I
--- showed up twice
-local myName
-local function MyName()
-    if myName then return myName end
-    local n = UnitName("player")
-    if Usable(n) and type(n) == "string" and n ~= "" then myName = Short(n) end
-    return myName
-end
+-- my name: full ("Candle Burner") once learned, see ns.MyName in Core.lua
+local function MyName() return ns.MyName() end
+local IsMe = ns.IsMe
 LB.MyName = MyName
 function LB.WeekId(t) return math.floor(((t or time()) - MONDAY) / WEEK) end
 
@@ -443,7 +436,9 @@ local function Store(who, k, a, d, week, wk, wd, gy, code, t)
 end
 
 local function ValidName(n)
-    return type(n) == "string" and n ~= "" and #n <= 48 and not n:find("[%c%s,|;%-%%%d]")
+    -- Forever names can have a surname: one space inside is fine
+    return type(n) == "string" and n ~= "" and #n <= 48 and not n:find("[%c,|;%-%%%d\t\n]")
+        and not n:find("^ ") and not n:find(" $") and not n:find("  ")
 end
 
 -- a dump: "Name,k,a,d,week,wk,wd,gy,class,minutesAgo|..."
@@ -455,7 +450,7 @@ local function OnDump(payload, sender)
         local name, k, a, d, week, wk, wd, gy, code, ago = strsplit(",", part)
         k, a, d, week, wk, wd, gy, ago = Num(k), Num(a), Num(d), Num(week), Num(wk), Num(wd), Num(gy), Num(ago)
         if ValidName(name) and k and a and d and week and wk and wd and gy and ago
-            and not (me and Key(name) == Key(me)) and ago * 60 <= KEEP then
+            and not IsMe(name) and ago * 60 <= KEEP then
             local e = Store(name, k, a, d, week, wk, wd, gy, code, now - ago * 60)
             if e then
                 e.pub = true
@@ -475,9 +470,13 @@ function LB.OnMessage(msg, channel, sender, board)
     local ver, faction, kind, k, a, d, week, wk, wd, gy, code, pub = strsplit(";", msg)
     if ver ~= "1" or faction ~= db.faction then return end
     local who = Short(sender)
-    local me = MyName()
     if not who or who == "" then return end
-    local mine = me and Key(who) == Key(me)
+    local mine = IsMe(who)
+    if not mine and ns.MaybeMe(who) and (kind == "lb" or kind == "lbq") then
+        -- "Candle Burner" sending exactly my totals: my own echo, and my full name
+        local body = msg:gsub("^(1;[^;]*;)lbq;", "%1lb;")
+        if body == Payload("lb") then ns.LearnMyName(who) mine = true end
+    end
     if channel == "CHANNEL" then
         if not board then return end
         if mine then chan.echo = true return end
@@ -556,11 +555,14 @@ function LB.Rows(scope)
     local guild = LB.MyGuild()
     local friends = LB.Friends()
     local now, week = time(), LB.WeekId()
-    local me = MyName()
-    -- a copy of me saved by an older version: drop it, I'm the "(you)" row
-    if me then
-        for name in pairs(db.lb) do if Key(name) == Key(me) then db.lb[name] = nil end end
+    -- a copy of me saved by an older version: drop it, I'm the "(you)" row.
+    -- "Candle Burner" with exactly my totals is me under my full name.
+    local m = LB.Mine()
+    for name, e in pairs(db.lb) do
+        if not IsMe(name) and ns.MaybeMe(name) and e.k == m.k and e.a == m.a and e.d == m.d then ns.LearnMyName(name) end
     end
+    for name in pairs(db.lb) do if IsMe(name) then db.lb[name] = nil end end
+    local me = MyName()
     for name, e in pairs(db.lb) do
         local why
         if guild and e.guild == guild then why = "Guild"
@@ -578,7 +580,6 @@ function LB.Rows(scope)
                 classTag = e.classTag, t = e.t, why = why }
         end
     end
-    local m = LB.Mine()
     rows[#rows + 1] = { name = me or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
         wd = m.wd, gy = m.gy, classTag = m.classTag, me = true }
     return rows

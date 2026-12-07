@@ -24,7 +24,9 @@ local function Changed()
     if ns.QuickBuff.button then ns.QuickBuff:ApplyLayout() end
     if ns.Range.frame then ns.Range:Apply() end
     if ns.Barrier.frame then ns.Barrier:Apply() end
+    if ns.Welcome then ns.Welcome:Refresh() end
 end
+Options.Changed = function() Changed() end
 
 -- ---------------------------------------------------------------------------
 -- Widgets
@@ -119,6 +121,8 @@ local function Switch(parent, text, desc, x, y, get, set, font, w, h)
     function sw:SetUsable(on) self:SetEnabled(on) self:SetAlpha(on and 1 or .45) end
     return sw
 end
+Options.Switch = Switch
+Options.RefreshAll = function() RefreshAll() end
 
 -- A row of checkboxes acting as radio buttons.
 local function Radio(parent, label, x, y, choices, get, set)
@@ -209,6 +213,7 @@ local FEATURES = {
     { name = "Barrier", desc = "A bar for Ice Barrier, Mana Shield and the wards.",
       get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
 }
+ns.FEATURES = FEATURES
 local FEATURE = {}
 for _, ft in ipairs(FEATURES) do FEATURE[ft.name] = ft end
 
@@ -221,6 +226,24 @@ local function EnableHeader(p, name)
     local cb = Switch(p, "Enable " .. name, ft.desc, 16, -18, ft.get, ft.set, "GameFontNormalHuge", 44, 22)
     function cb:SetUsable() end    -- the header itself never greys out
     p.enable = cb
+
+    -- Reset to defaults, top right: only this tab's settings.
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(130, 22)
+    reset:SetPoint("TOPRIGHT", -16, -16)
+    reset:SetText("Reset to defaults")
+    reset:SetScript("OnClick", function()
+        ns.ResetSettings(name)
+        Changed()
+    end)
+    reset:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Reset to defaults")
+        GameTooltip:AddLine("Puts every setting on this tab back. Other tabs stay as they are.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.reset = reset
 
     -- Covers the rest of the tab while it is off, so nothing under it reacts.
     local block = CreateFrame("Frame", nil, p)
@@ -236,7 +259,7 @@ local function EnableHeader(p, name)
         local on = ft.get() and true or false
         local fade = on and 1 or 0.35
         for _, k in ipairs({ p:GetChildren() }) do
-            if k ~= cb and k ~= block then k:SetAlpha(fade) end
+            if k ~= cb and k ~= block and k ~= reset then k:SetAlpha(fade) end
         end
         for _, r in ipairs({ p:GetRegions() }) do r:SetAlpha(fade) end
         block:SetFrameLevel((p:GetFrameLevel() or 0) + 200)
@@ -322,37 +345,26 @@ local function Macros(parent, y)
     end
 end
 
--- Main page: every feature's switch in one place.
+-- Main page: the welcome. Every feature with its icon, one line, its switch
+-- and a Settings button that opens its tab.
 local function Build()
     local p = CreateFrame("Frame")
     p.name = "MageKit"
     p:Hide()
 
-    local title = p:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("MageKit")
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Each feature has its own tab on the left.")
+    ns.Welcome.Title(p, 16, -16, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
+    Header(p, "Features", 16, -76)
+    local h, refresh = ns.Welcome.Rows(p, 16, -102, 600, function(name) Options:Open(name) end)
+    OnRefresh(refresh)
 
-    Header(p, "Features", 16, -70)
-    p.features = {}
-    for i, ft in ipairs(FEATURES) do
-        p.features[ft.name] = Switch(p, ft.name, ft.desc, 20, -98 - (i - 1) * 28, ft.get, ft.set)
-    end
-
-    local y = -98 - #FEATURES * 28 - 14
-    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", 16, y)
-    reset:SetText("Reset to defaults")
-    reset:SetScript("OnClick", function()
-        ns.ResetSettings()
-        Changed()
-    end)
+    local again = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    again:SetSize(120, 22)
+    again:SetPoint("TOPLEFT", 16, -102 - h - 18)
+    again:SetText("Show welcome")
+    again:SetScript("OnClick", function() ns.Welcome:Show() end)
 
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 16, y - 40)
+    note:SetPoint("LEFT", again, "RIGHT", 12, 0)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
 
     p:SetScript("OnShow", RefreshAll)
@@ -1584,7 +1596,9 @@ function Options:Init()
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, "MageKit")
         if Settings.RegisterCanvasLayoutSubcategory then
-            for _, sp in ipairs(subs) do Settings.RegisterCanvasLayoutSubcategory(category, sp, sp.name) end
+            for _, sp in ipairs(subs) do
+                sp.category = Settings.RegisterCanvasLayoutSubcategory(category, sp, sp.name)
+            end
         end
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
@@ -1602,17 +1616,23 @@ function Options:Refresh()
     end
 end
 
-function Options:Open()
+-- Opens the options; with a tab name ("Range"), straight to that tab.
+function Options:Open(tab)
     if not panel then
         -- never built: MageKit stays off on characters that aren't mages
         Util.Print("MageKit only runs on mages.")
         return
     end
-    if category and Settings and Settings.OpenToCategory then
-        Settings.OpenToCategory(category.GetID and category:GetID() or category.ID)
+    local page, cat = panel, category
+    for _, pg in ipairs(pages) do
+        if tab and pg.name == tab then page, cat = pg, pg.category or category end
+    end
+    local function ID(c) return c.GetID and c:GetID() or c.ID end
+    if cat and Settings and Settings.OpenToCategory then
+        Settings.OpenToCategory(ID(cat))
     elseif InterfaceOptionsFrame_OpenToCategory then
-        InterfaceOptionsFrame_OpenToCategory(panel)
-        InterfaceOptionsFrame_OpenToCategory(panel)
+        InterfaceOptionsFrame_OpenToCategory(page)
+        InterfaceOptionsFrame_OpenToCategory(page)
     end
 end
 

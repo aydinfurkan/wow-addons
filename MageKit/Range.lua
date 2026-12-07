@@ -18,7 +18,7 @@ Range.DEFAULTS = {
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -82 },    -- half ring under your feet
-    novaCount = false,    -- close range counts, each on its own (from enemy nameplates):
+    novaCount = true,     -- close range counts, each on its own (from enemy nameplates):
     aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
     coneCount = false,
     novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 },   -- just above the half ring
@@ -105,11 +105,11 @@ end
 -- One-click tables for each spec (Range page). 10 yd needs the item check.
 local PURPLE, ORANGE, YELLOW, TEAL = { .75, .55, .95 }, { .95, .62, .30 }, { .95, .80, .40 }, { .40, .85, .85 }
 Range.PRESETS = {
-    { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond. Close range: Arcane Explosion count.",
-      counts = { aeCount = true },
+    { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond. Close range: Frost Nova and Arcane Explosion counts.",
+      counts = { novaCount = true, aeCount = true },
       bands = { { to = 10, color = PURPLE }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
-    { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond. Close range: all counts off.",
-      counts = {},
+    { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond. Close range: Frost Nova count.",
+      counts = { novaCount = true },
       bands = { { to = 10, color = ORANGE }, { to = 20, color = YELLOW }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
     { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova), teal to 10 (Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond. Close range: Frost Nova and Cone of Cold counts.",
       counts = { novaCount = true, coneCount = true },

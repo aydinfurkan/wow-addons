@@ -116,7 +116,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
         if (MageKitDB.range.novaVersion or 0) < 1 then
-            MageKitDB.range.novaCount = true  -- 0.19.0: Frost Nova count on for everyone, once
+            MageKitDB.range.novaCount = true  -- 1.0.0: Frost Nova count on for everyone, once
             MageKitDB.range.novaVersion = 1
         end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table

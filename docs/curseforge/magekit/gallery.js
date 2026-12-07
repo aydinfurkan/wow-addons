@@ -245,6 +245,7 @@ function wheel(size = 640) {
 const party = (bf) => pf('Aldrin', 'mage', 'mpb', bf[0]) + pf('Brakka', 'warrior', 'rb', bf[1], 92) + pf('Lunessa', 'priest', 'mpb', bf[2]) + pf('Vex', 'rogue', 'eb', bf[3], 80) + pf('Torvald', 'hunter', 'mpb', bf[4]);
 
 const slides = {};
+const unused = {};
 
 slides['02-quick-buff'] = page(`<div class="scene grass">${cut('quick-buff-solo.png', 490, 150, 820, 560, 'Solo: under your portrait')}</div>`, 'Quick Buff', 'Spam one key, everyone gets buffed', [
   'Shows the spell and the target, always <b>as wide as your party frame</b>. The small box under it lists what comes next.',
@@ -258,7 +259,7 @@ ${names.map((nm, i) => `<div style="height:34px;margin-bottom:3px;background:rgb
 <div style="position:absolute;left:0;top:0;bottom:0;width:${[100, 88, 100, 74, 100][i]}%;background:linear-gradient(${nm[1]}aa,${nm[1]}55)"></div>
 <span style="position:relative;font-size:14px;font-weight:bold;text-shadow:1px 1px 0 #000">${nm[0]}</span>
 ${missing.includes(i) ? '' : `<span style="position:absolute;right:4px;top:8px">${ic('ab', '', 16)}</span>`}</div>`).join('')}</div>`;
-slides['03-raid-brilliance'] = page(`<div class="scene stone">
+/* not in the gallery any more */ unused['03-raid-brilliance'] = page(`<div class="scene stone">
 <div style="position:absolute;left:60px;top:70px;display:grid;grid-template-columns:repeat(4,200px);gap:16px">
 ${raidGroup(1, [['Aldrin', CLASS.mage], ['Brakka', CLASS.warrior], ['Lunessa', CLASS.priest], ['Vex', CLASS.rogue], ['Torvald', CLASS.hunter]], [])}
 ${raidGroup(2, [['Grenna', CLASS.warrior], ['Oslo', CLASS.paladin], ['Mirel', CLASS.druid], ['Kazh', CLASS.warlock], ['Pell', CLASS.priest]], [4])}
@@ -276,7 +277,7 @@ ${raidGroup(4, [['Holt', CLASS.warrior], ['Neri', CLASS.mage], ['Quill', CLASS.r
   'Never wastes a single Arcane Intellect where you only want Brilliance.',
 ]);
 
-slides['05-conjure'] = page(`<div class="scene">
+/* not in the gallery any more */ unused['05-conjure'] = page(`<div class="scene">
 <div class="label" style="left:60px;top:70px">Running low</div>
 <div class="qbw" style="left:60px;top:110px">${qb('ruby', '<span class="y">Conjure Mana Ruby</span>', 'No mana gem')}${queue([['water'], ['food']], 0)}</div>
 <div class="qbw" style="left:60px;top:240px">${qb('water', '<span class="y">Conjure Water</span>', '12 left (keep 20)')}</div>
@@ -298,7 +299,7 @@ slides['05-conjure'] = page(`<div class="scene">
   'In combat it says so and waits, then picks up right after the fight.',
 ]);
 
-slides['06-xp-bonus'] = page(`<div class="scene grass">
+/* not in the gallery any more */ unused['06-xp-bonus'] = page(`<div class="scene grass">
 <div class="label" style="left:60px;top:70px">While leveling</div>
 <div class="qbw" style="left:60px;top:110px">${qb('fed', '<span class="y">Roasted Boar Meat</span>', 'XP bonus: +5% kill XP')}${queue([['bag'], ['tent']], 0)}</div>
 <div class="qbw" style="left:60px;top:250px">${qb('bag', '<span class="y">Cozy Sleeping Bag</span>', 'XP bonus: XP buff')}</div>
@@ -321,14 +322,14 @@ slides['06-xp-bonus'] = page(`<div class="scene grass">
   'Choose where each one is on: Solo, Group, Dungeon or Raid.',
 ]);
 
-slides['09-portal-ring'] = page(`<div class="scene night">${cut('portal-ring.png', 490, 60, 900, 760, 'MK Portals')}</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
+slides['05-portal-ring'] = page(`<div class="scene night">${cut('portal-ring.png', 490, 60, 900, 760, 'MK Portals')}</div>`, 'Portal ring', 'Every teleport and portal in one wheel', [
   'Click the <b>MK Portals</b> macro and a ring opens in the middle of your screen.',
   '<b>Teleports inside, portals outside</b>, city names around the edge.',
   'Hover a spell for its name and your <b>rune count</b>. No rune? It is greyed out.',
   'Your <b>Hearthstone</b> sits in the center, with where it goes and its cooldown.',
 ]);
 
-slides['11-macros'] = page(`<div class="scene stone">
+/* not in the gallery any more */ unused['11-macros'] = page(`<div class="scene stone">
 <div class="rw" style="top:150px">Buy reagents: Arcane Powder 3/20, Rune of Portals 0/5</div>
 <div style="position:absolute;left:0;right:0;top:240px;text-align:center;font-family:'Liberation Serif';font-size:44px;color:#ffd100;text-shadow:2px 2px 0 #000;opacity:.85">Stormwind</div>
 <div class="chat" style="left:40px;top:380px;width:640px">
@@ -428,7 +429,7 @@ ${cut('close-range-count.png', 740, 608, 160)}
 
 const dpf = (name, cls, pw, buffs, curse, hp = 100) => pf(name, cls, pw, buffs, hp).replace('<div class="bf">',
   `<div class="bf">${curse ? `<span class="ic cursed" style="width:14px;height:14px;border:1px solid #c040ff;box-shadow:0 0 6px #c040ff"></span>` : ''}`);
-slides['04-remove-curse'] = page(`<div class="scene night">
+/* not in the gallery any more */ unused['04-remove-curse'] = page(`<div class="scene night">
 <div style="position:absolute;left:60px;top:60px">
 ${dpf('Aldrin', 'mage', 'mpb', ['ma', 'ai'], false)}${dpf('Brakka', 'warrior', 'rb', ['ai'], true, 76)}${dpf('Lunessa', 'priest', 'mpb', ['ai'], false)}${dpf('Vex', 'rogue', 'eb', ['ai'], true, 64)}${dpf('Torvald', 'hunter', 'mpb', ['ai'], false)}
 <div style="margin-top:6px">${qb('decurse', '<span style="color:#c79c6e">Brakka</span>', 'Curse of Recklessness')}${queue([['decurse', 1], ['amp', 5]])}</div></div>
@@ -456,21 +457,21 @@ const ruler = `<div style="position:absolute;left:40px;top:832px;width:900px;hei
  ${[[148, -12, NOVA], [188, -6, AE], [388, -12, FIRE], [588, -6, FROST], [688, -12, FIRE]].map(([x, y, bg]) => `<div style="position:absolute;left:${x}px;top:${y}px">${ICOL(bg)}</div>`).join('')}
 </div>`;
 const pbtn = (bg, t, on) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:2px solid ${on ? '#ffd100' : '#4a4a55'};border-radius:4px;background:rgba(12,12,16,.85);font-size:16px;color:#fff">${ICOL(bg)}${t}</div>`;
-slides['07-range'] = page(`<div class="scene night">${cut('range-half-ring.png', 490, 260, 820, 420, 'Half ring under your feet')}</div>`, 'Range', 'Know your distance', [
+slides['03-range'] = page(`<div class="scene night">${cut('range-half-ring.png', 490, 260, 820, 420, 'Half ring under your feet')}</div>`, 'Range', 'Know your distance', [
   'Target an enemy and a <b>half ring</b> under your feet shows <b>how far it is</b>. It pulses when the enemy is too close.',
   '<b>Close range counts</b>: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range.',
   '<b>Profiles</b> for Arcane, Fire and Frost set your colors in one click.',
   'Drag the edges on the <b>distance ruler</b>. Your spells sit on it at their ranges.',
 ]);
 
-slides['08-barrier'] = page(`<div class="scene">${cut('barrier.png', 490, 140, 600, 600, 'Ice Barrier, right of your character')}</div>`, 'Barrier', 'See your shield hold', [
+slides['04-barrier'] = page(`<div class="scene">${cut('barrier.png', 490, 140, 600, 600, 'Ice Barrier, right of your character')}</div>`, 'Barrier', 'See your shield hold', [
   'Cast <b>Ice Barrier, Mana Shield, Fire Ward or Frost Ward</b> and a curved bar shows up right of you.',
   '<b>One box per 100 damage</b> it can still take. The thin <b>outer line</b> is the time left.',
   '<b>Fire Ward</b> turns orange, <b>Frost Ward</b> blue. When it breaks, the bar turns red and shakes.',
   'Pick the side, size and colors on the <b>Barrier</b> options page.',
 ]);
 
-slides['10-options'] = page(`<div class="scene ui">${shot('options.png', 30, 30, 920, 840)}</div>`, 'Options', 'Every step in one table', [
+slides['06-options'] = page(`<div class="scene ui">${shot('options.png', 30, 30, 920, 840)}</div>`, 'Options', 'Every step in one table', [
   'Each box is a <b>Quick Buff step</b>, top to bottom in the order it runs.',
   '<b>Drag a step</b> by its dots, or use its arrows, to choose what comes first.',
   'Tick <b>Solo, Group, Dungeon or Raid</b> per row. Ice Armor solo, Mage Armor in dungeons? Done.',

@@ -34,8 +34,6 @@ When enough of your party needs Arcane Intellect, Quick Buff casts **Arcane Bril
 - In a raid it goes group by group: the group with the most people missing it is next.
 - Tick only Arcane Brilliance for a situation and it never casts single Arcane Intellect there.
 
-![Parties and raids](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/03-raid-brilliance.jpg)
-
 ## Remove curses
 
 When you or someone in your party has a curse, Quick Buff casts **Remove Lesser Curse** on them first.
@@ -44,8 +42,6 @@ When you or someone in your party has a curse, Quick Buff casts **Remove Lesser 
 - Hover it to see everyone who is cursed, and who is out of range.
 - It is a step in your Quick Buff order, at the top by default. Drag it lower if buffs matter more to you.
 - Tick it for Solo, Group, Dungeon or Raid. With "Buff the whole raid" on, it covers the whole raid.
-
-![Remove curses](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/04-remove-curse.jpg)
 
 ## Conjure and supplies
 
@@ -56,8 +52,6 @@ Once everyone has their buffs, the same button conjures what you are low on: man
 - Hover it to see every supply and reagent you carry against the amount you want to keep.
 - Walk into a capital low on Arcane Powder, Rune of Teleportation or Rune of Portals and MageKit reminds you to buy them, once per visit.
 
-![Conjure and supplies](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/05-conjure.jpg)
-
 ## XP bonus
 
 Below max level, once your buffs and supplies are done, Quick Buff keeps your XP bonuses up.
@@ -66,8 +60,6 @@ Below max level, once your buffs and supplies are done, Quick Buff keeps your XP
 - **Cozy Sleeping Bag**: uses it when its buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire, places your tent when your rested XP is low.
 - Turn each one on for Solo, Group, Dungeon or Raid.
-
-![XP bonus](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/06-xp-bonus.jpg)
 
 ## Range
 
@@ -79,7 +71,7 @@ Target an enemy and MageKit shows how far it is, in yards, colored your way.
 - **Close range counts**: how many enemies are in Frost Nova, Arcane Explosion or Cone of Cold range, just above the ring. Turn on enemy nameplates (V).
 - Move it with **Move on screen** on the **Range** tab. **Reset position** puts it back under your feet.
 
-![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/07-range.jpg)
+![Range](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/03-range.jpg)
 
 ## Barrier
 
@@ -91,7 +83,7 @@ Cast Ice Barrier, Mana Shield, Fire Ward or Frost Ward and a curved bar shows up
 - When the barrier breaks or runs out, the bar flashes red, shakes and fades.
 - On the **Barrier** tab: put it left or right of you, change its size and colors, hide the number, or **Move on screen**.
 
-![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/08-barrier.jpg)
+![Barrier](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/04-barrier.jpg)
 
 ## Portal ring
 
@@ -102,7 +94,7 @@ Click the **MK Portals** macro and a ring with every teleport and portal you kno
 - Your Hearthstone sits in the center, with where it takes you and its cooldown.
 - Esc, right-click or the macro again closes it.
 
-![Portal ring](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/09-portal-ring.jpg)
+![Portal ring](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/05-portal-ring.jpg)
 
 ## Options
 
@@ -113,7 +105,7 @@ Every feature has its own tab under MageKit, and each tab starts with **Enable**
 - Tick Remove Lesser Curse and each buff, mana gem and XP bonus for **Solo, Group, Dungeon and Raid**. Run Ice Armor solo and Mage Armor in dungeons, for example.
 - Each step's setting is in its row: Arcane Brilliance at how many missing, how much water and food to keep. **Reagents** sets how many of each reagent to carry and the city reminder.
 
-![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/10-options.jpg)
+![Options](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/06-options.jpg)
 
 ## Macros
 
@@ -122,8 +114,6 @@ Drag them from the **Macros** tab to your action bar. Each one shows the icon an
 - **MK Mana**: your biggest mana gem, then your biggest mana potion.
 - **MK Health**: your best Healthstone, then your biggest healing potion.
 - **MK Portals**: opens the portal ring.
-
-![Macros and reminders](https://raw.githubusercontent.com/aydinfurkan/wow-addons/main/docs/curseforge/magekit/11-macros.jpg)
 
 ## Getting started
 

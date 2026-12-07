@@ -6,7 +6,7 @@ A mage helper addon for **WoW Forever** (interface 16001).
 
 One button (and a keybind) that casts your next missing mage buff on the right person.
 
-- Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done it shows only your Gem | Water | Food counts inside a thin grey outline; click Water or Food to conjure more. In combat the panel turns faintly red, with no glow. Solo it is smaller and spans from your portrait to the end of your health bar.
+- Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done it shows only your Gem | Water | Food counts inside a thin grey outline; click Water or Food to conjure more. In combat the panel turns grey, with no glow. Solo it is smaller and spans from your portrait to the end of your health bar.
 - Hover it to see everyone in your party who is missing each buff, and who is out of range.
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
 - In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
@@ -22,7 +22,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reagents tab.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reagents tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
-- In combat, if something was still to do, the box says **In combat** and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
+- In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
 ## XP bonus
 

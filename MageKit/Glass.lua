@@ -201,7 +201,7 @@ Glass.colors = {
     normal = { C(52, 46, 66, .74), C(20, 18, 28, .74) },
     hover  = { C(74, 66, 90, .80), C(32, 28, 42, .80) },
     set    = { C(40, 72, 52, .74), C(18, 34, 24, .76) },
-    combat = { C(72, 40, 44, .74), C(32, 18, 22, .76) },
+    combat = { C(64, 64, 68, .80), C(30, 30, 33, .82) },   -- In combat: grey, locked
     under  = C(20, 18, 28, .74),          -- the waiting row under the box
     clear  = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },   -- All set: no fill, only a grey outline
     outlineSet = { .46, .44, .52, .75 },   -- soft grey, the panel's own tone
@@ -210,6 +210,6 @@ Glass.colors = {
 -- Softer text colors.
 Glass.text = {
     main = { .95, .94, .97 }, sub = { .71, .69, .77 }, queue = { .67, .64, .72 },
-    set = { .65, .91, .69 }, combat = { .94, .66, .61 }, low = { .94, .63, .58 },
+    set = { .65, .91, .69 }, combat = { .78, .78, .80 }, low = { .94, .63, .58 },
     gold = "|cfff2d27a", grey = "|cff9c96aa", far = "|cffe8968a",
 }

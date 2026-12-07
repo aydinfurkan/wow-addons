@@ -226,9 +226,11 @@ test("combat: something to do: the box says In combat and the click does nothing
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")  -- fires just before the lockdown
     COMBAT = true
     eq(button._attr.type, nil, "no cast in combat")
-    eq(button.allset._text, "In combat", "says so")
-    eq(button.allset._shown, true, "shown")
-    eq(button.who._shown, false, "no spell text")
+    eq(button.more._text, "In combat", "says so under the name")
+    eq(button.lock._shown, true, "lock in the box")
+    eq(button.icon._shown, true, "the action stays in view")
+    eq(button.icon._desat, true, "greyed out")
+    eq(button.allset._shown, false, "no big In combat text")
     QB:Refresh()  -- the ticker / an aura change in combat must not touch it
     button._scripts.PreClick(button)
     eq(button._attr.type, nil, "still nothing")
@@ -236,7 +238,8 @@ test("combat: something to do: the box says In combat and the click does nothing
     f._scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
     QB:Refresh()
     eq(button._attr.spell, "Arcane Intellect", "back after combat")
-    eq(button.allset._shown, false, "In combat gone")
+    eq(button.lock._shown, false, "lock gone")
+    eq(button.icon._desat, false, "color back")
 end)
 
 

@@ -240,6 +240,29 @@ test("combat: something to do: the box says In combat and the click does nothing
 end)
 
 
+test("secret frame sizes and positions (Forever) never error and fall back", function()
+    reset()
+    local function secretFrame()
+        local o = CreateFrame("StatusBar")
+        for _, m in ipairs({ "GetWidth", "GetLeft", "GetRight", "GetTop", "GetBottom", "GetEffectiveScale", "GetStringWidth" }) do
+            o[m] = function() return SECRET end
+        end
+        return o
+    end
+    PlayerFrameHealthBar = secretFrame()
+    PlayerPortrait = secretFrame()
+    local oldW = button.GetWidth
+    button.GetWidth = function() return SECRET end
+    local ok, err = pcall(function() QB:Refresh() end)
+    UNITS.party1 = { name = "Tank", class = "WARRIOR", level = 60, auras = {} }
+    CompactPartyFrameMember1 = secretFrame()
+    local ok2, err2 = pcall(function() QB:Refresh() end)
+    PlayerFrameHealthBar, PlayerPortrait, CompactPartyFrameMember1 = nil, nil, nil
+    button.GetWidth = oldW
+    assert(ok, "solo: " .. tostring(err))
+    assert(ok2, "party: " .. tostring(err2))
+end)
+
 test("button: only Shift+drag moves it, and that unpins it", function()
     reset()
     local moved = 0

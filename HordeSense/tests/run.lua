@@ -585,23 +585,23 @@ do
   assert(not HordeSenseDB.lb.Stranger and not HordeSenseDB.lb.Me and not HordeSenseDB.lb.Junk and not HordeSenseDB.lb.Ally)
   -- the shared sighting code must not see these as sightings
   assert(not HS.users.Brannoc and not HS.users.Aldren)
-  local rows = LB.Sorted(1)
+  local rows = LB.Sorted(2)
   assert(#rows == 4 and rows[1].name == "Brannoc" and rows[1].kills == 1284 and rows[2].name == "Aldren", rows[1].name)
   assert(rows[4].me and rows[3].name == "Fren")
-  local kd = LB.Sorted(2)
+  local kd = LB.Sorted(3)
   assert(kd[1].name == "Aldren", "K/D " .. kd[1].name)     -- 712 / 88
-  local wk = LB.Sorted(3)
+  local wk = LB.Sorted(4)
   assert(wk[1].name == "Brannoc" and wk[2].name == "Aldren")
   -- someone from an older week shows 0 this week
   HordeSenseDB.lb.Fren.week = week - 1 HordeSenseDB.lb.Fren.wk = 99
-  for _, r in ipairs(LB.Sorted(3)) do if r.name == "Fren" then assert(r.wk == 0) end end
+  for _, r in ipairs(LB.Sorted(4)) do if r.name == "Fren" then assert(r.wk == 0) end end
   -- left the guild: guild mates are gone from the board; friends stay
   GetGuildInfo = function() return "Other Guild" end
-  for _, r in ipairs(LB.Sorted(1)) do assert(r.name ~= "Brannoc", "old guild hidden") end
+  for _, r in ipairs(LB.Sorted(2)) do assert(r.name ~= "Brannoc", "old guild hidden") end
   GetGuildInfo = function() return "Iron Vanguard" end
   -- group members only for 7 days, everyone forgotten after 30
   HordeSenseDB.lb.Aldren.group = time() - 8 * 86400
-  for _, r in ipairs(LB.Sorted(1)) do assert(r.name ~= "Aldren") end
+  for _, r in ipairs(LB.Sorted(2)) do assert(r.name ~= "Aldren") end
   HordeSenseDB.lb.Aldren.t = time() - 31 * 86400
   LB.Prune() assert(not HordeSenseDB.lb.Aldren)
   -- "send me yours": a friend's whisper gets a whisper back, once per 30 s
@@ -627,7 +627,7 @@ do
   for _, s in ipairs(sent) do if s.p == "HordeSenseLB" and s.m == "1;Horde;lbs" and s.ch == "GUILD" then lbs = lbs + 1 end end
   assert(lbs == 1, "guild sync ask")
   assert(LB.frame.rows[1].row == LB.shown[1] and LB.frame.rows[1]._shown and not LB.frame.rows[4]._shown)
-  LB.frame.tabs[2]._scripts.OnClick(LB.frame.tabs[2])
+  LB.frame.tabs[3]._scripts.OnClick(LB.frame.tabs[3])
   LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
   -- the mouse wheel flips pages (one page here: stays on 1); Ctrl + wheel resizes and keeps the spot
   LB.frame._scripts.OnMouseWheel(LB.frame, -1)
@@ -700,7 +700,7 @@ do
   for _ = 1, 4 do advance(1.5) runTimers(GetTime()) end
   local onChan = {}
   for _, s in ipairs(sent) do if s.ch == "CHANNEL" then assert(s.p == "HordeSenseLB" and s.to == 7) onChan[#onChan + 1] = s.m end end
-  assert(onChan[1]:find("^1;Horde;lb;.*;1$") and onChan[2] == "1;Horde;lbs", "channel hello " .. #onChan)
+  assert(onChan[1]:find("^1;Horde;lb;.*;1;%d+$") and onChan[2] == "1;Horde;lbs", "channel hello " .. #onChan)
   -- my own echo marks the channel as working
   board(onChan[1], "CHANNEL", "Me")
   assert(LB.chan.echo and not HordeSenseDB.lb.Me)
@@ -708,9 +708,9 @@ do
   board(lb(5000, 1000, 800, 120, 60, "W"), "CHANNEL", "Grommash")
   assert(HordeSenseDB.lb.Grommash.realm and HordeSenseDB.lb.Grommash.pub)
   local found
-  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name == "Grommash" then found = r end end
+  for _, r in ipairs(LB.Sorted(2, "all")) do if r.name == "Grommash" then found = r end end
   assert(found and found.why == "Realm" and found.kills == 6000)
-  for _, r in ipairs(LB.Sorted(1, "mine")) do assert(r.name ~= "Grommash") end
+  for _, r in ipairs(LB.Sorted(2, "mine")) do assert(r.name ~= "Grommash") end
   -- old-prefix messages on the channel are ignored (no graveyard asks, no totals)
   HS.OnAddonMessage("HordeSense", lb(1, 1, 1, 1, 1, "W"), "CHANNEL", "Sneaky")
   assert(not HordeSenseDB.lb.Sneaky)
@@ -722,7 +722,7 @@ do
   assert(math.abs(z.t - (time() - 1800)) <= 1)
   assert(HordeSenseDB.lb.Grommash.k == 5000, "older dump copy doesn't overwrite")
   assert(not HordeSenseDB.lb.Bad1Name and not HordeSenseDB.lb.Me)
-  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name == "Zugzug" then found = r end end
+  for _, r in ipairs(LB.Sorted(2, "all")) do if r.name == "Zugzug" then found = r end end
   assert(found.why == "Shared by Relayer")
   -- a guild-only (2.3.0) player is never passed on; realm players are
   HS.OnAddonMessage("HordeSense", ("1;Horde;lb;7;7;7;%d;0;0;3;W"):format(week), "GUILD", "Oldtimer")
@@ -785,7 +785,7 @@ do
   assert(left and HordeSenseDB.lbGlobal == false and not LB.ChannelId())
   sent = {}
   HS.OnAddonMessage("HordeSense", ("1;Horde;lbq;1;1;1;%d;0;0;1;D"):format(week), "WHISPER", "Fren")
-  assert(sent[1] and sent[1].m:find(";0$"), "not public")
+  assert(sent[1] and sent[1].m:find(";0;%d+$"), "not public")
   LB.SetGlobal(true)
   C_ChatInfo.SendAddonMessage = oldSend
   GetGuildInfo = oldGuild
@@ -798,7 +798,7 @@ do
   HordeSenseDB.lb["Me"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
   HordeSenseDB.lb["me-OtherRealm"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
   local n = 0
-  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name:lower() == "me" then n = n + 1 assert(r.me) end end
+  for _, r in ipairs(LB.Sorted(2, "all")) do if r.name:lower() == "me" then n = n + 1 assert(r.me) end end
   assert(n == 1 and not HordeSenseDB.lb.Me, "me twice")
   local oldName = UnitName
   UnitName = function() return nil end      -- hidden in combat
@@ -812,7 +812,7 @@ do
   -- an older version saved me under my full name; a stranger with my first name stays
   HordeSenseDB.lb["Me Burner"] = { k = m.k, a = m.a, d = m.d, week = m.week, wk = 0, wd = 0, gy = m.gy, t = time(), realm = time() }
   HordeSenseDB.lb["Me Other"] = { k = 999, a = 0, d = 1, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
-  local rows, mes, other = LB.Sorted(1, "all"), 0, false
+  local rows, mes, other = LB.Sorted(2, "all"), 0, false
   for _, r in ipairs(rows) do
     if r.me then mes = mes + 1 assert(r.name == "Me Burner", r.name) end
     assert(r.name ~= "Me Burner" or r.me)
@@ -875,3 +875,64 @@ do
   assert(not GY.ui.whoStrip._shown)
 end
 print("OFFLINE GRAVEYARD OK")
+-- rank rating: points from the level gap, assists half, gray and repeat kills
+do
+  local R, GY, LB = HS.Rating, HS.GY, HS.LB
+  local function near(a, b) return math.abs(a - b) < 0.05 end
+  assert(near(R.Points("kill", 60, 60), 15) and near(R.Points("death", 60, 60), -15))
+  assert(near(R.Points("kill", 55, 60), 26.2) and near(R.Points("assist", 55, 60), 13.1))
+  assert(near(R.Points("death", 60, 55), -26.2) and near(R.Points("kill", 50, "skull"), 29.4))
+  assert(R.Points("kill", 60, 47) == 0 and R.Points("kill", 60, 48) > 0, "gray kills give nothing")
+  assert(R.Points("death", 60, 30) < 0, "dying to a lowbie still costs")
+  assert(R.Tier(899)[1] == "Bronze" and R.Tier(900)[1] == "Silver" and R.Tier(1800)[1] == "Champion")
+  -- the first rating comes from the graveyard as it was
+  local db = HordeSenseDB
+  db.rating = nil
+  local r0 = R.Get()
+  assert(type(db.rating) == "number" and db.ratingFights >= 1, "seeded")
+  -- live: a same-level kill, then the same player again and again
+  db.ratingFights = 100
+  db.ratingRecent = {}
+  local before = db.rating
+  GY.AddKill("Rankfoe", { level = 60 }, "killing blow")
+  assert(near(db.rating - before, 15), "kill " .. (db.rating - before))
+  local gains = {}
+  for i = 2, 6 do
+    advance(61) before = db.rating
+    GY.AddKill("Rankfoe", { level = 60 }, "killing blow")
+    gains[i] = db.rating - before
+  end
+  assert(near(gains[2], 15) and near(gains[3], 7.5) and near(gains[4], 7.5) and gains[5] == 0 and gains[6] == 0, "repeat kills")
+  -- an assist that turns out to be my blow: the rest of the kill's points
+  before = db.rating
+  GY.AddKill("Rankfoe2", { level = 60 }, "seen")
+  assert(near(db.rating - before, 7.5), "assist")
+  GY.AddKill("Rankfoe2", { level = 60 }, "killing blow")
+  assert(near(db.rating - before, 15), "assist upgraded")
+  -- a death to someone 5 levels lower
+  before = db.rating
+  GY.AddDeath("Rankfoe3", { level = 55 })
+  assert(near(db.rating - before, -26.2), "death")
+  -- placement fights count double
+  db.ratingFights = 0 before = db.rating
+  GY.AddDeath("Rankfoe3", { level = 60 })
+  assert(near(db.rating - before, -30), "placement")
+  -- shared on the board, and sorted by it
+  local m = LB.Mine()
+  assert(m.r == R.Get())
+  LB.OnMessage(("1;Horde;lb;10;0;5;%d;0;0;1;W;1;1640"):format(LB.WeekId()), "CHANNEL", "Ratedguy", true)
+  LB.OnMessage(("1;Horde;lb;99;0;5;%d;0;0;1;W;1"):format(LB.WeekId()), "CHANNEL", "Oldguy", true)
+  assert(HordeSenseDB.lb.Ratedguy.r == 1640 and HordeSenseDB.lb.Oldguy.r == nil)
+  local rows = LB.Sorted(1, "all")
+  local pos = {}
+  for i, r in ipairs(rows) do pos[r.name] = i end
+  assert(pos.Ratedguy < pos.Oldguy, "older versions sort last")
+  local dumped
+  for _, msg in ipairs(LB.DumpMessages()) do if msg:find("Ratedguy,10,0,5,.-,1640") then dumped = true end end
+  assert(dumped, "rating passed on in dumps")
+  LB.OnMessage("1;Horde;lbr;Dumpguy,1,1,1," .. LB.WeekId() .. ",0,0,1,W,1,1234", "CHANNEL", "Someone", true)
+  assert(HordeSenseDB.lb.Dumpguy and HordeSenseDB.lb.Dumpguy.r == 1234)
+  LB.Open(true) LB.Update()
+  LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
+end
+print("RATING OK")

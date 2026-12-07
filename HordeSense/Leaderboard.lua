@@ -4,9 +4,10 @@
 --
 -- Addons have no server, so every HordeSense user sends its own totals in
 -- one short addon message:
---   1;faction;lb;kills;assists;deaths;week;weekKills;weekDeaths;gyLevel;class;pub
+--   1;faction;lb;kills;assists;deaths;week;weekKills;weekDeaths;gyLevel;class;pub;rating
 -- pub is "1" when the sender is on the realm-wide board (2.4.0+; older
--- versions stop at class and stay guild/friends/group only).
+-- versions stop at class and stay guild/friends/group only). rating is the
+-- sender's rank rating (2.5.0+, Rating.lua); older versions leave it out.
 -- "lbq" is the same message plus "send me yours". It goes
 --   * to the guild and the group when you log in, and when your totals
 --     change (at most once a minute),
@@ -24,7 +25,7 @@
 --     most) and every 30 minutes
 --   * "1;faction;lbs" = "I just came in, what do you know?"; one user (the
 --     first whose random wait ends) answers with
---   * "1;faction;lbr;Name,k,a,d,week,wk,wd,gy,class,minutesAgo|Name,..." =
+--   * "1;faction;lbr;Name,k,a,d,week,wk,wd,gy,class,minutesAgo,rating|Name,..." =
 --     the best players it knows, 5 per message, one message every 1.5 s.
 -- lbs/lbr go to the guild too, so the board still spreads (guild to guild,
 -- through friends) on a server that doesn't pass addon messages through
@@ -93,6 +94,7 @@ function LB.Mine()
     return {
         k = k, a = a, d = de, week = week, wk = kills - w.k0, wd = de - w.d0,
         gy = GY and GY.Level(GY.Total(k, a)) or 1, classTag = classTag,
+        r = HS.Rating and HS.Rating.Get() or nil,
     }
 end
 
@@ -102,8 +104,8 @@ local function Public() return db and db.lbGlobal ~= false end
 local function Payload(kind)
     local m = LB.Mine()
     local code = HS.CLASS_CODE and m.classTag and HS.CLASS_CODE[m.classTag] or ""
-    return ("1;%s;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s"):format(db.faction, kind, m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy,
-        code, Public() and "1" or "0"), m
+    return ("1;%s;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s;%d"):format(db.faction, kind, m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy,
+        code, Public() and "1" or "0", m.r or 0), m
 end
 
 ----------------------------------------------------------------------
@@ -332,7 +334,7 @@ function LB.DumpRows()
         if type(e) == "table" and e.pub and now - (e.t or 0) <= KEEP then
             local thisWeek = e.week == week
             all[#all + 1] = { name = name, e = e, kills = (e.k or 0) + (e.a or 0), d = e.d or 0,
-                wk = thisWeek and e.wk or 0, gy = e.gy or 1 }
+                wk = thisWeek and e.wk or 0, gy = e.gy or 1, r = e.r or -1 }
         end
     end
     local pick, out = {}, {}
@@ -347,6 +349,7 @@ function LB.DumpRows()
             end
         end
     end
+    Top(30, function(x, y) return x.r > y.r end, function(r) return r.r >= 0 end)
     Top(30, function(x, y) return x.kills > y.kills end)
     Top(15, function(x, y) return x.wk > y.wk end, function(r) return r.wk > 0 end)
     Top(10, function(x, y) return x.kills / math.max(1, x.d) > y.kills / math.max(1, y.d) end,
@@ -363,8 +366,9 @@ function LB.DumpMessages()
     for _, r in ipairs(LB.DumpRows()) do
         local e = r.e
         local code = HS.CLASS_CODE and e.classTag and HS.CLASS_CODE[e.classTag] or ""
-        local part = ("%s,%d,%d,%d,%d,%d,%d,%d,%s,%d"):format(r.name, e.k or 0, e.a or 0, e.d or 0, e.week or 0,
-            e.wk or 0, e.wd or 0, e.gy or 1, code, math.floor(math.max(0, now - (e.t or now)) / 60))
+        local part = ("%s,%d,%d,%d,%d,%d,%d,%d,%s,%d%s"):format(r.name, e.k or 0, e.a or 0, e.d or 0, e.week or 0,
+            e.wk or 0, e.wd or 0, e.gy or 1, code, math.floor(math.max(0, now - (e.t or now)) / 60),
+            e.r and ("," .. e.r) or "")
         if n >= 5 or #head + #table.concat(cur, "|") + #part + 1 > 250 then
             msgs[#msgs + 1] = head .. table.concat(cur, "|")
             cur, n = {}, 0
@@ -429,9 +433,15 @@ local function Num(v)
     return v
 end
 
+-- a rating as sent: a whole number up to 9999, else nil
+local function Rating(v)
+    v = Num(v)
+    return v and v <= 9999 and v or nil
+end
+
 -- one player's totals into the saved list. t: when they were current
 -- (time()). Returns the entry, or nil when what I have is newer.
-local function Store(who, k, a, d, week, wk, wd, gy, code, t)
+local function Store(who, k, a, d, week, wk, wd, gy, code, t, rating)
     db.lb = type(db.lb) == "table" and db.lb or {}
     local key = Key(who)
     local e = db.lb[who]
@@ -442,6 +452,7 @@ local function Store(who, k, a, d, week, wk, wd, gy, code, t)
     if e and (e.t or 0) > t then return nil end
     if not e then e = {} db.lb[who] = e end
     e.k, e.a, e.d, e.week, e.wk, e.wd, e.gy = k, a, d, week, wk, wd, math.max(1, math.min(100, gy))
+    e.r = rating      -- nil: an older version, no rating
     local tag = HS.CLASS_OF and HS.CLASS_OF[code or ""]
     if tag then e.classTag = tag end
     e.t = t
@@ -460,11 +471,11 @@ local function OnDump(payload, sender)
     local now = time()
     local n = 0
     for part in (payload or ""):gmatch("[^|]+") do
-        local name, k, a, d, week, wk, wd, gy, code, ago = strsplit(",", part)
+        local name, k, a, d, week, wk, wd, gy, code, ago, rating = strsplit(",", part)
         k, a, d, week, wk, wd, gy, ago = Num(k), Num(a), Num(d), Num(week), Num(wk), Num(wd), Num(gy), Num(ago)
         if ValidName(name) and k and a and d and week and wk and wd and gy and ago
             and not IsMe(name) and ago * 60 <= KEEP then
-            local e = Store(name, k, a, d, week, wk, wd, gy, code, now - ago * 60)
+            local e = Store(name, k, a, d, week, wk, wd, gy, code, now - ago * 60, Rating(rating))
             if e then
                 e.pub = true
                 e.via = Short(sender)
@@ -480,7 +491,7 @@ end
 -- board's own prefix (HordeSenseLB, board = true)
 function LB.OnMessage(msg, channel, sender, board)
     if not db then return end
-    local ver, faction, kind, k, a, d, week, wk, wd, gy, code, pub = strsplit(";", msg)
+    local ver, faction, kind, k, a, d, week, wk, wd, gy, code, pub, rating = strsplit(";", msg)
     if ver ~= "1" or faction ~= db.faction then return end
     local who = Short(sender)
     if not who or who == "" then return end
@@ -530,7 +541,7 @@ function LB.OnMessage(msg, channel, sender, board)
     elseif channel ~= "CHANNEL" then
         return
     end
-    local e = Store(who, k, a, d, week, wk, wd, gy, code, now)
+    local e = Store(who, k, a, d, week, wk, wd, gy, code, now, Rating(rating))
     if not e then return end
     -- straight from the player: they decide if they are passed on
     e.pub = pub == "1" or nil
@@ -597,11 +608,11 @@ function LB.Rows(scope)
             local thisWeek = e.week == week
             rows[#rows + 1] = { name = name, kills = (e.k or 0) + (e.a or 0), k = e.k or 0, a = e.a or 0,
                 d = e.d or 0, wk = thisWeek and e.wk or 0, wd = thisWeek and e.wd or 0, gy = e.gy or 1,
-                classTag = e.classTag, t = e.t, why = why }
+                classTag = e.classTag, t = e.t, why = why, r = e.r }
         end
     end
     rows[#rows + 1] = { name = me or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
-        wd = m.wd, gy = m.gy, classTag = m.classTag, me = true }
+        wd = m.wd, gy = m.gy, classTag = m.classTag, me = true, r = m.r }
     return rows
 end
 
@@ -609,6 +620,11 @@ function LB.Ratio(r) return r.kills / math.max(1, r.d) end
 local MIN_FIGHTS = 10     -- K/D tab: fewer kills + deaths than this go to the bottom
 
 LB.SORTS = {
+    { "Rating", function(x, y)
+        local rx, ry = x.r or -1, y.r or -1    -- no rating (older version): at the bottom
+        if rx ~= ry then return rx > ry end
+        if x.kills ~= y.kills then return x.kills > y.kills end
+    end },
     { "Kills", function(x, y)
         if x.kills ~= y.kills then return x.kills > y.kills end
         if x.d ~= y.d then return x.d < y.d end
@@ -646,7 +662,7 @@ end
 ----------------------------------------------------------------------
 local PER_PAGE = 15
 local ROW_H = 18
-local W = 500
+local W = 560
 local PAD = 16                -- left and right margin of the table
 local RANK_R = 36             -- right edge of the rank numbers
 local NAME_X = 46             -- left edge of the names
@@ -656,9 +672,9 @@ local ROWS_Y = HEAD_Y - 20    -- top of the first row
 local FOOT = 36               -- the hint and "updated" line at the bottom
 local PAGER = 22              -- the "< 1 / 3 >" line, only when there is more than one page
 local COLS = {   -- header, right edge (x from the window's left)
-    { "Kills", 280 }, { "Deaths", 338 }, { "K/D", 386 }, { "Week", 436 }, { "GY", W - PAD - 4 },
+    { "Rating", 284 }, { "Kills", 340 }, { "Deaths", 398 }, { "K/D", 446 }, { "Week", 496 }, { "GY", W - PAD - 4 },
 }
--- names stop short of the widest kills number ("12,345")
+-- names stop short of the widest rating ("1,234 ")
 local NAME_W = COLS[1][2] - 50 - NAME_X
 local GREY_HEAD = { 0.6, 0.56, 0.48 }
 local TAB_OFF = { 0.54, 0.5, 0.44 }
@@ -909,6 +925,12 @@ local function Build()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(row.name .. (row.me and " (you)" or ""), 1, 0.82, 0)
             if row.why then GameTooltip:AddLine(row.why, 0.8, 0.8, 0.8) end
+            local tier = HS.Rating and HS.Rating.Tier(row.r)
+            if tier then
+                GameTooltip:AddDoubleLine("Rating", ("%s %s"):format(tier[1], Fmt(row.r)), 1, 1, 1, tier[3][1], tier[3][2], tier[3][3])
+            else
+                GameTooltip:AddDoubleLine("Rating", "needs HordeSense 2.5.0", 1, 1, 1, 0.5, 0.5, 0.5)
+            end
             GameTooltip:AddDoubleLine("Killing blows", Fmt(row.k), 1, 1, 1, 0.33, 1, 0.33)
             GameTooltip:AddDoubleLine("Assists", Fmt(row.a), 1, 1, 1, 0.65, 0.9, 0.65)
             GameTooltip:AddDoubleLine("Deaths", Fmt(row.d), 1, 1, 1, 1, 0.33, 0.33)
@@ -950,7 +972,7 @@ end
 
 local MEDAL = { { 1, 0.84, 0 }, { 0.75, 0.75, 0.75 }, { 0.8, 0.5, 0.2 } }
 -- which column each tab sorts by: its header turns gold
-local SORT_COL = { 1, 3, 4, 5 }
+local SORT_COL = { 1, 2, 4, 5, 6 }
 
 function LB.Update()
     if not f or not db then return end
@@ -990,12 +1012,16 @@ function LB.Update()
             local hex = c and ("|cff%02x%02x%02x"):format(c.r * 255, c.g * 255, c.b * 255) or "|cffffffff"
             r.name:SetText(hex .. row.name .. "|r" .. (row.me and " |cff999999(you)|r" or ""))
             local kd = (row.kills + row.d) > 0 and ("%.1f"):format(LB.Ratio(row)) or "-"
-            r.cols[1]:SetText(Fmt(row.kills)) r.cols[1]:SetTextColor(0.33, 1, 0.33)
-            r.cols[2]:SetText(Fmt(row.d)) r.cols[2]:SetTextColor(1, 0.33, 0.33)
-            r.cols[3]:SetText(kd) r.cols[3]:SetTextColor(0.93, 0.93, 0.93)
-            r.cols[4]:SetText(Fmt(row.wk)) r.cols[4]:SetTextColor(0.75, 0.9, 0.75)
-            r.cols[5]:SetText(row.gy) r.cols[5]:SetTextColor(0.67, 0.67, 0.67)
+            r.cols[2]:SetText(Fmt(row.kills)) r.cols[2]:SetTextColor(0.33, 1, 0.33)
+            r.cols[3]:SetText(Fmt(row.d)) r.cols[3]:SetTextColor(1, 0.33, 0.33)
+            r.cols[4]:SetText(kd) r.cols[4]:SetTextColor(0.93, 0.93, 0.93)
+            r.cols[5]:SetText(Fmt(row.wk)) r.cols[5]:SetTextColor(0.75, 0.9, 0.75)
+            r.cols[6]:SetText(row.gy) r.cols[6]:SetTextColor(0.67, 0.67, 0.67)
             if row.me then for _, fs in ipairs(r.cols) do fs:SetTextColor(1, 1, 1) end end
+            -- the rating in its tier's colour, mine too
+            local tier = HS.Rating and HS.Rating.Tier(row.r)
+            r.cols[1]:SetText(row.r and Fmt(row.r) or "-")
+            if tier then Color(r.cols[1], tier[3]) else r.cols[1]:SetTextColor(0.5, 0.5, 0.5) end
             r.mine:SetShown(row.me and true or false)
             r.mineEdge:SetShown(row.me and true or false)
             r:Show()

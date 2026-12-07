@@ -325,6 +325,8 @@ function GY.Total(kills, assists) return (kills or 0) + (assists or 0) end
 -- "hk" and "seen" (you were in on it, the blow unknown) as an assist. A
 -- killing blow right after an assist for the same player turns it into a kill.
 function GY.AddKill(name, info, how)
+    -- a first rating from the graveyard as it was before this fight
+    if HS.Rating then HS.Rating.Get() end
     name = HS.BLNorm and HS.BLNorm(name) or name
     local db = GY.Data()
     if not db or not name or name == "?" or name == UnitName("player") then return end
@@ -340,6 +342,7 @@ function GY.AddKill(name, info, how)
         if (e.a or 0) > 0 then e.a = e.a - 1 db.gyAssists = math.max(0, db.gyAssists - 1) end
         e.k = (e.k or 0) + 1
         db.gyKills = db.gyKills + 1
+        if HS.Rating then HS.Rating.OnUpgrade(name) end
         if GY.Debug then GY.Debug("assist on " .. name .. " was your killing blow") end
         GY.Refresh()
         return
@@ -354,7 +357,9 @@ function GY.AddKill(name, info, how)
         e.a = (e.a or 0) + 1
         db.gyAssists = db.gyAssists + 1
     end
-    Fill(e, info or InfoFor(name))
+    info = info or InfoFor(name)
+    Fill(e, info)
+    if HS.Rating then HS.Rating.OnKill(name, info, blow) end
     local after = GY.Level(GY.Total(db.gyKills, db.gyAssists))
     if GY.Debug then GY.Debug(("counted as %s, from %s"):format(blow and "kill" or "assist", tostring(how or "?"))) end
     if after > before then GY.LevelUp(after) end
@@ -362,12 +367,16 @@ function GY.AddKill(name, info, how)
 end
 
 function GY.AddDeath(name, info)
+    -- a first rating from the graveyard as it was before this fight
+    if HS.Rating then HS.Rating.Get() end
     name = HS.BLNorm and HS.BLNorm(name) or name
     local db = GY.Data()
     if not db or not name or name == "?" or name == UnitName("player") then return end
     local e = Entry(name)
     e.d = (e.d or 0) + 1
-    Fill(e, info or InfoFor(name))
+    info = info or InfoFor(name)
+    Fill(e, info)
+    if HS.Rating then HS.Rating.OnDeath(name, info) end
     db.gyDeaths = db.gyDeaths + 1
     GY.Refresh()
 end

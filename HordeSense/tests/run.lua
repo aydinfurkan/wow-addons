@@ -556,7 +556,7 @@ do
   assert(LB and HordeSenseDB.lbShare == true)
   local sent = {}
   local oldSend = C_ChatInfo.SendAddonMessage
-  C_ChatInfo.SendAddonMessage = function(p, m, ch, to) sent[#sent + 1] = { m = m, ch = ch, to = to } end
+  C_ChatInfo.SendAddonMessage = function(p, m, ch, to) sent[#sent + 1] = { p = p, m = m, ch = ch, to = to } end
   IsInGuild = function() return true end
   local oldGuild = GetGuildInfo
   GetGuildInfo = function() return "Iron Vanguard" end
@@ -620,8 +620,12 @@ do
   assert(LB.frame and LB.frame:IsShown())
   advance(1) runTimers(GetTime())
   local ch = {}
-  for _, s in ipairs(sent) do ch[s.ch] = (ch[s.ch] or 0) + 1 assert(#s.m < 255) end
+  for _, s in ipairs(sent) do if s.p == "HordeSense" then ch[s.ch] = (ch[s.ch] or 0) + 1 end assert(#s.m < 255) end
   assert(ch.GUILD == 1 and ch.PARTY == 1 and ch.WHISPER == 1, "refresh")
+  -- and "what do you know?" to the guild on the board's own prefix
+  local lbs = 0
+  for _, s in ipairs(sent) do if s.p == "HordeSenseLB" and s.m == "1;Horde;lbs" and s.ch == "GUILD" then lbs = lbs + 1 end end
+  assert(lbs == 1, "guild sync ask")
   assert(LB.frame.rows[1].row == LB.shown[1] and LB.frame.rows[1]._shown and not LB.frame.rows[4]._shown)
   LB.frame.tabs[2]._scripts.OnClick(LB.frame.tabs[2])
   LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
@@ -668,3 +672,206 @@ do
   IsInGuild, C_FriendList = nil, nil
 end
 print("LEADERBOARD OK")
+-- realm-wide board: the hidden channel, dumps, and the Everyone / Guild & friends switch
+do
+  local LB = HS.LB
+  local sent = {}
+  local oldSend = C_ChatInfo.SendAddonMessage
+  local result = 0
+  C_ChatInfo.SendAddonMessage = function(p, m, ch, to) sent[#sent + 1] = { p = p, m = m, ch = ch, to = to } return result end
+  local joined, left, removed = nil, false, 0
+  JoinTemporaryChannel = function(name, pass) joined = name end
+  LeaveChannelByName = function(name) left = true joined = nil end
+  GetChannelName = function(name) if joined and name == joined then return 7, name end return 0 end
+  ChatFrame1 = {}
+  ChatFrame_RemoveChannel = function(cf, name) assert(name == "HordeSenseBoard") removed = removed + 1 end
+  IsInGuild = function() return true end
+  local oldGuild = GetGuildInfo
+  GetGuildInfo = function() return "Iron Vanguard" end
+  local week = LB.WeekId()
+  local function lb(k, a, d, wk, gy, c, pub)
+    return ("1;Horde;lb;%d;%d;%d;%d;%d;0;%d;%s;%s"):format(k, a, d, week, wk, gy, c or "", pub or "1")
+  end
+  local function board(m, ch, who) LB.events._scripts.OnEvent(LB.events, "CHAT_MSG_ADDON", "HordeSenseLB", m, ch, who) end
+  -- joining: the channel is hidden from chat, my totals and an ask go out on it
+  LB.StartChannel()
+  advance(3) runTimers(GetTime())
+  assert(joined == "HordeSenseBoard" and removed >= 1 and LB.ChannelId() == 7)
+  for _ = 1, 4 do advance(1.5) runTimers(GetTime()) end
+  local onChan = {}
+  for _, s in ipairs(sent) do if s.ch == "CHANNEL" then assert(s.p == "HordeSenseLB" and s.to == 7) onChan[#onChan + 1] = s.m end end
+  assert(onChan[1]:find("^1;Horde;lb;.*;1$") and onChan[2] == "1;Horde;lbs", "channel hello " .. #onChan)
+  -- my own echo marks the channel as working
+  board(onChan[1], "CHANNEL", "Me")
+  assert(LB.chan.echo and not HordeSenseDB.lb.Me)
+  -- a stranger on the channel: on Everyone, not on Guild & friends
+  board(lb(5000, 1000, 800, 120, 60, "W"), "CHANNEL", "Grommash")
+  assert(HordeSenseDB.lb.Grommash.realm and HordeSenseDB.lb.Grommash.pub)
+  local found
+  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name == "Grommash" then found = r end end
+  assert(found and found.why == "Realm" and found.kills == 6000)
+  for _, r in ipairs(LB.Sorted(1, "mine")) do assert(r.name ~= "Grommash") end
+  -- old-prefix messages on the channel are ignored (no graveyard asks, no totals)
+  HS.OnAddonMessage("HordeSense", lb(1, 1, 1, 1, 1, "W"), "CHANNEL", "Sneaky")
+  assert(not HordeSenseDB.lb.Sneaky)
+  -- a dump: new names come in, junk names and old totals don't
+  board("1;Horde;lbr;Zugzug,100,50,20," .. week .. ",10,2,12,W,30|Bad1Name,1,1,1,1,1,1,1,W,1|Grommash,1,1,1," .. week .. ",1,1,1,W,999|Me,9,9,9,1,1,1,1,W,1",
+    "CHANNEL", "Relayer")
+  local z = HordeSenseDB.lb.Zugzug
+  assert(z and z.k == 100 and z.via == "Relayer" and z.pub and not z.realm, "dump stored")
+  assert(math.abs(z.t - (time() - 1800)) <= 1)
+  assert(HordeSenseDB.lb.Grommash.k == 5000, "older dump copy doesn't overwrite")
+  assert(not HordeSenseDB.lb.Bad1Name and not HordeSenseDB.lb.Me)
+  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name == "Zugzug" then found = r end end
+  assert(found.why == "Shared by Relayer")
+  -- a guild-only (2.3.0) player is never passed on; realm players are
+  HS.OnAddonMessage("HordeSense", ("1;Horde;lb;7;7;7;%d;0;0;3;W"):format(week), "GUILD", "Oldtimer")
+  assert(HordeSenseDB.lb.Oldtimer and not HordeSenseDB.lb.Oldtimer.pub)
+  local names = {}
+  for _, m in ipairs(LB.DumpMessages()) do
+    assert(#m < 255 and m:find("^1;Horde;lbr;"))
+    for n in m:gmatch("[;|]([^,;|]+),") do names[n] = true end
+  end
+  assert(names.Grommash and names.Zugzug and not names.Oldtimer, "dump picks pub players only")
+  -- someone asks: one dump after a random wait, not if someone else dumped first
+  sent = {}
+  advance(200)
+  board("1;Horde;lbs", "CHANNEL", "Newbie")
+  advance(11) runTimers(GetTime())
+  for _ = 1, 10 do advance(1.5) runTimers(GetTime()) end
+  local dumps = 0
+  for _, s in ipairs(sent) do if s.m:find(";lbr;") then dumps = dumps + 1 assert(s.ch == "CHANNEL") end end
+  assert(dumps >= 1, "answered with a dump")
+  sent = {}
+  advance(200)
+  board("1;Horde;lbs", "CHANNEL", "Newbie2")
+  board("1;Horde;lbr;Other,1,1,1," .. week .. ",0,0,1,W,1", "CHANNEL", "Faster")
+  advance(11) runTimers(GetTime())
+  for _ = 1, 10 do advance(1.5) runTimers(GetTime()) end
+  for _, s in ipairs(sent) do assert(not s.m:find(";lbr;"), "someone else answered first") end
+  -- whispers can't ask for dumps
+  board("1;Horde;lbs", "WHISPER", "Fren")
+  advance(11) runTimers(GetTime())
+  -- the board: Everyone / Guild & friends switch, "You: #n of m" jumps to my page
+  slash("lb")
+  assert(LB.Scope() == "all" and #LB.shown >= 4)
+  LB.frame.scopes[2]._scripts.OnClick(LB.frame.scopes[2])
+  assert(HordeSenseDB.lbScope == "mine")
+  for _, r in ipairs(LB.shown) do assert(r.name ~= "Grommash") end
+  LB.frame.scopes[1]._scripts.OnClick(LB.frame.scopes[1])
+  assert(LB.myRank and LB.frame.hint.text:GetText():find("^You: #"))
+  for i, r in ipairs(LB.frame.rows) do
+    if r.row then assert(r.mine._shown == (r.row.me and true or false), "my row background") end
+  end
+  LB.frame.hint._scripts.OnClick(LB.frame.hint)
+  slash("lb")
+  slash("lb status")
+  -- the server refuses channel messages: stop using it, guild still works
+  result = 9
+  sent = {}
+  LB.ChannelTick(true)
+  advance(1.5) runTimers(GetTime())
+  assert(LB.chan.refused == 9)
+  LB.ChannelTick(true)
+  LB.Sync(true)
+  for _ = 1, 3 do advance(1.5) runTimers(GetTime()) end
+  local chanTries = 0
+  for _, s in ipairs(sent) do if s.ch == "CHANNEL" then chanTries = chanTries + 1 end end
+  assert(chanTries == 1, "stopped after the refusal")
+  slash("lb status")
+  LB.chan.refused, result = nil, 0
+  -- the option off: leave the channel, totals say pub = 0
+  LB.SetGlobal(false)
+  assert(left and HordeSenseDB.lbGlobal == false and not LB.ChannelId())
+  sent = {}
+  HS.OnAddonMessage("HordeSense", ("1;Horde;lbq;1;1;1;%d;0;0;1;D"):format(week), "WHISPER", "Fren")
+  assert(sent[1] and sent[1].m:find(";0$"), "not public")
+  LB.SetGlobal(true)
+  C_ChatInfo.SendAddonMessage = oldSend
+  GetGuildInfo = oldGuild
+  IsInGuild, JoinTemporaryChannel, LeaveChannelByName, GetChannelName = nil, nil, nil, nil
+end
+-- I show up once: a copy of me saved by an older version (my echo while my
+-- name was hidden) is dropped, and the name stays known while it is hidden
+do
+  local LB = HS.LB
+  HordeSenseDB.lb["Me"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  HordeSenseDB.lb["me-OtherRealm"] = { k = 1, a = 1, d = 1, week = LB.WeekId(), wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  local n = 0
+  for _, r in ipairs(LB.Sorted(1, "all")) do if r.name:lower() == "me" then n = n + 1 assert(r.me) end end
+  assert(n == 1 and not HordeSenseDB.lb.Me, "me twice")
+  local oldName = UnitName
+  UnitName = function() return nil end      -- hidden in combat
+  HS.OnAddonMessage("HordeSense", ("1;Horde;lb;5;0;0;%d;0;0;1;R;1"):format(LB.WeekId()), "PARTY", "Me")
+  assert(not HordeSenseDB.lb.Me and LB.MyName() == "Me")
+  UnitName = oldName
+  -- Forever surnames: the game says "Me", my messages come back from "Me Burner"
+  local m = LB.Mine()
+  local code = "R"
+  local mine = ("1;Horde;lb;%d;%d;%d;%d;%d;%d;%d;%s;1"):format(m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy, code)
+  -- an older version saved me under my full name; a stranger with my first name stays
+  HordeSenseDB.lb["Me Burner"] = { k = m.k, a = m.a, d = m.d, week = m.week, wk = 0, wd = 0, gy = m.gy, t = time(), realm = time() }
+  HordeSenseDB.lb["Me Other"] = { k = 999, a = 0, d = 1, week = m.week, wk = 0, wd = 0, gy = 1, t = time(), realm = time() }
+  local rows, mes, other = LB.Sorted(1, "all"), 0, false
+  for _, r in ipairs(rows) do
+    if r.me then mes = mes + 1 assert(r.name == "Me Burner", r.name) end
+    assert(r.name ~= "Me Burner" or r.me)
+    if r.name == "Me Other" then other = true end
+  end
+  assert(mes == 1 and other and HordeSenseDB.myFullNames.Me == "Me Burner", "surname")
+  -- and from now on my echo under the full name is ignored, on any channel
+  HS.OnAddonMessage("HordeSense", mine, "GUILD", "Me Burner")
+  assert(not HordeSenseDB.lb["Me Burner"])
+  -- learning from the echo itself: only what I sent a moment ago counts
+  HordeSenseDB.myFullNames = nil
+  HS.OnAddonMessage("HordeSense", "1;Horde;lb;0;0;0;" .. m.week .. ";0;0;1;R;1", "PARTY", "Me Twin")
+  assert(HordeSenseDB.lb["Me Twin"], "a stranger with my first name and the same zero totals is not me")
+  assert(HS.IsMe("Me Burner-Realm") and HS.IsMe("me") and not HS.IsMe("Me Other"))
+  -- names with a surname pass through dumps
+  LB.OnMessage("1;Horde;lbr;Lalidra Microburst,14,0,9," .. LB.WeekId() .. ",2,0,3,M,1|Bad  Space,1,1,1,1,1,1,1,W,1", "CHANNEL", "Someone", true)
+  assert(HordeSenseDB.lb["Lalidra Microburst"] and not HordeSenseDB.lb["Bad  Space"])
+  HordeSenseDB.lb["Me Other"], HordeSenseDB.lb["Lalidra Microburst"] = nil, nil
+end
+print("REALM BOARD OK")
+-- offline players: the graveyard saved on my last visit opens at once, or a
+-- bare one from their leaderboard totals; "No player named" stops the wait
+do
+  local GY = HS.GY
+  ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
+  local said
+  local oldPrint = HS.Print
+  HS.Print = function(m) said = m end
+  advance(120) runTimers(GetTime())
+  assert(HordeSenseDB.gyVisits and HordeSenseDB.gyVisits.bob, "visit saved")
+  GY.visit = nil
+  GY.Visit("Bob")
+  assert(GY.visit and GY.visit.who == "Bob" and GY.visit.when and GY.visit.graves.Gorzak and GY.visit.candled, "saved copy opens")
+  GY.frame._scripts.OnUpdate(GY.frame, 0.05)
+  GY.Refresh()
+  assert(GY.ui.whoStrip._shown and GY.ui.who:GetText():find("^Bob's graveyard  .*saved"), GY.ui.who:GetText())
+  advance(10) runTimers(GetTime())
+  assert(said and said:find("Bob is offline"), tostring(said))
+  -- never visited, but on the leaderboard: totals only
+  HordeSenseDB.lb.Grommash = HordeSenseDB.lb.Grommash or { k = 5000, a = 1000, d = 800, t = time(), gy = 60 }
+  GY.visit = nil
+  GY.Visit("Grommash")
+  advance(10) runTimers(GetTime())
+  assert(GY.visit and GY.visit.who == "Grommash" and GY.visit.totalsOnly and GY.visit.kills == 5000, "totals only")
+  -- someone I know nothing about
+  GY.visit = nil
+  said = nil
+  GY.Visit("Nobody")
+  GY.systemWatch._scripts.OnEvent(GY.systemWatch, "CHAT_MSG_SYSTEM", "No player named 'Nobody' is currently playing.")
+  assert(said and said:find("Nobody is offline"), tostring(said))
+  said = nil
+  advance(10) runTimers(GetTime())
+  assert(said == nil, "no second message after the offline one")
+  GY.Visit("Nobody")
+  advance(10) runTimers(GetTime())
+  assert(not GY.visit and said and said:find("Nobody didn't answer"), tostring(said))
+  HS.Print = oldPrint
+  -- my own graveyard: no name line
+  GY.visit = nil GY.Refresh()
+  assert(not GY.ui.whoStrip._shown)
+end
+print("OFFLINE GRAVEYARD OK")

@@ -1,10 +1,12 @@
--- HordeSense leaderboard: the HordeSense users you know (your guild, your
--- friends list and the people you group with) ranked by the kills and
--- deaths their graveyards counted.
+-- HordeSense leaderboard: every HordeSense user on your realm and faction
+-- ("Everyone"), or only the ones you know ("Guild & friends"), ranked by
+-- the kills and deaths their graveyards counted.
 --
 -- Addons have no server, so every HordeSense user sends its own totals in
 -- one short addon message:
---   1;faction;lb;kills;assists;deaths;week;weekKills;weekDeaths;gyLevel;class
+--   1;faction;lb;kills;assists;deaths;week;weekKills;weekDeaths;gyLevel;class;pub
+-- pub is "1" when the sender is on the realm-wide board (2.4.0+; older
+-- versions stop at class and stay guild/friends/group only).
 -- "lbq" is the same message plus "send me yours". It goes
 --   * to the guild and the group when you log in, and when your totals
 --     change (at most once a minute),
@@ -13,6 +15,21 @@
 -- Totals are kept per account in HordeSenseDB.lb (name -> entry), so the
 -- board shows people who are offline too, with when they were last heard.
 -- "This week" starts Monday 00:00 UTC, the same for everyone.
+--
+-- Realm-wide (2.4.0): a hidden chat channel, HordeSenseBoard, that every
+-- HordeSense user joins. Chat channels are per realm and faction, so the
+-- board is too. On its own prefix (HordeSenseLB, so it never eats into the
+-- sightings' message budget):
+--   * my own "lb" totals: when I join, when they change (every 5 minutes at
+--     most) and every 30 minutes
+--   * "1;faction;lbs" = "I just came in, what do you know?"; one user (the
+--     first whose random wait ends) answers with
+--   * "1;faction;lbr;Name,k,a,d,week,wk,wd,gy,class,minutesAgo|Name,..." =
+--     the best players it knows, 5 per message, one message every 1.5 s.
+-- lbs/lbr go to the guild too, so the board still spreads (guild to guild,
+-- through friends) on a server that doesn't pass addon messages through
+-- chat channels: WoW Classic blocks that, and Forever may too.
+-- Only totals sent with pub = 1 are ever passed on to others.
 
 local ADDON, ns = ...
 local HS = ns.HS
@@ -27,18 +44,29 @@ local WEEK = 7 * 24 * 3600
 local MONDAY = 4 * 24 * 3600        -- the first Monday 00:00 UTC after time() 0 (a Thursday)
 local KEEP = 30 * 24 * 3600         -- forget anyone not heard from in 30 days
 local GROUP_KEEP = 7 * 24 * 3600    -- people you only grouped with: 7 days
-local MAX_ENTRIES = 300
+local MAX_ENTRIES = 1000
 local SEND_GAP = 60                 -- seconds between broadcasts of changed totals
 local ANSWER_GAP = 30               -- seconds before the same player gets another answer
 local REFRESH_GAP = 60              -- seconds between "send me yours" rounds
 local FONT = "Fonts\\FRIZQT__.TTF"
+local BOARD = "HordeSenseLB"         -- addon message prefix of the realm-wide board
+local CH_NAME, CH_PASS = "HordeSenseBoard", "hsboard"
+local CHAN_GAP = 300                 -- seconds between my changed totals on the channel
+local CHAN_BEAT = 1800               -- ...and between unchanged ones
+local SYNC_GAP = 600                 -- seconds between my "what do you know?" asks
+local DUMP_GAP = 180                 -- after a dump on a channel, no other for this long
+local DUMP_MAX = 60                  -- players in one dump
+local QUEUE_GAP = 1.5                -- seconds between queued board messages
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    pcall(C_ChatInfo.RegisterAddonMessagePrefix, BOARD)
+end
 
 local function Short(n) return n and n:match("^[^-]+") or n end
 local function Key(n) n = Short(n) return n and n:lower() end
-local function MyName()
-    local n = UnitName("player")
-    return Usable(n) and n or nil
-end
+-- my name: full ("Candle Burner") once learned, see ns.MyName in Core.lua
+local function MyName() return ns.MyName() end
+local IsMe = ns.IsMe
+LB.MyName = MyName
 function LB.WeekId(t) return math.floor(((t or time()) - MONDAY) / WEEK) end
 
 ----------------------------------------------------------------------
@@ -68,11 +96,14 @@ function LB.Mine()
     }
 end
 
+-- on the realm-wide board (option "lbGlobal")
+local function Public() return db and db.lbGlobal ~= false end
+
 local function Payload(kind)
     local m = LB.Mine()
     local code = HS.CLASS_CODE and m.classTag and HS.CLASS_CODE[m.classTag] or ""
-    return ("1;%s;%s;%d;%d;%d;%d;%d;%d;%d;%s"):format(db.faction, kind, m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy, code),
-        m
+    return ("1;%s;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s"):format(db.faction, kind, m.k, m.a, m.d, m.week, m.wk, m.wd, m.gy,
+        code, Public() and "1" or "0"), m
 end
 
 ----------------------------------------------------------------------
@@ -103,8 +134,17 @@ end
 ----------------------------------------------------------------------
 -- Sending
 ----------------------------------------------------------------------
+-- my totals as I sent them ("lbq" counted as "lb") -> when: an echo of
+-- one of these from "Candle Burner" a moment later is me
+local recent = {}
+LB.recent = recent
+local function Norm(msg) return (msg:gsub("^(1;[^;]*;)lbq;", "%1lb;")) end
+local function Remember(msg)
+    if msg:find("^1;[^;]*;lbq?;") then recent[Norm(msg)] = GetTime() end
+end
 local function Send(msg, channel, to)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    Remember(msg)
     if send then pcall(send, PREFIX, msg, channel, to) end
 end
 
@@ -163,6 +203,201 @@ function LB.Tick()
 end
 
 ----------------------------------------------------------------------
+-- The realm-wide channel
+----------------------------------------------------------------------
+LB.chan = { heard = {} }    -- refused: the server said no; heard: key -> true (anyone heard on it)
+local chan = LB.chan
+
+function LB.ChannelId()
+    if not GetChannelName then return nil end
+    local ok, id = pcall(GetChannelName, CH_NAME)
+    id = ok and tonumber(id)
+    return id and id > 0 and id or nil
+end
+
+local function IsOurChannel(name)
+    return type(name) == "string" and name:lower():find(CH_NAME:lower(), 1, true) ~= nil
+end
+
+-- keep it out of every chat window: nobody types in it, it only carries
+-- addon messages
+function LB.HideChannel()
+    if not ChatFrame_RemoveChannel then return end
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        local cf = _G["ChatFrame" .. i]
+        if cf then pcall(ChatFrame_RemoveChannel, cf, CH_NAME) end
+    end
+end
+
+-- no "Joined Channel: HordeSenseBoard" lines in chat
+if ChatFrame_AddMessageEventFilter then
+    local function Ours(_, _, ...)
+        return IsOurChannel((select(4, ...))) or IsOurChannel((select(9, ...)))
+    end
+    -- joined / left, and owner or password changes
+    pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_CHANNEL_NOTICE", Ours)
+    pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_CHANNEL_NOTICE_USER", Ours)
+end
+
+function LB.JoinChannel()
+    if not db or not Public() or LB.ChannelId() then return end
+    local join = JoinTemporaryChannel or JoinChannelByName
+    if join then pcall(join, CH_NAME, CH_PASS) end
+end
+
+function LB.LeaveChannel()
+    if LB.ChannelId() and LeaveChannelByName then pcall(LeaveChannelByName, CH_NAME) end
+end
+
+-- did the server take it? false only when it says no (older clients
+-- answer true/nil, newer ones a result code where 0 is success)
+local function SendTo(prefix, msg, channel, to)
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    Remember(msg)
+    if not send then return false end
+    local ok, r = pcall(send, prefix, msg, channel, to)
+    if not ok or r == false then return false end
+    if type(r) == "number" and r ~= 0 then return false, r end
+    return true
+end
+
+-- board messages wait in one line, one every 1.5 s, so a dump never hits
+-- the game's limit (10 at once, then 1 a second, per prefix)
+local queue = {}
+LB.queue = queue
+-- where: "CHANNEL" or "GUILD"
+local function Queue(msg, where)
+    queue[#queue + 1] = { msg = msg, where = where }
+end
+local function SendNext()
+    local q = table.remove(queue, 1)
+    if not q then return end
+    if q.where == "CHANNEL" then
+        local id = LB.ChannelId()
+        if not id or chan.refused then return end
+        local ok, code = SendTo(BOARD, q.msg, "CHANNEL", id)
+        if not ok then
+            -- the server doesn't pass addon messages through chat channels:
+            -- stop trying until the next login, the guild still works
+            chan.refused = code or true
+            for i = #queue, 1, -1 do if queue[i].where == "CHANNEL" then table.remove(queue, i) end end
+        end
+    elseif q.where == "GUILD" then
+        if LB.MyGuild() then SendTo(BOARD, q.msg, "GUILD") end
+    end
+end
+LB.SendNext = SendNext
+local function ChannelOpen() return Public() and LB.ChannelId() and not chan.refused end
+
+-- my totals on the channel: when they change (every 5 minutes at most) and
+-- every 30 minutes
+local chanSent, chanSentAt = nil, -1e9
+function LB.ChannelTick(force)
+    if not db or not Sharing() or not ChannelOpen() then return end
+    local msg = Payload("lb")
+    local now = GetTime()
+    if force or now - chanSentAt >= CHAN_BEAT or (msg ~= chanSent and now - chanSentAt >= CHAN_GAP) then
+        chanSent, chanSentAt = msg, now
+        Queue(msg, "CHANNEL")
+    end
+end
+
+-- "what do you know?" to the channel and the guild
+local lastSync = -1e9
+local dumpAt = {}     -- where -> when the last dump started
+function LB.Sync(force)
+    if not db then return end
+    local now = GetTime()
+    if not force and now - lastSync < SYNC_GAP then return end
+    lastSync = now
+    local msg = "1;" .. db.faction .. ";lbs"
+    if Public() and ChannelOpen() then
+        Queue(msg, "CHANNEL")
+        -- someone dumped just before I asked: the others wait a few minutes
+        -- before the next one, so ask once more then if nothing came
+        C_Timer.After(DUMP_GAP + 20, function()
+            if not (dumpAt.CHANNEL and dumpAt.CHANNEL >= now) and ChannelOpen() then Queue(msg, "CHANNEL") end
+        end)
+    end
+    if Public() and LB.MyGuild() then Queue(msg, "GUILD") end
+end
+
+-- the players worth passing on: the top of each tab, only those who are on
+-- the realm-wide board themselves (pub)
+function LB.DumpRows()
+    if type(db.lb) ~= "table" then return {} end
+    local week, now = LB.WeekId(), time()
+    local all = {}
+    for name, e in pairs(db.lb) do
+        if type(e) == "table" and e.pub and now - (e.t or 0) <= KEEP then
+            local thisWeek = e.week == week
+            all[#all + 1] = { name = name, e = e, kills = (e.k or 0) + (e.a or 0), d = e.d or 0,
+                wk = thisWeek and e.wk or 0, gy = e.gy or 1 }
+        end
+    end
+    local pick, out = {}, {}
+    local function Top(n, cmp, ok)
+        table.sort(all, cmp)
+        local c = 0
+        for _, r in ipairs(all) do
+            if c >= n then break end
+            if not ok or ok(r) then
+                c = c + 1
+                if not pick[r.name] then pick[r.name] = true out[#out + 1] = r end
+            end
+        end
+    end
+    Top(30, function(x, y) return x.kills > y.kills end)
+    Top(15, function(x, y) return x.wk > y.wk end, function(r) return r.wk > 0 end)
+    Top(10, function(x, y) return x.kills / math.max(1, x.d) > y.kills / math.max(1, y.d) end,
+        function(r) return r.kills + r.d >= 10 end)
+    Top(DUMP_MAX, function(x, y) return x.gy > y.gy end)
+    while #out > DUMP_MAX do table.remove(out) end
+    return out
+end
+
+function LB.DumpMessages()
+    local head = "1;" .. db.faction .. ";lbr;"
+    local msgs, cur, n = {}, {}, 0
+    local now = time()
+    for _, r in ipairs(LB.DumpRows()) do
+        local e = r.e
+        local code = HS.CLASS_CODE and e.classTag and HS.CLASS_CODE[e.classTag] or ""
+        local part = ("%s,%d,%d,%d,%d,%d,%d,%d,%s,%d"):format(r.name, e.k or 0, e.a or 0, e.d or 0, e.week or 0,
+            e.wk or 0, e.wd or 0, e.gy or 1, code, math.floor(math.max(0, now - (e.t or now)) / 60))
+        if n >= 5 or #head + #table.concat(cur, "|") + #part + 1 > 250 then
+            msgs[#msgs + 1] = head .. table.concat(cur, "|")
+            cur, n = {}, 0
+        end
+        cur[#cur + 1] = part
+        n = n + 1
+    end
+    if n > 0 then msgs[#msgs + 1] = head .. table.concat(cur, "|") end
+    return msgs
+end
+
+-- someone asked: answer after a random wait, unless someone else's dump
+-- starts first (one dump per newcomer burst, not one per listener)
+local asks = {}     -- where -> when first asked
+LB.asks, LB.dumpAt = asks, dumpAt
+local function Asked(where)
+    if not Sharing() or not Public() then return end
+    local now = GetTime()
+    if asks[where] then return end
+    asks[where] = now
+    C_Timer.After(2 + math.random() * 8, function()
+        local since = asks[where]
+        asks[where] = nil
+        if not since or (dumpAt[where] and dumpAt[where] >= since) then return end
+        if dumpAt[where] and GetTime() - dumpAt[where] < DUMP_GAP then return end
+        local msgs = LB.DumpMessages()
+        if #msgs == 0 then return end
+        dumpAt[where] = GetTime()
+        for _, m in ipairs(msgs) do Queue(m, where) end
+    end)
+end
+
+----------------------------------------------------------------------
 -- Receiving
 ----------------------------------------------------------------------
 local answered = {}
@@ -194,15 +429,89 @@ local function Num(v)
     return v
 end
 
--- from Share.lua's addon message handler
-function LB.OnMessage(msg, channel, sender)
-    if not db then return end
-    local ver, faction, kind, k, a, d, week, wk, wd, gy, code = strsplit(";", msg)
-    if ver ~= "1" or faction ~= db.faction or (kind ~= "lb" and kind ~= "lbq") then return end
-    local who = Short(sender)
+-- one player's totals into the saved list. t: when they were current
+-- (time()). Returns the entry, or nil when what I have is newer.
+local function Store(who, k, a, d, week, wk, wd, gy, code, t)
+    db.lb = type(db.lb) == "table" and db.lb or {}
+    local key = Key(who)
+    local e = db.lb[who]
+    if not e then
+        -- the same player under another spelling: keep one entry
+        for n, x in pairs(db.lb) do if Key(n) == key then e = x db.lb[n] = nil db.lb[who] = e break end end
+    end
+    if e and (e.t or 0) > t then return nil end
+    if not e then e = {} db.lb[who] = e end
+    e.k, e.a, e.d, e.week, e.wk, e.wd, e.gy = k, a, d, week, wk, wd, math.max(1, math.min(100, gy))
+    local tag = HS.CLASS_OF and HS.CLASS_OF[code or ""]
+    if tag then e.classTag = tag end
+    e.t = t
+    return e
+end
+
+local function ValidName(n)
+    -- Forever names can have a surname: one space inside is fine
+    return type(n) == "string" and n ~= "" and #n <= 48 and not n:find("[%c,|;%-%%%d\t\n]")
+        and not n:find("^ ") and not n:find(" $") and not n:find("  ")
+end
+
+-- a dump: "Name,k,a,d,week,wk,wd,gy,class,minutesAgo|..."
+local function OnDump(payload, sender)
     local me = MyName()
-    if not who or who == "" or (me and Key(who) == Key(me)) then return end
-    if kind == "lbq" then Answer(channel, sender) end
+    local now = time()
+    local n = 0
+    for part in (payload or ""):gmatch("[^|]+") do
+        local name, k, a, d, week, wk, wd, gy, code, ago = strsplit(",", part)
+        k, a, d, week, wk, wd, gy, ago = Num(k), Num(a), Num(d), Num(week), Num(wk), Num(wd), Num(gy), Num(ago)
+        if ValidName(name) and k and a and d and week and wk and wd and gy and ago
+            and not IsMe(name) and ago * 60 <= KEEP then
+            local e = Store(name, k, a, d, week, wk, wd, gy, code, now - ago * 60)
+            if e then
+                e.pub = true
+                e.via = Short(sender)
+                n = n + 1
+            end
+        end
+        if n >= DUMP_MAX then break end
+    end
+    if n > 0 and LB.frame and LB.frame:IsShown() then LB.Update() end
+end
+
+-- from Share.lua's addon message handler (prefix HordeSense) and from the
+-- board's own prefix (HordeSenseLB, board = true)
+function LB.OnMessage(msg, channel, sender, board)
+    if not db then return end
+    local ver, faction, kind, k, a, d, week, wk, wd, gy, code, pub = strsplit(";", msg)
+    if ver ~= "1" or faction ~= db.faction then return end
+    local who = Short(sender)
+    if not who or who == "" then return end
+    local mine = IsMe(who)
+    if not mine and ns.MaybeMe(who) and (kind == "lb" or kind == "lbq") and channel ~= "WHISPER" then
+        -- "Candle Burner" sending exactly what I sent a moment ago: my own
+        -- echo, and my full name
+        local at = recent[Norm(msg)]
+        if at and GetTime() - at <= 15 then ns.LearnMyName(who) mine = true end
+    end
+    if channel == "CHANNEL" then
+        if not board then return end
+        if mine then chan.echo = true return end
+        chan.heard[Key(who)] = true
+    elseif mine then
+        return
+    end
+    -- the board's own kinds: only on its prefix, from the channel or the guild
+    if kind == "lbs" or kind == "lbr" then
+        if not board or (channel ~= "CHANNEL" and channel ~= "GUILD") then return end
+        if channel == "GUILD" and not LB.MyGuild() then return end
+        if kind == "lbs" then Asked(channel)
+        else
+            dumpAt[channel] = GetTime()
+            local payload = msg:match("^1;[^;]*;lbr;(.*)$")
+            OnDump(payload, sender)
+        end
+        return
+    end
+    if kind ~= "lb" and kind ~= "lbq" then return end
+    if kind == "lbq" and channel ~= "CHANNEL" then Answer(channel, sender) end
     k, a, d, week, wk, wd, gy = Num(k), Num(a), Num(d), Num(week), Num(wk), Num(wd), Num(gy)
     if not (k and a and d and week and wk and wd and gy) then return end
     local key = Key(who)
@@ -218,24 +527,19 @@ function LB.OnMessage(msg, channel, sender)
         local friends = LB.Friends()
         if not friends[key] and not (LB.asked[key] and GetTime() - LB.asked[key] < 120) then return end
         friend = true
-    else
+    elseif channel ~= "CHANNEL" then
         return
     end
-    db.lb = type(db.lb) == "table" and db.lb or {}
-    local e = db.lb[who]
-    if not e then
-        -- the same player under another spelling: keep one entry
-        for n, x in pairs(db.lb) do if Key(n) == key then e = x db.lb[n] = nil break end end
-        e = e or {}
-        db.lb[who] = e
-    end
-    e.k, e.a, e.d, e.week, e.wk, e.wd, e.gy = k, a, d, week, wk, wd, math.max(1, math.min(100, gy))
-    local tag = HS.CLASS_OF and HS.CLASS_OF[code or ""]
-    if tag then e.classTag = tag end
-    e.t = now
+    local e = Store(who, k, a, d, week, wk, wd, gy, code, now)
+    if not e then return end
+    -- straight from the player: they decide if they are passed on
+    e.pub = pub == "1" or nil
+    e.via = nil
     if guild then e.guild = guild end
     if group then e.group = now end
     if friend then e.friend = now end
+    if channel == "CHANNEL" then e.realm = now
+    elseif not e.pub then e.realm = nil end    -- they turned the realm board off
     if LB.frame and LB.frame:IsShown() then LB.Update() end
 end
 
@@ -254,19 +558,41 @@ function LB.Prune()
     end
 end
 
--- everyone on the board: my guild, my friends, people I grouped with this
--- week, and me. Each row: { name, kills, d, wk, wd, gy, classTag, t, me, why }
-function LB.Rows()
+-- everyone on the board. scope "all": every HordeSense user heard from (the
+-- realm channel, dumps, guild, friends, group); "mine": my guild, my friends,
+-- people I grouped with this week. Me in both.
+-- Each row: { name, kills, d, wk, wd, gy, classTag, t, me, why }
+function LB.Scope() return db and db.lbScope == "mine" and "mine" or "all" end
+function LB.Rows(scope)
+    scope = scope or LB.Scope()
     LB.Prune()
     local rows = {}
     local guild = LB.MyGuild()
     local friends = LB.Friends()
     local now, week = time(), LB.WeekId()
+    -- a copy of me saved by an older version: drop it, I'm the "(you)" row.
+    -- "Candle Burner" with exactly my totals is me under my full name.
+    local m = LB.Mine()
+    -- (only with some kills or deaths and the same class and level: two
+    -- fresh players with my first name would both be 0 / 0)
+    for name, e in pairs(db.lb) do
+        if not IsMe(name) and ns.MaybeMe(name) and m.k + m.a + m.d > 0 and e.k == m.k and e.a == m.a
+            and e.d == m.d and e.gy == m.gy and (not e.classTag or e.classTag == m.classTag) then
+            ns.LearnMyName(name)
+        end
+    end
+    for name in pairs(db.lb) do if IsMe(name) then db.lb[name] = nil end end
+    local me = MyName()
     for name, e in pairs(db.lb) do
         local why
         if guild and e.guild == guild then why = "Guild"
         elseif friends[Key(name)] then why = "Friend"
-        elseif e.group and now - e.group <= GROUP_KEEP then why = "Grouped with you" end
+        elseif e.group and now - e.group <= GROUP_KEEP then why = "Grouped with you"
+        elseif scope == "all" then
+            -- "via" players came in someone else's list: they may be guild-only
+            -- (2.3.0) people that passed it on. Only pub ones are shown.
+            if e.realm or (e.pub and e.via) then why = e.via and not e.realm and ("Shared by " .. e.via) or "Realm" end
+        end
         if why then
             local thisWeek = e.week == week
             rows[#rows + 1] = { name = name, kills = (e.k or 0) + (e.a or 0), k = e.k or 0, a = e.a or 0,
@@ -274,8 +600,7 @@ function LB.Rows()
                 classTag = e.classTag, t = e.t, why = why }
         end
     end
-    local m = LB.Mine()
-    rows[#rows + 1] = { name = MyName() or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
+    rows[#rows + 1] = { name = me or "You", kills = m.k + m.a, k = m.k, a = m.a, d = m.d, wk = m.wk,
         wd = m.wd, gy = m.gy, classTag = m.classTag, me = true }
     return rows
 end
@@ -305,8 +630,8 @@ LB.SORTS = {
     end },
 }
 
-function LB.Sorted(tab)
-    local rows = LB.Rows()
+function LB.Sorted(tab, scope)
+    local rows = LB.Rows(scope)
     local cmp = LB.SORTS[tab or 1][2]
     table.sort(rows, function(x, y)
         local r = cmp(x, y)
@@ -470,10 +795,29 @@ local function Build()
     f.title = Text(f, 20, GOLD[1], GOLD[2], GOLD[3])
     f.title:SetPoint("TOP", 0, -14)
     f.title:SetText("Leaderboard")
-    f.sub = Text(f, 12, 0.6, 0.56, 0.48)
-    f.sub:SetPoint("TOP", f.title, "BOTTOM", 0, -5)
-    f.sub:SetWidth(W - 80)
-    f.sub:SetWordWrap(false)
+    -- who is on it: two words under the title, the chosen one gold
+    f.scopes = {}
+    local SCOPES = { { "all", "Everyone" }, { "mine", "Guild & friends" } }
+    local sw = 0
+    for i, sc in ipairs(SCOPES) do
+        local b = CreateFrame("Button", nil, f)
+        b.text = Text(b, 12, TAB_OFF[1], TAB_OFF[2], TAB_OFF[3])
+        b.text:SetPoint("CENTER")
+        b.text:SetText(sc[2])
+        b.w = math.ceil(tonumber(b.text:GetStringWidth()) or 60) + 16
+        b:SetSize(b.w, 18)
+        b.scope = sc[1]
+        b:SetScript("OnClick", function() db.lbScope = sc[1] page = 1 LB.Update() end)
+        b:SetScript("OnEnter", function() if LB.Scope() ~= sc[1] then Color(b.text, TAB_HOVER) end end)
+        b:SetScript("OnLeave", function() LB.Update() end)
+        f.scopes[i] = b
+        sw = sw + b.w
+    end
+    f.scopes[1]:SetPoint("TOPLEFT", f, "TOP", -sw / 2, -38)
+    f.scopes[2]:SetPoint("LEFT", f.scopes[1], "RIGHT", 0, 0)
+    f.dot = Text(f, 12, TAB_OFF[1], TAB_OFF[2], TAB_OFF[3])
+    f.dot:SetPoint("CENTER", f.scopes[1], "RIGHT", 0, 0)
+    f.dot:SetText("·")
 
     -- tabs: a word each, underlined when on; each as wide as its word, the
     -- row centred
@@ -532,6 +876,15 @@ local function Build()
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 0.82, 0, 0.06)
+        -- my own row: a soft gold band with a gold edge on the left
+        r.mine = r:CreateTexture(nil, "BACKGROUND")
+        r.mine:SetAllPoints()
+        r.mine:SetColorTexture(1, 0.82, 0, 0.13)
+        r.mineEdge = r:CreateTexture(nil, "ARTWORK")
+        r.mineEdge:SetPoint("TOPLEFT")
+        r.mineEdge:SetPoint("BOTTOMLEFT")
+        r.mineEdge:SetWidth(2)
+        r.mineEdge:SetColorTexture(1, 0.82, 0, 0.9)
         r.rank = Text(r, 13, GOLD[1], GOLD[2], GOLD[3], "RIGHT")
         r.rank:SetPoint("RIGHT", r, "LEFT", RANK_R - PAD, 0)
         r.name = Text(r, 13, 1, 1, 1, "LEFT")
@@ -570,13 +923,20 @@ local function Build()
     f.empty = Text(f, 12, 0.6, 0.56, 0.48)
     f.empty:SetPoint("TOP", 0, ROWS_Y - ROW_H - 10)
     f.empty:SetWidth(W - 80)
-    f.empty:SetText("No one else yet. Guild mates, friends and group members show up here once they run HordeSense 2.3.0 or later.")
 
     -- footer: the hint on the left, "updated" on the right, and the pages
     -- on their own line above, so nothing overlaps
-    f.hint = Text(f, 11, 0.53, 0.53, 0.53, "LEFT")
-    f.hint:SetPoint("BOTTOMLEFT", PAD, 13)
-    f.hint:SetText("Click a name to visit their graveyard")
+    -- "You: #12 of 318" on the left: click it to jump to your page
+    f.hint = CreateFrame("Button", nil, f)
+    f.hint:SetSize(220, 16)
+    f.hint:SetPoint("BOTTOMLEFT", PAD, 11)
+    f.hint.text = Text(f.hint, 11, 0.53, 0.53, 0.53, "LEFT")
+    f.hint.text:SetPoint("LEFT")
+    f.hint:SetScript("OnClick", function()
+        if LB.myRank then page = math.ceil(LB.myRank / PER_PAGE) LB.Update() end
+    end)
+    f.hint:SetScript("OnEnter", function() f.hint.text:SetTextColor(1, 1, 1) end)
+    f.hint:SetScript("OnLeave", function() f.hint.text:SetTextColor(0.53, 0.53, 0.53) end)
     f.updated = Text(f, 11, 0.53, 0.53, 0.53, "RIGHT")
     f.updated:SetPoint("BOTTOMRIGHT", -PAD, 13)
     f.pageText = Text(f, 11, 0.6, 0.56, 0.48)
@@ -594,12 +954,22 @@ local SORT_COL = { 1, 3, 4, 5 }
 
 function LB.Update()
     if not f or not db then return end
-    local rows = LB.Sorted(tab)
+    local scope = LB.Scope()
+    local rows = LB.Sorted(tab, scope)
     LB.shown = rows
-    local guild = LB.MyGuild()
     local others = #rows - 1
-    f.sub:SetText(("%s  ·  %d HordeSense user%s"):format(guild and ("<" .. guild .. "> and friends") or "Friends and group",
-        #rows, #rows == 1 and "" or "s"))
+    for _, b in ipairs(f.scopes) do Color(b.text, b.scope == scope and GOLD or TAB_OFF) end
+    LB.myRank = nil
+    for i, row in ipairs(rows) do if row.me then LB.myRank = i break end end
+    f.hint.text:SetText(("You: #%d of %d"):format(LB.myRank or 1, #rows))
+    f.hint:SetWidth(math.ceil(tonumber(f.hint.text:GetStringWidth()) or 120) + 4)
+    if scope == "all" then
+        f.empty:SetText(LB.ChannelId() and not chan.refused
+            and "No one else yet. HordeSense users on your realm show up here once they run 2.4.0 or later."
+            or "No one else yet. Guild mates, friends and group members show up here once they run HordeSense 2.3.0 or later.")
+    else
+        f.empty:SetText("No one else yet. Guild mates, friends and group members show up here once they run HordeSense 2.3.0 or later.")
+    end
     PaintTabs()
     for i, h in ipairs(f.heads) do Color(h, SORT_COL[tab] == i and GOLD or GREY_HEAD) end
     local pages = math.max(1, math.ceil(#rows / PER_PAGE))
@@ -626,6 +996,8 @@ function LB.Update()
             r.cols[4]:SetText(Fmt(row.wk)) r.cols[4]:SetTextColor(0.75, 0.9, 0.75)
             r.cols[5]:SetText(row.gy) r.cols[5]:SetTextColor(0.67, 0.67, 0.67)
             if row.me then for _, fs in ipairs(r.cols) do fs:SetTextColor(1, 1, 1) end end
+            r.mine:SetShown(row.me and true or false)
+            r.mineEdge:SetShown(row.me and true or false)
             r:Show()
         else
             r:Hide()
@@ -656,6 +1028,7 @@ function LB.Open(keep)
     f:Raise()    -- in front of the graveyard
     LB.Update()
     LB.Refresh()
+    LB.Sync()
     -- answers come in over the next few seconds
     C_Timer.After(3, function() if f:IsShown() then LB.Update() end end)
     C_Timer.After(8, function() if f:IsShown() then LB.Update() end end)
@@ -669,11 +1042,43 @@ LB.events = CreateFrame("Frame")
 LB.events:RegisterEvent("PLAYER_ENTERING_WORLD")
 LB.events:RegisterEvent("GROUP_ROSTER_UPDATE")
 LB.events:RegisterEvent("FRIENDLIST_UPDATE")
+LB.events:RegisterEvent("CHAT_MSG_ADDON")
 local loggedIn, rosterPending, lastRoster = false, false, -1e9
 local onlineFriends = {}
-LB.events:SetScript("OnEvent", function(_, event)
+-- join the realm channel, then say hello on it once it is there
+function LB.StartChannel()
+    if not db or not Public() then return end
+    LB.JoinChannel()
+    local tries = 0
+    local function Check()
+        tries = tries + 1
+        if LB.ChannelId() then
+            LB.HideChannel()
+            LB.ChannelTick(true)
+            LB.Sync(true)
+        elseif tries < 6 then
+            C_Timer.After(5, Check)
+        else
+            LB.Sync(true)    -- no channel: the guild still answers
+        end
+    end
+    C_Timer.After(2, Check)
+end
+
+-- the option: on joins, off leaves
+function LB.SetGlobal(on)
+    db.lbGlobal = on and true or false
+    if on then LB.StartChannel() else LB.LeaveChannel() end
+end
+
+LB.events:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
     if not db then return end
+    if event == "CHAT_MSG_ADDON" then
+        if prefix == BOARD and type(msg) == "string" then Safe("lb", LB.OnMessage, msg, channel, sender, true) end
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then
+        MyName()    -- read it now, before combat can hide it
         if loggedIn then return end
         loggedIn = true
         -- the guild roster and friends list arrive a little after login
@@ -682,6 +1087,8 @@ LB.events:SetScript("OnEvent", function(_, event)
                 local _, online = LB.Friends()
                 for _, n in ipairs(online) do onlineFriends[Key(n)] = true end
                 LB.Refresh(true)
+                -- after General, Trade and the rest, so it never takes their numbers
+                LB.StartChannel()
             end)
         end)
     elseif event == "GROUP_ROSTER_UPDATE" then
@@ -708,4 +1115,25 @@ LB.events:SetScript("OnEvent", function(_, event)
         onlineFriends = nowOnline
     end
 end)
-C_Timer.NewTicker(30, function() Safe("lb", LB.Tick) end)
+C_Timer.NewTicker(30, function() Safe("lb", LB.Tick) Safe("lb", LB.ChannelTick) end)
+C_Timer.NewTicker(QUEUE_GAP, function() Safe("lb", SendNext) end)
+
+-- /hs lb status
+function LB.Status()
+    local id = LB.ChannelId()
+    local heard = 0
+    for _ in pairs(chan.heard) do heard = heard + 1 end
+    local n = 0
+    for _ in pairs(type(db.lb) == "table" and db.lb or {}) do n = n + 1 end
+    if not Public() then
+        Print("leaderboard: realm-wide board off (options), guild & friends only")
+    elseif chan.refused then
+        Print(("leaderboard: this server doesn't pass addon messages through chat channels (%s). Sharing through guild and friends only."):format(tostring(chan.refused)))
+    elseif not id then
+        Print("leaderboard: not in the realm channel yet")
+    else
+        Print(("leaderboard: realm channel %d (%s), %s, heard %d player%s on it"):format(id, CH_NAME,
+            chan.echo and "working" or "no echo of my own message yet", heard, heard == 1 and "" or "s"))
+    end
+    Print(("leaderboard: %d players saved, %d message%s waiting to send"):format(n, #queue, #queue == 1 and "" or "s"))
+end

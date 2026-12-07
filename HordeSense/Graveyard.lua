@@ -1365,7 +1365,16 @@ local function Header()
     local level = GY.Level(total)
     ui.level:SetText(tostring(level))
     local v = GY.visit
-    ui.who:SetText(v and v.who or "")
+    -- an offline player's graveyard: the copy saved on my last visit, or
+    -- only their leaderboard totals
+    local whoText = v and ("%s's graveyard"):format(v.who or "?") or ""
+    if v and v.when and HS.LB and HS.LB.Ago then
+        whoText = whoText .. ("  |cff8c8070(%s, %s ago)|r"):format(v.totalsOnly and "offline" or "saved", HS.LB.Ago(v.when))
+    end
+    ui.who:SetText(whoText)
+    ui.whoStrip:SetShown(v and true or false)
+    -- keep the strip on screen too
+    if win.SetClampRectInsets then win:SetClampRectInsets(0, 0, v and 28 - PX or 0, 0) end
     ui.visitBtn:SetShown(v and true or false)
     ui.candleBtn:SetShown(v and not v.candled and true or false)
     GY.ShowCandles()
@@ -1843,9 +1852,20 @@ local function Build()
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     cb:Hide()
     ui.candleBtn = cb
-    ui.who = win:CreateFontString(nil, "OVERLAY")
-    PixelFont(ui.who, 12)
-    ui.who:SetPoint("RIGHT", cb, "LEFT", -8, 0)
+    -- while visiting: whose graveyard it is, on its own line on top of the
+    -- window (a strip in the same pixel frame)
+    local strip = CreateFrame("Frame", nil, win)
+    strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, -PX)
+    strip:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", 0, -PX)
+    strip:SetHeight(28)
+    Box(strip, 0, 0.05, 0.04, 0.08, "BACKGROUND", -8)
+    Box(strip, PX, 0.42, 0.36, 0.52, "BACKGROUND", -7)
+    Box(strip, PX * 2, 0.16, 0.13, 0.22, "BACKGROUND", -6)
+    strip:Hide()
+    ui.whoStrip = strip
+    ui.who = strip:CreateFontString(nil, "OVERLAY")
+    PixelFont(ui.who, 14)
+    ui.who:SetPoint("CENTER", 0, 0)
     ui.who:SetTextColor(0.85, 0.82, 1)
 
     -- the scene
@@ -2035,6 +2055,61 @@ local function Short(n) return n and n:match("^[^-]+") or n end
 local function Key(n) n = Short(n) return n and n:lower() end
 local cache = {}             -- key -> { v = visit, t = time }: a visit seen a moment ago opens again at once
 local CACHE_TIME = 60
+local SAVED_MAX = 20         -- graveyards kept for when their owner is offline (db.gyVisits)
+
+-- keep the last answer of each player I visited, so their graveyard still
+-- opens when they are offline
+local function SaveVisit(db, key, who, text)
+    db.gyVisits = type(db.gyVisits) == "table" and db.gyVisits or {}
+    local s = db.gyVisits
+    s[key] = { who = who, text = text, t = time() }
+    local keys = {}
+    for k in pairs(s) do keys[#keys + 1] = k end
+    if #keys > SAVED_MAX then
+        table.sort(keys, function(x, y) return (s[x].t or 0) > (s[y].t or 0) end)
+        for i = SAVED_MAX + 1, #keys do s[keys[i]] = nil end
+    end
+end
+
+-- what I can show for an offline player: the saved graveyard, else a
+-- bare one from their leaderboard totals. nil when I know nothing.
+function GY.Offline(name)
+    local db = DB()
+    if not db then return nil end
+    local key, who = Key(name), Short(name)
+    local lbName, lb
+    if type(db.lb) == "table" then
+        for n, e in pairs(db.lb) do
+            if type(e) == "table" and Key(n) == key then lbName, lb = n, e break end
+        end
+    end
+    local saved = type(db.gyVisits) == "table" and db.gyVisits[key]
+    if type(saved) == "table" and type(saved.text) == "string" then
+        local v = GY.Parse(saved.who or who, saved.text)
+        if v then
+            v.when, v.who = saved.t, saved.who or who
+            -- the leaderboard heard newer totals: show those
+            if lb and (lb.t or 0) > (saved.t or 0) then
+                v.kills, v.assists, v.deaths = lb.k or v.kills, lb.a or v.assists, lb.d or v.deaths
+            end
+            return v
+        end
+    end
+    if lb then
+        return { who = lbName, graves = {}, kills = lb.k or 0, assists = lb.a or 0, deaths = lb.d or 0, extra = {},
+            when = lb.t, totalsOnly = true }
+    end
+end
+
+local function ShowOffline(key, who)
+    local v = GY.Offline(who)
+    if not v then return false end
+    v.candled = true    -- no candle button: a candle only counts while they are online
+    GY.visit = v
+    GY.Open(true)
+    GY.Refresh()
+    return true
+end
 
 local function Whisper(msg, to)
     return GY.Whisper(msg, to)
@@ -2200,9 +2275,11 @@ function GY.OnMessage(msg, channel, sender)
         if not inc.got[part] then inc.got[part] = payload or "" inc.n = inc.n + 1 end
         if inc.n >= inc.parts then
             incoming[key], asked[key] = nil, nil
-            local v = GY.Parse(who, table.concat(inc.got))
+            local text = table.concat(inc.got)
+            local v = GY.Parse(who, text)
             if v then
                 cache[key] = { v = v, t = GetTime() }
+                SaveVisit(db, key, who, text)
                 GY.visit = v
                 GY.Open(true)
                 GY.Refresh()
@@ -2225,8 +2302,11 @@ local function WaitFor(key, who)
         asked[key], incoming[key] = nil, nil
         if inc then
             HS.Print(("%s's graveyard is busy right now: try again in a few seconds"):format(who))
-        else
-            HS.Print(("%s's graveyard is busy right now: try again later (they need to be online and running HordeSense)"):format(who))
+        elseif GY.visit and Key(GY.visit.who) == key and GY.visit.when then
+            -- no answer, the saved copy is already open: say so
+            HS.Print(("%s is offline: showing their graveyard from %s ago"):format(who, HS.LB and HS.LB.Ago(GY.visit.when) or "before"))
+        elseif not ShowOffline(key, who) then
+            HS.Print(("%s didn't answer: they need to be online and running HordeSense"):format(who))
         end
     end
     C_Timer.After(1, check)
@@ -2236,7 +2316,7 @@ function GY.Visit(name)
     local db = DB()
     if not db or not name or name == "" then return end
     local who, key = Short(name), Key(name)
-    if key == Key(UnitName("player")) then return end
+    if key == Key(UnitName("player")) or (HS.IsMe and HS.IsMe(name)) then return end
     -- just seen: open it again without asking (they only answer every few seconds)
     for n, e in pairs(cache) do if GetTime() - e.t >= CACHE_TIME then cache[n] = nil end end
     local c = cache[key]
@@ -2249,8 +2329,32 @@ function GY.Visit(name)
     asked[key] = GetTime()
     incoming[key] = nil
     Whisper(("1;%s;gyq"):format(db.faction), name)
-    HS.Print(("opening %s's graveyard..."):format(who))
+    -- a saved copy opens at once; a fresh answer replaces it when it comes
+    if not (type(db.gyVisits) == "table" and db.gyVisits[key] and ShowOffline(key, who)) then
+        HS.Print(("opening %s's graveyard..."):format(who))
+    end
     WaitFor(key, who)
+end
+
+-- "No player named X is currently playing.": offline, no need to wait 8 s
+do
+    local f = CreateFrame("Frame")
+    GY.systemWatch = f
+    f:RegisterEvent("CHAT_MSG_SYSTEM")
+    f:SetScript("OnEvent", function(_, _, text)
+        if type(text) ~= "string" or not ERR_CHAT_PLAYER_NOT_FOUND_S then return end
+        if HS.Usable and not HS.Usable(text) then return end
+        local pat = "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+        local name = text:match(pat)
+        if not name then return end
+        local key = Key(name)
+        if not asked[key] or incoming[key] then return end
+        asked[key] = nil
+        if GY.visit and Key(GY.visit.who) == key and GY.visit.when then return end
+        if not ShowOffline(key, name) then
+            HS.Print(("%s is offline: their graveyard opens once you have visited it while they were online"):format(Short(name)))
+        end
+    end)
 end
 
 do

@@ -48,7 +48,7 @@ Keep a list of Horde players you never want to miss:
 
 - The header is your score: level, kills, deaths, assists and your KDA ((kills + assists) / deaths), plus Visit.
 - The gate swings open when you hover it. Click it to list everyone you fought: **Kills** and **Killed by**, 10 players a page, with < > buttons or the mouse wheel to turn pages, and Back to return to the graveyard.
-- To visit someone's graveyard, open the leaderboard (Ctrl + left-click on the counter) and click their name: you see their totals, their 250 most fought players and everyone else as dots. Players you both fought get a gold star. **Back** returns to your own graveyard, and the candle button leaves a candle by their gate. Anyone running HordeSense can visit yours, no permission needed, and a candle only counts from someone who just visited.
+- To visit someone's graveyard, open the leaderboard (Ctrl + left-click on the counter) and click their name: you see their totals, their 250 most fought players and everyone else as dots. Players you both fought get a gold star. **Back** returns to your own graveyard, and the candle button leaves a candle by their gate. Anyone running HordeSense can visit yours, no permission needed, and a candle only counts from someone who just visited. When the owner is offline you see the copy saved on your last visit (your last 20 visits are kept), or, if you never visited, an empty graveyard with their leaderboard totals; the name shows "saved" or "offline" and how old it is.
 - Ctrl + mouse wheel resizes the window.
 - Levels 1 to 100 rise with your kills including assists: level L needs L x L kills (4 kills for level 2, 100 for level 10, 2,500 for level 50, 10,000 for level 100). Every 10th level starts a new era that changes the whole graveyard. Each other level adds something new. What you unlocked since you last looked appears when you open the graveyard; what it is stays a surprise. Click to skip the show.
 
@@ -58,9 +58,11 @@ How kills and deaths are counted: WoW Forever doesn't let addons read the combat
 
 ## Leaderboard
 
-`/hs lb`, Ctrl + left-click on the counter, or "Open leaderboard" in the options ranks the HordeSense users you know: your guild, your friends list, and people you grouped with in the last 7 days. Tabs sort by **Kills** (kills including assists, as in the graveyard), **K/D** (players with fewer than 10 fights go last), **This week** (since Monday 00:00 UTC) and **Graveyard** level. Hover a name for killing blows, assists, deaths and when they were last heard; click it to visit their graveyard.
+`/hs lb`, Ctrl + left-click on the counter, or "Open leaderboard" in the options ranks HordeSense users. **Everyone** (the default) shows every HordeSense user on your realm and faction it has heard of; **Guild & friends** shows only your guild, your friends list, and people you grouped with in the last 7 days. "You: #12 of 318" at the bottom jumps to your page. Tabs sort by **Kills** (kills including assists, as in the graveyard), **K/D** (players with fewer than 10 fights go last), **This week** (since Monday 00:00 UTC) and **Graveyard** level. Hover a name for killing blows, assists, deaths and when they were last heard; click it to visit their graveyard.
 
 Addons have no server, so each HordeSense user sends its own totals in one short addon message: to the guild and group when it logs in and when its totals change (once a minute at most), and as a whisper to online friends when it logs in, when a friend comes online and when you open the board. Totals are saved, so offline players stay on the board for 30 days. Only players running HordeSense 2.3.0 or later show up. Turn off "Share my kills and deaths" in the options to stop sending yours.
+
+Realm-wide (2.4.0): HordeSense joins a hidden chat channel, HordeSenseBoard, kept out of your chat windows. Your totals go there when you log in, when they change (every 5 minutes at most) and every 30 minutes. When you log in, one other user sends you the best players it knows (up to 60), so the board fills in without everyone answering at once. Chat channels are per realm and faction, so the board is too: it can't reach other realms. If the server doesn't pass addon messages through chat channels, the same lists still travel through guilds, so the board fills in more slowly. `/hs lb status` says which is happening. Anyone can claim any numbers (there is no server to check them). Players on 2.3.0 are never passed on, and turning off "Realm-wide leaderboard" leaves the channel and keeps your totals to guild, friends and group.
 
 ## History
 
@@ -83,7 +85,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs test kos` shows a fake KOS banner
 - `/hs test blacklist` and `/hs test history` add sample players to those pages (run again to remove them)
 - `/hs gy` opens the graveyard
-- `/hs lb` opens the leaderboard
+- `/hs lb` opens the leaderboard, `/hs lb status` says whether the realm channel works
 - `/hs history` opens the history page
 - `/hs bl` opens the blacklist page; `/hs bl add [Name] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about

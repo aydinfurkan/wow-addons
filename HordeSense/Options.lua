@@ -250,8 +250,9 @@ Y = Y - 30
 -- Graveyard (Graveyard.lua)
 Header("Graveyard")
 AddCheck("gyTrack", "Count my kills and deaths for the graveyard", function(v) db.gyTrack = v end)
-AddCheck("lbShare", "Share my kills and deaths with my guild, friends and group (leaderboard)",
-    function(v) db.lbShare = v end)
+AddCheck("lbShare", "Share my kills and deaths on the leaderboard", function(v) db.lbShare = v end)
+AddCheck("lbGlobal", "Realm-wide leaderboard (uses a hidden chat channel)",
+    function(v) if HS.LB then HS.LB.SetGlobal(v) else db.lbGlobal = v end end)
 Button("Open graveyard", 160, subtitle, 0, Y - 2, function() if HS.OpenGraveyard then HS.OpenGraveyard(true) end end)
 Button("Open leaderboard", 160, subtitle, 170, Y - 2, function() if HS.OpenLeaderboard then HS.OpenLeaderboard(true) end end)
 Y = Y - 30

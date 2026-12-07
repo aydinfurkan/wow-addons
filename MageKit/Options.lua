@@ -1422,59 +1422,58 @@ local function Tip(frame, title, text)
 end
 
 local function BuildBarrier()
-    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take. A second barrier shows on the other side.")
+    local p = Page("Barrier", "Outer line: time left. Segments: damage it can still take.")
     local Barrier = ns.Barrier
     local function bdb() return db().barrier end
     local DOWN = -10  -- everything sits under the Enable header
 
     local L, R = 16, 330
 
-    -- Which way it curves: two picture cards.
-    local CARD_W, CARD_H = 90, 110
-    local SIDES = {
-        { value = "left", tip = "Curves to the left" },
-        { value = "right", tip = "Curves to the right" },
+    -- Which side of you each barrier shows on: one row per barrier, Left / Right.
+    Header(p, "Sides", L, -62 + DOWN)
+    local ROWS = {
+        { key = "ice", id = 11426 }, { key = "mana", id = 1463 },
+        { key = "fire", id = 543 }, { key = "frost", id = 6143 },
     }
-    for i, sd in ipairs(SIDES) do
-        local card = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
-        card:SetSize(CARD_W, CARD_H)
-        card:SetPoint("TOPLEFT", L + (i - 1) * (CARD_W + 12), -62 + DOWN)
-        if card.SetBackdrop then
-            card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
-            card:SetBackdropColor(.08, .08, .1, .9)
+    for i, row in ipairs(ROWS) do
+        local y = -88 + DOWN - (i - 1) * 26
+        local icon = p:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(20, 20)
+        icon:SetPoint("TOPLEFT", L, y)
+        local name, tex = Util.SpellNameIcon(row.id)
+        icon:SetTexture(tex)
+        local label = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        label:SetText(name or row.key)
+        local buttons = {}
+        for j, side in ipairs({ "left", "right" }) do
+            local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+            b:SetSize(60, 20)
+            b:SetPoint("TOPLEFT", L + 150 + (j - 1) * 64, y)
+            b:SetText(side == "left" and "Left" or "Right")
+            b:SetScript("OnClick", function()
+                bdb().sides = bdb().sides or {}
+                bdb().sides[row.key] = side
+                Changed()
+            end)
+            buttons[side] = b
         end
-        card:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        local c = Barrier.DEFAULTS.colors.default
-        -- the arc in small: 4 boxes (3 full), time line 3/4 round
-        local h, sc, n = 84, 84 / Barrier.H, 34
-        for k = 1, n do
-            local t = (k - 0.5) / n
-            local x, y = Barrier.CurvePoint(t, sd.value)
-            local lx, ly = Barrier.CurvePoint(t, sd.value, 9)
-            if (k % math.floor(n / 4 + 0.5)) ~= 0 then  -- a gap between boxes
-                local seg = card:CreateTexture(nil, "ARTWORK")
-                seg:SetTexture("Interface\\Buttons\\WHITE8x8")
-                seg:SetSize(7, h / n + .4)
-                seg:SetPoint("CENTER", card, "CENTER", x * sc, y * sc)
-                seg:SetVertexColor(c[1], c[2], c[3], t <= .75 and .92 or .25)
-            end
-            local line = card:CreateTexture(nil, "ARTWORK")
-            line:SetTexture("Interface\\Buttons\\WHITE8x8")
-            line:SetSize(1.5, h / n + .5)
-            line:SetPoint("CENTER", card, "CENTER", lx * sc, ly * sc)
-            line:SetVertexColor(.9, .96, .9, t <= .8 and .9 or 0)
-        end
-        Tip(card, sd.tip)
-        card:SetScript("OnClick", function() ns.Barrier.SetSide(sd.value) Changed() end)
         OnRefresh(function()
-            local on = (bdb().side == "left" and "left" or "right") == sd.value
-            if card.SetBackdropBorderColor then
-                if on then card:SetBackdropBorderColor(1, .82, 0, 1) else card:SetBackdropBorderColor(.35, .35, .4, 1) end
+            local cur = Barrier.SideOf(row.key)
+            for side, b in pairs(buttons) do
+                local fs = b.GetFontString and b:GetFontString()
+                if side == cur then
+                    if fs then fs:SetTextColor(1, .82, 0) end
+                    if b.LockHighlight then b:LockHighlight() end
+                else
+                    if fs then fs:SetTextColor(.6, .6, .6) end
+                    if b.UnlockHighlight then b:UnlockHighlight() end
+                end
             end
         end)
     end
 
-    local TOP = -164 + DOWN
+    local TOP = -182 + DOWN
     local checks = {}
     checks[1] = Check(p, "Show number", "Absorb left and the spell icon, under the bar.", L, TOP - 26,
         function() return bdb().showNumber ~= false end, function(v) bdb().showNumber = v end)

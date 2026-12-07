@@ -1492,6 +1492,9 @@ local function barrierReset()
     for _, f in ipairs(Barrier.bars) do f.ending, f.showing = nil, nil end
     for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
     wipe(Barrier.slots)
+    -- (one barrier at a time shows on Barrier.frame; the two-barrier tests set sides)
+    ns.db.barrier.side = "right"
+    ns.db.barrier.sides = { ice = "right", mana = "right", fire = "right", frost = "right" }
     Barrier:Apply()  -- clears the paint cache
     Barrier:SetPreview(false)
     UnitGetTotalAbsorbs = nil
@@ -1859,8 +1862,9 @@ for _, s in ipairs(Barrier.frame2.segs) do
     s.SetStatusBarColor = function(self, r, g, b) self._color = { r, g, b } end
 end
 
-test("barrier: a second barrier up at the same time shows on the other side; each keeps its side", function()
+test("barrier: each barrier shows on its own side; two set to the same side share both", function()
     barrierReset()
+    ns.db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" } Barrier:Apply()
     ns.db.barrier.side, ns.db.barrier.point = "right", Barrier.DefaultPoint("right")
     Barrier:Apply()
     local f1, f2 = Barrier.frame, Barrier.frame2
@@ -1894,6 +1898,7 @@ end)
 
 test("barrier: two barriers in the game's total: the ward is the back layer, Ice Barrier on top", function()
     barrierReset()
+    ns.db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" } Barrier:Apply()
     cast(13033) advance(1) cast(10225)  -- Ice Barrier 818, Fire Ward 875
     UnitGetTotalAbsorbs = function() return 1200 end
     Barrier:Update()
@@ -1936,8 +1941,34 @@ test("barrier: Ice Barrier with another barrier always cracks first", function()
     eq(Barrier.shields.ice, nil, "Ice Barrier broke") eq(Barrier.shields.fire ~= nil, true, "the ward stays")
     COMBAT = false BuffFrame = nil
 end)
+
+test("barrier: sides are set per barrier and stay put (Ice Barrier left, the others right)", function()
+    barrierReset()
+    ns.db.barrier.sides = { ice = "left", mana = "right", fire = "right", frost = "right" } Barrier:Apply()
+    local function barOf(key)
+        for _, f in ipairs(Barrier.bars) do if f._shown and f.showing and f.showing.key == key then return f.side end end
+    end
+    cast(10225)
+    eq(barOf("fire"), "right", "a ward alone: right")
+    cast(13033)
+    eq(barOf("ice"), "left", "Ice Barrier: left") eq(barOf("fire"), "right")
+    Barrier:Remove("fire", "break") Barrier:Update()
+    eq(barOf("ice"), "left", "still left on its own")
+    cast(10193) cast(10225)
+    eq(barOf("mana"), "right", "Mana Shield on its side")
+    eq(barOf("fire") == nil, true, "both sides taken: no third bar")
+    -- swapped on the options page
+    for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
+    ns.db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" } Barrier:Apply()
+    cast(13033)
+    eq(barOf("ice"), "right", "now right")
+    Barrier:SetPreview(true)
+    eq(Barrier.frame2.pKey, "fire", "the sample on the left: a ward")
+    Barrier:SetPreview(false)
+end)
 test("barrier: the options page shows a sample on both sides", function()
     barrierReset()
+    ns.db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" } Barrier:Apply()
     Barrier:SetPreview(true)
     eq(Barrier.frame._shown, true) eq(Barrier.frame2._shown, true)
     eq(Barrier.frame2.pKey, "fire", "a Fire Ward on the other side")

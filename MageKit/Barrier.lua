@@ -20,7 +20,9 @@ ns.Barrier = Barrier
 Barrier.DEFAULTS = {
     enabled = true,
     showNumber = true,    -- absorb left under the bar, with the spell icon
-    side = "right",       -- "right": curves like ) right of you; "left": curves like ( left of you
+    side = "right",       -- the bar you drag (`point`) sits on this side; the other bar mirrors it
+    -- which side of you each barrier always shows on ("left" curves like (, "right" like ))
+    sides = { ice = "right", mana = "left", fire = "left", frost = "left" },
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 130, -40 },  -- (for the right side)
     colors = {
@@ -537,14 +539,27 @@ function Barrier.ColorOf(key)
 end
 
 -- ---------------------------------------------------------------------------
--- Two bars: the first barrier you put up shows on your side (right or left of
--- you), a second one up at the same time on the other side, mirrored. Each
--- keeps its side until it ends.
+-- Two bars, one each side of you (mirrored). Each barrier has its own side,
+-- set on the options page (Ice Barrier right, the others left at first). If
+-- its side is taken (two barriers set to the same side), it uses the other.
 -- ---------------------------------------------------------------------------
 
 Barrier.slots = {}
 
--- Which barrier each bar shows: slots[1] = your side, slots[2] = the other side.
+function Barrier.SideOf(key)
+    local d = db()
+    local s = d and d.sides and d.sides[key] or Barrier.DEFAULTS.sides[key]
+    return s == "left" and "left" or "right"
+end
+
+-- The bar on `side`: 1 = the one you drag (db.side), 2 = the mirrored one.
+local function BarFor(side)
+    local d = db()
+    local main = d and d.side == "left" and "left" or "right"
+    return side == main and 1 or 2
+end
+
+-- Which barrier each bar shows: slots[1] = the bar on db.side, slots[2] = the other.
 function Barrier.AssignSlots()
     local slots = Barrier.slots
     for i = 1, 2 do
@@ -562,7 +577,9 @@ function Barrier.AssignSlots()
         return a.start > b.start
     end)
     for _, s in ipairs(new) do
-        if not slots[1] then slots[1] = s.key elseif not slots[2] then slots[2] = s.key end
+        local want = BarFor(Barrier.SideOf(s.key))
+        if not slots[want] then slots[want] = s.key
+        elseif not slots[3 - want] then slots[3 - want] = s.key end
     end
     return slots
 end
@@ -900,6 +917,7 @@ function Barrier:Apply()
     local side = d.side == "left" and "left" or "right"
     self.side = side
     local p = d.point or Barrier.DEFAULTS.point
+    wipe(Barrier.slots)  -- (sides may have changed: place each barrier again)
     for i, f in ipairs(self.bars) do
         f:SetScale(d.scale or 1)
         f.pKey, f.pMax, f.pOn, f.pId, f.pNum, f.pRange = nil, nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
@@ -942,9 +960,19 @@ function Barrier:SetUnlocked(on)
     self:Update()
 end
 
--- The samples: Ice Barrier on your side, Fire Ward on the other.
-Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
-Barrier.SAMPLE2 = { key = "fire", id = 10225, time = .45, left = .85 }
+-- The samples: on each side the barrier set to show there.
+Barrier.SAMPLES = {
+    { key = "ice", id = 13033, time = .7, left = .6 },
+    { key = "fire", id = 10225, time = .45, left = .85 },
+    { key = "frost", id = 28609, time = .45, left = .85 },
+    { key = "mana", id = 10193, time = .55, left = .7 },
+}
+function Barrier.SampleFor(side)
+    for _, smp in ipairs(Barrier.SAMPLES) do
+        if Barrier.SideOf(smp.key) == side then return smp end
+    end
+    return Barrier.SAMPLES[side == "left" and 2 or 1]
+end
 
 -- ---------------------------------------------------------------------------
 -- Animations: absorb going down eases and flashes the segments it leaves;
@@ -1176,7 +1204,7 @@ function Barrier:Update()
         if s then
             busy = busy or f.busy
         elseif self.preview or self.unlocked then
-            local smp = i == 1 and Barrier.SAMPLE or Barrier.SAMPLE2
+            local smp = Barrier.SampleFor(f.side)
             local max = Barrier.MaxAbsorb(smp.id)
             if f.ending then self:StopEnding(f) end
             f:SetAlpha(1)

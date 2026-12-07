@@ -1,10 +1,14 @@
 -- MageKit Barrier: a curved bar beside your character while Ice Barrier, Mana Shield,
 -- Fire Ward or Frost Ward is up. The thin outer line is the time left; the
 -- segments are how much damage the barrier can still take.
--- Classic has no "absorb left" for addons, so the bar uses, in order: the game's
--- own absorb total (UnitGetTotalAbsorbs, shown even when Forever keeps it secret),
--- else, on clients that allow the combat log (not Forever), the rank's absorb
--- minus what the log says it soaked, else the full absorb.
+-- Classic has no "absorb left" for addons, and Forever adds more limits (no
+-- combat log, buffs hidden in combat, secret numbers). So the bar uses:
+--   out of combat: the amount on the buff itself (exact);
+--   in combat: the game's total absorb, a secret the bars can still draw;
+--   Mana Shield (not in that total, no number on its buff): its full absorb
+--   minus a learned "damage per soaked hit" for each hit UNIT_COMBAT flags
+--   as absorbed, relearned after each fight from the damage meter.
+-- A break in combat is seen when the game's buff bar loses a button next to a hit.
 local _, ns = ...
 local Util = ns.Util
 local Readable = Util.Readable
@@ -82,7 +86,12 @@ end
 function Barrier:OnCast(spellId)
     self.castAt = Now()  -- a cast can use up a buff (see CheckBreak)
     if not Readable(spellId) or not BY_ID[spellId] then return end
+    Barrier.ClearPoints()
     Start(spellId)
+    -- (for the damage meter check after the fight: what Mana Shield could take)
+    if BY_ID[spellId].spell.key == "mana" and InCombatLockdown() then
+        self.fight.capacity = (self.fight.capacity or 0) + shields.mana.max
+    end
     self:Update()
 end
 
@@ -117,10 +126,11 @@ function Barrier:ScanAuras()
     end
 end
 
--- The combat log: damage a barrier soaked.
+-- A soaked hit with a readable amount.
 local function Soak(key, amount)
     local s = shields[key]
     if not s or type(amount) ~= "number" or amount <= 0 then return end
+    s.exact = true  -- a readable amount: reaching the full absorb means it broke
     s.absorbed = math.min(s.max, s.absorbed + amount)
 end
 
@@ -144,37 +154,6 @@ local function SoakBySchool(school, amount)
     if best then Soak(best.key, amount) end
 end
 
-function Barrier:OnLog(...)
-    local info = { ... }
-    if #info == 0 then return end
-    local sub, dst = info[2], info[8]
-    if not Readable(sub) or not Readable(dst) or not self.guid or dst ~= self.guid then return end
-    self.logReadable = true
-    if not next(shields) then return end
-    if sub == "SPELL_ABSORBED" then
-        -- (spell hit: 3 more fields before the absorbing spell)
-        local id, amount
-        if type(info[12]) == "number" then id, amount = info[19], info[22]
-        else id, amount = info[16], info[19] end
-        if Readable(id) and Readable(amount) and BY_ID[id] then
-            self.sawAbsorbed = true
-            Soak(BY_ID[id].spell.key, amount)
-        end
-        return
-    end
-    if self.sawAbsorbed then return end  -- SPELL_ABSORBED tells it exactly
-    local school, amount
-    if sub == "SWING_DAMAGE" then school, amount = 1, info[17]
-    elseif sub == "ENVIRONMENTAL_DAMAGE" then school, amount = info[15], info[18]
-    elseif sub == "SWING_MISSED" then
-        if info[12] == "ABSORB" then school, amount = 1, info[14] end
-    elseif type(sub) == "string" and sub:find("_MISSED$") then
-        if info[15] == "ABSORB" then school, amount = info[14], info[17] end
-    elseif type(sub) == "string" and sub:find("_DAMAGE$") then school, amount = info[17], info[20]
-    end
-    if Readable(school) and Readable(amount) and amount then SoakBySchool(school, amount) end
-end
-
 -- How much the barrier `s` can still take: a number (maybe one Forever keeps
 -- secret, which the bars can still show) and where it came from.
 function Barrier.Left(s)
@@ -182,7 +161,10 @@ function Barrier.Left(s)
     --    the real full size, talents and spell power included).
     local pts = Barrier.AuraPoints(s.id)
     if pts and pts > 0 then
-        if not s.sized then s.max, s.sized = math.max(pts, 1), true end
+        -- the real full size: read right after the cast (a later first
+        -- reading, e.g. after a cast in combat, is what is left, not the size)
+        if not s.sized and (Now() - s.made < 1.5 or pts > s.max) then s.max, s.sized = pts, true end
+        if pts > s.max then s.max = pts end
         return math.min(pts, s.max), "buff"
     end
     -- 2. In combat Forever hides buffs, but gives the game's total absorb as a
@@ -202,7 +184,7 @@ function Barrier.Left(s)
             end
         end
     end
-    -- 3. Its full absorb minus the hits we saw it soak (UNIT_COMBAT, or the combat log).
+    -- 3. Its full absorb minus the hits UNIT_COMBAT saw it soak (exact, or learned per hit).
     return math.max(0, s.max - s.absorbed), "hits"
 end
 
@@ -221,22 +203,36 @@ local function Biggest(a)
     return best
 end
 
-function Barrier.AuraPoints(id)
+-- Read once per buff change (UNIT_AURA / UNIT_ABSORB_AMOUNT_CHANGED clear it).
+local pointsCache = {}
+function Barrier.ClearPoints() wipe(pointsCache) end
+
+local function ReadPoints(id)
     if not C_UnitAuras then return nil end
+    -- Forever hides your buffs in combat: nothing to read there
+    if InCombatLockdown() and type(issecretvalue) == "function" then return nil end
     if C_UnitAuras.GetPlayerAuraBySpellID then
         local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        local v = ok and Biggest(a)
-        if v then return v end
+        return ok and Biggest(a) or nil
     end
-    -- else look through your buffs for it
+    -- older clients: look through your buffs for it
     if C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
             local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
-            if not ok or not a then break end
+            if not ok or not a or not Readable(a) then break end
             if Readable(a.spellId) and a.spellId == id then return Biggest(a) end
         end
     end
     return nil
+end
+
+function Barrier.AuraPoints(id)
+    local v = pointsCache[id]
+    if v == nil then
+        v = ReadPoints(id) or false
+        pointsCache[id] = v
+    end
+    return v or nil
 end
 
 -- What the buff holds, for /magekit barrier.
@@ -313,6 +309,12 @@ function Barrier.Learn(sample, keys)
     for k in pairs(keys or {}) do only, n = k, n + 1 end
     if n == 1 and only ~= "?" then
         d.hitBy = d.hitBy or {}
+        if not d.hitBy[only] then
+            -- keep it small (saved, and looked through on each soaked hit)
+            local count = 0
+            for _ in pairs(d.hitBy) do count = count + 1 end
+            if count >= 200 then d.hitBy[next(d.hitBy)] = nil end
+        end
         d.hitBy[only] = mix(d.hitBy[only])
     end
 end
@@ -334,8 +336,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     -- secret amount: only Mana Shield needs it (the others use the game's total)
     local mana = shields.mana
     if not mana then return end
-    if school and school ~= 1 then return end
-    for key, other in pairs(shields) do
+    for key in pairs(shields) do
         if key ~= "mana" and (not school or not BY_KEY[key].school or HasSchool(school, BY_KEY[key].school)) then
             self.fight.unsure = true  -- another shield may have taken it
             return
@@ -343,11 +344,9 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     end
     mana.lastSoak = Now()
     local key = Barrier.EnemyKey()
-    mana.absorbed = math.min(mana.max, mana.absorbed + Barrier.PerHit(key))
-    mana.hits = (mana.hits or 0) + 1
+    -- an estimate never empties it fully: only a real break removes it
+    mana.absorbed = math.min(mana.max - 1, mana.absorbed + Barrier.PerHit(key))
     key = key or "?"
-    mana.keys = mana.keys or {}
-    mana.keys[key] = true
     self.fight.hits = self.fight.hits + 1
     self.fight.keys = self.fight.keys or {}
     self.fight.keys[key] = true
@@ -375,7 +374,8 @@ end
 
 function Barrier:FightStart()
     local mana = shields.mana
-    self.fight = { hits = 0, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed, manaId = mana and mana.made }
+    self.fight = { hits = 0, keys = {}, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed,
+        manaId = mana and mana.made, capacity = mana and (mana.max - mana.absorbed) or 0 }
     self.buttons, self.lostAt = Barrier.BuffButtons(), nil
 end
 
@@ -383,8 +383,13 @@ function Barrier:FightEnd()
     local fight = self.fight
     local total = Barrier.MeterManaShield()
     if not total or fight.unsure then return end
+    -- The meter's session may span several fights (then take off what was
+    -- before) or start fresh (then it is this fight alone).
     local soaked = total
     if fight.base and total >= fight.base then soaked = total - fight.base end
+    if fight.capacity and fight.capacity > 0 and soaked > fight.capacity + 1 then
+        if total <= fight.capacity + 1 then soaked = total else return end  -- more than it could hold: something else
+    end
     if soaked <= 0 or fight.hits <= 0 then return end
     Barrier.Learn(soaked / fight.hits, fight.keys)
     local mana = shields.mana
@@ -394,11 +399,9 @@ function Barrier:FightEnd()
     self:Update()
 end
 
--- In combat a broken Mana Shield can't be seen in your buffs. But the game's
--- own buff bar loses a button right then: when that happens next to a hit it
--- soaked (or the hit that broke it), with no cast and no timer running out,
--- the shield broke. Its full size / hits soaked is then learned as the damage
--- per hit.
+-- In combat a broken barrier can't be seen in your buffs. But the game's own
+-- buff bar loses a button right then: when that happens next to a hit (or an
+-- absorb change), with no cast and no timer running out, the barrier broke.
 function Barrier.BuffButtons()
     local frames = BuffFrame and BuffFrame.auraFrames
     if type(frames) ~= "table" or not Readable(frames) then return nil end
@@ -413,11 +416,15 @@ end
 
 local function Near(t, now, within) return t and math.abs(now - t) <= (within or 0.4) end
 
+-- Counted when your buffs change (UNIT_AURA still fires in combat).
+function Barrier:CountButtons()
+    local c = Barrier.BuffButtons()
+    if c and self.buttons and c < self.buttons then self.lostAt = Now() end
+    self.buttons = c
+end
+
 function Barrier:CheckBreak()
     local now = Now()
-    local c = Barrier.BuffButtons()
-    if c and self.buttons and c < self.buttons then self.lostAt = now end
-    self.buttons = c
     local t = self.lostAt
     if not t or now - t < 0.3 then return end   -- wait: the hit may come right after
     self.lostAt = nil
@@ -444,8 +451,13 @@ function Barrier:CheckBreak()
         if self.debug then Util.Print("buff gone: " .. n .. " barriers fit, none removed") end
         return
     end
-    if pick.key == "mana" and (pick.hits or 0) > 0 and not self.fight.unsure then
-        Barrier.Learn(pick.max / pick.hits, pick.keys)
+    -- No damage meter on this client: learn from the break instead (a shield
+    -- that was full when the fight began, size / hits; the last hit only
+    -- partly went into it, hence the half).
+    local f = self.fight
+    if pick.key == "mana" and not f.base and not Barrier.MeterManaShield() and f.hits > 0 and not f.unsure
+        and f.manaId == pick.made and (f.manaBefore or 0) == 0 then
+        Barrier.Learn(pick.max / (f.hits + 0.5), f.keys)
     end
     if self.debug then Util.Print(pick.key .. " broke") end
     self:Remove(pick.key, "break")
@@ -554,37 +566,38 @@ function Barrier:Create()
         pcall(ev.RegisterEvent, ev, "UNIT_AURA")
         pcall(ev.RegisterEvent, ev, "UNIT_COMBAT")
     end
-    -- Forever (any client with secret values) forbids addons the combat log:
-    -- even asking for it pops "MageKit has been blocked from an action".
-    Barrier.useLog = type(issecretvalue) ~= "function"
-    if Barrier.useLog then pcall(ev.RegisterEvent, ev, "COMBAT_LOG_EVENT_UNFILTERED") end
+    -- (Never the combat log: on Forever even asking for it pops
+    -- "MageKit has been blocked from an action".)
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_ABSORB_AMOUNT_CHANGED", "player") end
     ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4, a5)
         local spellId = a3
-        if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-            if CombatLogGetCurrentEventInfo then
-                pcall(Barrier.OnLog, Barrier, CombatLogGetCurrentEventInfo())
-            end
-        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Barrier:OnCast(spellId) end
         elseif event == "PLAYER_REGEN_DISABLED" then
             Barrier:FightStart()
         elseif event == "PLAYER_REGEN_ENABLED" then
+            Barrier.ClearPoints()
             -- let the meter finish the fight
             C_Timer.After(0.5, function() Barrier:FightEnd() end)
             Barrier:ScanAuras()
             Barrier:Update()
         elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+            Barrier.ClearPoints()
             if InCombatLockdown() then Barrier.absorbAt = Now() end
             Barrier:ScanAuras()
             Barrier:Update()
         elseif event == "UNIT_COMBAT" then
             if unit == "player" then Barrier:OnUnitCombat(a2, a4, a5, a3) end
         elseif event == "UNIT_AURA" then
-            if unit == "player" then Barrier:ScanAuras() Barrier:Update() end
+            if unit == "player" then
+                Barrier.ClearPoints()
+                if InCombatLockdown() then Barrier:CountButtons() end
+                Barrier:ScanAuras()
+                Barrier:Update()
+            end
         else
             Barrier.guid = UnitGUID and UnitGUID("player")
             Barrier:ScanAuras()
@@ -597,8 +610,12 @@ function Barrier:Create()
         wait = wait - (elapsed or 0)
         if wait > 0 then return end
         wait = 0.05
-        if next(shields) and InCombatLockdown() then Barrier:CheckBreak() end
-        if next(shields) or Barrier.preview or Barrier.unlocked or Barrier.ending or Barrier.busy then Barrier:Update() end
+        if Barrier.preview or Barrier.unlocked or Barrier.ending or Barrier.busy then return Barrier:Update() end
+        if not next(shields) then return end
+        local d = db()
+        if not (d and d.enabled) then return end  -- off: nothing to draw
+        if Barrier.lostAt then Barrier:CheckBreak() end
+        Barrier:Update()
     end)
     self.events = ev
     self:Apply()
@@ -621,6 +638,7 @@ function Barrier:Apply()
     local d, f = db(), self.frame
     if not f or not d then return end
     f:SetScale(d.scale or 1)
+    f.pKey, f.pMax, f.pOn, f.pId, f.pNum = nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
     f:ClearAllPoints()
     local p = d.point or Barrier.DEFAULTS.point
     f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
@@ -652,6 +670,7 @@ end
 -- While the Barrier options page is open, a sample shows so you can see it.
 function Barrier:SetPreview(on)
     self.preview = on and true or false
+    if self.preview and self.ending then self:StopEnding() end
     if self.frame then self.frame:EnableMouse(self.preview or self.unlocked) end
     self:Update()
 end
@@ -668,7 +687,6 @@ end
 
 Barrier.SAMPLE = { key = "ice", id = 13033, time = .7, left = .6 }
 
--- Paints the bar: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
 -- ---------------------------------------------------------------------------
 -- Animations: absorb going down eases and flashes the segments it leaves;
 -- a barrier that breaks flashes white and its segments fly apart; one that
@@ -681,6 +699,7 @@ function Barrier:Remove(key, how)
     local s = shields[key]
     if not s then return end
     shields[key] = nil
+    -- (Barrier.instant: set by the tests to skip animations)
     if s == self.showing and self.frame and self.frame:IsShown() and not self.instant then
         self.ending = { how = how, t = Now(), key = s.key, id = s.id, max = s.max,
             left = self.shownLeft or s.max, timeFrac = self.shownTime or 0 }
@@ -715,10 +734,28 @@ local function Flash(self, f, left, max, now)
             seg.fill = nil
         end
         local a = seg.flashAt and (1 - (now - seg.flashAt) / FLASH) or 0
-        if a > 0 then busy = true else seg.flashAt = nil end
-        seg.flash:SetAlpha(math.max(0, a) * .75)
+        if a > 0 then busy = true else seg.flashAt, a = nil, 0 end
+        if a > 0 or seg.flashA ~= 0 then
+            seg.flash:SetAlpha(a * .75)
+            seg.flashA = a
+        end
     end
     return busy
+end
+
+-- Puts the segments back after a break animation.
+function Barrier:StopEnding()
+    local f = self.frame
+    self.ending = nil
+    if not f then return end
+    for _, seg in ipairs(f.segs) do
+        seg:ClearAllPoints()
+        seg:SetPoint("CENTER", f, "CENTER", seg.bx or 0, seg.by or 0)
+        seg:SetAlpha(1)
+        seg.flash:SetAlpha(0)
+        seg.fill, seg.flashAt, seg.flashA = nil, nil, 0
+    end
+    f:SetAlpha(1)
 end
 
 -- The break / fade animation; false once it is over.
@@ -727,15 +764,7 @@ function Barrier:PlayEnding(now)
     local dur = e.how == "break" and BREAK or FADE
     local p = (now - e.t) / dur
     if p >= 1 then
-        self.ending = nil
-        for _, seg in ipairs(f.segs) do
-            seg:ClearAllPoints()
-            seg:SetPoint("CENTER", f, "CENTER", seg.bx or 0, seg.by or 0)
-            seg:SetAlpha(1)
-            seg.flash:SetAlpha(0)
-            seg.fill, seg.flashAt = nil, nil
-        end
-        f:SetAlpha(1)
+        self:StopEnding()
         return false
     end
     self:Paint(e.key, e.id, e.timeFrac, e.how == "break" and e.max or e.left, e.max)
@@ -759,32 +788,47 @@ function Barrier:PlayEnding(now)
     return true
 end
 
+-- Paints the bar: `key` picks the color, `timeFrac` 0-1, `left`/`max` the absorb.
+-- Runs 20 times a second, so it only touches what changed (Apply clears the cache).
 function Barrier:Paint(key, id, timeFrac, left, max)
     local f = self.frame
     local d = db() or Barrier.DEFAULTS
     local c = Barrier.ColorOf(key)
-    local per = max / N
-    for i, s in ipairs(f.segs) do
-        s:SetMinMaxValues((i - 1) * per, i * per)
-        s:SetValue(left)   -- the bar fills from the value itself, secret or not
-        s:SetStatusBarColor(c[1], c[2], c[3], .92)
+    if f.pKey ~= key or f.pMax ~= max then
+        local per = max / N
+        for i, seg in ipairs(f.segs) do
+            seg:SetMinMaxValues((i - 1) * per, i * per)
+            seg:SetStatusBarColor(c[1], c[2], c[3], .92)
+        end
+        local lr, lg, lb = Mix(c, .45)
+        for _, piece in ipairs(f.pieces) do piece:SetVertexColor(lr, lg, lb, .9) end
+        f.number:SetTextColor(c[1], c[2], c[3])
+        f.pKey, f.pMax, f.pOn, f.pNum = key, max, nil, nil
     end
-    local lr, lg, lb = Mix(c, .45)
-    for j, piece in ipairs(f.pieces) do
-        local on = (j - 0.5) / PIECES <= timeFrac
-        piece:SetShown(on)
-        piece:SetVertexColor(lr, lg, lb, .9)
+    for _, seg in ipairs(f.segs) do seg:SetValue(left) end  -- secret or not, the bar draws it
+    -- time line: piece j shows while (j - 0.5) / PIECES <= timeFrac
+    local on = math.max(0, math.min(PIECES, math.floor(timeFrac * PIECES + 0.5)))
+    if f.pOn ~= on then
+        for j, piece in ipairs(f.pieces) do piece:SetShown(j <= on) end
+        f.pOn = on
     end
-    local _, icon = Util.SpellNameIcon(id)
-    f.icon:SetTexture(icon)
+    if f.pId ~= id then
+        local _, icon = Util.SpellNameIcon(id)
+        f.icon:SetTexture(icon)
+        f.pId = id
+    end
     local show = d.showNumber ~= false
     f.icon:SetShown(show)
     f.number:SetShown(show)
     if show then
-        local ok = Readable(left) and pcall(f.number.SetFormattedText, f.number, "%d", left)
-        -- a secret number: the game can still draw it
-        if not ok and not pcall(f.number.SetText, f.number, left) then f.number:SetText("") end
-        f.number:SetTextColor(c[1], c[2], c[3])
+        if Readable(left) then
+            local n = math.floor(left + 0.5)
+            if f.pNum ~= n then f.number:SetFormattedText("%d", n) f.pNum = n end
+        else
+            -- a secret number: the game can still draw it
+            f.pNum = nil
+            if not pcall(f.number.SetText, f.number, left) then f.number:SetText("") end
+        end
     end
 end
 
@@ -799,15 +843,14 @@ function Barrier:Update()
     if s and d.enabled then
         local left, source = Barrier.Left(s)
         self.source = source
-        -- The combat log says it soaked all it can (its aura hidden in combat): gone.
-        if (source == "hits" and s.absorbed >= s.max)
+        -- Used up by readable hits: gone. (An estimate only empties the bar;
+        -- CheckBreak or the buff scan removes it.)
+        if (source == "hits" and s.exact and s.absorbed >= s.max)
             or (source == "game" and Readable(left) and s.gameSeen and left <= 0) then
             self:Remove(s.key, "break")
             return self:Update()
         end
-        if self.ending then  -- a new barrier while the old one still breaks
-            self.ending.t = -100 self:PlayEnding(now)
-        end
+        if self.ending then self:StopEnding() end  -- a new barrier while the old one still breaks
         local timeFrac = (s.expires - now) / BY_ID[s.id].spell.duration
         local shown = Ease(self, s, left, now)
         self.showing, self.shownTime = s, timeFrac
@@ -846,11 +889,10 @@ function Barrier.Report()
         else game = tostring(v) end
     end
     local s = Barrier.Current()
-    Util.Print(("Barrier: game absorb %s, buff %s, hits %s (%d per Mana Shield hit), combat log %s."):format(game,
+    Util.Print(("Barrier: game absorb %s, buff %s, hits %s (%d per Mana Shield hit)."):format(game,
         s and Barrier.AuraDump(s.id) or "-",
         Barrier.sawCombatAbsorb and "seen" or Barrier.combatReadable and "readable" or "not seen",
-        math.floor(Barrier.PerHit(Barrier.EnemyKey()) + 0.5),
-        not Barrier.useLog and "off" or Barrier.logReadable and "readable" or "not seen"))
+        math.floor(Barrier.PerHit(Barrier.EnemyKey()) + 0.5)))
     if not s then Util.Print("Now: no barrier up.") return end
     local left, from = Barrier.Left(s)
     Util.Print(("Now: %s, %ds left, %s of %d left (from %s)."):format(s.key, math.floor(s.expires - Now()),

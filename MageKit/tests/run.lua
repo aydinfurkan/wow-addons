@@ -1409,18 +1409,15 @@ IsSpellInRange, CheckInteractDistance, UnitCanAttack = realInRange, realCID, rea
 -- Barrier bar: time and absorb left on Ice Barrier, Mana Shield, Fire / Frost Ward
 local Barrier = ns.Barrier
 local bev = Barrier.events._scripts.OnEvent
-local LOG = {}
-function CombatLogGetCurrentEventInfo() return unpack(LOG) end
 function UnitGUID(u) if u == "player" then return "Player-1" end end
 Barrier.guid = "Player-1"
-local function log(...) LOG = { ... } bev(Barrier.events, "COMBAT_LOG_EVENT_UNFILTERED") end
 local function cast(id) bev(Barrier.events, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
 local function barrierReset()
     reset()
     Barrier.instant = true  -- no animations (each has its own test)
     Barrier.ending = nil
+    Barrier:Apply()  -- clears the paint cache
     for k in pairs(Barrier.shields) do Barrier.shields[k] = nil end
-    Barrier.sawAbsorbed, Barrier.logReadable = nil, nil
     Barrier:SetPreview(false)
     UnitGetTotalAbsorbs = nil
 end
@@ -1443,8 +1440,8 @@ local function timeShown()
     return n
 end
 
-test("barrier: never asks for the combat log on a client with secret values (Forever blocks it)", function()
-    eq(Barrier.useLog, false)
+test("barrier: never asks for the combat log (Forever blocks it)", function()
+    eq(Barrier.OnLog, nil)
 end)
 
 test("barrier: Ice Barrier cast shows a full bar that drains with time", function()
@@ -1461,39 +1458,16 @@ test("barrier: Ice Barrier cast shows a full bar that drains with time", functio
     eq(Barrier.frame._shown, false, "gone when it runs out")
 end)
 
-test("barrier: SPELL_ABSORBED drains the segments, breaking hides it", function()
-    barrierReset()
-    cast(13033)
-    log(1, "SWING_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0)  -- other event: ignored
-    log(1, "SPELL_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0,
-        "Player-1", "Me", 0, 0, 13033, "Ice Barrier", 16, 409, false)
-    eq(Barrier.sawAbsorbed, true, "exact")
-    Barrier:Update()
-    eq(segValues(), Barrier.N / 2, "half left")
-    log(1, "SPELL_ABSORBED", false, "Mob-1", "Boar", 0, 0, "Player-1", "Me", 0, 0,
-        133, "Fireball", 4, "Player-1", "Me", 0, 0, 13033, "Ice Barrier", 16, 500, false)
-    COMBAT = true
-    UNITS.player.auras = { "hidden" }
-    Barrier:Update()
-    eq(Barrier.frame._shown, false, "soaked all it can: gone")
-    COMBAT = false
-end)
-
-test("barrier: old clients' damage 'absorbed' goes to the ward of that school", function()
+test("barrier: readable soaked hits go to the ward of that school, then the newest other barrier", function()
     barrierReset()
     cast(10193)  -- Mana Shield
     advance(1)
     cast(10225)  -- Fire Ward
     eq(Barrier.Current().key, "fire", "newest shows")
-    -- SPELL_DAMAGE: spellId, name, school, amount, overkill, school, resisted, blocked, absorbed
-    log(1, "SPELL_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, 133, "Firebolt", 4, 0, 0, 4, 0, 0, 300)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", 300, 4)
     eq(Barrier.shields.fire.absorbed, 300, "fire hit: Fire Ward")
-    log(1, "SWING_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, 10, 0, 1, 0, 0, 50)
+    bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", 50, 1)
     eq(Barrier.shields.mana.absorbed, 50, "melee: Mana Shield")
-    log(1, "SWING_MISSED", false, "Mob-1", "Imp", 0, 0, "Player-1", "Me", 0, 0, "ABSORB", false, 25)
-    eq(Barrier.shields.mana.absorbed, 75, "fully absorbed swing")
-    log(1, "SWING_DAMAGE", false, "Mob-1", "Imp", 0, 0, "Other-2", "You", 0, 0, 10, 0, 1, 0, 0, 999)
-    eq(Barrier.shields.mana.absorbed, 75, "someone else's hit: ignored")
 end)
 
 test("barrier: starts full, hits it soaks (UNIT_COMBAT ABSORB) take it down", function()
@@ -1525,9 +1499,9 @@ test("barrier: out of combat the buff's own number wins (0 = not given)", functi
     C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return { points = { 0, pts } } end }
     cast(13033)
     eq(Barrier.source, "buff") eq(Barrier.Current().max, 900, "real size from the first reading") eq(segValues(), Barrier.N)
-    pts = 450 Barrier:Update()
+    pts = 450 Barrier.ClearPoints() Barrier:Update()
     eq(segValues(), Barrier.N / 2, "half")
-    C_UnitAuras = nil
+    C_UnitAuras = nil Barrier.ClearPoints()
     wipe(CHAT) SlashCmdList.MAGEKIT("barrier")
     assert((CHAT[2] or ""):find("from hits"), CHAT[2])
 end)
@@ -1542,15 +1516,14 @@ test("barrier: Mana Shield counts down per soaked hit (secret amounts), learns f
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
     eq(Barrier.shields.mana.absorbed, 48, "2 soaked hits x 24")
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 4)
-    eq(Barrier.shields.mana.absorbed, 48, "fire hit: Mana Shield only stops physical")
+    eq(Barrier.shields.mana.absorbed, 72, "a fire hit counts too (Mana Shield takes every school)")
     -- after the fight the meter says it soaked 100 in those 2 hits
     Enum = { DamageMeterSessionType = { Current = 1 }, DamageMeterType = { Absorbs = 2 } }
     C_DamageMeter = { GetCombatSessionSourceFromType = function() return { combatSpells = { { spellID = 10193, totalAmount = 100 } } } end }
     COMBAT = false
     Barrier:FightEnd()
     eq(Barrier.shields.mana.absorbed, 100, "exact after the fight")
-    eq(ns.db.barrier.perHit, 50, "learned 50 per hit")
-    eq(Barrier.PerHit(), 50)
+    eq(math.floor(ns.db.barrier.perHit), 33, "learned 100 / 3 hits")
     C_DamageMeter, Enum = nil, nil
     ns.db.barrier.perHit = nil
 end)
@@ -1569,12 +1542,12 @@ test("barrier: in combat a lost buff button next to a soaked hit = Mana Shield b
     eq(Barrier.shields.mana.absorbed, 240, "10 hits x 24")
     Barrier:CheckBreak()
     shownButtons = 2
-    Barrier:CheckBreak()
+    Barrier:CountButtons() Barrier:CheckBreak()
     eq(Barrier.shields.mana ~= nil, true, "waits a moment")
     advance(0.35)
     Barrier:CheckBreak()
     eq(Barrier.shields.mana, nil, "broke")
-    eq(ns.db.barrier.perHit, 39, "390 / 10 hits")
+    eq(math.floor(ns.db.barrier.perHit), 37, "no damage meter: learned from the break, 390 / 10.5 hits")
     COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
 end)
 
@@ -1613,14 +1586,14 @@ test("barrier: in combat Ice Barrier breaking (buff button gone + absorb changed
     bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
     UNITS.player.auras = { "hidden" }
     advance(2)  -- the other buff runs out now
-    Barrier:CheckBreak() shownButtons = 2 Barrier:CheckBreak()
+    Barrier:CountButtons() shownButtons = 2 Barrier:CountButtons() Barrier:CheckBreak()
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "", SECRET, 1)
     advance(0.35) Barrier:CheckBreak()
     eq(Barrier.shields.ice ~= nil, true, "a buff ran out: not a break")
     advance(5)
     bev(Barrier.events, "UNIT_ABSORB_AMOUNT_CHANGED", "player")
     bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 16)
-    shownButtons = 1 Barrier:CheckBreak()
+    shownButtons = 1 Barrier:CountButtons() Barrier:CheckBreak()
     advance(0.35) Barrier:CheckBreak()
     eq(Barrier.shields.ice, nil, "broke")
     eq(Barrier.frame._shown, false)
@@ -1651,6 +1624,39 @@ test("barrier: animations: absorb eases down and flashes, a break flies apart, t
     assert(seg._alpha < 1 and seg._x ~= seg.bx, "pieces fade and move")
     advance(0.4) Barrier:Update()
     eq(Barrier.frame._shown, false, "done") eq(seg._x, seg.bx, "back in place") eq(seg._alpha, 1)
+    Barrier.instant = true
+end)
+
+test("barrier: review fixes: a damaged barrier read after combat keeps its size; estimates never remove Mana Shield", function()
+    barrierReset()
+    COMBAT = true
+    cast(13033)  -- cast in combat: the buff can't be read
+    advance(10)
+    COMBAT = false
+    C_UnitAuras = { GetPlayerAuraBySpellID = function() return { points = { 200 } } end }
+    Barrier.ClearPoints() Barrier:Update()
+    eq(Barrier.Current().max, 818, "200 is what is left, not the size")
+    eq(segValues(), 3, "200 of 818")
+    C_UnitAuras = nil Barrier.ClearPoints()
+    barrierReset()
+    cast(10193) COMBAT = true
+    for _ = 1, 40 do bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1) end
+    Barrier:Update()
+    eq(Barrier.shields.mana ~= nil, true, "40 guessed hits: still up (only a real break removes it)")
+    eq(Barrier.frame._shown, true)
+    COMBAT = false
+end)
+
+test("barrier: opening the options mid-break puts the segments back", function()
+    barrierReset()
+    Barrier.instant = false
+    cast(13033) Barrier:Update()
+    Barrier:Remove("ice", "break")
+    advance(0.2) Barrier:Update()
+    eq(Barrier.ending ~= nil, true)
+    Barrier:SetPreview(true)
+    eq(Barrier.ending, nil, "stopped") eq(Barrier.frame._shown, true, "the sample shows")
+    Barrier:SetPreview(false)
     Barrier.instant = true
 end)
 

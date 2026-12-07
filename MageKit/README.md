@@ -55,8 +55,9 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 
 - **Outer line**: time left. **Segments**: damage the barrier can still take, with the number and spell icon under it.
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
-- Classic has no absorb-left API. The bar uses `UnitGetTotalAbsorbs` when the client has it (secret values go straight to the status bars), else the absorb number on the buff (once it moves), else the rank's full absorb (Ice Barrier + 10% frost spell power) minus each soaked hit from `UNIT_COMBAT` "ABSORB" (or `SPELL_ABSORBED` on clients that allow the combat log; Forever forbids it and registering it pops the "blocked" dialog).
-- Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it.
+- Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
+- Animations: absorb eases down and flashes the emptied segments; a break flashes and flies apart; running out fades.
+- Barrier options page: which way it curves (two picture cards), show bar, show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
 
 ## Portal ring
 

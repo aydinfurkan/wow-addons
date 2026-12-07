@@ -847,6 +847,8 @@ do
   GY.Visit("Bob")
   assert(GY.visit and GY.visit.who == "Bob" and GY.visit.when and GY.visit.graves.Gorzak and GY.visit.candled, "saved copy opens")
   GY.frame._scripts.OnUpdate(GY.frame, 0.05)
+  GY.Refresh()
+  assert(GY.ui.whoStrip._shown and GY.ui.who:GetText():find("^Bob's graveyard  .*saved"), GY.ui.who:GetText())
   advance(10) runTimers(GetTime())
   assert(said and said:find("Bob is offline"), tostring(said))
   -- never visited, but on the leaderboard: totals only
@@ -868,5 +870,8 @@ do
   advance(10) runTimers(GetTime())
   assert(not GY.visit and said and said:find("Nobody didn't answer"), tostring(said))
   HS.Print = oldPrint
+  -- my own graveyard: no name line
+  GY.visit = nil GY.Refresh()
+  assert(not GY.ui.whoStrip._shown)
 end
 print("OFFLINE GRAVEYARD OK")

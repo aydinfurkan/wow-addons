@@ -1367,11 +1367,14 @@ local function Header()
     local v = GY.visit
     -- an offline player's graveyard: the copy saved on my last visit, or
     -- only their leaderboard totals
-    local whoText = v and v.who or ""
+    local whoText = v and ("%s's graveyard"):format(v.who or "?") or ""
     if v and v.when and HS.LB and HS.LB.Ago then
         whoText = whoText .. ("  |cff8c8070(%s, %s ago)|r"):format(v.totalsOnly and "offline" or "saved", HS.LB.Ago(v.when))
     end
     ui.who:SetText(whoText)
+    ui.whoStrip:SetShown(v and true or false)
+    -- keep the strip on screen too
+    if win.SetClampRectInsets then win:SetClampRectInsets(0, 0, v and 28 - PX or 0, 0) end
     ui.visitBtn:SetShown(v and true or false)
     ui.candleBtn:SetShown(v and not v.candled and true or false)
     GY.ShowCandles()
@@ -1849,9 +1852,20 @@ local function Build()
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     cb:Hide()
     ui.candleBtn = cb
-    ui.who = win:CreateFontString(nil, "OVERLAY")
-    PixelFont(ui.who, 12)
-    ui.who:SetPoint("RIGHT", cb, "LEFT", -8, 0)
+    -- while visiting: whose graveyard it is, on its own line on top of the
+    -- window (a strip in the same pixel frame)
+    local strip = CreateFrame("Frame", nil, win)
+    strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, -PX)
+    strip:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", 0, -PX)
+    strip:SetHeight(28)
+    Box(strip, 0, 0.05, 0.04, 0.08, "BACKGROUND", -8)
+    Box(strip, PX, 0.42, 0.36, 0.52, "BACKGROUND", -7)
+    Box(strip, PX * 2, 0.16, 0.13, 0.22, "BACKGROUND", -6)
+    strip:Hide()
+    ui.whoStrip = strip
+    ui.who = strip:CreateFontString(nil, "OVERLAY")
+    PixelFont(ui.who, 14)
+    ui.who:SetPoint("CENTER", 0, 0)
     ui.who:SetTextColor(0.85, 0.82, 1)
 
     -- the scene

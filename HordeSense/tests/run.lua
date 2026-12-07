@@ -833,3 +833,40 @@ do
   HordeSenseDB.lb["Me Other"], HordeSenseDB.lb["Lalidra Microburst"] = nil, nil
 end
 print("REALM BOARD OK")
+-- offline players: the graveyard saved on my last visit opens at once, or a
+-- bare one from their leaderboard totals; "No player named" stops the wait
+do
+  local GY = HS.GY
+  ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
+  local said
+  local oldPrint = HS.Print
+  HS.Print = function(m) said = m end
+  advance(120) runTimers(GetTime())
+  assert(HordeSenseDB.gyVisits and HordeSenseDB.gyVisits.bob, "visit saved")
+  GY.visit = nil
+  GY.Visit("Bob")
+  assert(GY.visit and GY.visit.who == "Bob" and GY.visit.when and GY.visit.graves.Gorzak and GY.visit.candled, "saved copy opens")
+  GY.frame._scripts.OnUpdate(GY.frame, 0.05)
+  advance(10) runTimers(GetTime())
+  assert(said and said:find("Bob is offline"), tostring(said))
+  -- never visited, but on the leaderboard: totals only
+  HordeSenseDB.lb.Grommash = HordeSenseDB.lb.Grommash or { k = 5000, a = 1000, d = 800, t = time(), gy = 60 }
+  GY.visit = nil
+  GY.Visit("Grommash")
+  advance(10) runTimers(GetTime())
+  assert(GY.visit and GY.visit.who == "Grommash" and GY.visit.totalsOnly and GY.visit.kills == 5000, "totals only")
+  -- someone I know nothing about
+  GY.visit = nil
+  said = nil
+  GY.Visit("Nobody")
+  GY.systemWatch._scripts.OnEvent(GY.systemWatch, "CHAT_MSG_SYSTEM", "No player named 'Nobody' is currently playing.")
+  assert(said and said:find("Nobody is offline"), tostring(said))
+  said = nil
+  advance(10) runTimers(GetTime())
+  assert(said == nil, "no second message after the offline one")
+  GY.Visit("Nobody")
+  advance(10) runTimers(GetTime())
+  assert(not GY.visit and said and said:find("Nobody didn't answer"), tostring(said))
+  HS.Print = oldPrint
+end
+print("OFFLINE GRAVEYARD OK")

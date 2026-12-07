@@ -1553,6 +1553,29 @@ test("barrier: Mana Shield counts down per soaked hit (secret amounts), learns f
     ns.db.barrier.perHit = nil
 end)
 
+test("barrier: in combat a lost buff button next to a soaked hit = Mana Shield broke, learned", function()
+    barrierReset()
+    ns.db.barrier.perHit = nil
+    local shownButtons = 3
+    local frames = {}
+    for i = 1, 3 do frames[i] = { IsShown = function() return i <= shownButtons end } end
+    BuffFrame = { auraFrames = frames }
+    cast(10191)  -- 390
+    advance(5)
+    bev(Barrier.events, "PLAYER_REGEN_DISABLED") COMBAT = true
+    for i = 1, 10 do bev(Barrier.events, "UNIT_COMBAT", "player", "WOUND", "ABSORB", SECRET, 1) end
+    eq(Barrier.shields.mana.absorbed, 240, "10 hits x 24")
+    Barrier:CheckBreak()
+    shownButtons = 2
+    Barrier:CheckBreak()
+    eq(Barrier.shields.mana ~= nil, true, "waits a moment")
+    advance(0.35)
+    Barrier:CheckBreak()
+    eq(Barrier.shields.mana, nil, "broke")
+    eq(ns.db.barrier.perHit, 39, "390 / 10 hits")
+    COMBAT = false BuffFrame = nil ns.db.barrier.perHit = nil
+end)
+
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors

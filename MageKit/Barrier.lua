@@ -80,6 +80,7 @@ end
 
 -- You cast a barrier: start its bar.
 function Barrier:OnCast(spellId)
+    self.castAt = Now()  -- a cast can use up a buff (see CheckBreak)
     if not Readable(spellId) or not BY_ID[spellId] then return end
     Start(spellId)
     self:Update()
@@ -278,6 +279,7 @@ function Barrier:OnUnitCombat(action, amount, school, flag)
     if not Readable(action) then return end
     self.combatReadable = true
     local soaked = action == "ABSORB" or (Readable(flag) and flag == "ABSORB")
+    if soaked then self.soakAt = Now() elseif action == "WOUND" then self.woundAt = Now() end
     if not soaked or not next(shields) then return end
     if not Readable(school) or type(school) ~= "number" then school = nil end
     self.sawCombatAbsorb = true
@@ -322,6 +324,7 @@ end
 function Barrier:FightStart()
     local mana = shields.mana
     self.fight = { hits = 0, base = Barrier.MeterManaShield(), manaBefore = mana and mana.absorbed, manaId = mana and mana.made }
+    self.buttons, self.lostAt = Barrier.BuffButtons(), nil
 end
 
 function Barrier:FightEnd()
@@ -340,6 +343,52 @@ function Barrier:FightEnd()
     if mana and fight.manaId == mana.made then
         mana.absorbed = math.min(mana.max, (fight.manaBefore or 0) + soaked)
     end
+    self:Update()
+end
+
+-- In combat a broken Mana Shield can't be seen in your buffs. But the game's
+-- own buff bar loses a button right then: when that happens next to a hit it
+-- soaked (or the hit that broke it), with no cast and no timer running out,
+-- the shield broke. Its full size / hits soaked is then learned as the damage
+-- per hit.
+function Barrier.BuffButtons()
+    local frames = BuffFrame and BuffFrame.auraFrames
+    if type(frames) ~= "table" or not Readable(frames) then return nil end
+    local n = 0
+    for _, b in ipairs(frames) do
+        local ok, shown = pcall(b.IsShown, b)
+        if not ok or not Readable(shown) then return nil end
+        if shown then n = n + 1 end
+    end
+    return n
+end
+
+local function Near(t, now, within) return t and math.abs(now - t) <= (within or 0.4) end
+
+function Barrier:CheckBreak()
+    local now = Now()
+    local c = Barrier.BuffButtons()
+    if c and self.buttons and c < self.buttons then self.lostAt = now end
+    self.buttons = c
+    local t = self.lostAt
+    if not t or now - t < 0.3 then return end   -- wait: the hit may come right after
+    self.lostAt = nil
+    local mana = shields.mana
+    if not mana or not InCombatLockdown() then return end
+    for key, s in pairs(shields) do
+        if key ~= "mana" or Near(s.expires, t, 1.5) then return end  -- another shield, or its time ran out
+    end
+    if Near(self.castAt, t, 0.5) then return end
+    if not (Near(self.soakAt, t) or Near(self.woundAt, t)) then return end
+    if (mana.hits or 0) > 0 and not self.fight.unsure then
+        local d = db()
+        if d then
+            local sample = mana.max / mana.hits
+            d.perHit = d.perHit and (d.perHit * 0.5 + sample * 0.5) or sample
+        end
+    end
+    self.fight.manaBroke = true
+    shields.mana = nil
     self:Update()
 end
 
@@ -478,6 +527,7 @@ function Barrier:Create()
         wait = wait - (elapsed or 0)
         if wait > 0 then return end
         wait = 0.05
+        if next(shields) and InCombatLockdown() then Barrier:CheckBreak() end
         if next(shields) or Barrier.preview or Barrier.unlocked then Barrier:Update() end
     end)
     self.events = ev

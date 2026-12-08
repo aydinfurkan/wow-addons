@@ -1429,8 +1429,34 @@ local function BuildBarrier()
 
     local L, R = 16, 330
 
-    -- Which side of you each barrier shows on: one row per barrier, Left / Right.
-    Header(p, "Sides", L, -62 + DOWN)
+    -- One table: a row per barrier with its side (Left / Right) and its color.
+    Header(p, "Barriers", L, -62 + DOWN)
+    local SIDE_X, COLOR_X = L + 150, L + 290
+    local function ColLabel(text, x)
+        local fs = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        fs:SetPoint("TOPLEFT", x, -70 + DOWN)
+        fs:SetText(text)
+    end
+    ColLabel("Side", SIDE_X) ColLabel("Color", COLOR_X)
+    -- (a barrier's own color, made from its group's the first time you change it)
+    local function ColorFor(key)
+        local c = bdb().colors
+        if type(c[key]) ~= "table" then
+            local cur = Barrier.ColorOf(key)
+            c[key] = { cur[1], cur[2], cur[3] }
+        end
+        return c[key]
+    end
+    local resetColors = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    resetColors:SetSize(110, 22)
+    resetColors:SetPoint("TOPLEFT", COLOR_X + 56, -88 + DOWN)
+    resetColors:SetText("Reset colors")
+    resetColors:SetScript("OnClick", function()
+        local c = bdb().colors
+        c.ice, c.mana = nil, nil
+        for k, v in pairs(Barrier.DEFAULTS.colors) do c[k] = { v[1], v[2], v[3] } end
+        Changed()
+    end)
     local ROWS = {
         { key = "ice", id = 11426 }, { key = "mana", id = 1463 },
         { key = "fire", id = 543 }, { key = "frost", id = 6143 },
@@ -1449,7 +1475,7 @@ local function BuildBarrier()
         for j, side in ipairs({ "left", "right" }) do
             local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
             b:SetSize(60, 20)
-            b:SetPoint("TOPLEFT", L + 150 + (j - 1) * 64, y)
+            b:SetPoint("TOPLEFT", SIDE_X + (j - 1) * 64, y)
             b:SetText(side == "left" and "Left" or "Right")
             b:SetScript("OnClick", function()
                 bdb().sides = bdb().sides or {}
@@ -1458,6 +1484,22 @@ local function BuildBarrier()
             end)
             buttons[side] = b
         end
+        local sw = CreateFrame("Button", nil, p)
+        sw:SetSize(40, 18)
+        sw:SetPoint("TOPLEFT", COLOR_X, y - 1)
+        local edge = sw:CreateTexture(nil, "BACKGROUND")
+        edge:SetAllPoints()
+        edge:SetColorTexture(.5, .5, .5)
+        local fill = sw:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", -1, 1)
+        fill:SetColorTexture(1, 1, 1)
+        Tip(sw, "Color", "Click to change.")
+        sw:SetScript("OnClick", function() PickColor(ColorFor(row.key)) end)
+        OnRefresh(function()
+            local c = Barrier.ColorOf(row.key)
+            fill:SetVertexColor(c[1], c[2], c[3])
+        end)
         OnRefresh(function()
             local cur = Barrier.SideOf(row.key)
             for side, b in pairs(buttons) do
@@ -1502,53 +1544,6 @@ local function BuildBarrier()
         local on = bdb().enabled and true or false
         checks[1]:SetUsable(on)
         size:SetUsable(on)
-    end)
-
-    -- Right: colors, one row per color, its spells as icons.
-    Header(p, "Colors", R, -62 + DOWN)
-    local ROWS = {
-        { color = "default", ids = { 11426, 1463 } },
-        { color = "fire", ids = { 543 } },
-        { color = "frost", ids = { 6143 } },
-    }
-    for i, row in ipairs(ROWS) do
-        local y = -88 + DOWN - (i - 1) * 34
-        local x = R
-        for _, id in ipairs(row.ids) do
-            local b = CreateFrame("Button", nil, p)
-            b:SetSize(26, 26)
-            b:SetPoint("TOPLEFT", x, y)
-            local icon = b:CreateTexture(nil, "ARTWORK")
-            icon:SetAllPoints()
-            local name, tex = Util.SpellNameIcon(id)
-            icon:SetTexture(tex)
-            Tip(b, name or "")
-            x = x + 30
-        end
-        local sw = CreateFrame("Button", nil, p)
-        sw:SetSize(40, 18)
-        sw:SetPoint("TOPLEFT", R + 70, y - 4)
-        local edge = sw:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(.5, .5, .5)
-        local fill = sw:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 1, -1)
-        fill:SetPoint("BOTTOMRIGHT", -1, 1)
-        fill:SetColorTexture(1, 1, 1)
-        Tip(sw, "Color", "Click to change.")
-        sw:SetScript("OnClick", function() PickColor(bdb().colors[row.color]) end)
-        OnRefresh(function()
-            local c = bdb().colors[row.color]
-            fill:SetVertexColor(c[1], c[2], c[3])
-        end)
-    end
-    local resetColors = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    resetColors:SetSize(110, 22)
-    resetColors:SetPoint("TOPLEFT", R, -88 + DOWN - 3 * 34 - 4)
-    resetColors:SetText("Reset colors")
-    resetColors:SetScript("OnClick", function()
-        for k, c in pairs(Barrier.DEFAULTS.colors) do bdb().colors[k] = { c[1], c[2], c[3] } end
-        Changed()
     end)
 
     p:SetScript("OnShow", function() Barrier:SetPreview(true) RefreshAll() end)

@@ -530,8 +530,12 @@ function Barrier.Current()
     return best
 end
 
+-- A barrier's color: its own (colors.ice, colors.mana once you change one),
+-- else its group's (default / fire / frost).
 function Barrier.ColorOf(key)
     local d = db()
+    local own = d and d.colors and d.colors[key]
+    if type(own) == "table" then return own end
     local spell = BY_KEY[key]
     local which = spell and spell.color or "default"
     local c = d and d.colors and d.colors[which] or Barrier.DEFAULTS.colors[which]

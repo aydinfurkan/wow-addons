@@ -59,7 +59,7 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
 - Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
 - Animations: absorb eases down and flashes the emptied segments; a break or running out turns the bar red and shakes it, then fades.
-- Barrier options page: Enable Barrier, Sides (Left / Right per barrier), show number, size, Move on screen (also `/magekit barrier move`), reset position, colors. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
+- Barrier options page: Enable Barrier, one Barriers table (a row per barrier: side Left / Right and its own color, Reset colors), show number, size, Move on screen (also `/magekit barrier move`), reset position. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
 
 ## Portal ring
 

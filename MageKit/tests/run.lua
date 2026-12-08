@@ -1966,6 +1966,16 @@ test("barrier: sides are set per barrier and stay put (Ice Barrier left, the oth
     eq(Barrier.frame2.pKey, "fire", "the sample on the left: a ward")
     Barrier:SetPreview(false)
 end)
+
+test("barrier: Ice Barrier and Mana Shield can have their own colors", function()
+    barrierReset()
+    local c = ns.db.barrier.colors
+    eq(Barrier.ColorOf("mana"), c.default, "at first: the shared default")
+    c.ice = { .1, .2, .3 }
+    eq(Barrier.ColorOf("ice")[1], .1, "Ice Barrier's own") eq(Barrier.ColorOf("mana"), c.default, "Mana Shield unchanged")
+    cast(13033) eq(Barrier.frame.segs[1]._color[1], .1, "drawn in it")
+    c.ice = nil
+end)
 test("barrier: the options page shows a sample on both sides", function()
     barrierReset()
     ns.db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" } Barrier:Apply()

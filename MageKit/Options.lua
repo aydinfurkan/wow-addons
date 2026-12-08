@@ -25,6 +25,7 @@ local function Changed()
     if ns.Range.frame then ns.Range:Apply() end
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
+    if ns.Minimap.button then ns.Minimap:Apply() end
 end
 Options.Changed = function() Changed() end
 
@@ -366,6 +367,9 @@ local function Build()
     local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("LEFT", again, "RIGHT", 12, 0)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
+
+    Switch(p, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
+        20, -102 - h - 56, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
 
     p:SetScript("OnShow", RefreshAll)
     return p

@@ -85,6 +85,10 @@ The first time you log in with MageKit, a welcome window lists every feature: it
 
 Every tab has **Reset to defaults** at the top right: it puts only that tab's settings back. `/magekit reset` resets everything.
 
+## Minimap button
+
+A round button with the MageKit logo sits on the minimap edge. Left-click opens the options, right-click the welcome window; drag it around the edge. Turn it off on the main MageKit options page or with `/magekit minimap off`.
+
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
@@ -101,6 +105,7 @@ Macros, Quick Buff, Reminder, Range, Barrier. The main MageKit page lists all th
 | Command | What it does |
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
+| `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |

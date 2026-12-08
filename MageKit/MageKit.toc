@@ -22,5 +22,6 @@ Range.lua
 Barrier.lua
 Portals.lua
 Welcome.lua
+Minimap.lua
 Options.lua
 Core.lua

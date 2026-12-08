@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Welcome.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -2100,6 +2100,29 @@ test("reset on a tab: only that tab's settings go back", function()
     for _, pg in ipairs(panels) do if pg.name == "Barrier" then barrierPage = pg end end
     barrierPage.reset._scripts.OnClick(barrierPage.reset)
     eq(ns.db.barrier.scale ~= 2, true, "the button resets its tab")
+end)
+
+test("minimap button: on the edge, click opens options, switch hides it", function()
+    Minimap = CreateFrame("Frame")
+    ns.Minimap.button = nil
+    ns.Minimap:Create()
+    local b = ns.Minimap.button
+    eq(b ~= nil, true) eq(b._shown ~= false, true, "shown by default")
+    local opened
+    local open = ns.Options.Open
+    ns.Options.Open = function() opened = true end
+    b._scripts.OnClick(b, "LeftButton")
+    ns.Options.Open = open
+    eq(opened, true, "left-click opens the options")
+    SlashCmdList.MAGEKIT("minimap off")
+    eq(ns.db.minimap.hide, true) eq(b._shown, false, "hidden")
+    SlashCmdList.MAGEKIT("minimap on")
+    eq(b._shown, true)
+    ns.db.minimap.angle = 90
+    ns.ResetSettings("Range")
+    eq(ns.db.minimap.angle, 90, "a tab reset leaves it")
+    ns.Welcome.frame = ns.Welcome.frame
+    Minimap = nil
 end)
 
 test("options button on a non-mage: a message, no error", function()

@@ -2,9 +2,9 @@
 ## Title: MageKit
 ## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party and removes curses. Conjures water, food and gems when you run low, reminds you to buy reagents in cities. Reminds you of XP food, sleeping bag and camp tent while leveling. Shows how far your enemy target is. A barrier bar shows time and absorb left on Ice Barrier, Mana Shield and wards. Plus a portal ring and potion macros.
 ## Author: Furkan
-## Version: 1.2.0
+## Version: 1.2.1
 ## SavedVariables: MageKitDB
-## IconTexture: Interface\Icons\Spell_Holy_MagicalSentry
+## IconTexture: Interface\AddOns\MageKit\Media\Logo
 ## Category: Class
 ## X-Curse-Project-ID: 1852405
 ## X-Website: https://github.com/aydinfurkan/wow-addons
@@ -22,5 +22,6 @@ Range.lua
 Barrier.lua
 Portals.lua
 Welcome.lua
+Minimap.lua
 Options.lua
 Core.lua

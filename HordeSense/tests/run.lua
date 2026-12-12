@@ -515,6 +515,68 @@ do
   HordeSenseDB.hideInstance = false assert(HS.On(), "raid switch off") HordeSenseDB.hideInstance = true
   at(false, true, "pvp") assert(HS.On(), "battlegrounds never paused")
   at(false, false, "none") assert(HS.On())
+  -- quiet places: a small town the game does not flag, marked by hand
+  do
+    local zone, place = "The Barrens", nil
+    local oldZ = GetZoneText
+    GetZoneText = function() return zone end
+    GetSubZoneText = function() return place or "" end
+    local function go(z, p) zone, place = z, p onEvent(HS, "ZONE_CHANGED") end
+    assert(type(HordeSenseDB.quiet) == "table" and next(HordeSenseDB.quiet) == nil)
+    go("The Barrens", nil)
+    slash("quiet")   -- open land: nothing to mark
+    assert(next(HordeSenseDB.quiet) == nil and HS.On(), "open land is not a place")
+    go("The Barrens", "Ratchet")
+    assert(HS.On(), "not quiet yet")
+    slash("quiet")
+    assert(HordeSenseDB.quiet["The Barrens"].Ratchet and not HS.On(), "paused at once in the marked place")
+    HordeSenseDB.hideTown = false assert(not HS.On(), "its own switch, not the towns one") HordeSenseDB.hideTown = true
+    go("The Barrens", "Northwatch Hold") assert(HS.On(), "the next place is not quiet")
+    go("Durotar", "Ratchet") assert(HS.On(), "the same name in another zone is another place")
+    go("The Barrens", "Ratchet") assert(not HS.On(), "quiet again on the way back")
+    at(false, true, "pvp") assert(HS.On(), "never in a battleground") at(false, false, "none")
+    assert(not HS.On())
+    slash("quiet")
+    assert(HordeSenseDB.quiet["The Barrens"] == nil and HS.On(), "unmarked: back on, empty zone entry gone")
+    -- the whole zone
+    slash("quiet zone")
+    go("The Barrens", nil) assert(not HS.On(), "the whole zone, open land too")
+    go("The Barrens", "Ratchet") slash("quiet") slash("quiet")   -- a place on and off inside a quiet zone
+    assert(not HS.On() and HordeSenseDB.quiet["The Barrens"]["*"], "the zone entry stays")
+    slash("quiet list")
+    slash("quiet zone") assert(HS.On() and next(HordeSenseDB.quiet) == nil)
+    -- a place and its zone both marked: taking the zone off leaves the place quiet, and says so
+    slash("quiet") slash("quiet zone")
+    local said = {}
+    local oldAdd = DEFAULT_CHAT_FRAME.AddMessage
+    DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+    slash("quiet zone")
+    DEFAULT_CHAT_FRAME.AddMessage = oldAdd
+    assert(not HS.On() and said[2] and said[2]:find("still quiet here: Ratchet is on the list", 1, true), tostring(said[2]))
+    slash("quiet") assert(HS.On() and next(HordeSenseDB.quiet) == nil)
+    -- logging in before the game knows the zone's name: found a second later
+    HordeSenseDB.quiet = { ["The Barrens"] = { Ratchet = true }, Broken = true }
+    zone = ""
+    onEvent(HS, "ADDON_LOADED", "HordeSense")
+    assert(HordeSenseDB.quiet.Broken == nil, "a broken entry is dropped on load")
+    -- (the one-second look is caught and run by hand, so the clock the later tests count on stays put)
+    local oldAfter, later = C_Timer.After, {}
+    C_Timer.After = function(_, f) later[#later + 1] = f end
+    onEvent(HS, "PLAYER_ENTERING_WORLD") assert(HS.On(), "no name yet")
+    C_Timer.After = oldAfter
+    zone = "The Barrens"
+    for _, f in ipairs(later) do f() end
+    assert(not HS.On(), "paused once the name is there")
+    HordeSenseDB.quiet = {}
+    onEvent(HS, "ZONE_CHANGED") assert(HS.On())
+    slash("quiet") slash("quiet clear")
+    assert(HS.On() and next(HordeSenseDB.quiet) == nil, "cleared")
+    -- the game not saying where I am marks nothing
+    zone = "" slash("quiet") slash("quiet zone") assert(next(HordeSenseDB.quiet) == nil)
+    GetZoneText, GetSubZoneText = oldZ, nil
+    onEvent(HS, "ZONE_CHANGED")
+    assert(HS.On())
+  end
   -- paused, sharing stops: one "clear" for the group, then nothing
   local sent = {}
   local oldSend = C_ChatInfo.SendAddonMessage

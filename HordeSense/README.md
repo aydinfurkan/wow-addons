@@ -72,7 +72,17 @@ Options > AddOns > HordeSense > History (or `/hs history`) lists every Horde pla
 
 ## Settings
 
-Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, hide it while no Horde players are nearby (off by default), hide everything in dungeons and raids (on by default), hide everything in towns and inns, meaning rest areas and sanctuaries (on by default), choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
+Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter): turn the addon on or off, the sound on or off, group sharing on or off, lock the counter, hide it while no Horde players are nearby (off by default), hide everything in dungeons and raids (on by default), hide everything in towns and inns, meaning rest areas and sanctuaries (on by default; for small towns the game does not flag, see Quiet places), choose its size and icon, reset its position, or fire a test alert or a test group sighting. Drag the counter to move it.
+
+## Quiet places
+
+HordeSense pauses by itself in rest areas (cities, inns) and sanctuaries, because those are the only places the game points out to an addon. A small town without an inn, or a neutral town, looks like open land to it. Mark those yourself:
+
+- `/hs quiet` while standing there marks the place (the name under the minimap) as quiet. HordeSense pauses there from then on: no counter, list, alerts or sharing, the same as in a town. `/hs quiet` again takes it off. A spot inside the town with a name of its own (an inn, a keep) is a place of its own: mark it too, or mark the zone.
+- `/hs quiet zone` does the same for the whole zone you are in.
+- `/hs quiet list` shows your quiet places, `/hs quiet clear` empties the list.
+
+The list is saved per account. It uses the names your game shows, so it does not carry over to another game language. While paused, kills and deaths are not recorded in the graveyard either, as in towns.
 
 ## Commands
 
@@ -90,6 +100,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs lb` opens the leaderboard, `/hs lb status` says whether the realm channel works
 - `/hs history` opens the history page
 - `/hs bl` opens the blacklist page; `/hs bl add [Name] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
+- `/hs quiet` pauses HordeSense in the place you stand in (again to undo); `/hs quiet zone`, `/hs quiet list`, `/hs quiet clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about
 
 ## Install

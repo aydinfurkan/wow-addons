@@ -112,6 +112,84 @@ local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cffff3333HordeSense|r: " .. msg)
 end
 
+----------------------------------------------------------------------
+-- Names. Forever characters carry a surname and many share a first name
+-- ("Gorzak Skull", "Gorzak Axe"): a player is told apart by the full
+-- name. UnitName hands it out in two parts, the first name and then the
+-- surname; on other clients that second part is the realm of a player
+-- from another realm, so it is only read as a surname on Forever: its
+-- interface number (16xxx), or my own name coming with a second part,
+-- which no other client gives for the player.
+----------------------------------------------------------------------
+local function Surnames()
+    if ns.hasSurnames ~= nil then return ns.hasSurnames end
+    local toc = GetBuildInfo and select(4, GetBuildInfo())
+    if type(toc) == "number" and toc >= 16000 and toc < 20000 then ns.hasSurnames = true return true end
+    if not UnitName then return false end
+    local name, second = UnitName("player")
+    -- hidden for now (combat): ask again next time
+    if not Usable(name) or not Usable(second) then return false end
+    ns.hasSurnames = (type(second) == "string" and second ~= "") or (type(name) == "string" and name:find(" ", 1, true) ~= nil)
+    return ns.hasSurnames
+end
+
+-- "Gorzak Skull" for a unit: the first name alone while the surname is
+-- unknown (or on a client without surnames), nil while the name is hidden
+local function UnitFull(unit)
+    local ok, name, second = pcall(UnitName, unit)
+    if not ok or not Usable(name) or type(name) ~= "string" or name == "" then return nil end
+    if name:find(" ", 1, true) then return name end   -- already complete
+    if Surnames() and Usable(second) and type(second) == "string" and second ~= "" then
+        return name .. " " .. second
+    end
+    return name
+end
+
+local function First(name) return name and (name:match("^(%S+)%s") or name) end
+local function HasSurname(name) return name ~= nil and name:find("%S%s+%S") ~= nil end
+-- The same player? Full names must be equal. A name without a surname
+-- (an older HordeSense in the group, a surname the game kept hidden)
+-- still matches by first name: it is all that is known about them.
+local function SameName(a, b)
+    if not a or not b then return false end
+    if a == b then return true end
+    if HasSurname(a) and HasSurname(b) then return false end
+    return First(a) == First(b)
+end
+
+-- A player's surname can arrive after the first sighting. Tables keyed by
+-- name register here to move the old key to the new one, so the player
+-- stays one player (no second alert, no leftover row).
+ns.renameHooks = {}
+local function Renamed(old, new)
+    if not old or not new or old == new then return end
+    for _, f in ipairs(ns.renameHooks) do f(old, new) end
+end
+ns.Renamed = Renamed
+local function MoveKey(t, old, new)
+    if t[old] ~= nil then
+        if t[new] == nil then t[new] = t[old] end
+        t[old] = nil
+    end
+end
+ns.MoveKey = MoveKey
+
+-- A set of names that answers "is this player in it?" the SameName way.
+local NameSet = {}
+NameSet.__index = NameSet
+local function NewNameSet() return setmetatable({ full = {}, first = {}, bare = {} }, NameSet) end
+function NameSet:add(name)
+    if not name then return end
+    self.full[name] = true
+    if HasSurname(name) then self.first[First(name)] = true else self.bare[name] = true end
+end
+function NameSet:has(name)
+    if not name then return false end
+    if self.full[name] then return true end
+    if HasSurname(name) then return self.bare[First(name)] or false end
+    return self.first[name] or false
+end
+
 -- Run f safely: some unit data is locked away from addons on newer clients,
 -- and touching it throws. Catch that instead of flooding the game with
 -- errors, and report each distinct error once.
@@ -197,6 +275,7 @@ end
 local remote = {}       -- sender -> { map, x, y, names = {...}, stats = { name -> {level, hp} }, t }
 local REMOTE_TTL = 10   -- seconds a shared sighting stays
 HS.mineAt = {}         -- name -> last time I saw them myself
+ns.renameHooks[#ns.renameHooks + 1] = function(old, new) MoveKey(HS.mineAt, old, new) end
 
 local function ByNewest(a, b) return a.t > b.t end
 local NO_REMOTE = {}
@@ -242,12 +321,13 @@ function HS.SharedLabel(r, name)
 end
 
 -- Names I can already see myself: they're in my own count, so they
--- don't go in the group "+N" (or get a marker).
+-- don't go in the group "+N" (or get a marker). A NameSet: ask it with
+-- mine:has(name), add to it with mine:add(name).
 local function MyNames()
-    local mine, now = {}, GetTime()
+    local mine, now = NewNameSet(), GetTime()
     for _, e in pairs(seen) do
         if e.unit or e.fake or (e.lastTarget and now - e.lastTarget <= 0.5) then
-            if e.name then mine[e.name] = true HS.mineAt[e.name] = now end
+            if e.name then mine:add(e.name) HS.mineAt[e.name] = now end
         end
     end
     -- A player I just lost sight of stays "mine" until a group report
@@ -255,33 +335,49 @@ local function MyNames()
     -- I already had (the sender's next message, within 2-4 seconds, drops or
     -- confirms them), so it must not pop up as a new orange "P" row.
     for nm, t in pairs(HS.mineAt) do
-        if not mine[nm] then
+        if not mine.full[nm] then
             if now - t > REMOTE_TTL then
                 HS.mineAt[nm] = nil
             else
                 local fresh = false
                 for _, r in pairs(remote) do
                     if r.t > t + 0.5 then
-                        for _, n in ipairs(r.names) do if n == nm then fresh = true break end end
+                        for _, n in ipairs(r.names) do if SameName(n, nm) then fresh = true break end end
                         if fresh then break end
                     end
                 end
-                if not fresh then mine[nm] = true end
+                if not fresh then mine:add(nm) end
             end
         end
     end
     return mine
 end
 
-local function RemoteNames()
-    if not db or not db.showShared or not next(remote) then return 0 end
-    local count, seenName = 0, MyNames()
-    for _, r in ipairs(RemoteList()) do
-        for _, n in ipairs(r.names) do
-            local st = r.stats and r.stats[n]
-            if not seenName[n] and not (st and st.hp == 0) then seenName[n] = true count = count + 1 end
+-- Every shared name that is not in the set yet: f(sighting, name), and the
+-- name joins the set unless f returns false. Full names go first, then
+-- the first names older versions send, so "Kat" from one member is the
+-- "Kat Lo" another reported whichever message came last.
+local function EachNewShared(mine, f)
+    local list = RemoteList()
+    for pass = 1, 2 do
+        for _, r in ipairs(list) do
+            for _, nm in ipairs(r.names) do
+                if HasSurname(nm) == (pass == 1) and not mine:has(nm) then
+                    if f(r, nm) ~= false then mine:add(nm) end
+                end
+            end
         end
     end
+end
+
+local function RemoteNames()
+    if not db or not db.showShared or not next(remote) then return 0 end
+    local count = 0
+    EachNewShared(MyNames(), function(r, n)
+        local st = r.stats and r.stats[n]
+        if st and st.hp == 0 then return false end
+        count = count + 1
+    end)
     return count
 end
 
@@ -295,10 +391,19 @@ function HS.PartySoundTick()
     for _, r in ipairs(RemoteList()) do
         for _, nm in ipairs(r.names) do
             local st = r.stats and r.stats[nm]
-            if not mine[nm] and not (st and st.hp == 0) then
-                local last = HS.partyHeard[nm]
+            if not mine:has(nm) and not (st and st.hp == 0) then
+                -- heard before under the first name (an older version's
+                -- report): the same player, not a new one
+                local key = nm
+                if not HS.partyHeard[nm] then
+                    for k in pairs(HS.partyHeard) do
+                        if SameName(k, nm) then key = k break end
+                    end
+                end
+                local last = HS.partyHeard[key]
                 if not last or now - last > db.memory then fresh = fresh + 1 end
-                HS.partyHeard[nm] = now
+                if key ~= nm and HasSurname(nm) then HS.partyHeard[key] = nil key = nm end
+                HS.partyHeard[key] = now
             end
         end
     end
@@ -315,23 +420,43 @@ C_Timer.NewTicker(0.5, function() Safe("party sound", HS.PartySoundTick) end)
 -- also added to the list the number's colour is picked from.
 function HS.AddShared(list)
     if not db or not db.showShared or not next(remote) then return 0 end
-    local alive, mine = 0, MyNames()
-    for _, r in ipairs(RemoteList()) do
-        for _, nm in ipairs(r.names) do
-            local st = r.stats and r.stats[nm]
-            if not mine[nm] and not (st and st.hp == 0) then
-                mine[nm] = true
-                alive = alive + 1
-                if st and st.level then list[#list + 1] = { details = { level = st.level } } end
-            end
-        end
-    end
+    local alive = 0
+    EachNewShared(MyNames(), function(r, nm)
+        local st = r.stats and r.stats[nm]
+        if st and st.hp == 0 then return false end
+        alive = alive + 1
+        if st and st.level then list[#list + 1] = { details = { level = st.level } } end
+    end)
     return alive
 end
 
+-- "Gorzak" from a chat line or the game's player cache -> "Gorzak Skull"
+-- when exactly one player we have seen carries that first name. With two
+-- of them (or none) the name stays as it came.
+local function FullOf(name)
+    if type(name) ~= "string" or HasSurname(name) then return name end
+    local found
+    for _, e in pairs(seen) do
+        local n = e.name
+        if n and not e.fake and HasSurname(n) and First(n) == name then
+            if found and found ~= n then return name end
+            found = n
+        end
+    end
+    return found or name
+end
+ns.FullOf = FullOf
+HS.FullOf, HS.SameName, HS.First, HS.HasSurname = FullOf, SameName, First, HasSurname
+
 -- shared with the files loaded after this one
 ns.DEFAULTS = DEFAULTS
+ns.EachNewShared = EachNewShared
+ns.First = First
 ns.GRACE = GRACE
+ns.HasSurname = HasSurname
+ns.NewNameSet = NewNameSet
+ns.SameName = SameName
+ns.UnitFull = UnitFull
 ns.MyNames = MyNames
 ns.NearbyList = NearbyList
 ns.Print = Print

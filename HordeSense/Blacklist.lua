@@ -11,23 +11,51 @@ local GRACE, Gradient, NO_DETAILS, Print, RemoteList, Safe, Send, Usable, seen =
 -- HordeSense spots them. The list lives in HordeSenseDB.blacklist, which
 -- is saved per account, so every character shares it:
 --   name -> { note, added, last (time()), count, zone, from }
+-- The name is the full one, "Gorzak Skull": only that player matches.
+-- An entry with a first name alone (typed that way, or saved before
+-- 2.6.0) matches every player with that first name, as it always did.
 ----------------------------------------------------------------------
 HS.KOS_ICON = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:13:13:0:0:64:64:0:64:0:64:255:40:40|t"
-function HS.IsKos(name)
+-- the list entry a player falls under: its key, or nil
+function HS.BLKey(name)
     local bl = db and db.blacklist
-    return (name and bl and bl[name]) and true or false
+    if not bl or type(name) ~= "string" then return nil end
+    if bl[name] then return name end
+    -- names come the way the game writes them (typed ones go through
+    -- BLNorm before they get here), so no tidying on this path: it runs
+    -- for every row on every update
+    local first = ns.First(name)
+    if first ~= name and bl[first] then return first end
+    return nil
 end
+function HS.IsKos(name) return HS.BLKey(name) ~= nil end
+local function BLEntry(name)
+    local key = HS.BLKey(name)
+    return key and db.blacklist[key] or nil, key
+end
+HS.BLEntry = BLEntry
 
 local NOTE_MAX = 100   -- bytes; keeps one entry inside one addon message
 
--- "gorzak" -> "Gorzak" (the way the game writes names); realm dropped
+-- "gorzak" -> "Gorzak", "gorzak skull" -> "Gorzak Skull" (the way the game
+-- writes names); realm dropped. A surname the game or the user wrote with
+-- capitals of its own ("McDuff") keeps them.
+local function Cap(word, lowerRest)
+    local first, rest = word:match("^([%z\1-\127\194-\244][\128-\191]*)(.*)$")
+    if not first then return nil end
+    return first:upper() .. (lowerRest and rest:lower() or rest)
+end
 function HS.BLNorm(name)
     if type(name) ~= "string" then return nil end
-    name = name:match("^%s*(.-)%s*$"):match("^[^-%s]*")
-    if not name or name == "" or name == "?" then return nil end
-    local first, rest = name:match("^([%z\1-\127\194-\244][\128-\191]*)(.*)$")
+    name = name:gsub('"', ""):match("^%s*(.-)%s*$"):match("^[^-]*")
+    local first, sur = name:match("^(%S+)%s*(.-)%s*$")
+    if not first or first == "?" then return nil end
+    first = Cap(first, true)
     if not first then return nil end
-    return first:upper() .. rest:lower()
+    if sur == "" then return first end
+    sur = sur:gsub("%s+", " ")
+    if sur == sur:lower() or sur == sur:upper() then sur = sur:gsub("%S+", function(w) return Cap(w, true) or w end) end
+    return first .. " " .. sur
 end
 
 -- notes go in addon messages and chat: no escape codes or separators
@@ -54,7 +82,13 @@ function HS.BLAdd(name, note, quiet)
         if not quiet then Print(("note for %s saved"):format(name)) end
     else
         db.blacklist[name] = { note = CleanNote(note), added = time(), last = 0, count = 0 }
-        if not quiet then Print(("|cffff4040%s|r added to your blacklist"):format(name)) end
+        if not quiet then
+            Print(("|cffff4040%s|r added to your blacklist"):format(name))
+            if ns.hasSurnames and not ns.HasSurname(name) then
+                Print(('a first name alone matches every player called %s; for one player use the full name: /hs bl add "%s Surname"')
+                    :format(name, name))
+            end
+        end
     end
     Changed()
 end
@@ -62,7 +96,16 @@ end
 function HS.BLRemove(name)
     name = HS.BLNorm(name)
     if not name or not db then return end
-    if not db.blacklist[name] then Print(name .. " is not on your blacklist") return end
+    if not db.blacklist[name] then
+        local key = HS.BLKey(name)
+        if key then
+            Print(('%s is on your blacklist through the entry "%s", which matches every %s: /hs bl remove %s takes it off')
+                :format(name, key, key, key))
+        else
+            Print(name .. " is not on your blacklist")
+        end
+        return
+    end
     db.blacklist[name] = nil
     Print(name .. " removed from your blacklist")
     Changed()
@@ -129,9 +172,9 @@ StaticPopupDialogs.HORDESENSE_BL_CLEAR = {
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 StaticPopupDialogs.HORDESENSE_BL_NAME = {
-    text = "Add a player to your HordeSense blacklist.\n\nName:",
+    text = "Add a player to your HordeSense blacklist.\n\nFull name (a first name alone matches everyone with it):",
     button1 = ACCEPT or "Next", button2 = CANCEL or "Cancel",
-    hasEditBox = true, maxLetters = 24,
+    hasEditBox = true, maxLetters = 48,   -- first name and surname
     OnShow = function(self)
         local eb = EditBoxOf(self)
         if eb then eb:SetText("") eb:SetFocus() end
@@ -175,9 +218,10 @@ local function Menu(owner, name)
     if MenuUtil and MenuUtil.CreateContextMenu then
         local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root)
             root:CreateTitle(name)
-            if HS.IsKos(name) then
-                root:CreateButton("Edit blacklist note", function() HS.BLAskNote(name) end)
-                root:CreateButton("Remove from blacklist", function() HS.BLAskRemove(name) end)
+            local key = HS.BLKey(name)
+            if key then
+                root:CreateButton("Edit blacklist note", function() HS.BLAskNote(key) end)
+                root:CreateButton("Remove from blacklist", function() HS.BLAskRemove(key) end)
             else
                 root:CreateButton("Add to blacklist", function() HS.BLAskNote(name) end)
             end
@@ -185,7 +229,8 @@ local function Menu(owner, name)
         if ok then return end
     end
     -- clients without the context menu: go straight to the box
-    if HS.IsKos(name) then HS.BLAskRemove(name) else HS.BLAskNote(name) end
+    local key = HS.BLKey(name)
+    if key then HS.BLAskRemove(key) else HS.BLAskNote(name) end
 end
 
 function HS.RowMenu(r)
@@ -198,7 +243,7 @@ function HS.RowMenu(r)
         local name = self.hsName
         if not name or name == "?" then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local e = db.blacklist[name]
+        local e = BLEntry(name)
         if e then
             GameTooltip:AddLine(HS.KOS_ICON .. " " .. name .. ": on your blacklist", 1, 0.3, 0.3)
             if e.note and e.note ~= "" then GameTooltip:AddLine(e.note, 1, 1, 1, true) end
@@ -269,7 +314,7 @@ function HS.ShowKosBanner(hit, more)
     local msg = ("%s KOS: %s (%s) %s"):format(HS.KOS_ICON, shown, table.concat(info, " "),
         hit.sender and ("spotted by " .. hit.sender) or "is nearby")
     if more and more > 0 then msg = msg .. ("  +%d more"):format(more) end
-    local e = db.blacklist[name]
+    local e = BLEntry(name)
     local note = e and e.note or ""
     main:SetText(msg)
     sub:SetText(note ~= "" and ('"' .. note .. '"') or "")
@@ -284,7 +329,7 @@ end
 
 -- a chat line for each, since the banner shows only the first
 local function KosLine(hit)
-    local e = db.blacklist[hit.name]
+    local e = BLEntry(hit.name)
     local note = e and e.note or ""
     Print(("|cffff4040KOS|r %s %s%s"):format(hit.name, hit.sender and ("spotted by " .. hit.sender) or "is nearby",
         note ~= "" and (": " .. note) or ""))
@@ -296,13 +341,23 @@ end
 ------------------------------------------------------------------
 local near = {}    -- name -> last time they were near (GetTime)
 local fresh = {}   -- reused: hits that just came near
+local mineNow = {} -- reused: listed players handled this round (mine first, then my group's)
 local stamp = 0
-local function Present(name, now, level, class, classTag, sender)
-    local last = near[name]
-    near[name] = now
+-- name is the player's own (full) name; e the list entry they fall under
+local function Present(name, e, now, level, class, classTag, sender)
+    -- the same player under the first name alone (an older version's
+    -- report, a surname read late) is still the same encounter
+    local key = name
+    if not near[name] then
+        for k in pairs(near) do
+            if ns.SameName(k, name) then key = k break end
+        end
+    end
+    local last = near[key]
+    if key ~= name and ns.HasSurname(name) then near[key] = nil key = name end
+    near[key] = now
     if last and now - last <= db.memory then return end
     -- a new encounter: it counts, and it alerts
-    local e = db.blacklist[name]
     e.count = (e.count or 0) + 1
     e.last = time()
     local zone = GetZoneText and GetZoneText()
@@ -316,18 +371,34 @@ function HS.KosTick()
     if not bl or not next(bl) or not HS.On() then return end
     local now = GetTime()
     wipe(fresh)
+    wipe(mineNow)
     for _, e in pairs(seen) do
         local name = e.name
-        if name and bl[name] and not e.fake and (e.unit or now - (e.lastTarget or 0) <= GRACE) then
-            local d = e.details or NO_DETAILS
-            Present(name, now, d.level, d.class, d.classTag, nil)
+        if name and name ~= "?" and not e.fake and (e.unit or now - (e.lastTarget or 0) <= GRACE) then
+            local entry = BLEntry(name)
+            if entry then
+                local d = e.details or NO_DETAILS
+                mineNow[#mineNow + 1] = name
+                Present(name, entry, now, d.level, d.class, d.classTag, nil)
+            end
         end
     end
     for _, r in ipairs(RemoteList()) do
         for _, name in ipairs(r.names) do
-            if bl[name] and near[name] ~= now then
-                local st = r.stats and r.stats[name] or NO_DETAILS
-                Present(name, now, st.level, nil, st.classTag, r.sender)
+            local entry = BLEntry(name)
+            if entry and near[name] ~= now then
+                -- the same player I see myself or another member already
+                -- reported, shared without the surname (an older
+                -- HordeSense): not a second encounter
+                local dup = false
+                for i = 1, #mineNow do
+                    if ns.SameName(mineNow[i], name) then dup = true break end
+                end
+                if not dup then
+                    mineNow[#mineNow + 1] = name
+                    local st = r.stats and r.stats[name] or NO_DETAILS
+                    Present(name, entry, now, st.level, nil, st.classTag, r.sender)
+                end
             end
         end
     end
@@ -451,20 +522,43 @@ local function TargetName()
     if not Usable(isPlayer) or not isPlayer then return nil end
     local me = UnitIsUnit("target", "player")
     if Usable(me) and me then return nil end
-    local name = UnitName("target")
-    return Usable(name) and name or nil
+    return ns.UnitFull("target")
+end
+
+-- is this full name one we have met?
+local function KnownFull(full)
+    if ns.UnitFull("target") == full then return true end
+    for _, e in pairs(seen) do if e.name == full then return true end end
+    local list = db.history
+    if list then
+        for i = #list, math.max(1, #list - 300), -1 do
+            if list[i].name == full then return true end
+        end
+    end
+    return false
 end
 
 function HS.BLSlash(rest)
     local sub, args = (rest or ""):match("^(%S*)%s*(.-)%s*$")
     sub = (sub or ""):lower()
     if sub == "add" then
-        local name, note = args:match("^(%S+)%s*(.-)$")
+        -- a full name goes in quotes, so the note can follow it:
+        -- /hs bl add "Gorzak Skull" camper
+        local name, note = args:match('^"([^"]+)"%s*(.-)$')
+        if not name then
+            -- without quotes: two words are the name when a player we know
+            -- (near now, targeted, or in the history) is called that
+            local two, rest2 = args:match("^(%S+%s+%S+)%s*(.-)$")
+            local full = two and HS.BLNorm(two)
+            if full and KnownFull(full) then name, note = full, rest2 end
+        end
+        if not name then name, note = args:match("^(%S+)%s*(.-)$") end
         name = HS.BLNorm(name) or TargetName()
-        if not name then Print("target a player, or type /hs bl add Name (note)") return end
+        if not name then Print('target a player, or type /hs bl add Name (note), or /hs bl add "First Surname" (note)') return end
         if note and note ~= "" then HS.BLAdd(name, note) else HS.BLAskNote(name) end
     elseif sub == "remove" or sub == "rm" or sub == "del" or sub == "delete" then
-        local name = HS.BLNorm(args:match("^(%S+)")) or TargetName()
+        -- no note here: everything typed is the name
+        local name = HS.BLNorm((args:gsub('"', ""))) or TargetName()
         if not name then Print("target a player, or type /hs bl remove Name") return end
         HS.BLRemove(name)
     elseif sub == "list" then
@@ -480,6 +574,6 @@ function HS.BLSlash(rest)
     elseif sub == "" or sub == "show" then
         if HS.OpenBlacklist then HS.OpenBlacklist() end
     else
-        Print("/hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
+        Print('/hs bl | bl add [Name or "First Surname"] [note] | bl remove [Name] | bl list | bl send | bl clear')
     end
 end

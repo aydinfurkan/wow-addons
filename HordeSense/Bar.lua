@@ -149,7 +149,10 @@ bar:SetScript("OnEnter", function(self)
             if d.level then parts[#parts + 1] = d.level > 0 and ("Level " .. d.level) or "Level ??" end
             if d.race then parts[#parts + 1] = d.race end
             if d.class then parts[#parts + 1] = d.class end
-            GameTooltip:AddDoubleLine((HS.IsKos(p.name) and HS.KOS_ICON or "") .. (d.full or p.name), table.concat(parts, " "),
+            -- the game's titled name ("Sergeant Gorzak") only when it carries the
+            -- whole name; else the full name itself
+            local shown = (d.full and d.full:find(p.name, 1, true)) and d.full or p.name
+            GameTooltip:AddDoubleLine((HS.IsKos(p.name) and HS.KOS_ICON or "") .. shown, table.concat(parts, " "),
                 1, 1, 1, c and c.r or 0.8, c and c.g or 0.8, c and c.b or 0.8)
         else
             GameTooltip:AddLine((HS.IsKos(p.name) and HS.KOS_ICON or "") .. p.name, 1, 1, 1)
@@ -159,7 +162,7 @@ bar:SetScript("OnEnter", function(self)
     local mine, lines = MyNames(), {}
     for _, r in ipairs(RemoteList(true)) do
         local names = {}
-        for _, nm in ipairs(r.names) do if not mine[nm] then names[#names + 1] = HS.SharedLabel(r, nm) end end
+        for _, nm in ipairs(r.names) do if not mine:has(nm) then names[#names + 1] = HS.SharedLabel(r, nm) end end
         if #names > 0 then
             lines[#lines + 1] = ("%s  (seen by %s%s)"):format(table.concat(names, ", "), r.sender,
                 r.here and "" or ", another zone: not counted")
@@ -239,7 +242,8 @@ local targetedGUIDs, targetedNames = {}, {} -- enemies shown as target rows
 
 -- One row of the box 3 list (design 5C): a target-count badge, level and
 -- name, class on the right, and the row itself is a health bar.
-local ROW_W = 180
+local ROW_W = 210   -- wide enough for a first name and a surname
+ns.ROW_W = ROW_W
 ns.clickDebug = false
 local function ClickReport(self, button, down)
     if not ns.clickDebug then return end
@@ -565,16 +569,34 @@ local rest, present, withPlate, extra, byUnit, used = {}, {}, {}, {}, {}, {}
 local shownIdx, prevShown, prevIdx = {}, {}, {}
 local NO_DETAILS = {}
 
+-- a target row carries this name (the fallback when the GUID is hidden;
+-- the surname may be hidden with it)
+local function TargetedName(name)
+    if targetedNames[name] then return true end
+    for n in pairs(targetedNames) do
+        if ns.SameName(n, name) then return true end
+    end
+    return false
+end
+
+-- a surname read late: the row stays the same player's
+ns.renameHooks[#ns.renameHooks + 1] = function(old, new)
+    local MoveKey = ns.MoveKey
+    MoveKey(shownBefore, old, new) MoveKey(shownIdx, old, new)
+    MoveKey(leaving, old, new) MoveKey(appearAt, old, new)
+end
+
 local function LayoutRoster(list)
     table.sort(list, AliveThenHighest)
     wipe(rest)
     for _, p in ipairs(list) do
-        if not ((p.guid and targetedGUIDs[p.guid]) or targetedNames[p.name]) then rest[#rest + 1] = p end
+        if not ((p.guid and targetedGUIDs[p.guid]) or TargetedName(p.name)) then rest[#rest + 1] = p end
     end
     local now = GetTime()
     wipe(present)
     -- players the group targets sit in the target rows up top: still near
-    for _, p in ipairs(list) do present[p.name] = true end
+    local presentSet = ns.NewNameSet()
+    for _, p in ipairs(list) do present[p.name] = true presentSet:add(p.name) end
     local recentFor = HS.RecentSecs()
     if recentFor > 0 then
         for name, op in pairs(shownBefore) do
@@ -680,18 +702,12 @@ local function LayoutRoster(list)
 
     -- group sightings ("+N") get a row too, after the ones I see
     -- myself, with an orange name and whatever level/health was shared
-    local mine = MyNames()
-    for _, sr in ipairs(RemoteList()) do
-        for _, nm in ipairs(sr.names) do
-            if not mine[nm] then
-                mine[nm] = true
-                local st = sr.stats and sr.stats[nm] or NO_DETAILS
-                extra[#extra + 1] = { name = nm, shared = true, src = sr.src,
-                    details = { level = st.level, color = HS.SHARED_COLOR, classTag = st.classTag },
-                    hp = st.hp and st.hp / 100, dead = st.hp == 0 }
-            end
-        end
-    end
+    ns.EachNewShared(MyNames(), function(sr, nm)
+        local st = sr.stats and sr.stats[nm] or NO_DETAILS
+        extra[#extra + 1] = { name = nm, shared = true, src = sr.src,
+            details = { level = st.level, color = HS.SHARED_COLOR, classTag = st.classTag },
+            hp = st.hp and st.hp / 100, dead = st.hp == 0 }
+    end)
     -- group sightings that stopped being reported move to recently seen
     -- too (keeping their orange name and "P" tag)
     local sharedNow, sharedBefore = HS.sharedPrev or {}, HS.sharedBefore or {}
@@ -699,7 +715,7 @@ local function LayoutRoster(list)
     for _, p in ipairs(extra) do if p.shared then sharedNow[p.name] = p end end
     if recentFor > 0 then
         for name, op in pairs(sharedBefore) do
-            if not sharedNow[name] and not present[name] and not leaving[name] then
+            if not sharedNow[name] and not presentSet:has(name) and not leaving[name] then
                 leaving[name] = { p = op, t = now }
             end
         end
@@ -713,9 +729,11 @@ local function LayoutRoster(list)
     HS.recentScratch = recent
     wipe(recent)
     wipe(used)
-    for _, p in ipairs(extra) do used[p.name] = true end
+    -- (a group sighting may carry the first name alone: the same player)
+    local usedSet = ns.NewNameSet()
+    for _, p in ipairs(extra) do usedSet:add(p.name) end
     for name, l in pairs(leaving) do
-        if used[name] then leaving[name] = nil else recent[#recent + 1] = l end
+        if usedSet:has(name) then leaving[name] = nil else recent[#recent + 1] = l end
     end
     table.sort(recent, HS.ByLeftAt)
     for i = 1, math.min(#recent, HS.RECENT_MAX) do

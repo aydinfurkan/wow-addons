@@ -21,6 +21,7 @@ Blizzard does not let addons see where enemy players are, and WoW Forever's clie
 - An eye with a number on the counter shows how many Horde players are targeting you right now, and the same eye appears after the name on their row in the list. Only players the game lets addons look at count (enemy nameplates, your target, focus and mouseover), so a stealthed player won't show. Each of these two has its own switch in the options.
 - A player leaves the number as soon as their nameplate goes away. With the Full list box their row moves to a **Recently seen** section at the bottom of the list, dimmed and greyed, with their level and how long ago they left, and is removed after 30 seconds. Party sightings do the same when your group stops reporting them, keeping their orange name and "P" tag. Change that time (15 seconds to 5 minutes, or Off) with **Recently seen** in the settings.
 - HordeSense keeps enemy nameplates switched on at their longest range, since nameplates are how it sees players.
+- Full names (2.6.0): WoW Forever characters carry a surname and many share a first name, so players are shown and told apart by their full name ("Gorzak Skull"), in the list, the blacklist, group sightings, the history and the graveyard. Group members on an older HordeSense still send first names only; those match by first name.
 
 ## Group spotting
 
@@ -37,7 +38,7 @@ Hover the counter to see which group members run HordeSense and are sharing with
 
 Keep a list of Horde players you never want to miss:
 
-- **Add someone:** right-click their row in the HordeSense list and pick "Add to blacklist", type `/hs bl add Name`, or `/hs bl add` with them targeted. A box asks for an optional note ("camped me at Crossroads"). `/hs bl add Name some note` adds them with that note straight away. Remove them the same ways (`/hs bl remove Name`).
+- **Add someone:** right-click their row in the HordeSense list and pick "Add to blacklist", type `/hs bl add Name`, or `/hs bl add` with them targeted. A box asks for an optional note ("camped me at Crossroads"). `/hs bl add Name some note` adds them with that note straight away. Remove them the same ways (`/hs bl remove Name`). An entry is the player's full name and matches only that player; to type one with a note, put the name in quotes: `/hs bl add "Gorzak Skull" some note`. A first name alone (and every entry saved before 2.6.0) matches every player with that first name.
 - **KOS warning:** when a blacklisted player comes near you, a banner says "KOS: Gorzak (Rogue 60) is nearby" with your note under it, a chat line repeats it, and its own sound plays. Turn it off or pick another sound (or None) in the options. Their row in the list gets a red skull either way.
 - **Blacklist page:** Options > AddOns > HordeSense > Blacklist lists every player with your note, when you last saw them (and where) and how many times. Edit notes, remove players or clear the list there. The list is saved per account, so all your characters share it.
 - **Your group:** when a party or raid member running HordeSense spots a player on your blacklist, you get the KOS warning too ("spotted by ..."). "Send my list to group" (or `/hs bl send`) offers your list to your party/raid; each member gets a popup and chooses to accept or ignore it. Accepting adds the players they don't have yet and keeps their own notes. Nothing goes to your guild or public channels.
@@ -89,7 +90,7 @@ Open Options > AddOns > HordeSense (or `/hs config`, or right-click the counter)
 - `/hs gy` opens the graveyard
 - `/hs lb` opens the leaderboard, `/hs lb status` says whether the realm channel works
 - `/hs history` opens the history page
-- `/hs bl` opens the blacklist page; `/hs bl add [Name] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
+- `/hs bl` opens the blacklist page; `/hs bl add [Name or "First Surname"] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about
 
 ## Install

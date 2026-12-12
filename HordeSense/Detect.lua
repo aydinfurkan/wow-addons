@@ -3,6 +3,7 @@ local HS = ns.HS
 local db
 ns.OnDB(function(d) db = d end)
 local ApplyBackground, ApplyPartyDrivers, ApplyScale, DEFAULTS, Gradient, NO_DETAILS, Print, PruneSeen, RestoreBarPosition, Safe, UpdateBar, Usable, animRows, levelHex, seen = ns.ApplyBackground, ns.ApplyPartyDrivers, ns.ApplyScale, ns.DEFAULTS, ns.Gradient, ns.NO_DETAILS, ns.Print, ns.PruneSeen, ns.RestoreBarPosition, ns.Safe, ns.UpdateBar, ns.Usable, ns.animRows, ns.levelHex, ns.seen
+local HasSurname, UnitFull = ns.HasSurname, ns.UnitFull
 
 ----------------------------------------------------------------------
 -- Nameplates: keep enemy ones on, since they are how we see players.
@@ -64,7 +65,15 @@ local function Alert(guid, name, unit)
     -- keep a real name: a later read can come back hidden ("?"), and then
     -- the same player shared by the group (with the real name) no longer
     -- matches mine and shows twice, once as a party sighting
-    if (name and name ~= "?") or not e.name then e.name = name or "?" end
+    -- and keep a full name: a read that came without the surname must not
+    -- turn "Gorzak Skull" back into "Gorzak", who could be someone else
+    if not e.name or e.name == "?" then
+        e.name = name or "?"
+    elseif name and name ~= "?" and name ~= e.name and not (HasSurname(e.name) and not HasSurname(name)) then
+        local old = e.name
+        e.name = name
+        ns.Renamed(old, name)
+    end
     e.last = now
     if unit then e.unit = unit plateOwner[unit] = guid else e.lastTarget = now end
 
@@ -83,10 +92,10 @@ end
 local function CheckUnit(unit, isPlate)
     local isPlayer = UnitIsPlayer(unit)
     if not Usable(isPlayer) or not isPlayer then return end
-    local faction, guid, name = UnitFactionGroup(unit), UnitGUID(unit), UnitName(unit)
+    local faction, guid, name = UnitFactionGroup(unit), UnitGUID(unit), UnitFull(unit)
     if not Usable(faction) or not Usable(guid) then return end
     if faction ~= db.faction then return end
-    Alert(guid, Usable(name) and name or "?", isPlate and unit or nil)
+    Alert(guid, name or "?", isPlate and unit or nil)
     -- details for the tooltip: full name with surname/title, level, race,
     -- class and guild (whatever the game hands out)
     -- read again while level or class is still unknown (the game can hide
@@ -140,7 +149,9 @@ local function ScanPlates()
             -- nothing more: the counter keeps it fresh through its GUID
             local g = UnitGUID(unit)
             local e = Usable(g) and seen[g]
-            if not (e and e.unit == unit and e.details and e.details.level and e.details.classTag) then
+            -- (on Forever, also until the surname has been read)
+            if not (e and e.unit == unit and e.details and e.details.level and e.details.classTag
+                and (not ns.hasSurnames or (e.name and HasSurname(e.name)))) then
                 Safe("nameplate scan", CheckUnit, unit, true)
             end
         end

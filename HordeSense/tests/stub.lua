@@ -56,7 +56,9 @@ local function U(u, k) return STUB_UNITS[u] and STUB_UNITS[u][k] end
 function UnitIsPlayer(u) return U(u,"player") or false end
 function UnitFactionGroup(u) return U(u,"faction") end
 function UnitGUID(u) if u == "player" then return "me" end return U(u,"guid") end
-function UnitName(u) if u == "player" then return "Me" end return U(u,"name") end
+-- Forever: the surname is UnitName's second value (nil here unless a unit has one)
+function GetBuildInfo() return "1.60.1", "71139", "Nov 4 2026", 16001 end
+function UnitName(u) if u == "player" then return "Me" end return U(u,"name"), U(u,"surname") end
 function UnitLevel(u) return U(u,"level") or 60 end
 function UnitClass(u) return "Rogue", "ROGUE" end
 function UnitRace() return "Orc" end

@@ -40,7 +40,7 @@ end
 -- anything but Horde players and their pets are kept invisible).
 ----------------------------------------------------------------------
 partyFrame = CreateFrame("Frame", "HordeSensePartyTargets", UIParent)
-partyFrame:SetSize(180, 5 * 20)
+partyFrame:SetSize(ns.ROW_W, 5 * 20)
 partyFrame:SetPoint("TOP", UIParent, "CENTER", 0, -200)
 
 -- The buttons are protected, so they are positioned against the screen
@@ -59,7 +59,7 @@ local partyButtons = {}
 for i = 1, 5 do
     local unit = i == 1 and "target" or ("party" .. (i - 1) .. "target")
     local b = CreateFrame("Button", "HordeSensePartyTarget" .. i, partyFrame, "SecureActionButtonTemplate")
-    b:SetSize(180, 18)
+    b:SetSize(ns.ROW_W, 18)
     b:SetPoint("TOP", partyFrame, "TOP", 0, -(i - 1) * 20)
     b:RegisterForClicks("AnyUp", "AnyDown")
     -- no "type": WoW Forever blocks addon targeting of enemy players, so
@@ -216,13 +216,13 @@ local function UpdatePartyButtons()
     wipe(targetedGUIDs)
     wipe(targetedNames)
     for _, b in ipairs(shown) do
-        local name, level = UnitName(b.unit), UnitLevel(b.unit)
+        local name, level = ns.UnitFull(b.unit), UnitLevel(b.unit)
         local isPlayer, faction = UnitIsPlayer(b.unit), UnitFactionGroup(b.unit)
         local enemy = Usable(isPlayer) and isPlayer and Usable(faction) and faction == db.faction
         local class, classTag = UnitClass(b.unit)
         local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
         local pct = HealthPct(b.unit)
-        StyleRow(b, b.count, level, Usable(name) and name or "?", c,
+        StyleRow(b, b.count, level, name or "?", c,
             (Usable(isPlayer) and isPlayer and Usable(classTag)) and classTag or nil, pct, enemy)
         HS.LiveHealth(b, b.unit, pct, false)
         -- the same enemy targeted twice shows once, with a count of 2
@@ -230,7 +230,7 @@ local function UpdatePartyButtons()
         local g = UnitGUID(b.unit)
         if Usable(g) then targetedGUIDs[g] = true end
         HS.RowEye(b, Usable(g) and g or nil)
-        if Usable(name) then targetedNames[name] = true end
+        if name then targetedNames[name] = true end
     end
 
     if not InCombatLockdown() then

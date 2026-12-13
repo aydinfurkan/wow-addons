@@ -198,6 +198,8 @@ function HS.HistNote(e)
     if not name or name == "?" or not db.history then return end
     local d = e.details or NO_DETAILS
     local h = e.hist
+    -- the surname came after the line was started
+    if h and h.name ~= name and ns.HasSurname(name) then h.name = name end
     if not h then
         local zone = GetZoneText and GetZoneText()
         h = { name = name, t = time(), zone = (Usable(zone) and zone ~= "") and zone or nil }
@@ -313,7 +315,8 @@ local function Line(i)
     l.bl:SetPoint("LEFT", 492, 0)
     l.bl:SetScript("OnClick", function(self)
         local name = self:GetParent().name
-        if HS.IsKos(name) then HS.BLAskRemove(name) else HS.BLAskNote(name) end
+        local key = HS.BLKey(name)
+        if key then HS.BLAskRemove(key) else HS.BLAskNote(name) end
     end)
     l:EnableMouse(true)
     l:SetScript("OnEnter", function(self)
@@ -322,7 +325,7 @@ local function Line(i)
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
         GameTooltip:AddLine(h.name, 1, 1, 1)
         GameTooltip:AddLine(date("%Y-%m-%d %H:%M", h.t) .. (h.zone and (" in " .. h.zone) or ""), 0.7, 0.7, 0.7)
-        local e = db.blacklist[h.name]
+        local e = HS.BLEntry(h.name)
         if e then
             GameTooltip:AddLine(HS.KOS_ICON .. " on your blacklist", 1, 0.3, 0.3)
             if e.note and e.note ~= "" then GameTooltip:AddLine(e.note, 1, 1, 1, true) end

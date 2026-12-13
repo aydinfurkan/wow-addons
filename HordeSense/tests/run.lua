@@ -996,3 +996,178 @@ do
   LB.frame.rows[1]._scripts.OnEnter(LB.frame.rows[1])
 end
 print("RATING OK")
+
+-- full names: Forever players share first names and differ by surname
+do
+  local GY = HS.GY
+  local db = HordeSenseDB
+  db.enabled, db.share, db.showShared, db.kosAlert = true, true, true, true
+  wipe(STUB_UNITS) wipe(HS.seen) wipe(HS.plateOwner) wipe(NS.remote) wipe(HS.mineAt)
+  db.blacklist = {}
+  advance(120) runTimers(GetTime())
+  assert(HS.On(), "tracking on")
+  local function names()
+    local t = {}
+    for _, p in ipairs(NS.NearbyList()) do t[#t + 1] = p.name end
+    table.sort(t)
+    return table.concat(t, ",")
+  end
+  STUB_UNITS.nameplate2 = { player = true, faction = "Horde", guid = "k1", name = "Kat", surname = "Lo", level = 60 }
+  STUB_UNITS.nameplate3 = { player = true, faction = "Horde", guid = "k2", name = "Kat", surname = "Astrofen", level = 60 }
+  onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate2")
+  onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate3")
+  assert(names() == "Kat Astrofen,Kat Lo", "the tracker lists full names: " .. names())
+  -- one of the two goes on the list: only that one is KOS
+  slash('bl add "kat lo" camper')
+  assert(db.blacklist["Kat Lo"] and db.blacklist["Kat Lo"].note == "camper", "full name with a note")
+  assert(HS.IsKos("Kat Lo") and not HS.IsKos("Kat Astrofen"), "the other Kat is not on the list")
+  advance(0.6) runTimers(GetTime())
+  assert(db.blacklist["Kat Lo"].count == 1, "one encounter, for Kat Lo")
+  -- an entry with a first name alone (typed so, or saved before 2.6.0) matches every Kat
+  db.blacklist.Kat = { note = "old", added = 1, last = 0, count = 0 }
+  assert(HS.BLKey("Kat Astrofen") == "Kat" and HS.BLKey("Kat Lo") == "Kat Lo" and HS.BLKey("Kat") == "Kat")
+  db.blacklist.Kat = nil
+  slash("bl remove kat lo")
+  assert(db.blacklist["Kat Lo"] == nil, "removed by full name")
+  -- a surname with capitals of its own keeps them; a typed lower-case one is capitalised
+  assert(HS.BLNorm("gorzak McDuff") == "Gorzak McDuff" and HS.BLNorm("gorzak de la cruz-Realm") == "Gorzak De La Cruz")
+  assert(HS.BLNorm("GORZAK") == "Gorzak" and HS.BLNorm(" ? ") == nil)
+  -- a later read without the surname does not turn Kat Lo back into Kat
+  STUB_UNITS.nameplate2.surname = nil
+  STUB_UNITS.target = STUB_UNITS.nameplate2
+  onEvent(HS, "PLAYER_TARGET_CHANGED")
+  assert(HS.seen.k1.name == "Kat Lo", "full name kept")
+  STUB_UNITS.nameplate2.surname = "Lo"
+  STUB_UNITS.target = nil
+  -- what I send: first names where older clients read them, surnames after
+  local mySent, oldSend = {}, C_ChatInfo.SendAddonMessage
+  C_ChatInfo.SendAddonMessage = function(_, m) mySent[#mySent + 1] = m end
+  advance(4) runTimers(GetTime())
+  C_ChatInfo.SendAddonMessage = oldSend
+  local sent
+  for _, m in ipairs(mySent) do if m:find("^1;Horde;1413;") then sent = m end end
+  assert(sent and sent:find(";Kat,Kat;[^;]*;Astrofen,Lo$"), "sent: " .. tostring(sent))
+  -- what I get: the two Kats I see are not counted again, a third Kat and Zed are
+  HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Kat,Kat,Kat,Zed;60:80:R,60:80:R,60:80:R,60:80:W;Lo,Astrofen,Smith,Stone",
+    "PARTY", "Bob Builder-Realm")
+  assert(NS.RemoteNames() == 2, "Kat Smith and Zed Stone: " .. NS.RemoteNames())
+  local got = NS.RemoteList()[1]
+  assert(got.sender == "Bob Builder" and got.names[3] == "Kat Smith" and got.stats["Kat Smith"].level == 60)
+  -- an older client sends first names only: "Kat" is one of mine, by first name
+  wipe(NS.remote)
+  HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Kat,Zed;60:80:R,60:80:W", "PARTY", "Old-Realm")
+  assert(NS.RemoteNames() == 1, "only Zed is new: " .. NS.RemoteNames())
+  assert(NS.SameName("Kat", "Kat Lo") and NS.SameName("Kat Lo", "Kat Lo") and not NS.SameName("Kat Lo", "Kat Smith"))
+  wipe(NS.remote)
+  -- a first name from a chat line: the one player around with it, or nobody when there are two
+  assert(HS.FullOf("Kat") == "Kat", "two Kats: not guessing")
+  STUB_UNITS.nameplate4 = { player = true, faction = "Horde", guid = "z1", name = "Zul", surname = "Rok", level = 60 }
+  onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate4")
+  assert(HS.FullOf("Zul") == "Zul Rok" and HS.FullOf("Nobody") == "Nobody")
+  -- graveyard: kills go under the full name; a grave from before, under the
+  -- first name, is taken over by that player unless the class differs
+  db.graves.Zul = { k = 2, d = 1, first = 1, last = 1, classTag = "ROGUE" }
+  db.graves.Kat = { k = 5, d = 0, first = 1, last = 1, classTag = "MAGE" }
+  advance(61)
+  GY.AddKill("Zul", nil, "honor")
+  assert(db.graves.Zul == nil and db.graves["Zul Rok"].k == 2 and db.graves["Zul Rok"].a == 1, "old grave taken over")
+  GY.AddKill("Kat Lo", { classTag = "ROGUE", level = 60 }, "killing blow")
+  assert(db.graves.Kat.k == 5 and db.graves["Kat Lo"].k == 1, "another class: the old grave stays")
+  GY.AddDeath("Kat Astrofen", { classTag = "ROGUE", level = 60 })
+  assert(db.graves["Kat Astrofen"].d == 1 and db.graves["Kat Lo"].d == 0, "each Kat has a grave")
+  -- history lines carry the full name
+  local h = db.history[#db.history]
+  assert(h.name == "Zul Rok", "history: " .. tostring(h.name))
+  wipe(STUB_UNITS) wipe(HS.seen) wipe(HS.plateOwner)
+  -- one kill, told twice: the kill event knows the player, the honor line only "Kat" (two Kats near)
+  do
+    local GEV = function(e, ...) GY.events._scripts.OnEvent(GY.events, e, ...) end
+    local function total() return db.gyKills + db.gyAssists end
+    advance(61)
+    db.graves = {}
+    STUB_UNITS.nameplate2 = { player = true, faction = "Horde", guid = "Player-1-K1", name = "Kat", surname = "Lo", level = 60 }
+    STUB_UNITS.nameplate3 = { player = true, faction = "Horde", guid = "Player-1-K2", name = "Kat", surname = "Astrofen", level = 60 }
+    onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate2")
+    onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate3")
+    local t0 = total()
+    GEV("PARTY_KILL", "me", "Player-1-K1")
+    GEV("CHAT_MSG_COMBAT_HONOR_GAIN", "Kat dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+    assert(total() == t0 + 1 and db.graves["Kat Lo"].k == 1 and db.graves.Kat == nil, "counted once, under Kat Lo")
+    -- the honor line first, with a realm, then the kill event: still one, and it is a kill
+    advance(61)
+    t0 = total()
+    GEV("CHAT_MSG_COMBAT_HONOR_GAIN", "Kat-Realm dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+    GEV("PARTY_KILL", "me", "Player-1-K2")
+    assert(total() == t0 + 1, "counted once: " .. (total() - t0))
+    assert(db.graves.Kat == nil and db.graves["Kat Astrofen"] and db.graves["Kat Astrofen"].k == 1, "the first-name grave became Kat Astrofen's")
+    assert(GY.Canon("Zed-Realm") == "Zed")
+    wipe(STUB_UNITS) wipe(HS.seen) wipe(HS.plateOwner)
+  end
+  -- a surname read late: the plate is read again, and he stays one player
+  do
+    db.blacklist = { ["Gorzak Skull"] = { note = "", added = 1, last = 0, count = 0 } }
+    advance(200) runTimers(GetTime())
+    -- rows left by the earlier tests go first
+    HS._scripts.OnUpdate(HS, 0.2) advance(40) HS._scripts.OnUpdate(HS, 0.2)
+    assert(HS.recentShown == 0)
+    STUB_UNITS.nameplate6 = { player = true, faction = "Horde", guid = "late1", name = "Gorzak", level = 60 }
+    onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate6")
+    advance(1) runTimers(GetTime()) HS._scripts.OnUpdate(HS, 0.2)
+    assert(HS.seen.late1.name == "Gorzak" and db.blacklist["Gorzak Skull"].count == 0)
+    STUB_UNITS.nameplate6.surname = "Skull"
+    advance(1) runTimers(GetTime()) HS._scripts.OnUpdate(HS, 0.2)
+    assert(HS.seen.late1.name == "Gorzak Skull", "the standing plate was read again")
+    assert(db.blacklist["Gorzak Skull"].count == 1, "the full-name entry fires")
+    assert(HS.recentShown == 0, "no leftover Gorzak row: " .. tostring(HS.recentShown))
+    assert(db.history[#db.history].name == "Gorzak Skull", "the history line got the surname")
+    -- a first-name entry: the rename is not a second encounter
+    db.blacklist = { Gorzak = { note = "", added = 1, last = 0, count = 0 } }
+    wipe(STUB_UNITS) wipe(HS.seen) wipe(HS.plateOwner)
+    advance(200) runTimers(GetTime())
+    STUB_UNITS.nameplate6 = { player = true, faction = "Horde", guid = "late2", name = "Gorzak", level = 60 }
+    onEvent(HS, "NAME_PLATE_UNIT_ADDED", "nameplate6")
+    advance(1) runTimers(GetTime())
+    STUB_UNITS.nameplate6.surname = "Skull"
+    advance(1) runTimers(GetTime())
+    assert(HS.seen.late2.name == "Gorzak Skull" and db.blacklist.Gorzak.count == 1, "one encounter: " .. db.blacklist.Gorzak.count)
+    wipe(STUB_UNITS) wipe(HS.seen) wipe(HS.plateOwner)
+    -- an old and a new member report the same player: one encounter, one count, whichever came last
+    db.blacklist = { Gorzak = { note = "", added = 1, last = 0, count = 0 } }
+    advance(200) runTimers(GetTime())
+    HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Gorzak;60:80:R", "PARTY", "Old-Realm")
+    HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Gorzak,Gorzak;60:80:R,60:80:R;Skull,Axe", "PARTY", "New Guy")
+    assert(NS.RemoteNames() == 2, "Gorzak Skull and Gorzak Axe; the bare Gorzak is one of them: " .. NS.RemoteNames())
+    advance(1) runTimers(GetTime())
+    advance(1)
+    HS.OnAddonMessage("HordeSense", "1;Horde;1413;0.5;0.5;Gorzak;60:80:R", "PARTY", "Old-Realm")
+    assert(NS.RemoteNames() == 2, "the same after the old member's heartbeat: " .. NS.RemoteNames())
+    advance(1) runTimers(GetTime())
+    assert(db.blacklist.Gorzak.count == 2, "two Gorzaks, two encounters, not three: " .. db.blacklist.Gorzak.count)
+    wipe(NS.remote)
+  end
+  -- typed without quotes: two words are the name when we know that player
+  do
+    db.blacklist = {}
+    db.history[#db.history + 1] = { name = "Mog Axe", t = 1 }
+    slash("bl add mog axe camper")
+    assert(db.blacklist["Mog Axe"] and db.blacklist["Mog Axe"].note == "camper" and not db.blacklist.Mog)
+    slash("bl add Urk some note")
+    assert(db.blacklist.Urk and db.blacklist.Urk.note == "some note", "an unknown pair stays name + note")
+    slash("bl remove Urk Whoever")
+    assert(db.blacklist.Urk, "a player under a first-name entry is not removed by full name")
+    assert(HS.BLNorm("GORZAK SKULL") == "Gorzak Skull" and HS.BLNorm('"') == nil)
+    db.history[#db.history] = nil
+    db.blacklist = {}
+  end
+  -- another client: the second value is the realm of a player from elsewhere, never part of the name
+  local build = GetBuildInfo
+  GetBuildInfo = function() return "1.15.8", "1", "x", 11508 end
+  NS.hasSurnames = nil
+  STUB_UNITS.nameplate5 = { player = true, faction = "Horde", guid = "r1", name = "Gorzak", surname = "Firemaw", level = 60 }
+  assert(NS.UnitFull("nameplate5") == "Gorzak", "a realm is not a surname")
+  GetBuildInfo = build
+  NS.hasSurnames = nil
+  assert(NS.UnitFull("nameplate5") == "Gorzak Firemaw")
+  wipe(STUB_UNITS)
+end
+print("FULL NAMES OK")

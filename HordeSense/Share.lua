@@ -3,6 +3,7 @@ local HS = ns.HS
 local db
 ns.OnDB(function(d) db = d end)
 local HealthPct, MyNames, NearbyList, RemoteList, Safe, Usable, remote = ns.HealthPct, ns.MyNames, ns.NearbyList, ns.RemoteList, ns.Safe, ns.Usable, ns.remote
+local First, HasSurname = ns.First, ns.HasSurname
 
 ----------------------------------------------------------------------
 -- Group spotting
@@ -45,11 +46,14 @@ local function Send(msg)
 end
 
 local lastSentNames, lastSentAt = "", 0
--- Message: 1;faction;map;x;y;names;stats
--- names is "A,B,C"; stats (added later, older clients ignore it) is
--- "level:health%:class" per name in the same order, e.g. "60:85:W,58::",
--- class as one letter (HS.CLASS_CODE), an empty
+-- Message: 1;faction;map;x;y;names;stats;surnames
+-- names is "A,B,C": first names; stats (added later, older clients ignore
+-- it) is "level:health%:class" per name in the same order, e.g.
+-- "60:85:W,58::", class as one letter (HS.CLASS_CODE), an empty
 -- part when unknown, level -1 for "??" and health 0 for dead.
+-- surnames (added in 2.6.0, older clients ignore it too) is the surname
+-- per name in the same order, empty when unknown: "Skull,,Axe". First
+-- names stay in names, so an older client sees what it always saw.
 local function Broadcast()
     if not db then return end
     if not HS.On() or not db.share then
@@ -74,8 +78,13 @@ local function Broadcast()
     local map, x, y = MyPosition()
     if not map then return end
     local head = ("1;%s;%d;%.4f;%.4f;"):format(db.faction, map, x, y)
-    local names, stats, size = {}, {}, #head + 1
+    local names, stats, surs, size = {}, {}, {}, #head + 2
+    local anySur = false
     for _, p in ipairs(players) do
+        local first = First(p.name)
+        local sur = HasSurname(p.name) and p.name:sub(#first + 1):match("^%s*(.-)%s*$") or ""
+        -- a surname with a separator in it would break the message
+        if sur:find("[;,]") then sur = "" end
         local lv = p.details and p.details.level
         local hp = p.dead and 0 or HealthPct(p.unit)
         local ct = p.details and p.details.classTag
@@ -83,12 +92,15 @@ local function Broadcast()
             (hp and tostring(math.floor(hp * 100 + 0.5)) or "") .. ":" ..
             (ct and HS.CLASS_CODE[ct] or "")
         -- addon messages are capped at 255 bytes
-        if size + #p.name + #st + 2 > 255 then break end
-        size = size + #p.name + #st + 2
-        names[#names + 1] = p.name
+        if size + #first + #st + #sur + 3 > 255 then break end
+        size = size + #first + #st + #sur + 3
+        names[#names + 1] = first
         stats[#stats + 1] = st
+        surs[#surs + 1] = sur
+        if sur ~= "" then anySur = true end
     end
     local body = table.concat(names, ",") .. ";" .. table.concat(stats, ",")
+    if anySur then body = body .. ";" .. table.concat(surs, ",") end
     -- send when anything changes (at most every second), and every 3
     -- seconds while it holds
     if now - lastSentAt < 0.9 then return end
@@ -157,7 +169,7 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
     local now = GetTime()
     local old = remote[short]
     if old and old.msg == msg then old.t = now HS.users[short] = now return end
-    local ver, faction, map, x, y, names, stats = strsplit(";", msg)
+    local ver, faction, map, x, y, names, stats, surs = strsplit(";", msg)
     if ver ~= "1" or faction ~= db.faction then return end
     -- anyone who sends us anything runs HordeSense: they go in the
     -- graveyard's Visit list, even with "show shared sightings" off
@@ -173,6 +185,15 @@ function HS.OnAddonMessage(prefix, msg, channel, sender)
     map, x, y = tonumber(map), tonumber(x), tonumber(y)
     if not (map and x and y and names) then return end
     local list = { strsplit(",", names) }
+    -- full names from senders that know them (2.6.0+); from an older one
+    -- the first names stay, and match by first name
+    if surs and surs ~= "" then
+        local sur = { strsplit(",", surs) }
+        for i, nm in ipairs(list) do
+            local s = sur[i]
+            if s and s ~= "" and not HasSurname(nm) then list[i] = nm .. " " .. s end
+        end
+    end
     -- level and health per name, from newer senders
     local info
     if stats and stats ~= "" then
@@ -261,7 +282,7 @@ local function UpdateMarkers()
             local mine = MyNames()
             for _, r in ipairs(RemoteList()) do
                 local unseen = false
-                for _, n in ipairs(r.names) do if not mine[n] then unseen = true end end
+                for _, n in ipairs(r.names) do if not mine:has(n) then unseen = true end end
                 if r.map == map and unseen then
                     local east = (r.x - px) * yd[1]
                     local north = -(r.y - py) * yd[2]

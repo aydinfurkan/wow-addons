@@ -288,7 +288,7 @@ end
 -- level and class of a player: HordeSense's sightings, else the history
 local function InfoFor(name)
     for _, e in pairs(HS.seen) do
-        if e.name == name and not e.fake and e.details then return e.details end
+        if e.name and HS.SameName(e.name, name) and not e.fake and e.details then return e.details end
     end
     local db = DB()
     local list = db and db.history
@@ -297,6 +297,34 @@ local function InfoFor(name)
             local h = list[k]
             if h.name == name and not h.test then return h end
         end
+    end
+end
+
+-- The key a player is filed under: the full name. A first name alone (an
+-- honor line, the game's player cache) becomes the full name of the one
+-- player around who carries it.
+local function Canon(name)
+    -- tidy first ("Kat-Realm" -> "Kat"), then look for the surname
+    if HS.BLNorm then name = HS.BLNorm(name) or name end
+    if HS.FullOf then name = HS.FullOf(name) end
+    return name
+end
+GY.Canon = Canon
+
+-- Graves from before 2.6.0 are filed under the first name. The first
+-- player met again with that first name takes the old grave over, unless
+-- its class says it was someone else; two players who shared one grave
+-- cannot be told apart afterwards.
+local function Adopt(db, name, info)
+    if db.graves[name] or not HS.HasSurname(name) then return end
+    local first = HS.First(name)
+    local old = db.graves[first]
+    if not old then return end
+    local tag = info and info.classTag
+    if old.classTag and tag and old.classTag ~= tag then return end
+    db.graves[name], db.graves[first] = old, nil
+    if type(db.ratingRecent) == "table" and db.ratingRecent[first] and not db.ratingRecent[name] then
+        db.ratingRecent[name], db.ratingRecent[first] = db.ratingRecent[first], nil
     end
 end
 
@@ -327,11 +355,28 @@ function GY.Total(kills, assists) return (kills or 0) + (assists or 0) end
 function GY.AddKill(name, info, how)
     -- a first rating from the graveyard as it was before this fight
     if HS.Rating then HS.Rating.Get() end
-    name = HS.BLNorm and HS.BLNorm(name) or name
+    name = Canon(name)
     local db = GY.Data()
     if not db or not name or name == "?" or name == UnitName("player") then return end
+    Adopt(db, name, info or InfoFor(name))
     local now = GetTime()
     local blow = how == "killing blow"
+    -- the same kill can come twice, once with the full name (the kill
+    -- event) and once with the first name alone (the honor line)
+    if not recent[name] then
+        for k, rk in pairs(recent) do
+            if now - rk.t < 60 and HS.SameName(k, name) then
+                if HS.HasSurname(name) then
+                    -- counted under the first name a moment ago: that grave is this player's
+                    Adopt(db, name, nil)
+                    recent[name], recent[k] = rk, nil
+                else
+                    name = k
+                end
+                break
+            end
+        end
+    end
     local r = recent[name]
     local e
     if r and now - r.t < 60 then
@@ -369,9 +414,10 @@ end
 function GY.AddDeath(name, info)
     -- a first rating from the graveyard as it was before this fight
     if HS.Rating then HS.Rating.Get() end
-    name = HS.BLNorm and HS.BLNorm(name) or name
+    name = Canon(name)
     local db = GY.Data()
     if not db or not name or name == "?" or name == UnitName("player") then return end
+    Adopt(db, name, info or InfoFor(name))
     local e = Entry(name)
     e.d = (e.d or 0) + 1
     info = info or InfoFor(name)
@@ -593,11 +639,30 @@ do
             Debug("honor message: " .. (name and ("kill of " .. name) or "no name in it"))
             if not name then return end
             honorAt = GetTime()
-            for g, p in pairs(pending) do
-                if p.name == name then pending[g] = nil end
+            -- the line may give the first name alone, or with a realm: the
+            -- player it means is the one we are waiting on with that name
+            name = Canon(name)
+            if not HS.HasSurname(name) then
+                local full
+                local function Try(n, skip)
+                    if skip or not n or not HS.HasSurname(n) or not HS.SameName(n, name) then return end
+                    if full and full ~= n then full = false elseif full == nil then full = n end
+                end
+                for _, p in pairs(pending) do Try(p.name) end
+                for _, d in pairs(died) do Try(d.name, d.counted) end
+                if full then name = full end
             end
+            -- only that player's: another Kat dying in the same fight keeps theirs
+            local claimed = false
+            for g, p in pairs(pending) do
+                if p.name == name or (not claimed and HS.SameName(p.name, name)) then pending[g] = nil claimed = true end
+            end
+            claimed = false
             for _, d in pairs(died) do
-                if d.name == name then d.counted = true end
+                if not d.counted and (d.name == name or (not claimed and HS.SameName(d.name, name))) then
+                    d.counted = true
+                    claimed = true
+                end
             end
             HS.Safe("graveyard", GY.AddKill, name, nil, "honor")
         elseif event == "PLAYER_PVP_KILLS_CHANGED" then
@@ -620,8 +685,10 @@ do
                 if k then
                     Debug(("death recap: last hit by %s (%s)"):format(k.name, k.guid:match("^(%a+)") or "?"))
                     if k.player then
+                        -- our own sighting knows the full name; the recap may not
                         local e = HS.seen[k.guid]
-                        HS.Safe("graveyard", GY.AddDeath, k.name, e and e.details)
+                        local who = (e and e.name and e.name ~= "?") and e.name or k.name
+                        HS.Safe("graveyard", GY.AddDeath, who, e and e.details)
                         return
                     elseif not k.pet then
                         return   -- a mob, a fall...: not a Horde player's kill

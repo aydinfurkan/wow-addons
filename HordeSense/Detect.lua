@@ -309,6 +309,11 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         -- not in DEFAULTS, so "Reset to default settings" never empties it
         if type(db.blacklist) ~= "table" then db.blacklist = {} end
         if type(db.history) ~= "table" then db.history = {} end
+        if type(db.quiet) ~= "table" then db.quiet = {} end
+        -- a hand-edited file: a zone entry is a table of places or nothing
+        for zone, z in pairs(db.quiet) do
+            if type(z) ~= "table" then db.quiet[zone] = nil end
+        end
         db.gyChat, db.gyQuiet, db.gyButton, db.gyShare = nil, nil, nil, nil   -- removed graveyard options
         if not db.recent30 then   -- one-time: the old 60 s default becomes the new 30 s
             if db.recentTime == 60 then db.recentTime = 30 end
@@ -329,6 +334,14 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         ApplyPartyDrivers()
         if event == "PLAYER_ENTERING_WORLD" then
             C_Timer.After(1, function()
+                -- the zone's name may not have been there yet when the world
+                -- loaded: look again, for the quiet places
+                local was = HS.On()
+                HS.CheckInstance()
+                if HS.On() ~= was then
+                    ApplyPartyDrivers()
+                    UpdateBar()
+                end
                 if InCombatLockdown() then return end
                 -- put the counter back on its saved spot (the game may have
                 -- moved it from an old layout file); never save here, so a

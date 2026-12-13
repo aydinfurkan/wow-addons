@@ -75,24 +75,59 @@ local DEFAULTS = {
 
 local db
 ns.OnDB(function(d) db = d end)
--- paused for where I am: a dungeon or raid, or a town (each has its own switch)
+-- paused for where I am: a dungeon or raid, or a town (each has its own
+-- switch), or a place I marked as quiet myself
 function HS.Paused()
     if not db then return false end
-    return (db.hideInstance and HS.inDungeon) or (db.hideTown and HS.inTown) or false
+    return (db.hideInstance and HS.inDungeon) or (db.hideTown and HS.inTown) or HS.inQuiet or false
 end
 -- on, and not paused for where I am
 function HS.On()
     return db and db.enabled and not HS.Paused() and true or false
 end
 -- where am I? Dungeon or raid (checked on every loading screen), or a town:
--- a rest area (city, town or inn) or a sanctuary (checked on every zone or
--- rest change). Battlegrounds and arenas are never paused.
+-- a rest area (city, town or inn) or a sanctuary, or a place on my quiet
+-- list (checked on every zone or rest change). Battlegrounds and arenas
+-- are never paused.
+----------------------------------------------------------------------
+-- Quiet places. The game only tells an addon about rest areas and
+-- sanctuaries: a small town without an inn or a neutral town looks like
+-- open land. So the player marks those places (/hs quiet) and HordeSense
+-- pauses there, as it does in a town. Saved per account:
+--   db.quiet[zone][place] = true, place "*" for the whole zone
+-- by the names the game shows, so a list made in one language does not
+-- match in another.
+----------------------------------------------------------------------
+local function Text(f)
+    if not f then return nil end
+    local ok, v = pcall(f)
+    -- Usable() is defined further down; the same check here
+    if not ok or v == nil or (issecretvalue and issecretvalue(v)) or type(v) ~= "string" or v == "" then return nil end
+    return v
+end
+-- the zone and the named place in it I am standing in (place nil on open land)
+function HS.QuietWhere()
+    local zone = Text(GetRealZoneText) or Text(GetZoneText)
+    local place = Text(GetSubZoneText)
+    if place == zone then place = nil end
+    return zone, place
+end
+function HS.IsQuietHere()
+    local list = db and db.quiet
+    if type(list) ~= "table" then return false end
+    local zone, place = HS.QuietWhere()
+    local z = zone and list[zone]
+    if type(z) ~= "table" then return false end
+    return (z["*"] or (place and z[place])) and true or false
+end
+
 function HS.CheckInstance()
     local inside, kind = IsInInstance()
     HS.inDungeon = inside and (kind == "party" or kind == "raid") or false
     local resting = IsResting and IsResting() or false
     local pvp = GetZonePVPInfo and GetZonePVPInfo()
     HS.inTown = not inside and (resting or pvp == "sanctuary") and true or false
+    HS.inQuiet = not inside and HS.IsQuietHere()
 end
 local seen = {}         -- guid -> { name, last, unit (nameplate token or nil), fake }
 ns.lastSound = 0

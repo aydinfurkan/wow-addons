@@ -60,6 +60,85 @@ ns.RunDebug = function()
 end
 
 ----------------------------------------------------------------------
+-- Quiet places: /hs quiet (here) | quiet zone | quiet list | quiet clear
+----------------------------------------------------------------------
+-- after the list changed: pause or resume right away
+local function QuietChanged()
+    local was = HS.On()
+    HS.CheckInstance()
+    if HS.On() ~= was then
+        ApplyPartyDrivers()   -- out of combat now, or when combat ends
+        if ns.UpdateBar then ns.UpdateBar() end
+    end
+end
+
+-- mark or unmark where I stand; whole = the whole zone
+function HS.QuietToggle(whole)
+    local zone, place = HS.QuietWhere()
+    if not zone then Print("the game does not say where you are right now; try again in a moment") return end
+    if IsInInstance and IsInInstance() then Print("quiet places are for the open world; dungeons and raids have their own switch in the options") return end
+    local key = whole and "*" or place
+    if not key then
+        Print(("you are on open land in %s, not in a named place. /hs quiet zone silences all of %s"):format(zone, zone))
+        return
+    end
+    local z = db.quiet[zone]
+    if z and z[key] then
+        z[key] = nil
+        if not next(z) then db.quiet[zone] = nil end
+        Print(("%s is no longer a quiet place"):format(whole and ("all of " .. zone) or (place .. ", " .. zone)))
+        -- still silent here through the other kind of entry: say so
+        if HS.IsQuietHere() then
+            if whole then
+                Print(("still quiet here: %s is on the list (/hs quiet takes it off)"):format(place or "this place"))
+            else
+                Print(("still quiet here: all of %s is on the list (/hs quiet zone takes it off)"):format(zone))
+            end
+        end
+    else
+        if not z then z = {} db.quiet[zone] = z end
+        z[key] = true
+        Print(("%s is now a quiet place: HordeSense pauses there. /hs quiet%s again takes it off")
+            :format(whole and ("all of " .. zone) or (place .. ", " .. zone), whole and " zone" or ""))
+        if not whole then Print("a spot inside it with a name of its own (an inn, a keep) is marked separately") end
+    end
+    QuietChanged()
+end
+
+function HS.QuietList()
+    local lines = {}
+    for zone, z in pairs(db.quiet) do
+        local places = {}
+        for place in pairs(z) do if place ~= "*" then places[#places + 1] = place end end
+        table.sort(places)
+        if z["*"] then
+            lines[#lines + 1] = zone .. " (all of it)"
+        elseif #places > 0 then
+            lines[#lines + 1] = zone .. ": " .. table.concat(places, ", ")
+        end
+    end
+    table.sort(lines)
+    if #lines == 0 then Print("no quiet places yet. Stand in one and type /hs quiet") return end
+    Print(("quiet places (%d zone%s):"):format(#lines, #lines == 1 and "" or "s"))
+    for _, l in ipairs(lines) do Print("  " .. l) end
+end
+
+function HS.QuietClear()
+    wipe(db.quiet)
+    Print("quiet places cleared")
+    QuietChanged()
+end
+
+function HS.QuietSlash(arg)
+    arg = (arg or ""):lower():match("^%s*(.-)%s*$")
+    if arg == "" or arg == "here" then HS.QuietToggle(false)
+    elseif arg == "zone" then HS.QuietToggle(true)
+    elseif arg == "list" then HS.QuietList()
+    elseif arg == "clear" then HS.QuietClear()
+    else Print("/hs quiet (the place you stand in) | quiet zone (the whole zone) | quiet list | quiet clear") end
+end
+
+----------------------------------------------------------------------
 -- Slash commands
 ----------------------------------------------------------------------
 SLASH_HORDESENSE1 = "/hordesense"
@@ -87,6 +166,8 @@ SlashCmdList.HORDESENSE = function(msg)
         db.faction = arg == "horde" and "Horde" or "Alliance"
         wipe(seen)
         Print("now counting " .. db.faction .. " players")
+    elseif cmd == "quiet" or cmd == "silent" then
+        HS.QuietSlash(arg)
     elseif cmd == "test" and arg == "party" then
         HS.RunSharedTest()
     elseif cmd == "test" and arg == "targeted" then
@@ -121,7 +202,12 @@ SlashCmdList.HORDESENSE = function(msg)
     else
         Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | lb | lb status | gy debug | config | debug | faction horde or alliance")
         Print("blacklist: /hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
+        Print("quiet places: /hs quiet (pause where you stand) | quiet zone | quiet list | quiet clear")
         Print(("status: %s, sound %s, counting %s"):format(
             db.enabled and "on" or "off", db.sound and "on" or "off", db.faction))
+        if db.enabled and HS.Paused() then
+            Print("paused here: " .. ((HS.inQuiet and "one of your quiet places (/hs quiet)")
+                or (HS.inDungeon and "a dungeon or raid") or "a town or inn"))
+        end
     end
 end

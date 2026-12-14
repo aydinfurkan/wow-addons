@@ -292,6 +292,9 @@ function Overlay:Scan()
         end
         if found then
             st.active, st.stacks, st.expires, st.src = true, math.min(p.stacks or 1, n or 1), e, "buff"
+        elseif found == false and gameArt[p.buff] then
+            -- (the game's own alert for it beats a buff list that may leave it out)
+            st.active, st.stacks, st.src = true, math.max(1, st.stacks or 0), "game art"
         elseif found == false then
             st.active, st.stacks, st.expires, st.src = false, 0, nil, nil
             if p.key == "heating" and not InCombatLockdown() then LearnHeatBase() end
@@ -496,11 +499,16 @@ function Overlay:Apply()
     self:Update()
 end
 
--- Does the game itself draw this proc's art (and its spell alerts are on)?
+-- Does the game itself draw this proc's art right now? Forever sends the spell
+-- alert events for these procs but may draw nothing, so only when the game's own
+-- overlay frame really holds this proc's art and is on screen.
 function Overlay.GameDraws(p)
     if not gameArt[p.buff] then return false end
-    local cv = GetCVar and GetCVar("displaySpellActivationOverlays")
-    return cv ~= "0"
+    local f = _G.SpellActivationOverlayFrame
+    if not (f and type(f.overlaysInUse) == "table") then return false end
+    local ok, vis = pcall(f.IsVisible, f)
+    if not (ok and Readable(vis) and vis) then return false end
+    return f.overlaysInUse[p.buff] ~= nil
 end
 
 -- The procs to show now: { [key] = stacks }. A test or the options page shows samples.
@@ -761,6 +769,8 @@ function Overlay.Report()
             st.active and ("UP (" .. st.stacks .. ", " .. tostring(st.src) .. ")") or "down"))
     end
     local cv = GetCVar and GetCVar("displaySpellActivationOverlays")
+    local nf = _G.SpellActivationOverlayFrame
+    Util.Print(("Game overlay frame: %s."):format(nf and (type(nf.overlaysInUse) == "table" and "yes" or "yes, no overlay list") or "none"))
     Util.Print(("Game spell alerts: %s. Missiles cost %s, Pyroblast %s s, Fireball %s s."):format(
         tostring(cv), tostring(Overlay.Cost(ARCANE_MISSILES)), tostring(Overlay.CastTime(PYROBLAST)),
         tostring(Overlay.CastTime(FIREBALL))))

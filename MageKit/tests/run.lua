@@ -2521,11 +2521,17 @@ test("spell overlay: switches, the game's own art, combat only, test and preview
     eq(art("clearcasting"), false, "its switch off")
     ns.db.overlay.procs.clearcasting = true
     ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
+    eq(art("clearcasting"), true, "the game sends its alert but draws nothing (Forever): ours shows")
+    SpellActivationOverlayFrame = CreateFrame("Frame")
+    SpellActivationOverlayFrame.overlaysInUse = { [12536] = {} }
+    SpellActivationOverlayFrame.IsVisible = function() return true end
+    Overlay:Update()
     eq(art("clearcasting"), false, "the game draws it: not twice")
     ns.db.overlay.leaveGame = false Overlay:Update()
     eq(art("clearcasting"), true, "unless asked")
     ns.db.overlay.combatOnly = true Overlay:Update()
     eq(art("clearcasting"), false, "only in combat")
+    SpellActivationOverlayFrame = nil
     ns.db.overlay.combatOnly = false
     ns.db.overlay.enabled = false Overlay:Update()
     eq(Overlay.frame._shown, false, "feature off")

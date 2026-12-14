@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -879,7 +879,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -894,6 +894,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Quick Buff"] = function() return ns.db.shown end,
         ["Reminder"] = function() return ns.db.cityReminder end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
+        ["Arcane Blast"] = function() return ns.db.blast.enabled end,
     }
     for i = 2, #panels do
         local pg = panels[i]
@@ -2123,6 +2124,132 @@ test("minimap button: on the edge, click opens options, switch hides it", functi
     eq(ns.db.minimap.angle, 90, "a tab reset leaves it")
     ns.Welcome.frame = ns.Welcome.frame
     Minimap = nil
+end)
+
+-- Arcane Blast bar: stacks from your casts, 18 s from the first, corrected by the buff
+local Blast = ns.Blast
+local blev = Blast.events._scripts.OnEvent
+local function blastCast(id) blev(Blast.events, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id) end
+local function blastReset()
+    reset()
+    KNOWN[Blast.SPELL] = true
+    Blast.state.stacks, Blast.state.start, Blast.state.expires = 0, 0, 0
+    Blast.state.full, Blast.state.warned, Blast.state.gainAt = nil, nil, nil
+    Blast.test, Blast.preview, Blast.unlocked = nil, nil, nil
+    Blast:Apply()
+end
+
+test("arcane blast: casts add stacks up to 4, the timer runs from the first", function()
+    blastReset()
+    eq(Blast.frame._shown, false, "no stacks: hidden")
+    blastCast(Blast.SPELL)
+    eq(Blast.Stacks(), 1) eq(Blast.frame._shown, true, "shown with a stack")
+    eq(Blast.frame.number._text, 1, "stack number")
+    eq(Blast.frame.segs[1].shownLit, Blast.frame.segs[1].full, "lit at once, no fill sweep")
+    assert(Blast.ShakeX(0.05) ~= 0, "a new stack shakes") eq(Blast.ShakeX(0.5), 0, "then stops")
+    advance(5) blastCast(Blast.SPELL)
+    advance(5) blastCast(Blast.SPELL) blastCast(Blast.SPELL) blastCast(Blast.SPELL)
+    eq(Blast.Stacks(), 4, "capped at 4")
+    eq(math.floor(Blast.state.expires - GetTime() + 0.5), 8, "18 s from the first cast, not refreshed")
+    Blast:Update()
+    eq(Blast.frame.halo._shown, true, "glow at 4 stacks")
+    eq(Blast.frame.secs._text, "8.0", "decimals under 10 s")
+    advance(8.1) Blast:Update()
+    eq(Blast.Stacks(), 0, "dropped") eq(Blast.frame._shown, false, "hidden again")
+    blastCast(Blast.SPELL)
+    eq(Blast.Stacks(), 1, "a new run starts at 1")
+    eq(Blast.state.expires, GetTime() + 18, "with a fresh timer")
+end)
+
+test("arcane blast: warning line turns orange then red in the last seconds", function()
+    blastReset()
+    local r, g = Blast.LineColor(10, 3)
+    local _, light = Blast.Colors()
+    eq(r, light[1]) eq(g, light[2])
+    local _, g2, _, warn = Blast.LineColor(2, 3)
+    eq(warn, true)
+    local _, g3 = Blast.LineColor(0.2, 3)
+    assert(g3 < g2, "redder near the end")
+    SOUNDS = {}
+    PlaySound = function(id) SOUNDS[#SOUNDS + 1] = id end
+    ns.db.blast.soundWarn, ns.db.blast.sound4 = true, true
+    blastCast(Blast.SPELL) blastCast(Blast.SPELL) blastCast(Blast.SPELL) blastCast(Blast.SPELL)
+    eq(#SOUNDS, 1, "sound at 4 stacks")
+    advance(16) Blast:Update() Blast:Update()
+    eq(#SOUNDS, 2, "warning sound once")
+    PlaySound = nil
+end)
+
+test("arcane blast: the buff puts count and time right out of combat; hidden in combat keeps counting", function()
+    blastReset()
+    C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
+        if id == Blast.BUFF and AB_AURA then return AB_AURA end
+    end }
+    blastCast(Blast.SPELL)
+    AB_AURA = { applications = 3, expirationTime = GetTime() + 6 }
+    blev(Blast.events, "UNIT_AURA", "player")
+    eq(Blast.Stacks(), 3, "count from the buff") eq(Blast.state.expires, GetTime() + 6, "time from the buff")
+    AB_AURA = { applications = SECRET, expirationTime = SECRET }
+    COMBAT = true
+    blastCast(Blast.SPELL)
+    blev(Blast.events, "UNIT_AURA", "player")
+    eq(Blast.Stacks(), 4, "secret buff in combat: own count")
+    COMBAT = false
+    AB_AURA = nil
+    blev(Blast.events, "UNIT_AURA", "player")
+    eq(Blast.Stacks(), 0, "buff gone out of combat: no stacks")
+    C_UnitAuras = nil
+end)
+
+test("arcane blast: visibility, no talent, off, instances only, previews", function()
+    blastReset()
+    ns.db.blast.show = "always"
+    Blast:Update() eq(Blast.frame._shown, true, "always")
+    KNOWN[Blast.SPELL] = nil
+    Blast:Update() eq(Blast.frame._shown, false, "no Arcane Blast: hidden")
+    KNOWN[Blast.SPELL] = true
+    ns.db.blast.show = "combat"
+    Blast:Update() eq(Blast.frame._shown, false, "combat mode, out of combat")
+    COMBAT = true Blast:Update() eq(Blast.frame._shown, true, "in combat") COMBAT = false
+    ns.db.blast.instancesOnly = true
+    blastCast(Blast.SPELL)
+    eq(Blast.frame._shown, false, "open world: hidden")
+    INSTANCE = "raid" Blast:Update() eq(Blast.frame._shown, true, "raid: shown")
+    ns.db.blast.enabled = false
+    Blast:Update() eq(Blast.frame._shown, false, "off")
+    Blast:SetPreview(true) eq(Blast.frame._shown, true, "options sample") Blast:SetPreview(false)
+    ns.db.blast.enabled = true
+    eq(Blast:Test(), true)
+    advance(7) Blast:Update()
+    eq(Blast.frame.number._text, 4, "test reaches 4 stacks")
+    advance(13) Blast:Update()
+    eq(Blast.test, nil, "test ends after the countdown")
+    SlashCmdList.MAGEKIT("blast off") eq(ns.db.blast.enabled, false)
+    SlashCmdList.MAGEKIT("blast on") eq(ns.db.blast.enabled, true)
+    SlashCmdList.MAGEKIT("blast")
+    ns.ResetSettings("Arcane Blast")
+    eq(ns.db.blast.instancesOnly, false, "tab reset")
+end)
+
+test("arcane blast: Arcane Wrath icon when ready, off by default", function()
+    blastReset()
+    KNOWN[Blast.WRATH] = true
+    WRATH_CD = { 0, 0 }
+    GetSpellCooldown = function() return WRATH_CD[1], WRATH_CD[2] end
+    Blast:Update()
+    eq(Blast.frame.wrath._shown, false, "off by default")
+    ns.db.blast.wrath = true
+    Blast:Update()
+    eq(Blast.frame.wrath._shown, true, "ready: shown, even without stacks")
+    eq(Blast.frame.box._shown, false, "no stacks: only the icon")
+    WRATH_CD = { GetTime(), 30 }
+    Blast:Update()
+    eq(Blast.frame.wrath._shown, false, "on cooldown: hidden (ready only)")
+    ns.db.blast.wrathAlways = true
+    Blast:Update()
+    eq(Blast.frame.wrath._shown, true, "always: shown on cooldown")
+    GetSpellCooldown = nil
+    ns.db.blast.wrath, ns.db.blast.wrathAlways = false, false
 end)
 
 test("options button on a non-mage: a message, no error", function()

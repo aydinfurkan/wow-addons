@@ -24,6 +24,7 @@ local DEFAULTS = {
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
     minimap = ns.Minimap.DEFAULTS, -- minimap button (Minimap.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
+    blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
 }
 
 local function ApplyDefaults(db, defaults)
@@ -54,7 +55,7 @@ end
 
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
-local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier",
+local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast",
               bindZones = false, welcomeSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
@@ -137,6 +138,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Portals:Init()
         ns.Range:Create()
         ns.Barrier:Create()
+        ns.Blast:Create()
         ns.Minimap:Create()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
@@ -272,6 +274,9 @@ local function Help()
     print("  /magekit barrier on | off  - the barrier bar for Ice Barrier, Mana Shield and wards (now " .. OnOff(db.barrier.enabled) .. ")")
     print("  /magekit barrier move  - drag the barrier bar on screen (right-click when done)")
     print("  /magekit barrier  - what the game tells the barrier bar")
+    print("  /magekit blast on | off  - the Arcane Blast stacks bar (now " .. OnOff(db.blast.enabled) .. ")")
+    print("  /magekit blast move | test  - drag the Arcane Blast bar on screen, or play a test run")
+    print("  /magekit blast  - what the game tells the Arcane Blast bar")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
     print("  /magekit reset  - reset position and settings")
@@ -344,6 +349,10 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "barrier" and arg == "move" then ns.Barrier:SetUnlocked(not ns.Barrier.unlocked) return
     elseif cmd == "barrier" and Flag(arg) ~= nil then db.barrier.enabled = Flag(arg)
     elseif cmd == "barrier" then ns.Barrier.Report() return
+    elseif cmd == "blast" and arg == "move" then ns.Blast:SetUnlocked(not ns.Blast.unlocked) return
+    elseif cmd == "blast" and arg == "test" then ns.Blast:Test() return
+    elseif cmd == "blast" and Flag(arg) ~= nil then db.blast.enabled = Flag(arg)
+    elseif cmd == "blast" then ns.Blast.Report() return
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "macros" and Flag(arg) ~= nil then db.macrosOn = Flag(arg) ns.Consumables:Update()
     elseif cmd == "keep" and arg then
@@ -364,5 +373,6 @@ SlashCmdList.MAGEKIT = function(msg)
     QB:ApplyLayout()
     ns.Range:Apply()
     ns.Barrier:Apply()
+    ns.Blast:Apply()
     ns.Options:Refresh()
 end

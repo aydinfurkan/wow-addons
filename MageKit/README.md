@@ -61,6 +61,15 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 - Animations: absorb eases down and flashes the emptied segments; a break or running out turns the bar red and shakes it, then fades.
 - Barrier options page: Enable Barrier, one Barriers table (a row per barrier: side Left / Right and its own color, Reset colors), show number, size, Move on screen (also `/magekit barrier move`), reset position. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
 
+## Arcane Blast
+
+A slim Glass bar for your Arcane Blast stacks (ArcaneBlast.lua), for the WoW Forever Arcane Blast talent (stacks up to 4, 18 s from the first cast; later casts add a stack but don't reset the time):
+
+- **Segments**: one per stack, from deep to light in the bar's color, the newest sweeping in. **Line**: time before the stacks drop; it turns orange, then red and blinks for the last few seconds (1-8, default 3). Big stack number on the left, seconds on the right (decimals under 10), a small mark on the line for your Arcane Blast cast time.
+- Soft glow at 4 stacks. Optional Arcane Wrath icon (glows when ready; only when ready, or always with its cooldown swipe).
+- Forever hides buffs in combat: the bar counts your own casts (`UNIT_SPELLCAST_SUCCEEDED`) and reads the real buff (400573) whenever it can to put the count and time right. Hidden on characters without Arcane Blast.
+- Arcane Blast page: Enable Arcane Blast; when to show (with stacks, with stacks or in combat, always) and only in dungeons and raids; number, seconds, cast time mark, glows; warning time; sounds (4 stacks, warning, Arcane Wrath ready; all off at first); colors (Arcane, Frost, Fire, Fel, Gold, Mono or your own), time line below / above, width, size, above the cast bar; Test (four casts and the whole countdown), Move on screen, Reset position. `/magekit blast` prints what the game tells it.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -92,7 +101,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -116,6 +125,7 @@ Macros, Quick Buff, Reminder, Range, Barrier. The main MageKit page lists all th
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
+| `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |

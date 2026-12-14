@@ -57,14 +57,24 @@ Overlay.PROCS = {
     { key = "fingers", name = "Fingers of Frost", buff = 400670, talent = 400647, stacks = 2,
       art = "frozen_fingers", sides = "left", glow = { ICE_LANCE }, spend = { ICE_LANCE },
       color = { 1, 1, 1 }, desc = "Your next spells treat the target as frozen: Ice Lance hits hard." },
+    { key = "frozen", name = "Frozen target", target = true, talent = 11170,
+      art = "frozen_fingers", sides = "topcw", glow = { ICE_LANCE },
+      color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
 }
+
+-- What freezes a target (any rank, matched by id or name).
+local FROST_NOVA = { 122, 865, 6131, 10230 }
+Overlay.FROZEN = { 122, 865, 6131, 10230, 12494, 33395 }   -- Frost Nova ranks, Frostbite, Freeze
+local FROZEN_ID = {}
+for _, id in ipairs(Overlay.FROZEN) do FROZEN_ID[id] = true end
+Overlay.NOVA_TIME = 8   -- a Frost Nova we saw land holds this long (unless damage breaks it)
 local BY_KEY = {}
 for _, p in ipairs(Overlay.PROCS) do BY_KEY[p.key] = p end
 Overlay.BY_KEY = BY_KEY
 
 Overlay.DEFAULTS = {
     enabled = true,
-    procs = { clearcasting = true, barrage = true, pom = true, heating = true, fingers = true },
+    procs = { clearcasting = true, barrage = true, pom = true, heating = true, fingers = true, frozen = true },
     heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
     art = true,          -- the art around your character
     glow = true,         -- glow on the action buttons that spend the proc
@@ -120,7 +130,7 @@ Overlay.InList = InList
 -- Our procs' buffs on you, in one pass over your auras: { [buff id] = { stacks, expires } },
 -- or nil when the game hides them (Forever, in combat).
 local WANT = {}
-for _, p in ipairs(Overlay.PROCS) do WANT[p.buff] = true end
+for _, p in ipairs(Overlay.PROCS) do if p.buff then WANT[p.buff] = true end end
 function Overlay.ReadAll()
     local out, hidden = {}, false
     local ok = pcall(function()
@@ -279,6 +289,63 @@ local function LearnHeatBase()
     if pyro and fire and pyro > 0 and fire > 0 then Overlay.heatBase = pyro / fire end
 end
 
+-- Is your target frozen? true / false, or nil when the game hides its debuffs.
+function Overlay.ReadFrozen()
+    if not UnitExists("target") then return false end
+    local hidden, found = false, false
+    local names
+    pcall(function()
+        for i = 1, 40 do
+            local n, sid
+            if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+                local a = C_UnitAuras.GetAuraDataByIndex("target", i, "HARMFUL")
+                if not a then return end
+                n, sid = a.name, a.spellId
+            elseif UnitAura then
+                local an, _, _, _, _, _, _, _, _, aid = UnitAura("target", i, "HARMFUL")
+                if not an then return end
+                n, sid = an, aid
+            else
+                return
+            end
+            if not Readable(n) then n = nil end
+            if not Readable(sid) then sid = nil end
+            if not n and not sid then
+                hidden = true
+            elseif (sid and FROZEN_ID[sid]) then
+                found = true
+                return
+            elseif n then
+                if not names then
+                    names = {}
+                    for _, id in ipairs(Overlay.FROZEN) do local nm = NameOf(id) if nm then names[nm] = true end end
+                end
+                if names[n] then found = true return end
+            end
+        end
+    end)
+    if found then return true end
+    if hidden then return nil end
+    return false
+end
+
+-- Frozen target: its debuffs when readable, else the game's own alert, else a
+-- Frost Nova of yours that landed on it (target within 10 yards) a moment ago.
+local function ScanFrozen(st, now)
+    local f = Overlay.ReadFrozen()
+    local on, src = false, nil
+    if f then on, src = true, "debuff"
+    elseif f == nil then
+        for _, id in ipairs(Overlay.FROZEN) do
+            if gameArt[id] then on, src = true, "game art" end
+        end
+        if not on and Overlay.novaUntil and Overlay.novaUntil > now then on, src = true, "your Frost Nova" end
+    else
+        Overlay.novaUntil = nil
+    end
+    st.active, st.stacks, st.src = on, on and 1 or 0, src
+end
+
 -- Read everything again and decide which procs are up.
 function Overlay:Scan()
     local now = Now()
@@ -286,11 +353,16 @@ function Overlay:Scan()
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
         local found, n, e
-        if auras then
+        if p.target then
+            ScanFrozen(st, now)
+            found = "skip"
+        elseif auras then
             local a = auras[p.buff]
             if a then found, n, e = true, a[1], a[2] else found = false end
         end
-        if found then
+        if found == "skip" then
+            -- (done above)
+        elseif found then
             st.active, st.stacks, st.expires, st.src = true, math.min(p.stacks or 1, n or 1), e, "buff"
         elseif found == false and gameArt[p.buff] and InCombatLockdown() then
             -- (in combat the game's own alert beats a buff list that may leave it out)
@@ -322,6 +394,10 @@ end
 -- A spell you cast: procs it spends go away at once (the buff may stay hidden).
 function Overlay:OnCast(spellId)
     if not Readable(spellId) or not spellId then return end
+    if InList(spellId, FROST_NOVA) and UnitExists("target") and CheckInteractDistance then
+        local ok, near = pcall(CheckInteractDistance, "target", 3)   -- (10 yards: inside Frost Nova)
+        if ok and Readable(near) and near then Overlay.novaUntil = Now() + Overlay.NOVA_TIME Overlay.dirty = true end
+    end
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
         if st.active then
@@ -333,7 +409,7 @@ function Overlay:OnCast(spellId)
             else
                 spent = InList(spellId, p.spend)
             end
-            if spent and spellId ~= p.buff then
+            if spent and not p.target and spellId ~= p.buff then
                 if p.key == "fingers" and st.stacks > 1 then
                     st.stacks = st.stacks - 1
                 else
@@ -359,8 +435,9 @@ local PIECES = {
     left = { "RIGHT", "LEFT", SHORT, LONG, false },
     right = { "LEFT", "RIGHT", SHORT, LONG, true },
     top = { "BOTTOM", "TOP", LONG, SHORT, false },
+    topcw = { "BOTTOM", "TOP", LONG, SHORT, "cw" },   -- side art turned a quarter clockwise
 }
-local SIDES = { sides = { "left", "right" }, left = { "left" }, top = { "top" } }
+local SIDES = { sides = { "left", "right" }, left = { "left" }, top = { "top" }, topcw = { "topcw" } }
 
 -- Which pieces a proc shows (Fingers of Frost: left at 1 stack, both at 2).
 function Overlay.Pieces(p, stacks)
@@ -386,7 +463,8 @@ local function MakeArt(parent, key)
         local t = f:CreateTexture(nil, "ARTWORK")
         t:SetSize(pc[3], pc[4])
         t:SetPoint(pc[1], f, pc[2])
-        if pc[5] then t:SetTexCoord(1, 0, 0, 1) end
+        if pc[5] == "cw" then t:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+        elseif pc[5] then t:SetTexCoord(1, 0, 0, 1) end
         t:SetBlendMode("ADD")
         t:Hide()
         f.tex[name] = t
@@ -410,13 +488,13 @@ function Overlay:Create()
     local ev = CreateFrame("Frame")
     if ev.RegisterUnitEvent then
         pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
-        pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
+        pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target")
     else
         pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
         pcall(ev.RegisterEvent, ev, "UNIT_AURA")
     end
     -- (never the combat log: Forever blocks addons that ask for it)
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
         "SPELLS_CHANGED", "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_SLOT_CHANGED",
         "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
         "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE",
@@ -462,8 +540,10 @@ function Overlay:OnEvent(event, a1, a3)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then self:OnCast(a3) end
         return
-    elseif event == "UNIT_AURA" and a1 ~= "player" then
+    elseif event == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then
         return
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        Overlay.novaUntil = nil
     elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
         if Readable(a1) and a1 then gameArt[a1] = event == "SPELL_ACTIVATION_OVERLAY_SHOW" or nil end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
@@ -503,7 +583,7 @@ end
 -- alert events for these procs but may draw nothing, so only when the game's own
 -- overlay frame really holds this proc's art and is on screen.
 function Overlay.GameDraws(p)
-    if not gameArt[p.buff] then return false end
+    if not p.buff or not gameArt[p.buff] then return false end
     local f = _G.SpellActivationOverlayFrame
     if not (f and type(f.overlaysInUse) == "table") then return false end
     local ok, vis = pcall(f.IsVisible, f)
@@ -754,7 +834,8 @@ end
 function Overlay.Report()
     Overlay:Scan()
     for _, p in ipairs(Overlay.PROCS) do
-        local found, n = ReadAura(p.buff)
+        local found, n
+        if p.target then found = Overlay.ReadFrozen() else found, n = ReadAura(p.buff) end
         local buff = found == nil and "hidden" or found and (n or 1) .. " stack(s)" or "none"
         local probe = Overlay.PROBES[p.key]
         local guess = "-"
@@ -764,7 +845,7 @@ function Overlay.Report()
         end
         local st = state[p.key]
         Util.Print(("%s: talent %s, buff %s, guess %s, game art %s, game glow %s -> %s"):format(
-            p.name, tostring(Knows(p.talent)), buff, guess, tostring(gameArt[p.buff] or false),
+            p.name, tostring(Knows(p.talent)), buff, guess, tostring(p.buff and gameArt[p.buff] or false),
             tostring(p.glow and Overlay.GameGlows(p.glow[1]) or false),
             st.active and ("UP (" .. st.stacks .. ", " .. tostring(st.src) .. ")") or "down"))
     end

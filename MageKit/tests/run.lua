@@ -2416,7 +2416,8 @@ local function ovEvent(e, a1, a2, a3)
 end
 local OV_NAMES = { [5143] = "Arcane Missiles", [11366] = "Pyroblast", [133] = "Fireball", [116] = "Frostbolt",
     [400640] = "Ice Lance", [12536] = "Clearcasting", [400589] = "Missile Barrage", [12043] = "Presence of Mind",
-    [400625] = "Heating Up", [400670] = "Fingers of Frost", [1449] = "Arcane Explosion" }
+    [400625] = "Heating Up", [400670] = "Fingers of Frost", [1449] = "Arcane Explosion",
+    [10230] = "Frost Nova", [122] = "Frost Nova", [12494] = "Frostbite" }
 for id, n in pairs(OV_NAMES) do NAMES_EXTRA[id] = n end
 COSTS, CASTS = {}, {}   -- spell name -> mana cost / cast time in ms
 C_Spell = {
@@ -2549,6 +2550,40 @@ test("spell overlay: switches, the game's own art, combat only, test and preview
     eq(art("barrage"), true, "then the next")
     advance(20) Overlay:Update()
     eq(Overlay.test, nil, "test ends") eq(Overlay.frame._shown, false)
+end)
+
+test("spell overlay: frozen target from its debuff, the game's alert, or your Frost Nova landing", function()
+    ovReset()
+    UNITS.mob = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = {} }
+    TARGET = "mob"
+    ovEvent("PLAYER_TARGET_CHANGED")
+    eq(Overlay.state.frozen.active, false, "not frozen")
+    UNITS.mob.debuffs = { 12494 }
+    ovEvent("UNIT_AURA", "target")
+    eq(Overlay.state.frozen.active, true, "Frostbite: frozen") eq(art("frozen"), true)
+    eq(Overlay.frame.art.frozen.tex.topcw._shown, true, "art above you, turned")
+    UNITS.mob.debuffs = {}
+    ovEvent("UNIT_AURA", "target")
+    eq(art("frozen"), false, "thawed")
+    -- in combat the debuffs hide: your Frost Nova on a target within 10 yards counts
+    COMBAT = true
+    UNITS.mob.debuffs = { "hidden" }
+    NEAR = true
+    function CheckInteractDistance() return NEAR end
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 10230)
+    eq(Overlay.state.frozen.active, true, "your Nova landed") eq(Overlay.state.frozen.src, "your Frost Nova")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.frozen.active, false, "Nova ran out")
+    NEAR = false
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 10230)
+    eq(Overlay.state.frozen.active, false, "target too far for your Nova")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 122)
+    eq(Overlay.state.frozen.active, true, "the game's own alert")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 122)
+    eq(Overlay.state.frozen.active, false)
+    COMBAT = false
+    CheckInteractDistance = nil
+    TARGET = nil UNITS.mob = nil
 end)
 
 test("spell overlay: events only mark a rescan; scans are throttled and cheap", function()

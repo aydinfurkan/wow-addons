@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -23,12 +23,31 @@ end
 local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7302, 7320, 10219, 10220,
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174, 475 }
 local ARMOR = 22783
+-- The tests were written against the first defaults; Furkan's own set-up became
+-- the defaults later (checked in "defaults: Furkan's set-up"). Put the old ones
+-- back so each test keeps meaning what it says.
+local function classicWorld()
+    local db = ns.db
+    db.when = {}
+    for _, k in ipairs({ "intellect", "brilliance", "mage" }) do
+        db.when[k] = { solo = true, group = true, dungeon = true, raid = true }
+    end
+    for _, g in pairs(db.gemWhen) do for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do g[c] = true end end
+    db.keep.water, db.keep.food = 20, 20
+    db.range.style, db.range.aeCount = "text", false
+    db.range.novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 }
+    db.barrier.showTimer = true
+    db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" }
+    db.blast.number, db.blast.castBar = true, false
+end
+
 local function reset()
     wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS) wipe(BAGS) wipe(TOOLTIPS) wipe(REQ) wipe(ITEM_NAMES) RESTED = nil
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
     ns.ResetSettings()
+    classicWorld()
     ns.RebuildBuffLookup()
 end
 
@@ -879,7 +898,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -896,6 +915,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
         ["Scrolls"] = function() return ns.db.scrolls.enabled end,
+        ["Spell Overlay"] = function() return ns.db.overlay.enabled end,
     }
     for i = 2, #panels do
         local pg = panels[i]
@@ -1349,7 +1369,8 @@ test("range: /magekit range off and reset", function()
     ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
-    eq(ns.db.range.arcPoint[5], -82) eq(ns.db.range.style, "text")
+    eq(ns.db.range.arcPoint[5], -82) eq(ns.db.range.style, "top", "reset: half ring above (the default)")
+    classicWorld()
 end)
 test("range page: ruler markers step and snap; switches grey out when off", function()
     enemyAt(15)
@@ -2404,6 +2425,282 @@ test("scrolls: /magekit scrolls on|off and the report", function()
     ns.db.scrolls.hint = false
     ns.ResetSettings("Scrolls")
     eq(ns.db.scrolls.hint, true, "tab reset")
+end)
+
+-- Spell Overlay: proc art around you and glowing buttons
+local Overlay = ns.Overlay
+local function ovEvent(e, a1, a2, a3)
+    Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3)
+    -- (events only mark a rescan; the next OnUpdate runs it)
+    if Overlay.dirty then Overlay.dirty = nil Overlay:Scan() Overlay:Update() end
+end
+local OV_NAMES = { [5143] = "Arcane Missiles", [11366] = "Pyroblast", [133] = "Fireball", [116] = "Frostbolt",
+    [400640] = "Ice Lance", [12536] = "Clearcasting", [400589] = "Missile Barrage", [12043] = "Presence of Mind",
+    [400625] = "Heating Up", [400670] = "Fingers of Frost", [1449] = "Arcane Explosion",
+    [10230] = "Frost Nova", [122] = "Frost Nova", [12494] = "Frostbite" }
+for id, n in pairs(OV_NAMES) do NAMES_EXTRA[id] = n end
+COSTS, CASTS = {}, {}   -- spell name -> mana cost / cast time in ms
+C_Spell = {
+    GetSpellPowerCost = function(name) local c = COSTS[name] if c == nil then return nil end return { { cost = c } } end,
+    GetSpellInfo = function(x)
+        local name = type(x) == "number" and GetSpellInfo(x) or x
+        if not name then return nil end
+        return { name = name, castTime = CASTS[name] }
+    end,
+}
+local function ovReset()
+    reset()
+    wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow) wipe(Overlay.names) wipe(Overlay.known)
+    Overlay.buttonMap, Overlay.dirty = nil, nil
+    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt = false, 0, nil, nil end
+    Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
+    Overlay:Apply()
+end
+-- (art fades out over a tenth of a second: let it finish before looking)
+local function settle() advance(0.11) Overlay:Animate() end
+local function art(key) settle() return Overlay.frame.art[key]._shown end
+local function frameShown() settle() return Overlay.frame._shown end
+
+test("spell overlay: the buff shows the art out of combat; a spending cast clears it", function()
+    ovReset()
+    Overlay:Update()
+    eq(frameShown(), false, "nothing up: hidden")
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage from its buff")
+    eq(art("barrage"), true, "its art shows") eq(frameShown(), true)
+    eq(Overlay.frame.art.barrage.tex.left._shown and Overlay.frame.art.barrage.tex.right._shown, true, "left and right")
+    UNITS.player.auras = { ARMOR }
+    ovEvent("UNIT_AURA", "player")
+    eq(art("barrage"), false, "buff gone: art gone")
+    eq(frameShown(), false)
+end)
+
+test("spell overlay: in combat (buffs hidden) the game's own alerts and free Missiles count", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true KNOWN[133] = true KNOWN[116] = true
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100, 100
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.barrage.active, false, "paid Missiles: no Barrage")
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "free Missiles: Barrage") eq(Overlay.state.barrage.src, "guess")
+    eq(Overlay.state.clearcasting.active, false, "only Missiles free: not Clearcasting")
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 5143)
+    eq(Overlay.state.barrage.active, false, "Missiles cast: spent at once")
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0, 0
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "everything free: Clearcasting")
+    eq(Overlay.state.barrage.active, false, "and not Barrage")
+    -- Fingers of Frost: only the game's glow on Ice Lance tells
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 400640)
+    eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
+    eq(Overlay.state.fingers.active, false, "glow gone")
+    ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
+    COMBAT = false
+end)
+
+test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast glows at 3", function()
+    ovReset()
+    KNOWN[11366] = true KNOWN[133] = true
+    CASTS["Pyroblast"], CASTS["Fireball"] = 6000, 3000
+    ovEvent("UNIT_AURA", "player")   -- out of combat, no buff: learns how they compare
+    eq(Overlay.heatBase, 2, "Pyroblast takes twice a Fireball")
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    CASTS["Pyroblast"] = 4500
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.heating.stacks, 1, "25% faster: 1 stack")
+    eq(art("heating"), true, "art from 1 stack by default")
+    ns.db.overlay.heatingFrom = 3
+    Overlay:Update()
+    eq(art("heating"), false, "set to 3: not yet")
+    -- the button
+    ActionButton1 = CreateFrame("CheckButton") ActionButton1.action = 1
+    function GetActionInfo(a) if a == 1 then return "spell", 11366 end end
+    Overlay.buttonMap = nil
+    CASTS["Pyroblast"], CASTS["Fireball"] = 1650, 2200   -- with haste too: still 3 stacks
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
+    eq(art("heating"), true, "art at 3")
+    eq(Overlay:GlowCount(), 1, "Pyroblast button glows")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
+    eq(Overlay:GlowCount(), 0, "the game glows it itself: ours steps back")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366)
+    ns.db.overlay.glow = false Overlay:Update()
+    eq(Overlay:GlowCount(), 0, "button glow off")
+    ActionButton1, GetActionInfo = nil, nil
+    COMBAT = false
+end)
+
+test("spell overlay: switches, the game's own art, combat only, test and preview", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 12536 }
+    ovEvent("UNIT_AURA", "player")
+    eq(art("clearcasting"), true, "Clearcasting")
+    ns.db.overlay.procs.clearcasting = false Overlay:Update()
+    eq(art("clearcasting"), false, "its switch off")
+    ns.db.overlay.procs.clearcasting = true
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
+    eq(art("clearcasting"), true, "the game sends its alert but draws nothing (Forever): ours shows")
+    SpellActivationOverlayFrame = CreateFrame("Frame")
+    SpellActivationOverlayFrame.overlaysInUse = { [12536] = {} }
+    SpellActivationOverlayFrame.IsVisible = function() return true end
+    Overlay:Update()
+    eq(art("clearcasting"), false, "the game draws it: not twice")
+    ns.db.overlay.leaveGame = false Overlay:Update()
+    eq(art("clearcasting"), true, "unless asked")
+    ns.db.overlay.combatOnly = true Overlay:Update()
+    eq(art("clearcasting"), false, "only in combat")
+    SpellActivationOverlayFrame = nil
+    ns.db.overlay.combatOnly = false
+    ns.db.overlay.enabled = false Overlay:Update()
+    eq(frameShown(), false, "feature off")
+    ns.db.overlay.enabled = true
+    UNITS.player.auras = { ARMOR }
+    ovEvent("UNIT_AURA", "player")
+    Overlay:SetPreview(true)
+    eq(art("barrage") and art("fingers"), true, "options page preview")
+    eq(Overlay.frame.art.fingers.tex.right._shown, true, "Fingers of Frost at 2 stacks: both sides")
+    Overlay:SetPreview(false)
+    eq(frameShown(), false, "preview gone")
+    Overlay:Test()
+    eq(art("clearcasting"), true, "test starts with the first proc")
+    advance(2.6) Overlay:Update()
+    eq(art("witsend"), true, "then the next")
+    advance(20) Overlay:Update()
+    eq(Overlay.test, nil, "test ends") eq(frameShown(), false)
+end)
+
+test("spell overlay: frozen target from its debuff, the game's alert, or your Frost Nova landing", function()
+    ovReset()
+    UNITS.mob = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = {} }
+    TARGET = "mob"
+    ovEvent("PLAYER_TARGET_CHANGED")
+    eq(Overlay.state.frozen.active, false, "not frozen")
+    UNITS.mob.debuffs = { 12494 }
+    ovEvent("UNIT_AURA", "target")
+    eq(Overlay.state.frozen.active, true, "Frostbite: frozen") eq(art("frozen"), true)
+    eq(Overlay.frame.art.frozen.tex.topcw._shown, true, "art above you, turned")
+    UNITS.mob.debuffs = {}
+    ovEvent("UNIT_AURA", "target")
+    eq(art("frozen"), false, "thawed")
+    -- in combat the debuffs hide: your Frost Nova on a target within 10 yards counts
+    COMBAT = true
+    UNITS.mob.debuffs = { "hidden" }
+    NEAR = true
+    function CheckInteractDistance() return NEAR end
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 10230)
+    eq(Overlay.state.frozen.active, true, "your Nova landed") eq(Overlay.state.frozen.src, "your Frost Nova")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.frozen.active, false, "Nova ran out")
+    NEAR = false
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 10230)
+    eq(Overlay.state.frozen.active, false, "target too far for your Nova")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 122)
+    eq(Overlay.state.frozen.active, true, "the game's own alert")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 122)
+    eq(Overlay.state.frozen.active, false)
+    COMBAT = false
+    CheckInteractDistance = nil
+    TARGET = nil UNITS.mob = nil
+end)
+
+test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, pulse, half out of combat)", function()
+    ovReset()
+    local look = { Overlay.Look(Overlay.BY_KEY.clearcasting, 1) }
+    eq(look[2], false, "Clearcasting doesn't breathe") eq(look[3], .75, "Clearcasting sits further out")
+    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[3], .32, "Missile Barrage a bit out")
+    local h1 = { Overlay.Look(Overlay.BY_KEY.heating, 1) }
+    local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
+    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[3], -.25, "and further in") eq(h1[2], false)
+    eq(h3[1], .9, "Heating Up 3: 90%") eq(h3[2], true, "breathes at 3")
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    eq(Overlay.frame.art.barrage.outer, .32, "placed out")
+    eq(Overlay.half, true, "out of combat: half strength")
+    COMBAT = true Overlay:Update()
+    eq(Overlay.half, false, "in combat: full")
+    COMBAT = false
+end)
+
+test("spell overlay: events only mark a rescan; scans are throttled and cheap", function()
+    ovReset()
+    local scans = 0
+    local real = Overlay.Scan
+    Overlay.Scan = function(self) scans = scans + 1 return real(self) end
+    local ev = Overlay.events
+    for _ = 1, 50 do ev._scripts.OnEvent(ev, "SPELL_UPDATE_COOLDOWN") end
+    eq(scans, 0, "50 events: no scan yet")
+    eq(Overlay.dirty, true, "just marked")
+    for _ = 1, 10 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 1, "one scan for the lot")
+    for _ = 1, 50 do ev._scripts.OnEvent(ev, "UNIT_AURA", "player") ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans <= 6, true, "at most 5 a second while events pour in (" .. scans .. ")")
+    for _ = 1, 20 do ev._scripts.OnUpdate(ev, 0.016) end   -- (the last pending one)
+    scans = 0
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 0, "out of combat, no events: no scans")
+    COMBAT = true
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans >= 1 and scans <= 3, true, "in combat: a poll every half second (" .. scans .. ")")
+    COMBAT = false
+    Overlay.Scan = real
+    ns.db.overlay.enabled = false
+    scans = 0
+    Overlay.Scan = function(self) scans = scans + 1 return real(self) end
+    ev._scripts.OnEvent(ev, "UNIT_AURA", "player")
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 0, "feature off: nothing runs")
+    Overlay.Scan = real
+end)
+
+test("spell overlay: /magekit overlay on|off|test and the report, tab reset", function()
+    ovReset()
+    SlashCmdList.MAGEKIT("overlay off")
+    eq(ns.db.overlay.enabled, false, "off")
+    SlashCmdList.MAGEKIT("overlay on")
+    eq(ns.db.overlay.enabled, true, "on")
+    wipe(CHAT)
+    SlashCmdList.MAGEKIT("overlay")
+    assert(table.concat(CHAT, "\n"):find("Missile Barrage"), "report lists the procs")
+    SlashCmdList.MAGEKIT("overlay test")
+    eq(Overlay.test ~= nil, true, "test from chat")
+    Overlay.test = nil
+    ns.db.overlay.scale = 1.5
+    ns.ResetSettings("Spell Overlay")
+    eq(ns.db.overlay.scale, .8, "tab reset (80% by default)")
+end)
+
+test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", function()
+    reset()
+    ns.ResetSettings()
+    local db = ns.db
+    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
+    eq(on(db.when.intellect), "solo,group,dungeon,raid", "Arcane Intellect everywhere")
+    eq(on(db.when.brilliance), "raid", "Arcane Brilliance in raids")
+    eq(on(db.when.ice), "solo,group", "Ice Armor solo and in groups")
+    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and raids")
+    eq(on(db.when.dampen), "solo", "Dampen Magic solo")
+    eq(on(db.when.amplify), "", "no Amplify Magic")
+    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid|solo,group,dungeon,raid", "Citrine and Ruby")
+    eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")
+    eq(db.keep.water, 10) eq(db.keep.food, 10)
+    eq(on(db.xpWhen.food), "solo,group,dungeon") eq(on(db.xpWhen.bag), "solo,group") eq(on(db.xpWhen.tent), "")
+    eq(on(db.decurseWhen), "solo,group,dungeon,raid") eq(db.scanRaid, true)
+    eq(db.range.style, "top") eq(db.range.aeCount, true) eq(db.range.novaPoint[4], 0) eq(db.range.novaPoint[5], -65)
+    eq(db.barrier.showTimer, false)
+    eq(db.barrier.sides.ice .. db.barrier.sides.mana .. db.barrier.sides.fire .. db.barrier.sides.frost, "leftrightrightright")
+    eq(db.blast.castBar, true) eq(db.blast.number, false)
+    -- an old saved table (before the per-place table) still moves over as it was
+    local old = { enabled = { intellect = true, armor = true }, choice = { armor = "frost" } }
+    ns.MigrateWhen(old)
+    eq(on(old.when.frost), "solo,group,dungeon,raid", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid")
+    classicWorld()
 end)
 
 test("options button on a non-mage: a message, no error", function()

@@ -12,14 +12,14 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
 - Low-level players get the highest rank they can take (the game refuses a buff more than 10 levels above them), for Arcane Intellect and Amplify / Dampen Magic.
 - **Removes curses** first: if you or someone in your party (the whole raid with "Buff the whole raid") has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
-- Keeps your **armor** up (Mage Armor by default, falls back to Ice or Frost Armor if you haven't learned it yet).
+- Keeps your **armor** up (by default Ice Armor solo and in groups, Mage Armor in dungeons and raids; falls back to Ice or Frost Armor if you haven't learned Mage Armor yet). Default buffs: Arcane Intellect everywhere, Arcane Brilliance in raids, Dampen Magic solo.
 - Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
 - Right-click the button to open the options. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up. "Reset order" puts it back.
 - Each row has **Solo**, **Group**, **Dungeon** and **Raid** ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
-- Mana gems are ticked per gem like the buffs (all on by default). Water and food are kept everywhere (0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reminder tab.
+- Mana gems are ticked per gem like the buffs (Citrine and Ruby on by default). Water and food are kept everywhere (10 each by default, 0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reminder tab.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reminder tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
@@ -46,7 +46,7 @@ Shows how far your enemy target is as a yard band, in one of three styles (Range
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.
 - The game only tells addons whether a spell or interact check reaches, so edges step through the yards it can tell: 8, 28 and your spells' ranges (talents included).
 - The half ring pulses when the target is within 8 yd.
-- **Close range counts** (Range page > Close range): Frost Nova (8 yd, on by default and in every profile), Arcane Explosion (10 yd) and Cone of Cold (10 yd, counted all around you), each its own switch. One small label shows the icon and the number of living enemies in range for each one you turned on, only when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
+- **Close range counts** (Range page > Close range): Frost Nova (8 yd, on by default and in every profile), Arcane Explosion (10 yd, on by default) and Cone of Cold (10 yd, counted all around you), each its own switch. One small label shows the icon and the number of living enemies in range for each one you turned on, only when at least one is. Reads enemy nameplates, so turn those on (V). Moves with Move on screen.
 - More steps: item range checks add 5, 10, 15, 20, 25, 30, 35, 40 and 45 yd (you don't need to carry the items).
 - Range options page, top to bottom: **Show** checkboxes (Enable Range, Only in combat, Show yards, Soft glow), **Profiles** (Arcane, Fire, Frost set the colors and the close range counts in one click), **Look** (style pictures, Size, Move on screen, Reset position), **Close range** icon switches (Frost Nova, Arcane Explosion, Cone of Cold; a warning with [V] when enemy nameplates are off), **Colors by distance** ruler (0-45 yd: click a part for its color, + splits it, drag a gold diamond to move an end, mouse wheel steps it, right-click joins; a pin for every spell you know at its range). Every icon has a tooltip.
 
@@ -81,6 +81,17 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 - Knows all 17 untranslated scrolls by item id (skill 1, 15, 50 and 175 tiers) and also catches any other item whose tooltip says a mage can decipher it.
 - Scrolls page: Enable Scrolls, right-click on / off, Alt glow on / off, tooltip hint, glow color, how many scrolls you carry, List in chat. `/magekit scrolls` lists them in chat.
 
+## Spell Overlay
+
+The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up, and a glow on the action buttons that use it.
+
+- Procs (WoW Forever): **Clearcasting** (Arcane Concentration), **Wit's End** (blue arcs), **Missile Barrage** (Arcane Missiles glows), **Presence of Mind**, **Heating Up** (the art grows with each of its 3 stacks; Pyroblast glows at 3), **Fingers of Frost** (left side at 1 stack, both at 2; Ice Lance glows), **Frozen target** (Frost Nova, Frostbite or Freeze on your target, for Shatter: frost art above you, Ice Lance glows; in combat, when the game hides your target's debuffs, your own Frost Nova landing within 10 yards counts for 8 s). Hot Streak, Brain Freeze and Impact procs aren't in Forever.
+- Looks like Spell Activation Overlay on Forever: each proc has its own spot (Clearcasting further out, Missile Barrage a bit out, Heating Up further in, smaller and greyer at 1-2 stacks), its own layer, breathing 8% and back each second (not Clearcasting, Wit's End, Frozen), fade in 0.2 s and out 0.1 s, half strength out of combat.
+- The art is the game's spell activation art (Forever ships it), by file id. Buttons: the game's bars, Bartender, Dominos and ElvUI.
+- Forever hides buffs in combat. The proc is read from its buff whenever the game lets us; otherwise from the game's own spell alert / button glow events, a free Arcane Missiles (Barrage) or free damage spells (Clearcasting), an instant Fireball / Frostbolt (Presence of Mind), and Pyroblast's cast time against Fireball's (Heating Up stacks, so haste doesn't count). Casting the spell that spends a proc clears it at once. No combat log.
+- When the game already shows its own art or glow for a proc, MageKit leaves that one to the game (switch).
+- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, button glow, breathing art, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` plays each proc.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -112,7 +123,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -138,6 +149,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls. The main Ma
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it, Alt lights them up (`/magekit scrolls` lists them) |
+| `/magekit overlay on\|off` | Proc art around you and glowing buttons (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |

@@ -20,10 +20,10 @@ ns.Barrier = Barrier
 Barrier.DEFAULTS = {
     enabled = true,
     showNumber = true,    -- absorb left under the bar, with the spell icon
-    showTimer = true,     -- seconds left under that, red in the last LOW_TIME seconds
+    showTimer = false,    -- seconds left under that, red in the last LOW_TIME seconds (Furkan: off by default)
     side = "right",       -- the bar you drag (`point`) sits on this side; the other bar mirrors it
     -- which side of you each barrier always shows on ("left" curves like (, "right" like ))
-    sides = { ice = "right", mana = "left", fire = "left", frost = "left" },
+    sides = { ice = "left", mana = "right", fire = "right", frost = "right" },   -- (Furkan's set-up)
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 130, 0 },  -- (for the right side)
     colors = {

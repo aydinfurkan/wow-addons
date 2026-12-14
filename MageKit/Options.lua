@@ -1070,11 +1070,11 @@ local function BuildRange()
     local look = Card(10, -156, 620, 76, ICON .. "INV_Misc_Gem_Variety_02", "Look", "How it looks and where it sits.")
     for i, st in ipairs(Range.STYLES) do
         local card = Framed(look, 0)
-        card:SetSize(104, 62)
-        card:SetPoint("LEFT", 16 + (i - 1) * 116, 0)
+        card:SetSize(84, 62)
+        card:SetPoint("LEFT", 16 + (i - 1) * 92, 0)
         if st.value == "text" then
             local pill = CreateFrame("Frame", nil, card)
-            pill:SetSize(76, 24)
+            pill:SetSize(70, 24)
             pill:SetPoint("CENTER")
             local panel = Glass.Panel(pill)
             panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], 24)
@@ -1087,26 +1087,29 @@ local function BuildRange()
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         else
             local ring = card:CreateTexture(nil, "ARTWORK")
-            ring:SetSize(88, 24)
-            ring:SetPoint("CENTER", 0, 12)
+            local up = st.value == "top"
+            ring:SetSize(70, 20)
+            ring:SetPoint("CENTER", 0, up and -10 or 10)
             ring:SetTexture("Interface\\AddOns\\MageKit\\Media\\Circle")
-            ring:SetTexCoord(0, 1, 0.5, 1)
+            ring:SetTexCoord(0, 1, up and 0 or 0.5, up and 0.5 or 1)
             ring:SetVertexColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
             local t = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            t:SetPoint("TOP", ring, "BOTTOM", 0, 2)
+            if up then t:SetPoint("BOTTOM", ring, "TOP", 0, -2) else t:SetPoint("TOP", ring, "BOTTOM", 0, 2) end
             t:SetText("8-30")
             t:SetTextColor(SAMPLE[1], SAMPLE[2], SAMPLE[3])
         end
         card:SetScript("OnClick", function() rdb().style = st.value Changed() end)
-        Tip(card, st.text, st.value == "text" and "A small label under your character." or "A half ring under your feet, with the yards below it.")
+        Tip(card, st.text, st.value == "text" and "A small label under your character."
+            or st.value == "top" and "An upside-down half ring over your head, with the yards above it."
+            or "A half ring under your feet, with the yards below it.")
         OnRefresh(function() card:SetFrameColor(Range.Style() == st.value) end)
         p["card_" .. st.value] = card
     end
-    local size = Slider(look, "", 276, -22, 70, 150, 10,
+    local size = Slider(look, "", 310, -22, 70, 150, 10,
         function() return math.floor((rdb().scale or 1) * 100 + 0.5) end,
         function(v) rdb().scale = v / 100 end,
         function(v) return v .. "%" end)
-    size:SetWidth(150)
+    size:SetWidth(130)
     local small = look:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     small:SetPoint("RIGHT", size, "LEFT", -4, -6)
     small:SetText("A")
@@ -1131,7 +1134,7 @@ local function BuildRange()
     reset:SetText("Reset position")
     Tip(reset, "Reset position", "Puts the label (and the count) back under your character.")
     reset:SetScript("OnClick", function()
-        for _, key in ipairs({ "point", "arcPoint", "novaPoint" }) do
+        for _, key in ipairs({ "point", "arcPoint", "topPoint", "novaPoint" }) do
             local d = Range.DEFAULTS[key]
             rdb()[key] = { d[1], d[2], d[3], d[4], d[5] }
         end

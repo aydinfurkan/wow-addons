@@ -36,10 +36,11 @@ Hover the button to see which bonuses are up and why one can't be used now. Pick
 
 ## Range
 
-Shows how far your enemy target is as a yard band, in one of two styles (Range options page):
+Shows how far your enemy target is as a yard band, in one of three styles (Range options page):
 
 - **Range text**: a small glass label under your character, like `20-30 yd`.
 - **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
+- **Half ring above**: the same half ring upside down over your character's head, with the band above it.
 - **Show yards** off: no yards, only the color (a small colored box, or the bare ring). **Soft glow** off: no glow.
 
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.

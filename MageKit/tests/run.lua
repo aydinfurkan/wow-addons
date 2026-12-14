@@ -1310,6 +1310,16 @@ test("range: options page shows a sample to move, without a target", function()
     Range:SetPreview(false) eq(shown(), nil, "sample gone")
 end)
 
+test("range: half ring above: upside down over your head", function()
+    enemyAt(25) ns.db.range.style = "top" Range:Update()
+    local top = Range.frames.top
+    eq(top._shown, true, "shown") eq(Range.frames.ring._shown, false, "the ring under you hidden")
+    eq(Range.frame._shown, false, "text hidden") eq(top.label._text, "8-30") eq(top.up, true)
+    eq(Range.DEFAULTS.topPoint[1], "BOTTOM") eq(Range.DEFAULTS.topPoint[5] > 0, true, "above the middle of the screen")
+    enemyAt(5) ns.db.range.style = "top" Range:Update() eq(top.pulse, true, "pulses when too close")
+    ns.db.range.style = "text" Range:Update()
+end)
+
 test("range: half ring style colors by band and pulses when too close", function()
     enemyAt(25) ns.db.range.style = "ring" Range:Update()
     local ring = Range.frames.ring

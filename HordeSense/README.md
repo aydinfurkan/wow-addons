@@ -38,7 +38,7 @@ Hover the counter to see which group members run HordeSense and are sharing with
 
 Keep a list of Horde players you never want to miss:
 
-- **Add someone:** right-click their row in the HordeSense list and pick "Add to blacklist", type `/hs bl add Name`, or `/hs bl add` with them targeted. A box asks for an optional note ("camped me at Crossroads"). `/hs bl add Name some note` adds them with that note straight away. Remove them the same ways (`/hs bl remove Name`). An entry is the player's full name and matches only that player; to type one with a note, put the name in quotes: `/hs bl add "Gorzak Skull" some note`. A first name alone (and every entry saved before 2.6.0) matches every player with that first name.
+- **Add someone:** right-click their row in the HordeSense list (the player you target at the top too) and pick "Add to blacklist", type `/hs bl add Name`, or `/hs bl add` with them targeted. A box asks for an optional note ("camped me at Crossroads"). `/hs bl add Name some note` adds them with that note straight away. Remove them the same ways (`/hs bl remove Name`). An entry is the player's full name and matches only that player; to type one with a note, put the name in quotes: `/hs bl add "Gorzak Skull" some note`. A first name alone (and every entry saved before 2.6.0) matches every player with that first name.
 - **KOS warning:** when a blacklisted player comes near you, a banner says "KOS: Gorzak (Rogue 60) is nearby" with your note under it, a chat line repeats it, and its own sound plays. Turn it off or pick another sound (or None) in the options. Their row in the list gets a red skull either way.
 - **Blacklist page:** Options > AddOns > HordeSense > Blacklist lists every player with your note, when you last saw them (and where) and how many times. Edit notes, remove players or clear the list there. The list is saved per account, so all your characters share it.
 - **Your group:** when a party or raid member running HordeSense spots a player on your blacklist, you get the KOS warning too ("spotted by ..."). "Send my list to group" (or `/hs bl send`) offers your list to your party/raid; each member gets a popup and chooses to accept or ignore it. Accepting adds the players they don't have yet and keeps their own notes. Nothing goes to your guild or public channels.
@@ -54,6 +54,8 @@ Keep a list of Horde players you never want to miss:
 - Levels 1 to 100 rise with your kills including assists: level L needs L x L kills (4 kills for level 2, 100 for level 10, 2,500 for level 50, 10,000 for level 100). Every 10th level starts a new era that changes the whole graveyard. Each other level adds something new. What you unlocked since you last looked appears when you open the graveyard; what it is stays a surprise. Click to skip the show.
 
 The totals count only the kills and deaths HordeSense saw, so they won't match the game's honorable kills.
+
+Each character has its own graveyard, totals and rating (2.7.0). Before 2.7.0 they were shared by the whole account, so an alt showed the main's kills. Those older totals belong to one character: the first time each character logs in, a box asks "Are they this character's?" Pick **Yes, mine** on the character that earned them and they are added to it; **No** keeps that character at its own count. `/hs claim` asks again.
 
 How kills and deaths are counted: WoW Forever doesn't let addons read the combat log, so HordeSense uses the signals other Forever PvP addons use. A kill is your (or your pet's) killing blow from the game's kill event; the "X dies, honorable kill" message; the honorable-kill counter going up while a Horde player is seen dying nearby (an assist); or, as a last resort, a Horde player you were targeting who drops dead in front of you (dead for 3 seconds, so Feign Death doesn't count). A death goes to whoever landed the killing blow in the game's death recap (a mob or a fall counts for nobody); if the recap can't be read, to the one Horde player who had you targeted in the last 6 seconds, and to nobody if several did. Kills out of sight can still be missed. `/hs gy debug` prints each of these signals in chat as they happen, to see which ones your client gives. Turn counting off in the options.
 
@@ -100,6 +102,7 @@ The list is saved per account. It uses the names your game shows, so it does not
 - `/hs gy` opens the graveyard
 - `/hs lb` opens the leaderboard, `/hs lb status` says whether the realm channel works
 - `/hs history` opens the history page
+- `/hs claim` asks again whether the kills counted before 2.7.0 are this character's
 - `/hs bl` opens the blacklist page; `/hs bl add [Name or "First Surname"] [note]`, `/hs bl remove [Name]`, `/hs bl list`, `/hs bl send`, `/hs bl clear`
 - `/hs quiet` pauses HordeSense in the place you stand in (again to undo); `/hs quiet zone`, `/hs quiet list`, `/hs quiet clear`
 - `/hs faction alliance` (or `horde`) changes which faction to warn about

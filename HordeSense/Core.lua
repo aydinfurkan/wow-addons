@@ -31,6 +31,99 @@ local dbSetters = {}
 function ns.OnDB(f) dbSetters[#dbSetters + 1] = f end
 function ns.SetDB(d) for _, f in ipairs(dbSetters) do f(d) end end
 
+----------------------------------------------------------------------
+-- Per character (2.7.0): kills, deaths, the graveyard and the rating
+-- belong to the character that earned them. Before, they sat in the
+-- account-wide HordeSenseDB, so every alt showed (and sent to the
+-- leaderboard) the main's kills. They now live in HordeSenseCharDB, saved
+-- per character. HordeSenseDB hands these keys over to it, so the rest of
+-- the code keeps reading and writing db.graves, db.gyKills and so on.
+--
+-- The old account-wide totals belong to one character, but the addon
+-- can't tell which. They wait in db.unclaimed until a character says
+-- "these are mine" (a popup at login, or /hs claim).
+----------------------------------------------------------------------
+ns.CHAR_KEYS = {
+    graves = true, gyKills = true, gyAssists = true, gyDeaths = true, gySeen = true,
+    gyCandles = true, gyOpenedAt = true, rating = true, ratingFights = true,
+    ratingRecent = true, lbWeek = true,
+}
+local CHAR_KEYS = ns.CHAR_KEYS
+local charDB
+function ns.CharDB() return charDB end
+function ns.SplitCharDB(acct)
+    if type(HordeSenseCharDB) ~= "table" then HordeSenseCharDB = {} end
+    charDB = HordeSenseCharDB
+    local char = charDB
+    -- move what is still stored account-wide aside, for one character to claim
+    local old = type(rawget(acct, "unclaimed")) == "table" and rawget(acct, "unclaimed") or nil
+    for k in pairs(CHAR_KEYS) do
+        local v = rawget(acct, k)
+        if v ~= nil then
+            old = old or {}
+            if old[k] == nil then old[k] = v end
+            rawset(acct, k, nil)
+        end
+    end
+    -- nothing worth asking about: an empty graveyard
+    if old and not next(type(old.graves) == "table" and old.graves or {})
+        and (tonumber(old.gyKills) or 0) + (tonumber(old.gyAssists) or 0) + (tonumber(old.gyDeaths) or 0) == 0 then
+        old = nil
+    end
+    rawset(acct, "unclaimed", old)
+    setmetatable(acct, {
+        __index = function(_, k) if CHAR_KEYS[k] then return char[k] end end,
+        __newindex = function(t, k, v) if CHAR_KEYS[k] then char[k] = v else rawset(t, k, v) end end,
+    })
+end
+
+-- the old account-wide totals, if no character has claimed them yet
+function ns.Unclaimed(acct)
+    local old = acct and rawget(acct, "unclaimed")
+    return type(old) == "table" and old or nil
+end
+
+-- this character takes the old totals, added to what it counted since 2.7.0
+function ns.ClaimOld(acct)
+    local old, char = ns.Unclaimed(acct), charDB
+    if not old or not char then return false end
+    local graves = type(char.graves) == "table" and char.graves or {}
+    for name, e in pairs(type(old.graves) == "table" and old.graves or {}) do
+        local mine = graves[name]
+        if type(mine) == "table" and type(e) == "table" then
+            for _, f in ipairs({ "k", "a", "d" }) do e[f] = (tonumber(e[f]) or 0) + (tonumber(mine[f]) or 0) end
+            e.last = math.max(tonumber(e.last) or 0, tonumber(mine.last) or 0)
+        end
+        graves[name] = e
+    end
+    char.graves = graves
+    for _, f in ipairs({ "gyKills", "gyAssists", "gyDeaths" }) do
+        char[f] = (tonumber(old[f]) or 0) + (tonumber(char[f]) or 0)
+    end
+    char.gySeen = math.max(tonumber(old.gySeen) or 1, tonumber(char.gySeen) or 1)
+    char.gyOpenedAt = math.max(tonumber(old.gyOpenedAt) or 0, tonumber(char.gyOpenedAt) or 0)
+    if type(old.gyCandles) == "table" then
+        local c = type(char.gyCandles) == "table" and char.gyCandles or {}
+        for who, t in pairs(old.gyCandles) do if not c[who] then c[who] = t end end
+        char.gyCandles = c
+    end
+    if type(old.ratingRecent) == "table" and type(char.ratingRecent) ~= "table" then
+        char.ratingRecent = old.ratingRecent
+    end
+    -- the old rating, moved by what this character won or lost since; with
+    -- none saved, it is worked out again from the merged graveyard
+    local START = HS.Rating and HS.Rating.START or 1000
+    if type(old.rating) == "number" then
+        char.rating = math.max(0, old.rating + ((type(char.rating) == "number") and (char.rating - START) or 0))
+        char.ratingFights = (tonumber(old.ratingFights) or 0) + (tonumber(char.ratingFights) or 0)
+    else
+        char.rating, char.ratingFights = nil, nil
+    end
+    char.lbWeek = nil
+    rawset(acct, "unclaimed", nil)
+    return true
+end
+
 local DEFAULTS = {
     enabled = true,
     faction = "Horde",      -- faction to warn about

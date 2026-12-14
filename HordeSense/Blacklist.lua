@@ -233,6 +233,8 @@ local function Menu(owner, name)
     if key then HS.BLAskRemove(key) else HS.BLAskNote(name) end
 end
 
+HS.BLMenu = Menu
+
 function HS.RowMenu(r)
     r:EnableMouse(true)
     r:SetScript("OnMouseUp", function(self, button)

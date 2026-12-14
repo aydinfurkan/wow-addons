@@ -316,6 +316,8 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         for k, v in pairs(DEFAULTS) do
             if HordeSenseDB[k] == nil then HordeSenseDB[k] = v end
         end
+        -- kills, deaths, graveyard and rating: per character (Core.lua)
+        ns.SplitCharDB(HordeSenseDB)
         ns.SetDB(HordeSenseDB)
         -- not in DEFAULTS, so "Reset to default settings" never empties it
         if type(db.blacklist) ~= "table" then db.blacklist = {} end
@@ -344,6 +346,11 @@ HS:SetScript("OnEvent", function(_, event, arg1, ...)
         ApplyScale()
         ApplyPartyDrivers()
         if event == "PLAYER_ENTERING_WORLD" then
+            -- totals from before 2.7.0 that no character has claimed yet
+            if not HS.claimAsked then
+                HS.claimAsked = true
+                C_Timer.After(6, function() HS.AskClaim(false) end)
+            end
             C_Timer.After(1, function()
                 -- the zone's name may not have been there yet when the world
                 -- loaded: look again, for the quiet places

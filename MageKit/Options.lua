@@ -359,23 +359,52 @@ local function Build()
     p.name = "MageKit"
     p:Hide()
 
-    ns.Welcome.Title(p, 16, -16, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
-    Header(p, "Features", 16, -76)
-    local h, refresh = ns.Welcome.Rows(p, 16, -102, 600, function(name) Options:Open(name) end)
+    -- Everything on this page scrolls: the feature list is taller than the panel.
+    local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    local c = CreateFrame("Frame", nil, scroll)
+    c:SetSize(640, 10)
+    scroll:SetScrollChild(c)
+    p.scroll, p.content = scroll, c
+    -- Smooth wheel, like the Quick Buff table.
+    local target
+    local function Glide(self, elapsed)
+        local cur = self:GetVerticalScroll() or 0
+        local diff = target - cur
+        if math.abs(diff) < 0.5 then
+            self:SetVerticalScroll(target)
+            self:SetScript("OnUpdate", nil)
+            target = nil
+            return
+        end
+        self:SetVerticalScroll(cur + diff * math.min(1, (elapsed or 0.016) * 14))
+    end
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local max = self:GetVerticalScrollRange() or 0
+        target = math.max(0, math.min(max, (target or self:GetVerticalScroll() or 0) - delta * 120))
+        self:SetScript("OnUpdate", Glide)
+    end)
+
+    ns.Welcome.Title(c, 16, -12, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
+    Header(c, "Features", 16, -72)
+    local h, refresh = ns.Welcome.Rows(c, 16, -98, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)
 
-    local again = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    local again = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
     again:SetSize(120, 22)
-    again:SetPoint("TOPLEFT", 16, -102 - h - 18)
+    again:SetPoint("TOPLEFT", 16, -98 - h - 18)
     again:SetText("Show welcome")
     again:SetScript("OnClick", function() ns.Welcome:Show() end)
 
-    local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local note = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("LEFT", again, "RIGHT", 12, 0)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
 
-    Switch(p, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
-        20, -102 - h - 56, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+    Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
+        20, -98 - h - 56, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+    c:SetHeight(98 + h + 56 + 40)
 
     p:SetScript("OnShow", RefreshAll)
     return p

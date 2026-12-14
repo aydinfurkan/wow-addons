@@ -87,7 +87,18 @@ Overlay.state = state
 local gameArt, gameGlow = {}, {}   -- spell id -> true (the game's own overlay / button glow)
 Overlay.gameArt, Overlay.gameGlow = gameArt, gameGlow
 
-local function NameOf(id) return id and (Util.SpellNameIcon(id)) or nil end
+-- Spell names, cached (looked up a lot; cleared when your spells change).
+local names = {}
+local function NameOf(id)
+    if not id then return nil end
+    local n = names[id]
+    if n == nil then
+        n = Util.SpellNameIcon(id) or false
+        if n then names[id] = n end   -- (not cached while the game is still loading it)
+    end
+    return n or nil
+end
+Overlay.names = names
 
 -- Is `id` one of `list` (by id or by spell name, so every rank counts)?
 local function InList(id, list)
@@ -105,6 +116,37 @@ Overlay.InList = InList
 -- ---------------------------------------------------------------------------
 -- Reading the game
 -- ---------------------------------------------------------------------------
+
+-- Our procs' buffs on you, in one pass over your auras: { [buff id] = { stacks, expires } },
+-- or nil when the game hides them (Forever, in combat).
+local WANT = {}
+for _, p in ipairs(Overlay.PROCS) do WANT[p.buff] = true end
+function Overlay.ReadAll()
+    local out, hidden = {}, false
+    local ok = pcall(function()
+        for i = 1, 40 do
+            local sid, c, e
+            if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+                local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+                if not a then return end
+                sid, c, e = a.spellId, a.applications, a.expirationTime
+            elseif UnitAura then
+                local n, _, ac, _, _, ae, _, _, _, aid = UnitAura("player", i, "HELPFUL")
+                if not n then return end
+                sid, c, e = aid, ac, ae
+            else
+                return
+            end
+            if not Readable(sid) then
+                hidden = true
+            elseif WANT[sid] then
+                out[sid] = { (Readable(c) and type(c) == "number" and c > 0) and c or 1, Readable(e) and e or nil }
+            end
+        end
+    end)
+    if not ok or (hidden and not next(out)) then return nil end
+    return out
+end
 
 -- The aura on you: true / false, or nil while the game hides it; stacks; expires.
 local function ReadAura(id)
@@ -152,7 +194,13 @@ function Overlay.CastTime(id)
     return nil
 end
 
-local function Knows(id) return Util.KnowsAny({ id }) end
+local known = {}   -- spell id -> true / false, cleared when your spells change
+local function Knows(id)
+    local k = known[id]
+    if k == nil then k = Util.KnowsAny({ id }) known[id] = k end
+    return k
+end
+Overlay.known = known
 
 -- Does the game itself glow this spell's buttons right now?
 function Overlay.GameGlows(id)
@@ -234,9 +282,14 @@ end
 -- Read everything again and decide which procs are up.
 function Overlay:Scan()
     local now = Now()
+    local auras = Overlay.ReadAll()
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
-        local found, n, e = ReadAura(p.buff)
+        local found, n, e
+        if auras then
+            local a = auras[p.buff]
+            if a then found, n, e = true, a[1], a[2] else found = false end
+        end
         if found then
             st.active, st.stacks, st.expires, st.src = true, math.min(p.stacks or 1, n or 1), e, "buff"
         elseif found == false then
@@ -370,15 +423,27 @@ function Overlay:Create()
     ev:SetScript("OnEvent", function(_, event, a1, _, a3)
         Overlay:OnEvent(event, a1, a3)
     end)
-    local wait = 0
+    -- Events only mark a rescan; it runs at most 5 times a second (and every
+    -- half second in combat, for the guesses that have no event). Between scans
+    -- only the shown art and glows animate.
+    local wait, poll = 0, 0
     ev:SetScript("OnUpdate", function(_, elapsed)
-        wait = wait - (elapsed or 0)
-        if wait > 0 then return end
-        wait = 0.1
+        elapsed = elapsed or 0
         local d = db()
-        if not (d and d.enabled) and not Overlay.test then return end
-        Overlay:Scan()
-        Overlay:Update()
+        local on = (d and d.enabled) and true or false
+        if not on and not Overlay.test and not Overlay.preview then return end
+        wait, poll = wait - elapsed, poll - elapsed
+        if InCombatLockdown() and poll <= 0 then Overlay.dirty = true end
+        if Overlay.dirty and wait <= 0 and on then
+            Overlay.dirty = nil
+            wait, poll = 0.2, 0.5
+            Overlay:Scan()
+            Overlay:Update()
+        elseif Overlay.test then
+            Overlay:Update()   -- (the test steps through the procs)
+        elseif Overlay.animating then
+            Overlay:Animate()
+        end
     end)
     self.events = ev
     self:Apply()
@@ -394,15 +459,23 @@ function Overlay:OnEvent(event, a1, a3)
         if Readable(a1) and a1 then gameArt[a1] = event == "SPELL_ACTIVATION_OVERLAY_SHOW" or nil end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
         if Readable(a1) and a1 then gameGlow[a1] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil end
-    elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
-        or event == "SPELLS_CHANGED" then
-        self.buttonCache = nil
+    elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" then
+        self.buttonMap = nil
+    elseif event == "SPELLS_CHANGED" then
+        self.buttonMap = nil
+        wipe(names) wipe(known)
     end
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         wipe(gameArt) wipe(gameGlow)
+        self.buttonMap = nil
     end
-    self:Scan()
-    self:Update()
+    -- (the game's own alerts show at once; everything else waits for the next scan)
+    if event:find("^SPELL_ACTIVATION") then
+        self:Scan()
+        self:Update()
+    else
+        self.dirty = true
+    end
 end
 
 -- Settings changed: size, place, opacity.
@@ -478,13 +551,9 @@ function Overlay:Update()
                     t:Show()
                 end
             end
-            local size, pulse = Overlay.Size(p, stacks)
+            a.size, a.pulse = Overlay.Size(p, stacks)
+            a.dim = p.key == "heating" and (stacks or 1) < 3 and .8 or 1
             if not a:IsShown() then a.since = now a:Show() end
-            local s = size
-            if d.pulse and pulse then s = size * (1 + .04 * (1 + math.sin((now - (a.since or now)) * 4))) end
-            a:SetScale(s)
-            -- fade in over a fifth of a second
-            a:SetAlpha(math.min(1, (now - (a.since or now)) / .2) * (p.key == "heating" and (stacks or 1) < 3 and .8 or 1))
         elseif a:IsShown() then
             a:Hide()
             a.pieces = nil
@@ -493,6 +562,32 @@ function Overlay:Update()
     end
     f:SetShown(any)
     self:UpdateGlows(shown, sample)
+    self:Animate()
+end
+
+-- Every frame while something shows: the art breathes and fades in, the glows pulse.
+function Overlay:Animate()
+    local f = self.frame
+    local d = db()
+    if not (f and d) then return end
+    local now = Now()
+    local busy = false
+    for _, a in pairs(f.art) do
+        if a:IsShown() then
+            local age = now - (a.since or now)
+            local s = a.size or 1
+            if d.pulse and a.pulse then s = s * (1 + .04 * (1 + math.sin(age * 4))) busy = true end
+            a:SetScale(s)
+            -- fade in over a fifth of a second
+            if age < .2 then busy = true end
+            a:SetAlpha(math.min(1, age / .2) * (a.dim or 1))
+        end
+    end
+    local alpha = .6 + .4 * math.abs(math.sin(now * 3))
+    for _, g in pairs(self.glows or {}) do
+        if g.on then g.tex:SetAlpha(alpha) busy = true end
+    end
+    self.animating = busy
 end
 
 -- ---------------------------------------------------------------------------
@@ -565,9 +660,26 @@ local function GlowFor(self, b)
     return g
 end
 
+-- Buttons by the spell name on them: { [name] = { button, ... } }. Built once,
+-- again only when your bars or spells change.
+function Overlay:ButtonMap()
+    if self.buttonMap then return self.buttonMap end
+    local map = {}
+    for _, b in ipairs(Overlay.Buttons()) do
+        local sid = Overlay.ButtonSpell(b)
+        local n = sid and NameOf(sid)
+        if n then
+            map[n] = map[n] or {}
+            table.insert(map[n], b)
+        end
+    end
+    self.buttonMap = map
+    return map
+end
+
 function Overlay:UpdateGlows(shown, sample)
     local d = db()
-    local want = {}   -- spell name -> true
+    local lit = {}   -- button -> true
     if d and (d.glow or sample) then
         for _, p in ipairs(Overlay.PROCS) do
             local stacks = shown[p.key]
@@ -576,37 +688,27 @@ function Overlay:UpdateGlows(shown, sample)
                     -- the game glows it already: leave it to the game
                     if sample or not Overlay.GameGlows(id) then
                         local n = NameOf(id)
-                        if n then want[n] = true end
+                        for _, b in ipairs(n and self:ButtonMap()[n] or {}) do
+                            if b:IsVisible() then lit[b] = true end
+                        end
                     end
                 end
             end
         end
     end
-    local now = Now()
-    if next(want) then
-        self.buttonCache = self.buttonCache or Overlay.Buttons()
-        for _, b in ipairs(self.buttonCache) do
-            local sid = Overlay.ButtonSpell(b)
-            local n = sid and NameOf(sid)
-            local on = n and want[n] and b:IsVisible() and true or false
-            if on then
-                local g = GlowFor(self, b)
-                local w = 64
-                local ok, bw = pcall(b.GetWidth, b)
-                if ok and Readable(bw) and type(bw) == "number" and bw > 0 then w = bw * 1.75 end
-                g.tex:SetSize(w, w)
-                g.tex:SetAlpha(.6 + .4 * math.abs(math.sin(now * 3)))
-                g:Show()
-                g.on = true
-            elseif self.glows[b] then
-                self.glows[b]:Hide()
-                self.glows[b].on = nil
-            end
+    for b in pairs(lit) do
+        local g = GlowFor(self, b)
+        if not g.on then
+            local w = 64
+            local ok, bw = pcall(b.GetWidth, b)
+            if ok and Readable(bw) and type(bw) == "number" and bw > 0 then w = bw * 1.75 end
+            g.tex:SetSize(w, w)
+            g:Show()
+            g.on = true
         end
-    else
-        for _, g in pairs(self.glows) do
-            if g.on then g:Hide() g.on = nil end
-        end
+    end
+    for b, g in pairs(self.glows) do
+        if g.on and not lit[b] then g:Hide() g.on = nil end
     end
 end
 

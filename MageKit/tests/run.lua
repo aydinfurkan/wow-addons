@@ -2409,7 +2409,11 @@ end)
 
 -- Spell Overlay: proc art around you and glowing buttons
 local Overlay = ns.Overlay
-local function ovEvent(e, a1, a2, a3) Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3) end
+local function ovEvent(e, a1, a2, a3)
+    Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3)
+    -- (events only mark a rescan; the next OnUpdate runs it)
+    if Overlay.dirty then Overlay.dirty = nil Overlay:Scan() Overlay:Update() end
+end
 local OV_NAMES = { [5143] = "Arcane Missiles", [11366] = "Pyroblast", [133] = "Fireball", [116] = "Frostbolt",
     [400640] = "Ice Lance", [12536] = "Clearcasting", [400589] = "Missile Barrage", [12043] = "Presence of Mind",
     [400625] = "Heating Up", [400670] = "Fingers of Frost", [1449] = "Arcane Explosion" }
@@ -2425,7 +2429,8 @@ C_Spell = {
 }
 local function ovReset()
     reset()
-    wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow)
+    wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow) wipe(Overlay.names) wipe(Overlay.known)
+    Overlay.buttonMap, Overlay.dirty = nil, nil
     for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt = false, 0, nil, nil end
     Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
     Overlay:Apply()
@@ -2492,7 +2497,7 @@ test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast
     -- the button
     ActionButton1 = CreateFrame("CheckButton") ActionButton1.action = 1
     function GetActionInfo(a) if a == 1 then return "spell", 11366 end end
-    Overlay.buttonCache = nil
+    Overlay.buttonMap = nil
     CASTS["Pyroblast"], CASTS["Fireball"] = 1650, 2200   -- with haste too: still 3 stacks
     ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
@@ -2538,6 +2543,37 @@ test("spell overlay: switches, the game's own art, combat only, test and preview
     eq(art("barrage"), true, "then the next")
     advance(20) Overlay:Update()
     eq(Overlay.test, nil, "test ends") eq(Overlay.frame._shown, false)
+end)
+
+test("spell overlay: events only mark a rescan; scans are throttled and cheap", function()
+    ovReset()
+    local scans = 0
+    local real = Overlay.Scan
+    Overlay.Scan = function(self) scans = scans + 1 return real(self) end
+    local ev = Overlay.events
+    for _ = 1, 50 do ev._scripts.OnEvent(ev, "SPELL_UPDATE_COOLDOWN") end
+    eq(scans, 0, "50 events: no scan yet")
+    eq(Overlay.dirty, true, "just marked")
+    for _ = 1, 10 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 1, "one scan for the lot")
+    for _ = 1, 50 do ev._scripts.OnEvent(ev, "UNIT_AURA", "player") ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans <= 6, true, "at most 5 a second while events pour in (" .. scans .. ")")
+    for _ = 1, 20 do ev._scripts.OnUpdate(ev, 0.016) end   -- (the last pending one)
+    scans = 0
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 0, "out of combat, no events: no scans")
+    COMBAT = true
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans >= 1 and scans <= 3, true, "in combat: a poll every half second (" .. scans .. ")")
+    COMBAT = false
+    Overlay.Scan = real
+    ns.db.overlay.enabled = false
+    scans = 0
+    Overlay.Scan = function(self) scans = scans + 1 return real(self) end
+    ev._scripts.OnEvent(ev, "UNIT_AURA", "player")
+    for _ = 1, 60 do ev._scripts.OnUpdate(ev, 0.016) end
+    eq(scans, 0, "feature off: nothing runs")
+    Overlay.Scan = real
 end)
 
 test("spell overlay: /magekit overlay on|off|test and the report, tab reset", function()

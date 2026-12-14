@@ -388,23 +388,25 @@ local function Build()
     end)
 
     ns.Welcome.Title(c, 16, -12, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
-    Header(c, "Features", 16, -72)
-    local h, refresh = ns.Welcome.Rows(c, 16, -98, 600, function(name) Options:Open(name) end)
+    -- Minimap button on / off at the top, above the feature list.
+    Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
+        20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+
+    local TOP = -128
+    Header(c, "Features", 16, TOP + 26)
+    local h, refresh = ns.Welcome.Rows(c, 16, TOP, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)
 
     local again = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
     again:SetSize(120, 22)
-    again:SetPoint("TOPLEFT", 16, -98 - h - 18)
+    again:SetPoint("TOPLEFT", 16, TOP - h - 18)
     again:SetText("Show welcome")
     again:SetScript("OnClick", function() ns.Welcome:Show() end)
 
     local note = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("LEFT", again, "RIGHT", 12, 0)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
-
-    Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
-        20, -98 - h - 56, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
-    c:SetHeight(98 + h + 56 + 40)
+    c:SetHeight(-TOP + h + 18 + 22 + 30)
 
     p:SetScript("OnShow", RefreshAll)
     return p

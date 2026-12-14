@@ -2606,33 +2606,6 @@ test("spell overlay: looks like Spell Activation Overlay on Forever (spots, size
     COMBAT = true Overlay:Update()
     eq(Overlay.half, false, "in combat: full")
     COMBAT = false
-    eq(Overlay.frame.art.barrier, nil, "Ice Barrier ready has no art")
-end)
-
-test("spell overlay: Ice Barrier button glows in combat while it's ready", function()
-    ovReset()
-    NAMES_EXTRA[11426] = "Ice Barrier"
-    KNOWN[11426] = true
-    local cd = { startTime = 0, duration = 0 }
-    C_Spell.GetSpellCooldown = function() return cd end
-    ActionButton2 = CreateFrame("CheckButton") ActionButton2.action = 2
-    ActionButton2.IsVisible = function() return true end
-    function GetActionInfo(a) if a == 2 then return "spell", 11426 end end
-    ovEvent("SPELL_UPDATE_COOLDOWN")
-    eq(Overlay.state.barrier.active, false, "out of combat: no")
-    COMBAT = true
-    ovEvent("SPELL_UPDATE_COOLDOWN")
-    eq(Overlay.state.barrier.active, true, "in combat and ready")
-    eq(Overlay:GlowCount(), 1, "its button glows")
-    cd = { startTime = GetTime(), duration = 30 }
-    ovEvent("SPELL_UPDATE_COOLDOWN")
-    eq(Overlay.state.barrier.active, false, "on cooldown")
-    eq(Overlay:GlowCount(), 0)
-    cd = { startTime = SECRET, duration = SECRET }
-    ovEvent("SPELL_UPDATE_COOLDOWN")
-    eq(Overlay.state.barrier.active, false, "secret cooldown: no glow, no error")
-    COMBAT = false
-    ActionButton2, GetActionInfo, C_Spell.GetSpellCooldown = nil, nil, nil
 end)
 
 test("spell overlay: events only mark a rescan; scans are throttled and cheap", function()
@@ -2680,7 +2653,7 @@ test("spell overlay: /magekit overlay on|off|test and the report, tab reset", fu
     Overlay.test = nil
     ns.db.overlay.scale = 1.5
     ns.ResetSettings("Spell Overlay")
-    eq(ns.db.overlay.scale, .9, "tab reset (90% by default)")
+    eq(ns.db.overlay.scale, .8, "tab reset (80% by default)")
 end)
 
 test("options button on a non-mage: a message, no error", function()

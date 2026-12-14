@@ -44,7 +44,6 @@ Overlay.SPELLS = {
 --   outer: how far out the art sits (in short sides; - = inward), level: which art
 --   is on top, pulse: false = no breathing. All as Spell Activation Overlay sets them
 --   up for Forever, so procs that are up together don't sit on top of each other.
---   glowOnly: no art, only the button glow (combat only).
 Overlay.PROCS = {
     { key = "clearcasting", name = "Clearcasting", buff = 12536, talent = 11213,
       art = "genericarc_05", sides = "sides", outer = .75, level = 7, pulse = false,
@@ -70,8 +69,6 @@ Overlay.PROCS = {
     { key = "frozen", name = "Frozen target", target = true, talent = 11170,
       art = "frozen_fingers", sides = "topcw", level = 3, pulse = false, glow = { ICE_LANCE },
       color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
-    { key = "barrier", name = "Ice Barrier ready", counter = true, glowOnly = true, talent = 11426,
-      glow = { 11426 }, desc = "In combat, the Ice Barrier button glows while it's ready to cast." },
 }
 
 -- Heating Up per stack: further in, smaller and greyer at 1 and 2, breathing at 3.
@@ -94,14 +91,14 @@ Overlay.BY_KEY = BY_KEY
 Overlay.DEFAULTS = {
     enabled = true,
     procs = { clearcasting = true, witsend = true, barrage = true, pom = true, heating = true, fingers = true,
-              frozen = true, barrier = true },
+              frozen = true },
     heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
     art = true,          -- the art around your character
     glow = true,         -- glow on the action buttons that spend the proc
     pulse = true,        -- the art breathes while the proc is up
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
-    scale = .9,          -- size of the art (Furkan: 10% under the game's size)
+    scale = .8,          -- size of the art (Furkan: 80% by default)
     alpha = .8,          -- opacity of the art
     y = 0,               -- height of the art (from the middle of the screen)
 }
@@ -366,30 +363,6 @@ local function ScanFrozen(st, now)
     st.active, st.stacks, st.src = on, on and 1 or 0, src
 end
 
--- Ice Barrier ready to cast: known, off cooldown (a global cooldown counts as
--- ready) and usable. nil when the game won't say.
-local ICE_BARRIER = 11426
-function Overlay.BarrierReady()
-    local name = NameOf(ICE_BARRIER)
-    if not name or not Knows(ICE_BARRIER) then return false end
-    local start, dur
-    if C_Spell and C_Spell.GetSpellCooldown then
-        local ok, info = pcall(C_Spell.GetSpellCooldown, name)
-        if ok and type(info) == "table" then start, dur = info.startTime, info.duration end
-    elseif GetSpellCooldown then
-        local ok, st, du = pcall(GetSpellCooldown, name)
-        if ok then start, dur = st, du end
-    end
-    if not (Readable(start) and Readable(dur) and type(start) == "number" and type(dur) == "number") then return nil end
-    if dur > 1.5 and start + dur > Now() then return false end
-    local usable = (C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
-    if usable then
-        local ok, u = pcall(usable, name)
-        if ok and Readable(u) and not u then return false end
-    end
-    return true
-end
-
 -- Read everything again and decide which procs are up.
 function Overlay:Scan()
     local now = Now()
@@ -399,10 +372,6 @@ function Overlay:Scan()
         local found, n, e
         if p.target then
             ScanFrozen(st, now)
-            found = "skip"
-        elseif p.counter then
-            local on = InCombatLockdown() and Overlay.BarrierReady() and true or false
-            st.active, st.stacks, st.src = on, on and 1 or 0, on and "ready" or nil
             found = "skip"
         elseif auras then
             local a = auras[p.buff]
@@ -457,7 +426,7 @@ function Overlay:OnCast(spellId)
             else
                 spent = InList(spellId, p.spend)
             end
-            if spent and not p.target and not p.counter and spellId ~= p.buff then
+            if spent and not p.target and spellId ~= p.buff then
                 if p.key == "fingers" and st.stacks > 1 then
                     st.stacks = st.stacks - 1
                 else
@@ -544,9 +513,7 @@ function Overlay:Create()
     f:SetFrameStrata("BACKGROUND")
     f:EnableMouse(false)
     f.art = {}
-    for _, p in ipairs(Overlay.PROCS) do
-        if not p.glowOnly then f.art[p.key] = MakeArt(f, p.key) end
-    end
+    for _, p in ipairs(Overlay.PROCS) do f.art[p.key] = MakeArt(f, p.key) end
     self.frame = f
     self.glows = {}
 
@@ -592,11 +559,11 @@ function Overlay:Create()
         end
     end)
     self.events = ev
-    -- 1.6.0 test builds started at 100%: down to the new 90% once
+    -- 1.6.0 test builds started at 100%, then 90%: down to the new 80% once
     local d = db()
-    if d and (d.sizeVersion or 0) < 1 then
-        if d.scale == 1 then d.scale = Overlay.DEFAULTS.scale end
-        d.sizeVersion = 1
+    if d and (d.sizeVersion or 0) < 2 then
+        if d.scale == 1 or d.scale == .9 then d.scale = Overlay.DEFAULTS.scale end
+        d.sizeVersion = 2
     end
     self:Apply()
 end
@@ -637,10 +604,10 @@ function Overlay:Apply()
     local f = self.frame
     local d = db()
     if not (f and d) then return end
-    f:SetScale(d.scale or .9)
+    f:SetScale(d.scale or .8)
     f:SetAlpha(d.alpha or .8)
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, (d.y or 0) / (d.scale or .9))
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, (d.y or 0) / (d.scale or .8))
     self:Update()
 end
 
@@ -662,8 +629,7 @@ function Overlay:Shown(now)
     if self.test then
         local t = (now or Now()) - self.test
         local i = math.floor(t / 2.5) + 1
-        local list = {}
-        for _, p in ipairs(Overlay.PROCS) do if not p.glowOnly then list[#list + 1] = p end end
+        local list = Overlay.PROCS
         if i > #list then self.test = nil
         else
             local p = list[i]

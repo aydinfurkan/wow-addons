@@ -1864,7 +1864,7 @@ local function BuildOverlay()
     -- Look
     Header(p, "Look", R, -232)
     Slider(p, "Size", R + 4, -258, 50, 150, 10,
-        function() return math.floor((od().scale or .9) * 100 + 0.5) end,
+        function() return math.floor((od().scale or .8) * 100 + 0.5) end,
         function(v) od().scale = v / 100 end,
         function(v) return v .. "%" end)
     Slider(p, "Opacity", R + 4, -302, 20, 100, 5,

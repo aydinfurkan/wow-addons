@@ -24,6 +24,7 @@ local function Changed()
     if ns.QuickBuff.button then ns.QuickBuff:ApplyLayout() end
     if ns.Range.frame then ns.Range:Apply() end
     if ns.Barrier.frame then ns.Barrier:Apply() end
+    if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
 end
@@ -213,6 +214,8 @@ local FEATURES = {
       get = function() return db().range.enabled end, set = function(v) db().range.enabled = v end },
     { name = "Barrier", desc = "A bar for Ice Barrier, Mana Shield and the wards.",
       get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
+    { name = "Arcane Blast", desc = "Your Arcane Blast stacks and the time before they drop.",
+      get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
 }
 ns.FEATURES = FEATURES
 local FEATURE = {}
@@ -1555,6 +1558,155 @@ local function BuildBarrier()
     return p
 end
 
+-- ---------------------------------------------------------------------------
+-- Arcane Blast page: the stacks bar.
+-- ---------------------------------------------------------------------------
+
+local function TextButton(parent, text, w, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, 22)
+    b:SetText(text)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+-- A small color box; click opens the color picker for the table get() returns.
+local function Swatch(parent, x, y, tip, get, current)
+    local sw = CreateFrame("Button", nil, parent)
+    sw:SetSize(34, 16)
+    sw:SetPoint("TOPLEFT", x, y)
+    local edge = sw:CreateTexture(nil, "BACKGROUND")
+    edge:SetAllPoints()
+    edge:SetColorTexture(.5, .5, .5)
+    local fill = sw:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    fill:SetColorTexture(1, 1, 1)
+    Tip(sw, tip, "Click to change.")
+    sw:SetScript("OnClick", function() PickColor(get()) end)
+    OnRefresh(function()
+        local c = current()
+        fill:SetVertexColor(c[1], c[2], c[3])
+    end)
+    return sw
+end
+
+local function BuildBlast()
+    local p = Page("Arcane Blast", "Segments: your stacks (up to 4). Line: time before they drop (18 s from the first cast).")
+    local Blast = ns.Blast
+    local function bd() return db().blast end
+    local L, R = 16, 340
+
+    -- Show
+    Header(p, "Show", L, -72)
+    Radio(p, "When", L + 4, -98, {
+        { text = "With stacks", value = "stacks" },
+        { text = "Stacks or combat", value = "combat" },
+        { text = "Always", value = "always" },
+    }, function() return bd().show end, function(v) bd().show = v end)
+    local y = -142
+    local function check(text, desc, key, x)
+        local cb = Check(p, text, desc, x or L, y, function() return bd()[key] end, function(v) bd()[key] = v end)
+        y = y - 24
+        return cb
+    end
+    check("Only in dungeons and raids", "Keeps the bar out of the open world.", "instancesOnly")
+    check("Stack number", "A big number on the left.", "number")
+    check("Seconds left", "Next to the bar.", "seconds")
+    check("Decimals under 10 seconds", "7.4 instead of 8.", "decimals", L + 20)
+    check("Cast time mark", "A small mark on the line for your Arcane Blast cast time. Once the line is shorter than the mark, another cast won't land in time.", "castMark")
+    check("Glow at 4 stacks", nil, "glow")
+    check("Missile Barrage glow", "The bar glows in its own color while Missile Barrage is up.", "barrage")
+    Swatch(p, L + 190, y + 20, "Missile Barrage color",
+        function() bd().barrageColor = bd().barrageColor or { unpack(Blast.DEFAULTS.barrageColor) } return bd().barrageColor end,
+        function() return bd().barrageColor or Blast.DEFAULTS.barrageColor end)
+
+    Header(p, "Arcane Wrath", L, y - 10)
+    y = y - 36
+    check("Arcane Wrath icon", "Next to the bar, glowing when Arcane Wrath is ready.", "wrath")
+    Radio(p, "", L + 20, y + 14, {
+        { text = "Only when ready", value = false },
+        { text = "Always, with its cooldown", value = true },
+    }, function() return bd().wrathAlways and true or false end, function(v) bd().wrathAlways = v end)
+
+    -- Warning and sounds
+    Header(p, "Warning", R, -72)
+    Slider(p, "Warn before the stacks drop", R + 4, -98, 1, 8, 1,
+        function() return bd().warn or 3 end, function(v) bd().warn = v end,
+        function(v) return v .. " s" end)
+    Header(p, "Sounds", R, -150)
+    y = -176
+    check("At 4 stacks", nil, "sound4", R)
+    check("When the warning starts", nil, "soundWarn", R)
+    check("When Arcane Wrath is ready", nil, "soundWrath", R)
+
+    -- Look
+    Header(p, "Look", R, -258)
+    for i, t in ipairs(Blast.THEMES) do
+        local b = TextButton(p, t.name, 70, function()
+            bd().theme, bd().custom = t.key, nil
+            Changed()
+        end)
+        b:SetPoint("TOPLEFT", R + ((i - 1) % 3) * 74, -284 - math.floor((i - 1) / 3) * 24)
+        OnRefresh(function()
+            local fs = b.GetFontString and b:GetFontString()
+            local on = bd().theme == t.key and type(bd().custom) ~= "table"
+            if fs then fs:SetTextColor(on and 1 or .6, on and .82 or .6, on and 0 or .6) end
+            if on and b.LockHighlight then b:LockHighlight() elseif b.UnlockHighlight then b:UnlockHighlight() end
+        end)
+    end
+    local customLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    customLabel:SetPoint("TOPLEFT", R + 2, -338)
+    customLabel:SetText("Your own color")
+    Swatch(p, R + 110, -336, "Your own color",
+        function()
+            if type(bd().custom) ~= "table" then
+                local _, light = Blast.Colors()
+                bd().custom = { light[1], light[2], light[3] }
+            end
+            return bd().custom
+        end,
+        function() local _, light = Blast.Colors() return light end)
+    Radio(p, "Time line", R + 4, -362, {
+        { text = "Below", value = "below" },
+        { text = "Above", value = "above" },
+    }, function() return bd().linePos end, function(v) bd().linePos = v end)
+    Slider(p, "Width", R + 4, -406, 100, 300, 10,
+        function() return bd().width or 160 end, function(v) bd().width = v end)
+    Slider(p, "Size", R + 4, -450, 70, 150, 10,
+        function() return math.floor((bd().scale or 1) * 100 + 0.5) end,
+        function(v) bd().scale = v / 100 end,
+        function(v) return v .. "%" end)
+    y = -496
+    check("Above the cast bar", "Sits just above the game's cast bar instead of where you moved it.", "castBar", R)
+
+    -- Test / move / reset
+    local test = TextButton(p, "Test", 90, function(self)
+        Blast:Test()
+        Changed()
+    end)
+    test:SetPoint("TOPLEFT", L + 4, -440)
+    Tip(test, "Test", "Plays four casts and the full countdown, so you can set the bar up out of combat. Click again to stop.")
+    OnRefresh(function() test:SetText(Blast.test and "Stop test" or "Test") end)
+    local reset = TextButton(p, "Reset position", 120, function()
+        bd().point = { unpack(Blast.DEFAULTS.point) }
+        bd().castBar = false
+        Changed()
+    end)
+    reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
+    local move = TextButton(p, "Move on screen", 130, function()
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
+        elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
+        bd().castBar = false
+        Blast:SetUnlocked(true)
+    end)
+    move:SetPoint("TOPLEFT", test, "BOTTOMLEFT", 0, -6)
+
+    p:SetScript("OnShow", function() Blast:SetPreview(true) RefreshAll() end)
+    p:SetScript("OnHide", function() Blast:SetPreview(false) end)
+    return p
+end
+
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -1587,7 +1739,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

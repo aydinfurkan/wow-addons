@@ -18,6 +18,7 @@ Welcome.ICONS = {
     ["Reminder"] = ICON .. "INV_Misc_Dust_01",
     ["Range"] = ICON .. "INV_Misc_Spyglass_02",
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
+    ["Arcane Blast"] = ICON .. "Spell_Arcane_Blast",
 }
 
 -- A picture of each feature from Furkan's in-game screenshots (256x128,
@@ -49,6 +50,31 @@ local function Picture(r, name)
         pic:SetPoint("CENTER")
         pic:SetTexture(Welcome.PICTURES[name])
         greys[1] = pic
+    elseif name == "Arcane Blast" then
+        -- A small drawing of the bar: 3 of 4 stacks lit, the time line under them.
+        local B = ns.Blast
+        local num = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        num:SetPoint("CENTER", -50, 4)
+        num:SetText("3")
+        num:SetTextColor(1, .65, .95)
+        for i = 1, B.MAX do
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetSize(20, 10)
+            t:SetPoint("CENTER", -32 + i * 23, 6)
+            t:SetTexture("Interface\\Buttons\\WHITE8x8")
+            if i <= 3 then t:SetVertexColor(B.StackColor(i)) else t:SetVertexColor(1, 1, 1, .1) end
+            greys[#greys + 1] = t
+        end
+        local track = box:CreateTexture(nil, "ARTWORK")
+        track:SetSize(89, 2)
+        track:SetPoint("LEFT", box, "CENTER", -35, -6)
+        track:SetColorTexture(1, 1, 1, .12)
+        local line = box:CreateTexture(nil, "ARTWORK", nil, 1)
+        line:SetSize(56, 2)
+        line:SetPoint("LEFT", track, "LEFT")
+        line:SetTexture("Interface\\Buttons\\WHITE8x8")
+        line:SetVertexColor(1, .45, .85)
+        greys[#greys + 1] = line
     else
         -- Reminder: the reagents it watches, as their bag icons.
         for i, id in ipairs(REAGENTS) do

@@ -20,6 +20,8 @@ ns.Barrier = Barrier
 Barrier.DEFAULTS = {
     enabled = true,
     showNumber = true,    -- absorb left under the bar, with the spell icon
+    showTimer = true,     -- seconds left under that, red in the last LOW_TIME seconds
+    lowColor = true,      -- the bottom quarter of the boxes in LOW_COLOR
     side = "right",       -- the bar you drag (`point`) sits on this side; the other bar mirrors it
     -- which side of you each barrier always shows on ("left" curves like (, "right" like ))
     sides = { ice = "right", mana = "left", fire = "left", frost = "left" },
@@ -54,6 +56,18 @@ end
 Barrier.BY_ID = BY_ID
 
 local function db() return ns.db and ns.db.barrier end
+
+-- The bottom quarter of the boxes is drawn in this orange-red, so the last of
+-- the absorb stands out (by position: it works on a secret absorb too).
+local LOW_COLOR, LOW_SHARE = { 1, .38, .16 }, 0.25
+-- The seconds left turn red at this many seconds.
+local LOW_TIME = 5
+Barrier.LOW_COLOR, Barrier.LOW_TIME = LOW_COLOR, LOW_TIME
+
+-- Is box i of n (top at `hi` of `max`) one of the low boxes?
+function Barrier.IsLowBox(i, n, hi, max)
+    return n >= 2 and (i == 1 or hi <= max * LOW_SHARE)
+end
 
 -- shields[key] = { key, id, start, expires, max, absorbed }: barriers up now.
 local shields = {}
@@ -738,6 +752,9 @@ local function NewBar(index)
     local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
     if font then f.number:SetFont(font, 13, "OUTLINE") end
     f.number:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
+    -- seconds left, under the icon and number
+    f.timer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if font then f.timer:SetFont(font, 11, "OUTLINE") end
     f:Hide()
     return f
 end
@@ -924,7 +941,7 @@ function Barrier:Apply()
     wipe(Barrier.slots)  -- (sides may have changed: place each barrier again)
     for i, f in ipairs(self.bars) do
         f:SetScale(d.scale or 1)
-        f.pKey, f.pMax, f.pOn, f.pId, f.pNum, f.pRange = nil, nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
+        f.pKey, f.pMax, f.pOn, f.pId, f.pNum, f.pRange, f.pSecs = nil, nil, nil, nil, nil, nil, nil  -- repaint everything (colors may have changed)
         f.side = i == 1 and side or (side == "left" and "right" or "left")
         local at = i == 1 and p or Barrier.Mirror(p, side)
         f:ClearAllPoints()
@@ -939,6 +956,7 @@ function Barrier:Apply()
         local bx, by = Barrier.CurvePoint(0, f.side)
         f.info:ClearAllPoints()
         f.info:SetPoint("TOP", f, "CENTER", bx, by + 11 - 14)
+        f.timerBelow = nil  -- (Paint places the timer)
     end
     self.frame:EnableMouse((self.preview or self.unlocked) and true or false)
     self:Update()
@@ -1089,11 +1107,13 @@ end
 -- `base`: how much of a shared total lies under this barrier (its boxes start
 -- there); `cap`: it can't hold more than this (boxes above stay empty).
 -- Runs 20 times a second, so it only touches what changed (Apply clears the cache).
-function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
+-- `secs`: seconds left (for the timer under the number).
+function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber, secs)
     local d = db() or Barrier.DEFAULTS
     local c = Barrier.ColorOf(key)
+    local low = d.lowColor ~= false
     base = base or 0
-    local range = base .. ":" .. tostring(cap)
+    local range = base .. ":" .. tostring(cap) .. ":" .. tostring(low)
     if f.pKey ~= key or f.pMax ~= max or f.pRange ~= range then
         local n, per = Barrier.Boxes(max)
         if f.nSegs ~= n then self:Layout(f, n) end
@@ -1106,7 +1126,8 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
             else
                 seg:SetMinMaxValues(base + lo, base + hi)
             end
-            seg:SetStatusBarColor(c[1], c[2], c[3], .95)
+            local bc = (low and Barrier.IsLowBox(i, n, hi, max)) and LOW_COLOR or c
+            seg:SetStatusBarColor(bc[1], bc[2], bc[3], .95)
         end
         local lr, lg, lb = Mix(c, .5)
         f.time:SetVertexColor(lr, lg, lb, .95)
@@ -1157,6 +1178,34 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber)
             if not pcall(f.number.SetText, f.number, left) then f.number:SetText("") end
         end
     end
+    Barrier.PaintTimer(f, d, secs, show and not noNumber)
+end
+
+-- The seconds left under the icon and number (in their place when the number
+-- is off), red in the last LOW_TIME seconds.
+function Barrier.PaintTimer(f, d, secs, numberShown)
+    if d.showTimer == false or not secs then
+        f.timer:Hide()
+        return
+    end
+    local below = numberShown and true or false
+    if f.timerBelow ~= below then
+        f.timer:ClearAllPoints()
+        if below then
+            f.timer:SetPoint("TOP", f.info, "BOTTOM", 0, -1)
+        else
+            f.timer:SetPoint("TOP", f.info, "TOP", 0, -2)
+        end
+        f.timerBelow = below
+    end
+    local n = math.max(0, math.ceil(secs - 0.001))
+    if f.pSecs ~= n then
+        f.timer:SetText(n .. "s")
+        if n <= LOW_TIME then f.timer:SetTextColor(1, .25, .2)
+        else f.timer:SetTextColor(.85, .85, .85) end
+        f.pSecs = n
+    end
+    f.timer:Show()
 end
 
 -- Draws barrier `s` on bar `f`; false when it turned out to be gone.
@@ -1181,7 +1230,7 @@ function Barrier:Draw(f, s, now)
     f.showing, f.shownTime = s, timeFrac
     f.shownLeft = Readable(left) and left or nil
     -- (a shared secret total is not this barrier's own number: no number then)
-    self:Paint(f, s.key, s.id, timeFrac, shown, s.max, base, cap, secret and (base > 0 or cap ~= nil))
+    self:Paint(f, s.key, s.id, timeFrac, shown, s.max, base, cap, secret and (base > 0 or cap ~= nil), s.expires - now)
     f.busy = Flash(f, left, s.max, now) or (f.disp ~= nil and f.disp ~= left)
     -- a secret total: the bar's alpha is the total itself, so it fades out at 0
     if secret then
@@ -1212,7 +1261,8 @@ function Barrier:Update()
             local max = Barrier.MaxAbsorb(smp.id)
             if f.ending then self:StopEnding(f) end
             f:SetAlpha(1)
-            self:Paint(f, smp.key, smp.id, smp.time, max * smp.left, max)
+            self:Paint(f, smp.key, smp.id, smp.time, max * smp.left, max, nil, nil, nil,
+                smp.time * BY_ID[smp.id].spell.duration)
             f:Show()
         elseif f.ending and self:PlayEnding(f, now) then
             busy = true

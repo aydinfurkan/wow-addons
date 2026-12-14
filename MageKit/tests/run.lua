@@ -1827,11 +1827,13 @@ end)
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors
-    cast(10225) eq(Barrier.frame.segs[1]._color[1], c.fire[1], "fire")
+    -- (the top box: the bottom ones are the low color)
+    local function top() return Barrier.frame.segs[Barrier.frame.nSegs] end
+    cast(10225) eq(top()._color[1], c.fire[1], "fire")
     barrierReset()
-    cast(28609) eq(Barrier.frame.segs[1]._color[3], c.frost[3], "frost")
+    cast(28609) eq(top()._color[3], c.frost[3], "frost")
     barrierReset()
-    cast(10193) eq(Barrier.frame.segs[1]._color[2], c.default[2], "Mana Shield: default")
+    cast(10193) eq(top()._color[2], c.default[2], "Mana Shield: default")
 end)
 
 test("barrier: the game's absorb total wins, even when it's secret", function()
@@ -1975,7 +1977,7 @@ test("barrier: Ice Barrier and Mana Shield can have their own colors", function(
     eq(Barrier.ColorOf("mana"), c.default, "at first: the shared default")
     c.ice = { .1, .2, .3 }
     eq(Barrier.ColorOf("ice")[1], .1, "Ice Barrier's own") eq(Barrier.ColorOf("mana"), c.default, "Mana Shield unchanged")
-    cast(13033) eq(Barrier.frame.segs[1]._color[1], .1, "drawn in it")
+    cast(13033) eq(Barrier.frame.segs[Barrier.frame.nSegs]._color[1], .1, "drawn in it")
     c.ice = nil
 end)
 test("barrier: the options page shows a sample on both sides", function()
@@ -2039,6 +2041,34 @@ test("barrier: off, preview, move, slash", function()
     assert((CHAT[1] or ""):find("game absorb missing"), CHAT[1])
     ns.db.barrier.side = "left" Barrier:Apply()
     SlashCmdList.MAGEKIT("reset") eq(ns.db.barrier.side, "right", "right by default") eq(ns.db.barrier.enabled, true)
+end)
+
+test("barrier: seconds left under the number, red in the last 5", function()
+    barrierReset()
+    local t = Barrier.frame.timer
+    t.SetTextColor = function(self, r, g, b) self._color = { r, g, b } end
+    cast(13033)
+    eq(t._shown, true, "shown") eq(t._text, "60s", "full 60 s")
+    eq(t._color[1] < 1, true, "not red yet")
+    advance(54.5) Barrier:Update()
+    eq(t._text, "6s", "rounds up")
+    advance(1) Barrier:Update()
+    eq(t._text, "5s") eq(t._color[1], 1, "red in the last 5") eq(t._color[2] < .3, true, "red")
+    ns.db.barrier.showTimer = false Barrier:Apply()
+    eq(t._shown, false, "off: hidden")
+    ns.db.barrier.showTimer = nil
+end)
+
+test("barrier: bottom quarter of the boxes in orange-red", function()
+    barrierReset()
+    cast(13033)  -- 818: 9 boxes, the bottom two (up to 200) are low
+    local segs, low = Barrier.frame.segs, Barrier.LOW_COLOR
+    eq(segs[1]._color[1], low[1]) eq(segs[2]._color[1], low[1]) eq(segs[2]._color[2], low[2])
+    eq(segs[3]._color[2] == low[2], false, "third box: the barrier's own color")
+    ns.db.barrier.lowColor = false Barrier:Apply()
+    eq(segs[1]._color[2] == low[2], false, "off: all its own color")
+    ns.db.barrier.lowColor = nil Barrier:Apply()
+    eq(Barrier.IsLowBox(1, 1, 120, 120), false, "a single box stays its own color")
 end)
 
 test("welcome: once at first login, switches and Settings open the tab", function()

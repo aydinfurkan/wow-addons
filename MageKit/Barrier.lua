@@ -25,7 +25,7 @@ Barrier.DEFAULTS = {
     -- which side of you each barrier always shows on ("left" curves like (, "right" like ))
     sides = { ice = "right", mana = "left", fire = "left", frost = "left" },
     scale = 1,
-    point = { "CENTER", "UIParent", "CENTER", 130, -40 },  -- (for the right side)
+    point = { "CENTER", "UIParent", "CENTER", 130, 0 },  -- (for the right side)
     colors = {
         default = { .62, .90, .66 },  -- Ice Barrier, Mana Shield
         fire = { 1, .55, .25 },       -- Fire Ward

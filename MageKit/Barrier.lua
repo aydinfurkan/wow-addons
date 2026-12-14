@@ -21,7 +21,6 @@ Barrier.DEFAULTS = {
     enabled = true,
     showNumber = true,    -- absorb left under the bar, with the spell icon
     showTimer = true,     -- seconds left under that, red in the last LOW_TIME seconds
-    lowColor = true,      -- the bottom quarter of the boxes in LOW_COLOR
     side = "right",       -- the bar you drag (`point`) sits on this side; the other bar mirrors it
     -- which side of you each barrier always shows on ("left" curves like (, "right" like ))
     sides = { ice = "right", mana = "left", fire = "left", frost = "left" },
@@ -57,17 +56,9 @@ Barrier.BY_ID = BY_ID
 
 local function db() return ns.db and ns.db.barrier end
 
--- The bottom quarter of the boxes is drawn in this orange-red, so the last of
--- the absorb stands out (by position: it works on a secret absorb too).
-local LOW_COLOR, LOW_SHARE = { 1, .38, .16 }, 0.25
 -- The seconds left turn red at this many seconds.
 local LOW_TIME = 5
-Barrier.LOW_COLOR, Barrier.LOW_TIME = LOW_COLOR, LOW_TIME
-
--- Is box i of n (top at `hi` of `max`) one of the low boxes?
-function Barrier.IsLowBox(i, n, hi, max)
-    return n >= 2 and (i == 1 or hi <= max * LOW_SHARE)
-end
+Barrier.LOW_TIME = LOW_TIME
 
 -- shields[key] = { key, id, start, expires, max, absorbed }: barriers up now.
 local shields = {}
@@ -1111,9 +1102,8 @@ end
 function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber, secs)
     local d = db() or Barrier.DEFAULTS
     local c = Barrier.ColorOf(key)
-    local low = d.lowColor ~= false
     base = base or 0
-    local range = base .. ":" .. tostring(cap) .. ":" .. tostring(low)
+    local range = base .. ":" .. tostring(cap)
     if f.pKey ~= key or f.pMax ~= max or f.pRange ~= range then
         local n, per = Barrier.Boxes(max)
         if f.nSegs ~= n then self:Layout(f, n) end
@@ -1126,8 +1116,7 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber, sec
             else
                 seg:SetMinMaxValues(base + lo, base + hi)
             end
-            local bc = (low and Barrier.IsLowBox(i, n, hi, max)) and LOW_COLOR or c
-            seg:SetStatusBarColor(bc[1], bc[2], bc[3], .95)
+            seg:SetStatusBarColor(c[1], c[2], c[3], .95)
         end
         local lr, lg, lb = Mix(c, .5)
         f.time:SetVertexColor(lr, lg, lb, .95)

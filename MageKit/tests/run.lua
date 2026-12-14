@@ -1827,7 +1827,6 @@ end)
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors
-    -- (the top box: the bottom ones are the low color)
     local function top() return Barrier.frame.segs[Barrier.frame.nSegs] end
     cast(10225) eq(top()._color[1], c.fire[1], "fire")
     barrierReset()
@@ -2057,18 +2056,6 @@ test("barrier: seconds left under the number, red in the last 5", function()
     ns.db.barrier.showTimer = false Barrier:Apply()
     eq(t._shown, false, "off: hidden")
     ns.db.barrier.showTimer = nil
-end)
-
-test("barrier: bottom quarter of the boxes in orange-red", function()
-    barrierReset()
-    cast(13033)  -- 818: 9 boxes, the bottom two (up to 200) are low
-    local segs, low = Barrier.frame.segs, Barrier.LOW_COLOR
-    eq(segs[1]._color[1], low[1]) eq(segs[2]._color[1], low[1]) eq(segs[2]._color[2], low[2])
-    eq(segs[3]._color[2] == low[2], false, "third box: the barrier's own color")
-    ns.db.barrier.lowColor = false Barrier:Apply()
-    eq(segs[1]._color[2] == low[2], false, "off: all its own color")
-    ns.db.barrier.lowColor = nil Barrier:Apply()
-    eq(Barrier.IsLowBox(1, 1, 120, 120), false, "a single box stays its own color")
 end)
 
 test("welcome: once at first login, switches and Settings open the tab", function()

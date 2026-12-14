@@ -1562,15 +1562,13 @@ local function BuildBarrier()
         function() return bdb().showNumber ~= false end, function(v) bdb().showNumber = v end)
     checks[2] = Check(p, "Show time left", "Seconds left under the bar. They turn red in the last " .. Barrier.LOW_TIME .. " seconds.", L, TOP - 52,
         function() return bdb().showTimer ~= false end, function(v) bdb().showTimer = v end)
-    checks[3] = Check(p, "Low shield in orange-red", "The bottom quarter of the boxes is orange-red, so you see when little absorb is left.", L, TOP - 78,
-        function() return bdb().lowColor ~= false end, function(v) bdb().lowColor = v end)
-    local size = Slider(p, "Size", L + 4, TOP - 114, 70, 150, 10,
+    local size = Slider(p, "Size", L + 4, TOP - 88, 70, 150, 10,
         function() return math.floor((bdb().scale or 1) * 100 + 0.5) end,
         function(v) bdb().scale = v / 100 end,
         function(v) return v .. "%" end)
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", L + 4, TOP - 166)
+    reset:SetPoint("TOPLEFT", L + 4, TOP - 140)
     reset:SetText("Reset position")
     reset:SetScript("OnClick", function()
         bdb().point = Barrier.DefaultPoint(bdb().side)

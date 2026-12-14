@@ -14,10 +14,11 @@ Range.DEFAULTS = {
     combatOnly = false,   -- only show in combat
     showText = true,      -- the yards (text label, or under the half ring)
     glow = true,          -- the soft colored glow
-    style = "text",       -- "text" or "ring"
+    style = "text",       -- "text", "ring" (under your feet) or "top" (over your head)
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -82 },    -- half ring under your feet
+    topPoint = { "BOTTOM", "UIParent", "CENTER", 0, 100 },  -- upside-down half ring over your head
     novaCount = true,     -- close range counts, each on its own (from enemy nameplates):
     aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
     coneCount = false,
@@ -307,22 +308,24 @@ function Range.YardText(b)
 end
 
 -- ---------------------------------------------------------------------------
--- Two looks (db.range.style): "text" a glass label with the yard band under
--- your character, "ring" a soft half ring under your feet. Each is its own
--- frame with its own saved position.
+-- Three looks (db.range.style): "text" a glass label with the yard band under
+-- your character, "ring" a soft half ring under your feet, "top" the same half
+-- ring upside down over your head. Each is its own frame with its own saved position.
 -- ---------------------------------------------------------------------------
 
 Range.STYLES = {
     { value = "text", text = "Range text" },
     { value = "ring", text = "Half ring" },
+    { value = "top", text = "Half ring above" },
 }
 
 local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 local H, PAD = 26, 12
-local views = { text = {}, ring = {} }
+local views = { text = {}, ring = {}, top = {} }
 Range.views = views
 
--- Where a frame sits as its default anchor (text: its center, ring: its top)
+-- Where a frame sits as its default anchor (text: its center, ring: its top,
+-- top ring: its bottom)
 -- from the middle of the screen.
 function Range.PointOf(f)
     local key = f.pointKey
@@ -331,7 +334,7 @@ function Range.PointOf(f)
     local us = UIParent:GetEffectiveScale() or 1
     local ux, uy = UIParent:GetCenter()
     local x, y = f:GetCenter()
-    if def[1] == "TOP" then y = f:GetTop() end
+    if def[1] == "TOP" then y = f:GetTop() elseif def[1] == "BOTTOM" then y = f:GetBottom() end
     if not (x and y and ux and uy) then return { def[1], def[2], def[3], def[4], def[5] } end
     ux, uy = ux * us / fs, uy * us / fs
     return { def[1], "UIParent", "CENTER", math.floor(x - ux + 0.5), math.floor(y - uy + 0.5) }
@@ -350,7 +353,11 @@ local function Movable(f, key)
     end)
     -- Shown while unlocked: how to move it and how to finish.
     f.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, key == "arcPoint" and -18 or -6)
+    if key == "topPoint" then
+        f.moveHint:SetPoint("BOTTOM", f, "TOP", 0, 18)
+    else
+        f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, key == "arcPoint" and -18 or -6)
+    end
     f.moveHint:SetText("Drag to move. Right-click when done.")
     f.moveHint:Hide()
     f:SetScript("OnDragStop", function(self)
@@ -403,17 +410,23 @@ end
 -- The frame's top edge is the ring's middle line; the yards sit under the arc.
 local ARC_W, ARC_H = 170, 46
 
-function views.ring.Create()
-    local f = CreateFrame("Frame", "MageKitRangeRing", UIParent)
+-- (`up`: the top half instead, an upside-down U over your head, yards above it)
+local function RingCreate(name, up)
+    local f = CreateFrame("Frame", name, UIParent)
     f:SetSize(ARC_W, ARC_H)
     f:SetFrameStrata("LOW")
+    f.up = up
     f.ring = f:CreateTexture(nil, "ARTWORK")
     f.ring:SetAllPoints()
     f.ring:SetTexture(MEDIA .. "Circle")
-    f.ring:SetTexCoord(0, 1, 0.5, 1)
+    f.ring:SetTexCoord(0, 1, up and 0 or 0.5, up and 0.5 or 1)
     f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.label:SetPoint("TOP", f, "BOTTOM", 0, 4)
-    Movable(f, "arcPoint")
+    if up then
+        f.label:SetPoint("BOTTOM", f, "TOP", 0, -4)
+    else
+        f.label:SetPoint("TOP", f, "BOTTOM", 0, 4)
+    end
+    Movable(f, up and "topPoint" or "arcPoint")
     -- Pulses while the target is too close.
     f:SetScript("OnUpdate", function(self, elapsed)
         if not self.pulse then return end
@@ -422,12 +435,14 @@ function views.ring.Create()
     end)
     return f
 end
+function views.ring.Create() return RingCreate("MageKitRangeRing") end
+function views.top.Create() return RingCreate("MageKitRangeRingTop", true) end
 
 function views.ring.Paint(f, b, d)
     local c = b.color
     local a = b.hi and .6 or .35
     f.ring:SetTexture(MEDIA .. (d.glow ~= false and "Circle" or "CircleLine"))
-    f.ring:SetTexCoord(0, 1, 0.5, 1)
+    f.ring:SetTexCoord(0, 1, f.up and 0 or 0.5, f.up and 0.5 or 1)
     f.ring:SetVertexColor(c[1], c[2], c[3])
     f.pulse = b.close
     if not f.pulse then f.ring:SetAlpha(a) end
@@ -435,6 +450,7 @@ function views.ring.Paint(f, b, d)
     f.label:SetShown(d.showText ~= false)
     f.label:SetTextColor(c[1], c[2], c[3])
 end
+views.top.Paint = views.ring.Paint
 
 -- Close range count -----------------------------------------------------------------
 -- How many enemies are within Frost Nova and Cone of Cold range, read from

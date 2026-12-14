@@ -1311,6 +1311,16 @@ test("range: options page shows a sample to move, without a target", function()
     Range:SetPreview(false) eq(shown(), nil, "sample gone")
 end)
 
+test("range: half ring above: upside down over your head", function()
+    enemyAt(25) ns.db.range.style = "top" Range:Update()
+    local top = Range.frames.top
+    eq(top._shown, true, "shown") eq(Range.frames.ring._shown, false, "the ring under you hidden")
+    eq(Range.frame._shown, false, "text hidden") eq(top.label._text, "8-30") eq(top.up, true)
+    eq(Range.DEFAULTS.topPoint[1], "BOTTOM") eq(Range.DEFAULTS.topPoint[5] > 0, true, "above the middle of the screen")
+    enemyAt(5) ns.db.range.style = "top" Range:Update() eq(top.pulse, true, "pulses when too close")
+    ns.db.range.style = "text" Range:Update()
+end)
+
 test("range: half ring style colors by band and pulses when too close", function()
     enemyAt(25) ns.db.range.style = "ring" Range:Update()
     local ring = Range.frames.ring
@@ -1754,13 +1764,14 @@ test("barrier: switching side moves the bar to the other side of you", function(
     barrierReset()
     ns.db.barrier.side, ns.db.barrier.point = "left", { "CENTER", "UIParent", "CENTER", -130, -40 }
     Barrier.SetSide("right")
-    eq(ns.db.barrier.side, "right") eq(ns.db.barrier.point[4], 130) eq(ns.db.barrier.point[5], -40)
+    eq(ns.db.barrier.side, "right") eq(ns.db.barrier.point[4], 130) eq(ns.db.barrier.point[5], -40, "keeps its height")
     Barrier.SetSide("right")
     eq(ns.db.barrier.point[4], 130, "same side: stays")
     Barrier.SetSide("left")
     eq(ns.db.barrier.point[4], -130)
     eq(Barrier.DefaultPoint("right")[4], 130, "reset on the right side: right of you")
     eq(Barrier.DefaultPoint("left")[4], -130)
+    eq(Barrier.DefaultPoint("right")[5], 0, "at the height of the screen middle")
     ns.db.barrier.side, ns.db.barrier.point = nil, nil
 end)
 
@@ -1828,11 +1839,12 @@ end)
 test("barrier: Fire Ward and Frost Ward get their colors, the others the default", function()
     barrierReset()
     local c = ns.db.barrier.colors
-    cast(10225) eq(Barrier.frame.segs[1]._color[1], c.fire[1], "fire")
+    local function top() return Barrier.frame.segs[Barrier.frame.nSegs] end
+    cast(10225) eq(top()._color[1], c.fire[1], "fire")
     barrierReset()
-    cast(28609) eq(Barrier.frame.segs[1]._color[3], c.frost[3], "frost")
+    cast(28609) eq(top()._color[3], c.frost[3], "frost")
     barrierReset()
-    cast(10193) eq(Barrier.frame.segs[1]._color[2], c.default[2], "Mana Shield: default")
+    cast(10193) eq(top()._color[2], c.default[2], "Mana Shield: default")
 end)
 
 test("barrier: the game's absorb total wins, even when it's secret", function()
@@ -1976,7 +1988,7 @@ test("barrier: Ice Barrier and Mana Shield can have their own colors", function(
     eq(Barrier.ColorOf("mana"), c.default, "at first: the shared default")
     c.ice = { .1, .2, .3 }
     eq(Barrier.ColorOf("ice")[1], .1, "Ice Barrier's own") eq(Barrier.ColorOf("mana"), c.default, "Mana Shield unchanged")
-    cast(13033) eq(Barrier.frame.segs[1]._color[1], .1, "drawn in it")
+    cast(13033) eq(Barrier.frame.segs[Barrier.frame.nSegs]._color[1], .1, "drawn in it")
     c.ice = nil
 end)
 test("barrier: the options page shows a sample on both sides", function()
@@ -2040,6 +2052,22 @@ test("barrier: off, preview, move, slash", function()
     assert((CHAT[1] or ""):find("game absorb missing"), CHAT[1])
     ns.db.barrier.side = "left" Barrier:Apply()
     SlashCmdList.MAGEKIT("reset") eq(ns.db.barrier.side, "right", "right by default") eq(ns.db.barrier.enabled, true)
+end)
+
+test("barrier: seconds left under the number, red in the last 5", function()
+    barrierReset()
+    local t = Barrier.frame.timer
+    t.SetTextColor = function(self, r, g, b) self._color = { r, g, b } end
+    cast(13033)
+    eq(t._shown, true, "shown") eq(t._text, "60s", "full 60 s")
+    eq(t._color[1] < 1, true, "not red yet")
+    advance(54.5) Barrier:Update()
+    eq(t._text, "6s", "rounds up")
+    advance(1) Barrier:Update()
+    eq(t._text, "5s") eq(t._color[1], 1, "red in the last 5") eq(t._color[2] < .3, true, "red")
+    ns.db.barrier.showTimer = false Barrier:Apply()
+    eq(t._shown, false, "off: hidden")
+    ns.db.barrier.showTimer = nil
 end)
 
 test("welcome: once at first login, switches and Settings open the tab", function()

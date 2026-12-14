@@ -25,6 +25,7 @@ local function Changed()
     if ns.Range.frame then ns.Range:Apply() end
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Blast.frame then ns.Blast:Apply() end
+    if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
 end
@@ -216,6 +217,8 @@ local FEATURES = {
       get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
     { name = "Arcane Blast", desc = "Your Arcane Blast stacks and the time before they drop.",
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
+    { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it. Hold Alt to light them up.",
+      get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
 }
 ns.FEATURES = FEATURES
 local FEATURE = {}
@@ -356,23 +359,54 @@ local function Build()
     p.name = "MageKit"
     p:Hide()
 
-    ns.Welcome.Title(p, 16, -16, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
-    Header(p, "Features", 16, -76)
-    local h, refresh = ns.Welcome.Rows(p, 16, -102, 600, function(name) Options:Open(name) end)
+    -- Everything on this page scrolls: the feature list is taller than the panel.
+    local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    local c = CreateFrame("Frame", nil, scroll)
+    c:SetSize(640, 10)
+    scroll:SetScrollChild(c)
+    p.scroll, p.content = scroll, c
+    -- Smooth wheel, like the Quick Buff table.
+    local target
+    local function Glide(self, elapsed)
+        local cur = self:GetVerticalScroll() or 0
+        local diff = target - cur
+        if math.abs(diff) < 0.5 then
+            self:SetVerticalScroll(target)
+            self:SetScript("OnUpdate", nil)
+            target = nil
+            return
+        end
+        self:SetVerticalScroll(cur + diff * math.min(1, (elapsed or 0.016) * 14))
+    end
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local max = self:GetVerticalScrollRange() or 0
+        target = math.max(0, math.min(max, (target or self:GetVerticalScroll() or 0) - delta * 120))
+        self:SetScript("OnUpdate", Glide)
+    end)
+
+    ns.Welcome.Title(c, 16, -12, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
+    -- Minimap button on / off at the top, above the feature list.
+    Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
+        20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+
+    local TOP = -128
+    Header(c, "Features", 16, TOP + 26)
+    local h, refresh = ns.Welcome.Rows(c, 16, TOP, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)
 
-    local again = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    local again = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
     again:SetSize(120, 22)
-    again:SetPoint("TOPLEFT", 16, -102 - h - 18)
+    again:SetPoint("TOPLEFT", 16, TOP - h - 18)
     again:SetText("Show welcome")
     again:SetScript("OnClick", function() ns.Welcome:Show() end)
 
-    local note = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local note = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("LEFT", again, "RIGHT", 12, 0)
     note:SetText("Keybind: Keybindings > AddOns > MageKit.")
-
-    Switch(p, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
-        20, -102 - h - 56, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+    c:SetHeight(-TOP + h + 18 + 22 + 30)
 
     p:SetScript("OnShow", RefreshAll)
     return p
@@ -1703,6 +1737,70 @@ local function BuildBlast()
     return p
 end
 
+-- ---------------------------------------------------------------------------
+-- Scrolls page: right-click to comprehend, Alt to light them up.
+-- ---------------------------------------------------------------------------
+
+local function BuildScrolls()
+    local p = Page("Scrolls", "Right-click an untranslated scroll in your bags to cast Comprehend Scroll on it.")
+    local S = ns.Scrolls
+    local function sd() return db().scrolls end
+    local L = 16
+    local y = -122
+    local function check(text, desc, key, x)
+        local cb = Check(p, text, desc, x or L, y, function() return sd()[key] end, function(v) sd()[key] = v end)
+        y = y - 24
+        return cb
+    end
+
+    Header(p, "Bags", L, -96)
+    check("Right-click to comprehend",
+        "Right-click an untranslated scroll in your bags: MageKit casts Comprehend Scroll on it. Left-click and drag work as usual. Out of combat only: in combat your bags behave as normal.",
+        "rightClick")
+    check("Hold Alt to light up scrolls",
+        "While you hold Alt, every untranslated scroll in your open bags glows.", "altGlow")
+    check("Tooltip hint", "Adds \"Right-click: Comprehend Scroll\" to the scroll's tooltip.", "hint")
+    local colorLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    colorLabel:SetPoint("TOPLEFT", L + 4, y - 6)
+    colorLabel:SetText("Glow color")
+    Swatch(p, L + 90, y - 4, "Glow color",
+        function()
+            if type(sd().color) ~= "table" then sd().color = { unpack(S.DEFAULTS.color) } end
+            return sd().color
+        end,
+        function() return sd().color or S.DEFAULTS.color end)
+    local resetColor = TextButton(p, "Reset color", 100, function()
+        sd().color = { unpack(S.DEFAULTS.color) }
+        Changed()
+    end)
+    resetColor:SetPoint("TOPLEFT", L + 134, y - 1)
+    y = y - 40
+
+    Header(p, "Your scrolls", L, y)
+    local status = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    status:SetPoint("TOPLEFT", L + 4, y - 28)
+    status:SetJustifyH("LEFT")
+    OnRefresh(function()
+        local n = #S.Find()
+        local known = S.Known()
+        local text = n == 0 and "No untranslated scrolls in your bags." or
+            (n == 1 and "1 untranslated scroll in your bags." or n .. " untranslated scrolls in your bags.")
+        if not known then text = text .. "\n|cffff8040Learn Comprehend Scroll from a mage trainer (level 6) first.|r" end
+        status:SetText(text)
+    end)
+    local list = TextButton(p, "List in chat", 110, function() S.Report() end)
+    list:SetPoint("TOPLEFT", L + 4, y - 64)
+    Tip(list, "List in chat", "Prints every untranslated scroll in your bags with the Comprehension skill it needs.")
+
+    local note = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", L + 4, y - 104)
+    note:SetWidth(560)
+    note:SetJustifyH("LEFT")
+    note:SetText("Using Baganator? Right-click works there too. For the scroll mark, turn on "
+        .. "\"MageKit: Untranslated scrolls\" under Baganator > Icon Corners.")
+    return p
+end
+
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -1735,7 +1833,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

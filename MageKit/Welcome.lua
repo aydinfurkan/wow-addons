@@ -19,6 +19,7 @@ Welcome.ICONS = {
     ["Range"] = ICON .. "INV_Misc_Spyglass_02",
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
     ["Arcane Blast"] = ICON .. "Spell_Arcane_Blast",
+    ["Scrolls"] = ICON .. "INV_Scroll_11",
 }
 
 -- A picture of each feature from Furkan's in-game screenshots (256x128,
@@ -75,6 +76,30 @@ local function Picture(r, name)
         line:SetTexture("Interface\\Buttons\\WHITE8x8")
         line:SetVertexColor(1, .45, .85)
         greys[#greys + 1] = line
+    elseif name == "Scrolls" then
+        -- Three bag slots, the middle one an untranslated scroll with its glow.
+        for i = 1, 3 do
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetSize(26, 26)
+            t:SetPoint("CENTER", (i - 2) * 32, 8)
+            t:SetTexture(i == 2 and (ICON .. "INV_Scroll_11") or "Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+            t:SetTexCoord(.07, .93, .07, .93)
+            Glass.RoundIcon(box, t)
+            greys[#greys + 1] = t
+            if i == 2 then
+                local g = box:CreateTexture(nil, "OVERLAY")
+                g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+                g:SetBlendMode("ADD")
+                g:SetSize(48, 48)
+                g:SetPoint("CENTER", t)
+                g:SetVertexColor(.70, .45, 1)
+                greys[#greys + 1] = g
+            end
+        end
+        local hint = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        hint:SetPoint("BOTTOM", 0, 7)
+        hint:SetTextColor(.75, .6, 1)
+        hint:SetText("Right-click: Comprehend")
     else
         -- Reminder: the reagents it watches, as their bag icons.
         for i, id in ipairs(REAGENTS) do

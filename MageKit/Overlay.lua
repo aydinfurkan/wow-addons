@@ -292,8 +292,8 @@ function Overlay:Scan()
         end
         if found then
             st.active, st.stacks, st.expires, st.src = true, math.min(p.stacks or 1, n or 1), e, "buff"
-        elseif found == false and gameArt[p.buff] then
-            -- (the game's own alert for it beats a buff list that may leave it out)
+        elseif found == false and gameArt[p.buff] and InCombatLockdown() then
+            -- (in combat the game's own alert beats a buff list that may leave it out)
             st.active, st.stacks, st.src = true, math.max(1, st.stacks or 0), "game art"
         elseif found == false then
             st.active, st.stacks, st.expires, st.src = false, 0, nil, nil

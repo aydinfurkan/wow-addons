@@ -1616,10 +1616,6 @@ local function BuildBlast()
     check("Decimals under 10 seconds", "7.4 instead of 8.", "decimals", L + 20)
     check("Cast time mark", "A small mark on the line for your Arcane Blast cast time. Once the line is shorter than the mark, another cast won't land in time.", "castMark")
     check("Glow at 4 stacks", nil, "glow")
-    check("Missile Barrage glow", "The bar glows in its own color while Missile Barrage is up.", "barrage")
-    Swatch(p, L + 190, y + 20, "Missile Barrage color",
-        function() bd().barrageColor = bd().barrageColor or { unpack(Blast.DEFAULTS.barrageColor) } return bd().barrageColor end,
-        function() return bd().barrageColor or Blast.DEFAULTS.barrageColor end)
 
     Header(p, "Arcane Wrath", L, y - 10)
     y = y - 36

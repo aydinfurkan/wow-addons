@@ -2135,7 +2135,6 @@ local function blastReset()
     KNOWN[Blast.SPELL] = true
     Blast.state.stacks, Blast.state.start, Blast.state.expires = 0, 0, 0
     Blast.state.full, Blast.state.warned, Blast.state.gainAt = nil, nil, nil
-    Blast.barrage.on = false
     Blast.test, Blast.preview, Blast.unlocked = nil, nil, nil
     Blast:Apply()
 end
@@ -2146,6 +2145,8 @@ test("arcane blast: casts add stacks up to 4, the timer runs from the first", fu
     blastCast(Blast.SPELL)
     eq(Blast.Stacks(), 1) eq(Blast.frame._shown, true, "shown with a stack")
     eq(Blast.frame.number._text, 1, "stack number")
+    eq(Blast.frame.segs[1].shownLit, Blast.frame.segs[1].full, "lit at once, no fill sweep")
+    assert(Blast.ShakeX(0.05) ~= 0, "a new stack shakes") eq(Blast.ShakeX(0.5), 0, "then stops")
     advance(5) blastCast(Blast.SPELL)
     advance(5) blastCast(Blast.SPELL) blastCast(Blast.SPELL) blastCast(Blast.SPELL)
     eq(Blast.Stacks(), 4, "capped at 4")
@@ -2198,15 +2199,6 @@ test("arcane blast: the buff puts count and time right out of combat; hidden in 
     blev(Blast.events, "UNIT_AURA", "player")
     eq(Blast.Stacks(), 0, "buff gone out of combat: no stacks")
     C_UnitAuras = nil
-end)
-
-test("arcane blast: Missile Barrage glow, cleared by Arcane Missiles", function()
-    blastReset()
-    blastCast(Blast.SPELL)
-    blev(Blast.events, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 25345)
-    eq(Blast.barrage.on, true)
-    blastCast(25345)
-    eq(Blast.barrage.on, false, "missiles used it")
 end)
 
 test("arcane blast: visibility, no talent, off, instances only, previews", function()

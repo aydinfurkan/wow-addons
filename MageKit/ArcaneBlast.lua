@@ -3,7 +3,7 @@
 -- drains over the 18 seconds the stacks last: the timer starts with the first
 -- cast, later casts add a stack but don't reset it. The line turns orange,
 -- then red and blinks a few seconds before the stacks drop. A soft glow at 4
--- stacks, another color while Missile Barrage is up, a small mark on the line
+-- stacks, a small mark on the line
 -- for your Arcane Blast cast time, and (off by default) an Arcane Wrath icon.
 -- Forever hides buffs in combat and may hand out secret numbers, so the bar
 -- counts your own casts and reads the real buff whenever the game lets it
@@ -17,12 +17,9 @@ ns.Blast = Blast
 
 Blast.SPELL = 400574          -- Arcane Blast (the talent you cast)
 Blast.BUFF = 400573           -- its stacking buff
-Blast.BARRAGE = 400589        -- Missile Barrage (the proc)
 Blast.WRATH = 1326079         -- Arcane Wrath
-Blast.MISSILES = { 5143, 5144, 5145, 8416, 8417, 10211, 10212, 25345 }  -- Arcane Missiles ranks
 Blast.MAX = 4
 Blast.DURATION = 18
-Blast.BARRAGE_TIME = 15       -- if the buff can't be read
 
 -- Colors: each theme's deep (1 stack) and light (4 stacks) color.
 Blast.THEMES = {
@@ -46,14 +43,12 @@ Blast.DEFAULTS = {
     castMark = true,       -- mark on the line for your Arcane Blast cast time
     linePos = "below",     -- time line "below" or "above" the segments
     glow = true,           -- soft glow at 4 stacks
-    barrage = true,        -- Missile Barrage glow, in its own color
     warn = 3,              -- seconds before the stacks drop: line turns orange, then red
     wrath = false,         -- Arcane Wrath icon
     wrathAlways = false,   -- false: only when ready; true: always, with its cooldown
     sound4 = false, soundWarn = false, soundWrath = false,
     theme = "arcane",
     custom = nil,          -- { r, g, b }: your own color (overrides the theme)
-    barrageColor = { 1, .85, .35 },
     width = 160,
     scale = 1,
     castBar = false,       -- sit above the game's cast bar instead of `point`
@@ -67,11 +62,8 @@ local function Now() return GetTime() end
 -- state.stacks / state.start / state.expires: the stacks as we know them.
 local state = { stacks = 0, start = 0, expires = 0 }
 Blast.state = state
-Blast.barrage = { on = false, expires = 0 }
 Blast.wrath = { castAt = nil, cd = nil, ready = nil }
 
-local MISSILE = {}
-for _, id in ipairs(Blast.MISSILES) do MISSILE[id] = true end
 
 local function NameOf(id) return (Util.SpellNameIcon(id)) end
 
@@ -135,7 +127,7 @@ function Blast.ReadAura(id, name)
     return false
 end
 
--- What the buffs say: put the stacks, their time and Missile Barrage right.
+-- What the buff says: put the stacks and their time right.
 -- In combat (buffs hidden) nothing changes.
 function Blast:ScanAuras()
     local now = Now()
@@ -154,28 +146,6 @@ function Blast:ScanAuras()
         -- (only out of combat: in combat a missing buff may just be hidden)
         state.stacks = 0
     end
-    local bf, _, be = Blast.ReadAura(Blast.BARRAGE, nil)
-    local b = Blast.barrage
-    if bf then
-        b.on = true
-        b.expires = (be and be > 0) and be or math.max(b.expires or 0, now + Blast.BARRAGE_TIME)
-    elseif bf == false and not InCombatLockdown() then
-        b.on = false
-    end
-end
-
--- The highest Arcane Missiles you know (for the game's spell glow).
-local function MissilesId()
-    for i = #Blast.MISSILES, 1, -1 do
-        if Util.KnowsAny({ Blast.MISSILES[i] }) then return Blast.MISSILES[i] end
-    end
-end
-
-local function IsMissiles(id)
-    if not Readable(id) or not id then return false end
-    if MISSILE[id] then return true end
-    local name = NameOf(id)
-    return name ~= nil and name == NameOf(25345)
 end
 
 -- Arcane Blast cast time in seconds (with haste), if the game says.
@@ -252,20 +222,9 @@ function Blast:OnCast(spellId)
             Sound("four")
         end
         if state.stacks < Blast.MAX then state.full = nil end
-    elseif IsMissiles(spellId) then
-        Blast.barrage.on = false
     elseif spellId == Blast.WRATH then
         Blast.wrath.castAt = now
     end
-    self:Update()
-end
-
--- The game lights Arcane Missiles while Missile Barrage is up (where it has that glow).
-function Blast:OnGlow(spellId, on)
-    if not IsMissiles(spellId) then return end
-    local b = Blast.barrage
-    b.on = on and true or false
-    if on then b.expires = Now() + Blast.BARRAGE_TIME end
     self:Update()
 end
 
@@ -403,17 +362,13 @@ function Blast:Create()
     end
     -- (never the combat log: Forever blocks addons that ask for it)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "SPELLS_CHANGED", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+        "SPELLS_CHANGED",
         "SPELL_UPDATE_COOLDOWN" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", function(_, event, unit, _, spellId)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Blast:OnCast(spellId) end
-        elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
-            Blast:OnGlow(unit, true)
-        elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
-            Blast:OnGlow(unit, false)
         elseif event == "UNIT_AURA" and unit ~= "player" then
             return
         else
@@ -490,8 +445,6 @@ function Blast:Apply()
     f.wrath:SetPoint("LEFT", f.box, "RIGHT", 36, 0)
     f.moveHint:ClearAllPoints()
     f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -6)
-    local r, g, b = unpack(d.barrageColor or Blast.DEFAULTS.barrageColor)
-    f.barrageColor = { r, g, b }
     f:ClearAllPoints()
     local bar = Blast.CastBar()
     if d.castBar and bar then
@@ -501,6 +454,7 @@ function Blast:Apply()
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     end
     f:EnableMouse((self.unlocked) and true or false)
+    f.shakeX = 0
     self:Update()
 end
 
@@ -518,7 +472,7 @@ function Blast.Wanted(stacks)
     return d.show == "combat" and InCombatLockdown() and true or false
 end
 
--- What to draw: stacks, seconds left, Missile Barrage. The options page shows
+-- What to draw: stacks, seconds left. The options page shows
 -- a sample; Test plays four casts and the whole countdown.
 function Blast:Sample(now)
     if self.test then
@@ -526,9 +480,16 @@ function Blast:Sample(now)
         if t > Blast.DURATION + 0.5 then self.test = nil return nil end
         local n = math.min(Blast.MAX, 1 + math.floor(t / 1.6))
         if n == Blast.MAX and not self.testFull then self.testFull = true Sound("four") end
-        return n, math.max(0, Blast.DURATION - t), t > 8 and t < 12, (t % 1.6) < 0.2 and t < 1.6 * Blast.MAX
+        return n, math.max(0, Blast.DURATION - t), t < 1.6 * Blast.MAX and (t % 1.6) or nil
     end
-    if self.preview or self.unlocked then return 3, 11.4, false end
+    if self.preview or self.unlocked then return 3, 11.4 end
+end
+
+-- A new stack: the bar shakes side to side for a moment, fading out.
+local SHAKE, SHAKE_PX = 0.3, 3
+function Blast.ShakeX(age)
+    if not age or age < 0 or age >= SHAKE then return 0 end
+    return SHAKE_PX * (1 - age / SHAKE) * math.sin(age / SHAKE * math.pi * 6)
 end
 
 function Blast:Update()
@@ -536,18 +497,15 @@ function Blast:Update()
     local d = db()
     if not (f and d) then return end
     local now = Now()
-    local stacks, left, barrage, gaining
-    local sn, sl, sb, sg = self:Sample(now)
+    local stacks, left, gaining
+    local sn, sl, sg = self:Sample(now)
     local sample = sn ~= nil
     if sample then
-        stacks, left, barrage, gaining = sn, sl, sb, sg
+        stacks, left, gaining = sn, sl, sg
     else
         stacks = Blast.Stacks(now)
         left = stacks > 0 and math.max(0, state.expires - now) or 0
-        local b = Blast.barrage
-        if b.on and b.expires <= now then b.on = false end
-        barrage = b.on
-        gaining = state.gainAt and now - state.gainAt < 0.2
+        gaining = state.gainAt and now - state.gainAt
         if stacks == 0 then state.full, state.warned = nil, nil end
     end
     local wrathShown = self:UpdateWrath(now, sample)
@@ -580,12 +538,8 @@ function Blast:Update()
                 s.litPanel:SetColors({ math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, b * 1.15), .95 },
                     { r * .8, g * .8, b * .8, .95 }, SEG_H)
             end
-            local frac = 1
-            if i == stacks and gaining then
-                local t0 = sample and 0 or (now - (state.gainAt or now))
-                frac = sample and 1 or math.min(1, t0 / 0.2)
-            end
-            local w = math.max(1, (s.full or 20) * frac)
+            -- (lit at once: a new stack shakes the bar instead)
+            local w = s.full or 20
             if s.shownLit ~= w then s.lit:SetWidth(w) s.shownLit = w end
             s.lit:Show()
         else
@@ -615,6 +569,15 @@ function Blast:Update()
     f.mark:SetPoint("CENTER", f.track, "LEFT", lw * math.min(1, ct / Blast.DURATION), 0)
     f.mark:SetShown(d.castMark and true or false)
 
+    -- shake on a new stack
+    local dx = Blast.ShakeX(gaining)
+    if f.shakeX ~= dx then
+        f.shakeX = dx
+        local above = d.linePos == "above"
+        f.box:ClearAllPoints()
+        f.box:SetPoint(above and "BOTTOM" or "TOP", f, above and "BOTTOM" or "TOP", dx, 0)
+    end
+
     -- texts
     if d.number and stacks > 0 then
         local r, g, b = Blast.StackColor(stacks)
@@ -632,12 +595,8 @@ function Blast:Update()
         f.secs:Hide()
     end
 
-    -- glow: Missile Barrage first, then 4 stacks
-    if d.barrage and barrage then
-        local c = f.barrageColor or Blast.DEFAULTS.barrageColor
-        f.halo:SetColor(c[1], c[2], c[3], .6 + .3 * math.abs(math.sin(now * 3)))
-        f.halo:Show()
-    elseif d.glow and stacks >= Blast.MAX then
+    -- glow at 4 stacks
+    if d.glow and stacks >= Blast.MAX then
         local _, light = Blast.Colors()
         f.halo:SetColor(light[1], light[2], light[3], .55 + .3 * math.abs(math.sin(now * 2)))
         f.halo:Show()
@@ -703,11 +662,10 @@ function Blast.Report()
     local found, n, e = Blast.ReadAura(Blast.BUFF, nil)
     local buff = found == nil and "hidden" or found and ("%d stacks, %s s left"):format(n or 0,
         e and ("%.1f"):format(e - Now()) or "?") or "none"
-    local bf = Blast.ReadAura(Blast.BARRAGE, nil)
     local _, dur, ready = Blast.WrathCooldown()
     Util.Print(("Arcane Blast: known %s, buff %s, counted %d (%.1f s left), cast time %.2f s."):format(
         tostring(Blast.Known()), buff, Blast.Stacks(), math.max(0, state.expires - Now()), Blast.CastTime()))
-    Util.Print(("Missile Barrage: buff %s, bar %s. Arcane Wrath: known %s, cooldown %s, ready %s."):format(
-        bf == nil and "hidden" or tostring(bf), tostring(Blast.barrage.on), tostring(Util.KnowsAny({ Blast.WRATH })),
+    Util.Print(("Arcane Wrath: known %s, cooldown %s, ready %s."):format(
+        tostring(Util.KnowsAny({ Blast.WRATH })),
         dur == nil and "nil" or Readable(dur) and tostring(dur) or "secret", tostring(ready)))
 end

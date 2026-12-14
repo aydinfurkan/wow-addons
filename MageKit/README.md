@@ -66,8 +66,8 @@ A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or 
 A slim Glass bar for your Arcane Blast stacks (ArcaneBlast.lua), for the WoW Forever Arcane Blast talent (stacks up to 4, 18 s from the first cast; later casts add a stack but don't reset the time):
 
 - **Segments**: one per stack, from deep to light in the bar's color, the newest sweeping in. **Line**: time before the stacks drop; it turns orange, then red and blinks for the last few seconds (1-8, default 3). Big stack number on the left, seconds on the right (decimals under 10), a small mark on the line for your Arcane Blast cast time.
-- Soft glow at 4 stacks; Missile Barrage glows in its own color. Optional Arcane Wrath icon (glows when ready; only when ready, or always with its cooldown swipe).
-- Forever hides buffs in combat: the bar counts your own casts (`UNIT_SPELLCAST_SUCCEEDED`) and reads the real buff (400573) whenever it can to put the count and time right. Missile Barrage comes from its buff (400589), the game's Arcane Missiles glow, and is cleared when you cast Arcane Missiles. Hidden on characters without Arcane Blast.
+- Soft glow at 4 stacks. Optional Arcane Wrath icon (glows when ready; only when ready, or always with its cooldown swipe).
+- Forever hides buffs in combat: the bar counts your own casts (`UNIT_SPELLCAST_SUCCEEDED`) and reads the real buff (400573) whenever it can to put the count and time right. Hidden on characters without Arcane Blast.
 - Arcane Blast page: Enable Arcane Blast; when to show (with stacks, with stacks or in combat, always) and only in dungeons and raids; number, seconds, cast time mark, glows; warning time; sounds (4 stacks, warning, Arcane Wrath ready; all off at first); colors (Arcane, Frost, Fire, Fel, Gold, Mono or your own), time line below / above, width, size, above the cast bar; Test (four casts and the whole countdown), Move on screen, Reset position. `/magekit blast` prints what the game tells it.
 
 ## Portal ring

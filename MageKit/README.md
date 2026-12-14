@@ -36,10 +36,11 @@ Hover the button to see which bonuses are up and why one can't be used now. Pick
 
 ## Range
 
-Shows how far your enemy target is as a yard band, in one of two styles (Range options page):
+Shows how far your enemy target is as a yard band, in one of three styles (Range options page):
 
 - **Range text**: a small glass label under your character, like `20-30 yd`.
 - **Half ring**: a soft half ring under your character's feet with the band under it, pulsing when too close.
+- **Half ring above**: the same half ring upside down over your character's head, with the band above it.
 - **Show yards** off: no yards, only the color (a small colored box, or the bare ring). **Soft glow** off: no glow.
 
 - **Colors by distance**: a table on the Range page, one row per distance with its color (default 0-8 blue, 8-30 green, 30-35 red, 35+ grey). Split any row in two with its + button (the new row gets its own color), step each end with the arrows (on the last row they move where it starts, like 35+), x joins a row with the next, click a color to change it.
@@ -53,13 +54,13 @@ Shows how far your enemy target is as a yard band, in one of two styles (Range o
 
 A curved bar beside your character while Ice Barrier, Mana Shield, Fire Ward or Frost Ward is up (Barrier.lua):
 
-- **Outer line**: time left. **Boxes**: one per 100 damage the barrier can still take (the top box holds the rest; boxes always fill the full height), with the number and spell icon under it.
+- **Outer line**: time left. **Boxes**: one per 100 damage the barrier can still take (the top box holds the rest; boxes always fill the full height), with the number and spell icon under it. Under them, the seconds left (red in the last 5 seconds).
 - Look: smooth curved boxes (each one status bar cut to the curve by a mask), lighter toward the top, no glow; the time line is one smooth curved line, a faint track with the time still left bright and a dot at its tip (Media/ArcBand*.tga, ArcLine*.tga from `docs/media/magekit_barrier.py`).
 - Sides: each barrier always shows on its own side of you (Barrier page, "Sides": Left / Right per barrier; Ice Barrier right and the others left at first). The two bars mirror each other. If two barriers set to the same side are up together, the second uses the other side. In combat Forever gives one secret total for both: it is drawn as layers (Ice Barrier always cracks first; otherwise the ward, or else the older one, is used up last) and neither bar shows a number then.
 - Fire Ward orange, Frost Ward blue, the others the default color (each color can be changed).
 - Classic has no absorb-left API, and Forever hides more (no combat log: registering it pops the "blocked" dialog; buffs unreadable in combat; secret numbers). Out of combat the bar reads the amount on the buff; in combat it draws `UnitGetTotalAbsorbs` (secret, straight into the status bars and alpha). Mana Shield is in neither: its full absorb minus a learned damage per soaked hit (`UNIT_COMBAT` flag `ABSORB`), learned per enemy and corrected after each fight from `C_DamageMeter`. Breaks in combat: the game's buff bar loses a button next to a hit.
 - Animations: absorb eases down and flashes the emptied segments; a break or running out turns the bar red and shakes it, then fades.
-- Barrier options page: Enable Barrier, one Barriers table (a row per barrier: side Left / Right and its own color, Reset colors), show number, size, Move on screen (also `/magekit barrier move`), reset position. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
+- Barrier options page: Enable Barrier, one Barriers table (a row per barrier: side Left / Right and its own color, Reset colors), show number, show time left, size, Move on screen (also `/magekit barrier move`), reset position. `/magekit barrier` prints what the game tells it, `/magekit barrier debug` prints each hit.
 
 ## Arcane Blast
 

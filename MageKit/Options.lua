@@ -26,6 +26,7 @@ local function Changed()
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
+    if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
 end
@@ -219,6 +220,8 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it. Hold Alt to light them up.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
+    { name = "Spell Overlay", desc = "Proc art around your character and a glow on the buttons that use the proc.",
+      get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
 }
 ns.FEATURES = FEATURES
 local FEATURE = {}
@@ -1801,6 +1804,92 @@ local function BuildScrolls()
     return p
 end
 
+-- ---------------------------------------------------------------------------
+-- Spell Overlay page: proc art around your character, glowing buttons.
+-- ---------------------------------------------------------------------------
+
+local function BuildOverlay()
+    local p = Page("Spell Overlay", "Big art around your character when a proc is up, and a glow on the buttons that use it.")
+    local O = ns.Overlay
+    local function od() return db().overlay end
+    local L, R = 16, 340
+    local y
+    local function check(text, desc, get, set, x)
+        local cb = Check(p, text, desc, x or L, y, get, set)
+        y = y - 24
+        return cb
+    end
+
+    -- Procs
+    Header(p, "Procs", L, -72)
+    y = -98
+    for _, pr in ipairs(O.PROCS) do
+        local cb = check(pr.name, pr.desc,
+            function() return od().procs[pr.key] ~= false end,
+            function(v) od().procs[pr.key] = v end)
+        OnRefresh(function()
+            local known = Util.KnowsAny({ pr.talent })
+            if cb.label then cb.label:SetTextColor(known and 1 or .6, known and 1 or .6, known and 1 or .6) end
+        end)
+    end
+    Slider(p, "Heating Up art from", L + 4, y - 10, 1, 3, 1,
+        function() return od().heatingFrom or 1 end, function(v) od().heatingFrom = v end,
+        function(v) return v == 1 and "1 stack" or v .. " stacks" end)
+    local note = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", L + 4, y - 60)
+    note:SetWidth(300)
+    note:SetJustifyH("LEFT")
+    note:SetText("Grey names: you don't have that talent yet. Hot Streak, Brain Freeze and Impact procs "
+        .. "aren't in WoW Forever, so they aren't here.")
+
+    -- Show
+    Header(p, "Show", R, -72)
+    y = -98
+    check("Art around your character", "The game's own proc art, left and right of your character (Presence of Mind above).",
+        function() return od().art end, function(v) od().art = v end, R)
+    check("Glow on action buttons", "Arcane Missiles, Pyroblast (at 3 Heating Up stacks) and Ice Lance glow on your bars while their proc is up.",
+        function() return od().glow end, function(v) od().glow = v end, R)
+    check("Breathing art", "The art grows and shrinks a little while the proc is up.",
+        function() return od().pulse end, function(v) od().pulse = v end, R)
+    check("Only in combat", "Keeps the art away while you're out of combat (buttons still glow).",
+        function() return od().combatOnly end, function(v) od().combatOnly = v end, R)
+    check("Don't draw it twice", "When the game shows its own spell alert for a proc, MageKit leaves that one to the game.",
+        function() return od().leaveGame end, function(v) od().leaveGame = v end, R)
+
+    -- Look
+    Header(p, "Look", R, -232)
+    Slider(p, "Size", R + 4, -258, 50, 150, 10,
+        function() return math.floor((od().scale or 1) * 100 + 0.5) end,
+        function(v) od().scale = v / 100 end,
+        function(v) return v .. "%" end)
+    Slider(p, "Opacity", R + 4, -302, 20, 100, 5,
+        function() return math.floor((od().alpha or .8) * 100 + 0.5) end,
+        function(v) od().alpha = v / 100 end,
+        function(v) return v .. "%" end)
+    Slider(p, "Height", R + 4, -346, -300, 300, 10,
+        function() return od().y or 0 end, function(v) od().y = v end,
+        function(v) return v == 0 and "middle" or (v > 0 and "+" or "") .. v end)
+
+    -- Test / reset
+    local test = TextButton(p, "Test", 90, function()
+        O:Test()
+        Changed()
+    end)
+    test:SetPoint("TOPLEFT", L + 4, -420)
+    Tip(test, "Test", "Shows each proc's art for a moment, one after the other. Click again to stop.")
+    OnRefresh(function() test:SetText(O.test and "Stop test" or "Test") end)
+    local reset = TextButton(p, "Reset look", 110, function()
+        local def = O.DEFAULTS
+        od().scale, od().alpha, od().y = def.scale, def.alpha, def.y
+        Changed()
+    end)
+    reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
+
+    p:SetScript("OnShow", function() O:SetPreview(true) RefreshAll() end)
+    p:SetScript("OnHide", function() O:SetPreview(false) end)
+    return p
+end
+
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -1833,7 +1922,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

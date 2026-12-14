@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -879,7 +879,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -896,6 +896,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
         ["Scrolls"] = function() return ns.db.scrolls.enabled end,
+        ["Spell Overlay"] = function() return ns.db.overlay.enabled end,
     }
     for i = 2, #panels do
         local pg = panels[i]
@@ -2376,6 +2377,156 @@ test("scrolls: /magekit scrolls on|off and the report", function()
     ns.db.scrolls.hint = false
     ns.ResetSettings("Scrolls")
     eq(ns.db.scrolls.hint, true, "tab reset")
+end)
+
+-- Spell Overlay: proc art around you and glowing buttons
+local Overlay = ns.Overlay
+local function ovEvent(e, a1, a2, a3) Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3) end
+local OV_NAMES = { [5143] = "Arcane Missiles", [11366] = "Pyroblast", [133] = "Fireball", [116] = "Frostbolt",
+    [400640] = "Ice Lance", [12536] = "Clearcasting", [400589] = "Missile Barrage", [12043] = "Presence of Mind",
+    [400625] = "Heating Up", [400670] = "Fingers of Frost", [1449] = "Arcane Explosion" }
+for id, n in pairs(OV_NAMES) do NAMES_EXTRA[id] = n end
+COSTS, CASTS = {}, {}   -- spell name -> mana cost / cast time in ms
+C_Spell = {
+    GetSpellPowerCost = function(name) local c = COSTS[name] if c == nil then return nil end return { { cost = c } } end,
+    GetSpellInfo = function(x)
+        local name = type(x) == "number" and GetSpellInfo(x) or x
+        if not name then return nil end
+        return { name = name, castTime = CASTS[name] }
+    end,
+}
+local function ovReset()
+    reset()
+    wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow)
+    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt = false, 0, nil, nil end
+    Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
+    Overlay:Apply()
+end
+local function art(key) return Overlay.frame.art[key]._shown end
+
+test("spell overlay: the buff shows the art out of combat; a spending cast clears it", function()
+    ovReset()
+    Overlay:Update()
+    eq(Overlay.frame._shown, false, "nothing up: hidden")
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage from its buff")
+    eq(art("barrage"), true, "its art shows") eq(Overlay.frame._shown, true)
+    eq(Overlay.frame.art.barrage.tex.left._shown and Overlay.frame.art.barrage.tex.right._shown, true, "left and right")
+    UNITS.player.auras = { ARMOR }
+    ovEvent("UNIT_AURA", "player")
+    eq(art("barrage"), false, "buff gone: art gone")
+    eq(Overlay.frame._shown, false)
+end)
+
+test("spell overlay: in combat (buffs hidden) the game's own alerts and free Missiles count", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true KNOWN[133] = true KNOWN[116] = true
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100, 100
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.barrage.active, false, "paid Missiles: no Barrage")
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "free Missiles: Barrage") eq(Overlay.state.barrage.src, "guess")
+    eq(Overlay.state.clearcasting.active, false, "only Missiles free: not Clearcasting")
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 5143)
+    eq(Overlay.state.barrage.active, false, "Missiles cast: spent at once")
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0, 0
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "everything free: Clearcasting")
+    eq(Overlay.state.barrage.active, false, "and not Barrage")
+    -- Fingers of Frost: only the game's glow on Ice Lance tells
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 400640)
+    eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
+    eq(Overlay.state.fingers.active, false, "glow gone")
+    ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
+    COMBAT = false
+end)
+
+test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast glows at 3", function()
+    ovReset()
+    KNOWN[11366] = true KNOWN[133] = true
+    CASTS["Pyroblast"], CASTS["Fireball"] = 6000, 3000
+    ovEvent("UNIT_AURA", "player")   -- out of combat, no buff: learns how they compare
+    eq(Overlay.heatBase, 2, "Pyroblast takes twice a Fireball")
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    CASTS["Pyroblast"] = 4500
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.heating.stacks, 1, "25% faster: 1 stack")
+    eq(art("heating"), true, "art from 1 stack by default")
+    ns.db.overlay.heatingFrom = 3
+    Overlay:Update()
+    eq(art("heating"), false, "set to 3: not yet")
+    -- the button
+    ActionButton1 = CreateFrame("CheckButton") ActionButton1.action = 1
+    function GetActionInfo(a) if a == 1 then return "spell", 11366 end end
+    Overlay.buttonCache = nil
+    CASTS["Pyroblast"], CASTS["Fireball"] = 1650, 2200   -- with haste too: still 3 stacks
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
+    eq(art("heating"), true, "art at 3")
+    eq(Overlay:GlowCount(), 1, "Pyroblast button glows")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
+    eq(Overlay:GlowCount(), 0, "the game glows it itself: ours steps back")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366)
+    ns.db.overlay.glow = false Overlay:Update()
+    eq(Overlay:GlowCount(), 0, "button glow off")
+    ActionButton1, GetActionInfo = nil, nil
+    COMBAT = false
+end)
+
+test("spell overlay: switches, the game's own art, combat only, test and preview", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 12536 }
+    ovEvent("UNIT_AURA", "player")
+    eq(art("clearcasting"), true, "Clearcasting")
+    ns.db.overlay.procs.clearcasting = false Overlay:Update()
+    eq(art("clearcasting"), false, "its switch off")
+    ns.db.overlay.procs.clearcasting = true
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 12536)
+    eq(art("clearcasting"), false, "the game draws it: not twice")
+    ns.db.overlay.leaveGame = false Overlay:Update()
+    eq(art("clearcasting"), true, "unless asked")
+    ns.db.overlay.combatOnly = true Overlay:Update()
+    eq(art("clearcasting"), false, "only in combat")
+    ns.db.overlay.combatOnly = false
+    ns.db.overlay.enabled = false Overlay:Update()
+    eq(Overlay.frame._shown, false, "feature off")
+    ns.db.overlay.enabled = true
+    UNITS.player.auras = { ARMOR }
+    ovEvent("UNIT_AURA", "player")
+    Overlay:SetPreview(true)
+    eq(art("barrage") and art("fingers"), true, "options page preview")
+    eq(Overlay.frame.art.fingers.tex.right._shown, true, "Fingers of Frost at 2 stacks: both sides")
+    Overlay:SetPreview(false)
+    eq(Overlay.frame._shown, false, "preview gone")
+    Overlay:Test()
+    eq(art("clearcasting"), true, "test starts with the first proc")
+    advance(2.6) Overlay:Update()
+    eq(art("barrage"), true, "then the next")
+    advance(20) Overlay:Update()
+    eq(Overlay.test, nil, "test ends") eq(Overlay.frame._shown, false)
+end)
+
+test("spell overlay: /magekit overlay on|off|test and the report, tab reset", function()
+    ovReset()
+    SlashCmdList.MAGEKIT("overlay off")
+    eq(ns.db.overlay.enabled, false, "off")
+    SlashCmdList.MAGEKIT("overlay on")
+    eq(ns.db.overlay.enabled, true, "on")
+    wipe(CHAT)
+    SlashCmdList.MAGEKIT("overlay")
+    assert(table.concat(CHAT, "\n"):find("Missile Barrage"), "report lists the procs")
+    SlashCmdList.MAGEKIT("overlay test")
+    eq(Overlay.test ~= nil, true, "test from chat")
+    Overlay.test = nil
+    ns.db.overlay.scale = 1.5
+    ns.ResetSettings("Spell Overlay")
+    eq(ns.db.overlay.scale, 1, "tab reset")
 end)
 
 test("options button on a non-mage: a message, no error", function()

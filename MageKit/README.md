@@ -80,6 +80,16 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 - Knows all 17 untranslated scrolls by item id (skill 1, 15, 50 and 175 tiers) and also catches any other item whose tooltip says a mage can decipher it.
 - Scrolls page: Enable Scrolls, right-click on / off, Alt glow on / off, tooltip hint, glow color, how many scrolls you carry, List in chat. `/magekit scrolls` lists them in chat.
 
+## Spell Overlay
+
+The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up, and a glow on the action buttons that use it.
+
+- Procs (WoW Forever): **Clearcasting** (Arcane Concentration), **Missile Barrage** (Arcane Missiles glows), **Presence of Mind**, **Heating Up** (the art grows with each of its 3 stacks; Pyroblast glows at 3), **Fingers of Frost** (left side at 1 stack, both at 2; Ice Lance glows). Hot Streak, Brain Freeze and Impact procs aren't in Forever.
+- The art is the game's spell activation art (Forever ships it), by file id. Buttons: the game's bars, Bartender, Dominos and ElvUI.
+- Forever hides buffs in combat. The proc is read from its buff whenever the game lets us; otherwise from the game's own spell alert / button glow events, a free Arcane Missiles (Barrage) or free damage spells (Clearcasting), an instant Fireball / Frostbolt (Presence of Mind), and Pyroblast's cast time against Fireball's (Heating Up stacks, so haste doesn't count). Casting the spell that spends a proc clears it at once. No combat log.
+- When the game already shows its own art or glow for a proc, MageKit leaves that one to the game (switch).
+- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, button glow, breathing art, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` plays each proc.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -111,7 +121,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -137,6 +147,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls. The main Ma
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it, Alt lights them up (`/magekit scrolls` lists them) |
+| `/magekit overlay on\|off` | Proc art around you and glowing buttons (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |

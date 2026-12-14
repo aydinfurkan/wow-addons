@@ -4,6 +4,7 @@
 -- /magekit welcome (or "Show welcome" on the options page) opens it again.
 local _, ns = ...
 local Glass = ns.Glass
+local Util = ns.Util
 
 local Welcome = {}
 ns.Welcome = Welcome
@@ -20,6 +21,7 @@ Welcome.ICONS = {
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
     ["Arcane Blast"] = ICON .. "Spell_Arcane_Blast",
     ["Scrolls"] = ICON .. "INV_Scroll_11",
+    ["Spell Overlay"] = ICON .. "Spell_Nature_StarFall",
 }
 
 -- A picture of each feature from Furkan's in-game screenshots (256x128,
@@ -100,6 +102,33 @@ local function Picture(r, name)
         hint:SetPoint("BOTTOM", 0, 7)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
+    elseif name == "Spell Overlay" then
+        -- The Missile Barrage art left and right of a glowing Arcane Missiles button.
+        local O = ns.Overlay
+        for i, flip in ipairs({ false, true }) do
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetSize(30, 60)
+            t:SetPoint("CENTER", i == 1 and -40 or 40, 0)
+            t:SetTexture(O.ART.arcane_missiles)
+            if flip then t:SetTexCoord(1, 0, 0, 1) end
+            t:SetBlendMode("ADD")
+            greys[#greys + 1] = t
+        end
+        local _, icon = Util.SpellNameIcon(O.SPELLS.missiles)
+        local b = box:CreateTexture(nil, "ARTWORK")
+        b:SetSize(26, 26)
+        b:SetPoint("CENTER")
+        b:SetTexture(icon or 136096)
+        b:SetTexCoord(.07, .93, .07, .93)
+        Glass.RoundIcon(box, b)
+        greys[#greys + 1] = b
+        local g = box:CreateTexture(nil, "OVERLAY")
+        g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        g:SetBlendMode("ADD")
+        g:SetSize(48, 48)
+        g:SetPoint("CENTER", b)
+        g:SetVertexColor(1, .85, .35)
+        greys[#greys + 1] = g
     else
         -- Reminder: the reagents it watches, as their bag icons.
         for i, id in ipairs(REAGENTS) do

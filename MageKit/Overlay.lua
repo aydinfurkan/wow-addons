@@ -71,7 +71,7 @@ Overlay.DEFAULTS = {
     pulse = true,        -- the art breathes while the proc is up
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
-    scale = 1,           -- size of the art
+    scale = .9,          -- size of the art (Furkan: 10% under the game's size)
     alpha = .8,          -- opacity of the art
     y = 0,               -- height of the art (from the middle of the screen)
 }
@@ -446,6 +446,12 @@ function Overlay:Create()
         end
     end)
     self.events = ev
+    -- 1.6.0 test builds started at 100%: down to the new 90% once
+    local d = db()
+    if d and (d.sizeVersion or 0) < 1 then
+        if d.scale == 1 then d.scale = Overlay.DEFAULTS.scale end
+        d.sizeVersion = 1
+    end
     self:Apply()
 end
 
@@ -483,10 +489,10 @@ function Overlay:Apply()
     local f = self.frame
     local d = db()
     if not (f and d) then return end
-    f:SetScale(d.scale or 1)
+    f:SetScale(d.scale or .9)
     f:SetAlpha(d.alpha or .8)
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, (d.y or 0) / (d.scale or 1))
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, (d.y or 0) / (d.scale or .9))
     self:Update()
 end
 
@@ -701,7 +707,7 @@ function Overlay:UpdateGlows(shown, sample)
         if not g.on then
             local w = 64
             local ok, bw = pcall(b.GetWidth, b)
-            if ok and Readable(bw) and type(bw) == "number" and bw > 0 then w = bw * 1.75 end
+            if ok and Readable(bw) and type(bw) == "number" and bw > 0 then w = bw * 1.6 end   -- (10% tighter than the game's glow)
             g.tex:SetSize(w, w)
             g:Show()
             g.on = true

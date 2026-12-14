@@ -2590,7 +2590,7 @@ test("spell overlay: /magekit overlay on|off|test and the report, tab reset", fu
     Overlay.test = nil
     ns.db.overlay.scale = 1.5
     ns.ResetSettings("Spell Overlay")
-    eq(ns.db.overlay.scale, 1, "tab reset")
+    eq(ns.db.overlay.scale, .9, "tab reset (90% by default)")
 end)
 
 test("options button on a non-mage: a message, no error", function()

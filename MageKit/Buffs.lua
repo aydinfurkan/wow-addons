@@ -185,9 +185,27 @@ function ns.SetWhenAll(db, key, on)
 end
 
 -- Builds db.when the first time, from the old on/off settings (so upgrades keep your picks).
+-- A fresh install's table (Furkan's set-up): Arcane Intellect everywhere,
+-- Arcane Brilliance in raids, Ice Armor solo and in groups, Mage Armor in
+-- dungeons and raids, Dampen Magic solo.
+ns.DEFAULT_WHEN = {
+    intellect = { solo = true, group = true, dungeon = true, raid = true },
+    brilliance = { raid = true },
+    ice = { solo = true, group = true },
+    mage = { dungeon = true, raid = true },
+    dampen = { solo = true },
+}
+
 function ns.MigrateWhen(db)
     if type(db.when) == "table" then return end
     db.when = {}
+    if db.enabled == nil and db.choice == nil and db.useBrilliance == nil then
+        for key, cols in pairs(ns.DEFAULT_WHEN) do
+            db.when[key] = {}
+            for ctx, on in pairs(cols) do db.when[key][ctx] = on end
+        end
+        return
+    end
     local en, choice = db.enabled or {}, db.choice or {}
     if en.intellect ~= false then
         ns.SetWhenAll(db, "intellect", true)

@@ -23,12 +23,31 @@ end
 local ALL_RANKS = { 1459, 1460, 1461, 10156, 10157, 23028, 6117, 22782, 22783, 7302, 7320, 10219, 10220,
     168, 7300, 7301, 1008, 8455, 10169, 10170, 604, 8450, 8451, 10173, 10174, 475 }
 local ARMOR = 22783
+-- The tests were written against the first defaults; Furkan's own set-up became
+-- the defaults later (checked in "defaults: Furkan's set-up"). Put the old ones
+-- back so each test keeps meaning what it says.
+local function classicWorld()
+    local db = ns.db
+    db.when = {}
+    for _, k in ipairs({ "intellect", "brilliance", "mage" }) do
+        db.when[k] = { solo = true, group = true, dungeon = true, raid = true }
+    end
+    for _, g in pairs(db.gemWhen) do for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do g[c] = true end end
+    db.keep.water, db.keep.food = 20, 20
+    db.range.style, db.range.aeCount = "text", false
+    db.range.novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 }
+    db.barrier.showTimer = true
+    db.barrier.sides = { ice = "right", mana = "left", fire = "left", frost = "left" }
+    db.blast.number, db.blast.castBar = true, false
+end
+
 local function reset()
     wipe(UNITS) RAID = nil TARGET = nil INSTANCE = nil COMBAT = false wipe(KNOWN) wipe(ITEMS) wipe(CHAT) wipe(MACROS) wipe(COOLDOWNS) wipe(BAGS) wipe(TOOLTIPS) wipe(REQ) wipe(ITEM_NAMES) RESTED = nil
     for _, id in ipairs(ALL_RANKS) do KNOWN[id] = true end
     ITEMS[17020] = 20
     UNITS.player = { name = "Me", class = "MAGE", level = 60, auras = { ARMOR } }
     ns.ResetSettings()
+    classicWorld()
     ns.RebuildBuffLookup()
 end
 
@@ -1350,7 +1369,8 @@ test("range: /magekit range off and reset", function()
     ns.db.range.point = { "TOP", "UIParent", "TOP", 5, 5 }
     ns.db.range.style = "ring"
     SlashCmdList.MAGEKIT("reset") eq(ns.db.range.point[1], "CENTER") eq(ns.db.range.point[5], -120)
-    eq(ns.db.range.arcPoint[5], -82) eq(ns.db.range.style, "text")
+    eq(ns.db.range.arcPoint[5], -82) eq(ns.db.range.style, "top", "reset: half ring above (the default)")
+    classicWorld()
 end)
 test("range page: ruler markers step and snap; switches grey out when off", function()
     enemyAt(15)
@@ -2654,6 +2674,33 @@ test("spell overlay: /magekit overlay on|off|test and the report, tab reset", fu
     ns.db.overlay.scale = 1.5
     ns.ResetSettings("Spell Overlay")
     eq(ns.db.overlay.scale, .8, "tab reset (80% by default)")
+end)
+
+test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", function()
+    reset()
+    ns.ResetSettings()
+    local db = ns.db
+    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
+    eq(on(db.when.intellect), "solo,group,dungeon,raid", "Arcane Intellect everywhere")
+    eq(on(db.when.brilliance), "raid", "Arcane Brilliance in raids")
+    eq(on(db.when.ice), "solo,group", "Ice Armor solo and in groups")
+    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and raids")
+    eq(on(db.when.dampen), "solo", "Dampen Magic solo")
+    eq(on(db.when.amplify), "", "no Amplify Magic")
+    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid|solo,group,dungeon,raid", "Citrine and Ruby")
+    eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")
+    eq(db.keep.water, 10) eq(db.keep.food, 10)
+    eq(on(db.xpWhen.food), "solo,group,dungeon") eq(on(db.xpWhen.bag), "solo,group") eq(on(db.xpWhen.tent), "")
+    eq(on(db.decurseWhen), "solo,group,dungeon,raid") eq(db.scanRaid, true)
+    eq(db.range.style, "top") eq(db.range.aeCount, true) eq(db.range.novaPoint[4], 0) eq(db.range.novaPoint[5], -65)
+    eq(db.barrier.showTimer, false)
+    eq(db.barrier.sides.ice .. db.barrier.sides.mana .. db.barrier.sides.fire .. db.barrier.sides.frost, "leftrightrightright")
+    eq(db.blast.castBar, true) eq(db.blast.number, false)
+    -- an old saved table (before the per-place table) still moves over as it was
+    local old = { enabled = { intellect = true, armor = true }, choice = { armor = "frost" } }
+    ns.MigrateWhen(old)
+    eq(on(old.when.frost), "solo,group,dungeon,raid", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid")
+    classicWorld()
 end)
 
 test("options button on a non-mage: a message, no error", function()

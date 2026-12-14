@@ -14,15 +14,15 @@ Range.DEFAULTS = {
     combatOnly = false,   -- only show in combat
     showText = true,      -- the yards (text label, or under the half ring)
     glow = true,          -- the soft colored glow
-    style = "text",       -- "text", "ring" (under your feet) or "top" (over your head)
+    style = "top",        -- "text", "ring" (under your feet) or "top" (over your head; Furkan's default)
     scale = 1,
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },   -- text
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -82 },    -- half ring under your feet
     topPoint = { "BOTTOM", "UIParent", "CENTER", 0, 100 },  -- upside-down half ring over your head
     novaCount = true,     -- close range counts, each on its own (from enemy nameplates):
-    aeCount = false,      --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
+    aeCount = true,       --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
     coneCount = false,
-    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 },   -- just above the half ring
+    novaPoint = { "CENTER", "UIParent", "CENTER", 0, -65 },   -- (Furkan's spot)
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
     -- no `to` (everything beyond). Kept out of these defaults (a list would be
     -- refilled row by row); Range.Bands() makes it.

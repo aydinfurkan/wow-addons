@@ -37,7 +37,7 @@ Blast.DEFAULTS = {
     enabled = true,
     show = "stacks",       -- "stacks": only with stacks; "combat": with stacks or in combat; "always"
     instancesOnly = false, -- only in dungeons and raids
-    number = true,         -- big stack number on the left
+    number = false,        -- big stack number on the left (Furkan: off by default)
     seconds = true,        -- seconds left on the right
     decimals = true,       -- 7.4 under 10 seconds
     castMark = true,       -- mark on the line for your Arcane Blast cast time
@@ -51,7 +51,7 @@ Blast.DEFAULTS = {
     custom = nil,          -- { r, g, b }: your own color (overrides the theme)
     width = 160,
     scale = 1,
-    castBar = false,       -- sit above the game's cast bar instead of `point`
+    castBar = true,        -- sit above the game's cast bar instead of `point` (Furkan's default)
     gap = 8,
     point = { "CENTER", "UIParent", "CENTER", 0, -150 },
 }

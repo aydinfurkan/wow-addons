@@ -42,7 +42,7 @@ S.REAGENTS = {
       needs = { 11417, 11418, 11420, 10059, 11416, 11419 } },
 }
 
-S.DEFAULT_KEEP = { water = 20, food = 20, powder = 0, teleport = 5, portal = 5 }
+S.DEFAULT_KEEP = { water = 10, food = 10, powder = 0, teleport = 5, portal = 5 }
 S.MAX_KEEP = { water = 100, food = 100, powder = 100, teleport = 20, portal = 20 }
 
 local function ItemIcon(id)
@@ -123,12 +123,16 @@ function S.GemWanted(key, ctx)
 end
 
 -- Default: every gem everywhere (only the ones you know count).
+S.DEFAULT_GEMS = { ruby = true, citrine = true }
 function S.MigrateGems(db)
     if type(db.gemWhen) == "table" then return end
     db.gemWhen = {}
+    -- (Furkan's default: Citrine and Ruby everywhere, Jade and Agate off)
     for _, g in ipairs(S.CONJURE[1].gems) do
         db.gemWhen[g.key] = {}
-        for _, ctx in ipairs(ns.CONTEXTS) do db.gemWhen[g.key][ctx] = true end
+        if S.DEFAULT_GEMS[g.key] then
+            for _, ctx in ipairs(ns.CONTEXTS) do db.gemWhen[g.key][ctx] = true end
+        end
     end
 end
 

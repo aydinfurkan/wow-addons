@@ -2436,21 +2436,24 @@ local function ovReset()
     Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
     Overlay:Apply()
 end
-local function art(key) return Overlay.frame.art[key]._shown end
+-- (art fades out over a tenth of a second: let it finish before looking)
+local function settle() advance(0.11) Overlay:Animate() end
+local function art(key) settle() return Overlay.frame.art[key]._shown end
+local function frameShown() settle() return Overlay.frame._shown end
 
 test("spell overlay: the buff shows the art out of combat; a spending cast clears it", function()
     ovReset()
     Overlay:Update()
-    eq(Overlay.frame._shown, false, "nothing up: hidden")
+    eq(frameShown(), false, "nothing up: hidden")
     UNITS.player.auras = { ARMOR, 400589 }
     ovEvent("UNIT_AURA", "player")
     eq(Overlay.state.barrage.active, true, "Missile Barrage from its buff")
-    eq(art("barrage"), true, "its art shows") eq(Overlay.frame._shown, true)
+    eq(art("barrage"), true, "its art shows") eq(frameShown(), true)
     eq(Overlay.frame.art.barrage.tex.left._shown and Overlay.frame.art.barrage.tex.right._shown, true, "left and right")
     UNITS.player.auras = { ARMOR }
     ovEvent("UNIT_AURA", "player")
     eq(art("barrage"), false, "buff gone: art gone")
-    eq(Overlay.frame._shown, false)
+    eq(frameShown(), false)
 end)
 
 test("spell overlay: in combat (buffs hidden) the game's own alerts and free Missiles count", function()
@@ -2535,7 +2538,7 @@ test("spell overlay: switches, the game's own art, combat only, test and preview
     SpellActivationOverlayFrame = nil
     ns.db.overlay.combatOnly = false
     ns.db.overlay.enabled = false Overlay:Update()
-    eq(Overlay.frame._shown, false, "feature off")
+    eq(frameShown(), false, "feature off")
     ns.db.overlay.enabled = true
     UNITS.player.auras = { ARMOR }
     ovEvent("UNIT_AURA", "player")
@@ -2543,13 +2546,13 @@ test("spell overlay: switches, the game's own art, combat only, test and preview
     eq(art("barrage") and art("fingers"), true, "options page preview")
     eq(Overlay.frame.art.fingers.tex.right._shown, true, "Fingers of Frost at 2 stacks: both sides")
     Overlay:SetPreview(false)
-    eq(Overlay.frame._shown, false, "preview gone")
+    eq(frameShown(), false, "preview gone")
     Overlay:Test()
     eq(art("clearcasting"), true, "test starts with the first proc")
     advance(2.6) Overlay:Update()
-    eq(art("barrage"), true, "then the next")
+    eq(art("witsend"), true, "then the next")
     advance(20) Overlay:Update()
-    eq(Overlay.test, nil, "test ends") eq(Overlay.frame._shown, false)
+    eq(Overlay.test, nil, "test ends") eq(frameShown(), false)
 end)
 
 test("spell overlay: frozen target from its debuff, the game's alert, or your Frost Nova landing", function()
@@ -2584,6 +2587,52 @@ test("spell overlay: frozen target from its debuff, the game's alert, or your Fr
     COMBAT = false
     CheckInteractDistance = nil
     TARGET = nil UNITS.mob = nil
+end)
+
+test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, pulse, half out of combat)", function()
+    ovReset()
+    local look = { Overlay.Look(Overlay.BY_KEY.clearcasting, 1) }
+    eq(look[2], false, "Clearcasting doesn't breathe") eq(look[3], .75, "Clearcasting sits further out")
+    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[3], .32, "Missile Barrage a bit out")
+    local h1 = { Overlay.Look(Overlay.BY_KEY.heating, 1) }
+    local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
+    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[3], -.25, "and further in") eq(h1[2], false)
+    eq(h3[1], .9, "Heating Up 3: 90%") eq(h3[2], true, "breathes at 3")
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    eq(Overlay.frame.art.barrage.outer, .32, "placed out")
+    eq(Overlay.half, true, "out of combat: half strength")
+    COMBAT = true Overlay:Update()
+    eq(Overlay.half, false, "in combat: full")
+    COMBAT = false
+    eq(Overlay.frame.art.barrier, nil, "Ice Barrier ready has no art")
+end)
+
+test("spell overlay: Ice Barrier button glows in combat while it's ready", function()
+    ovReset()
+    NAMES_EXTRA[11426] = "Ice Barrier"
+    KNOWN[11426] = true
+    local cd = { startTime = 0, duration = 0 }
+    C_Spell.GetSpellCooldown = function() return cd end
+    ActionButton2 = CreateFrame("CheckButton") ActionButton2.action = 2
+    ActionButton2.IsVisible = function() return true end
+    function GetActionInfo(a) if a == 2 then return "spell", 11426 end end
+    ovEvent("SPELL_UPDATE_COOLDOWN")
+    eq(Overlay.state.barrier.active, false, "out of combat: no")
+    COMBAT = true
+    ovEvent("SPELL_UPDATE_COOLDOWN")
+    eq(Overlay.state.barrier.active, true, "in combat and ready")
+    eq(Overlay:GlowCount(), 1, "its button glows")
+    cd = { startTime = GetTime(), duration = 30 }
+    ovEvent("SPELL_UPDATE_COOLDOWN")
+    eq(Overlay.state.barrier.active, false, "on cooldown")
+    eq(Overlay:GlowCount(), 0)
+    cd = { startTime = SECRET, duration = SECRET }
+    ovEvent("SPELL_UPDATE_COOLDOWN")
+    eq(Overlay.state.barrier.active, false, "secret cooldown: no glow, no error")
+    COMBAT = false
+    ActionButton2, GetActionInfo, C_Spell.GetSpellCooldown = nil, nil, nil
 end)
 
 test("spell overlay: events only mark a rescan; scans are throttled and cheap", function()

@@ -25,6 +25,7 @@ local function Changed()
     if ns.Range.frame then ns.Range:Apply() end
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Blast.frame then ns.Blast:Apply() end
+    if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
 end
@@ -216,6 +217,8 @@ local FEATURES = {
       get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
     { name = "Arcane Blast", desc = "Your Arcane Blast stacks and the time before they drop.",
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
+    { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it. Hold Alt to light them up.",
+      get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
 }
 ns.FEATURES = FEATURES
 local FEATURE = {}
@@ -1703,6 +1706,70 @@ local function BuildBlast()
     return p
 end
 
+-- ---------------------------------------------------------------------------
+-- Scrolls page: right-click to comprehend, Alt to light them up.
+-- ---------------------------------------------------------------------------
+
+local function BuildScrolls()
+    local p = Page("Scrolls", "Right-click an untranslated scroll in your bags to cast Comprehend Scroll on it.")
+    local S = ns.Scrolls
+    local function sd() return db().scrolls end
+    local L = 16
+    local y = -122
+    local function check(text, desc, key, x)
+        local cb = Check(p, text, desc, x or L, y, function() return sd()[key] end, function(v) sd()[key] = v end)
+        y = y - 24
+        return cb
+    end
+
+    Header(p, "Bags", L, -96)
+    check("Right-click to comprehend",
+        "Right-click an untranslated scroll in your bags: MageKit casts Comprehend Scroll on it. Left-click and drag work as usual. Out of combat only: in combat your bags behave as normal.",
+        "rightClick")
+    check("Hold Alt to light up scrolls",
+        "While you hold Alt, every untranslated scroll in your open bags glows.", "altGlow")
+    check("Tooltip hint", "Adds \"Right-click: Comprehend Scroll\" to the scroll's tooltip.", "hint")
+    local colorLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    colorLabel:SetPoint("TOPLEFT", L + 4, y - 6)
+    colorLabel:SetText("Glow color")
+    Swatch(p, L + 90, y - 4, "Glow color",
+        function()
+            if type(sd().color) ~= "table" then sd().color = { unpack(S.DEFAULTS.color) } end
+            return sd().color
+        end,
+        function() return sd().color or S.DEFAULTS.color end)
+    local resetColor = TextButton(p, "Reset color", 100, function()
+        sd().color = { unpack(S.DEFAULTS.color) }
+        Changed()
+    end)
+    resetColor:SetPoint("TOPLEFT", L + 134, y - 1)
+    y = y - 40
+
+    Header(p, "Your scrolls", L, y)
+    local status = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    status:SetPoint("TOPLEFT", L + 4, y - 28)
+    status:SetJustifyH("LEFT")
+    OnRefresh(function()
+        local n = #S.Find()
+        local known = S.Known()
+        local text = n == 0 and "No untranslated scrolls in your bags." or
+            (n == 1 and "1 untranslated scroll in your bags." or n .. " untranslated scrolls in your bags.")
+        if not known then text = text .. "\n|cffff8040Learn Comprehend Scroll from a mage trainer (level 6) first.|r" end
+        status:SetText(text)
+    end)
+    local list = TextButton(p, "List in chat", 110, function() S.Report() end)
+    list:SetPoint("TOPLEFT", L + 4, y - 64)
+    Tip(list, "List in chat", "Prints every untranslated scroll in your bags with the Comprehension skill it needs.")
+
+    local note = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", L + 4, y - 104)
+    note:SetWidth(560)
+    note:SetJustifyH("LEFT")
+    note:SetText("Using Baganator? Right-click works there too. For the scroll mark, turn on "
+        .. "\"MageKit: Untranslated scrolls\" under Baganator > Icon Corners.")
+    return p
+end
+
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -1735,7 +1802,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -879,7 +879,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -895,6 +895,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Reminder"] = function() return ns.db.cityReminder end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
+        ["Scrolls"] = function() return ns.db.scrolls.enabled end,
     }
     for i = 2, #panels do
         local pg = panels[i]
@@ -2250,6 +2251,131 @@ test("arcane blast: Arcane Wrath icon when ready, off by default", function()
     eq(Blast.frame.wrath._shown, true, "always: shown on cooldown")
     GetSpellCooldown = nil
     ns.db.blast.wrath, ns.db.blast.wrathAlways = false, false
+end)
+
+-- Scrolls: right-click an untranslated scroll to comprehend it, Alt lights them up
+local Scrolls = ns.Scrolls
+GameTooltip.GetOwner = function(self) return self.owner end
+local function bagButton(bag, slot)
+    local parent = CreateFrame("Frame")
+    parent.GetID = function() return bag end
+    local b = CreateFrame("Button")
+    b.GetParent = function() return parent end
+    b.GetID = function() return slot end
+    b.IsVisible = function() return true end
+    return b
+end
+local function hover(btn, bag, slot)
+    GameTooltip:SetOwner(btn)
+    Scrolls:OnBagTooltip(GameTooltip, bag, slot)
+end
+
+test("scrolls: untranslated scrolls are found by id, or by the game's tooltip line", function()
+    reset()
+    BAGS[1], BAGS[2], BAGS[3], BAGS[4] = 211780, 17020, 281018, 999001
+    eq(Scrolls.IsScroll(0, 1), 211780, "KWYJIBO")
+    eq(Scrolls.IsScroll(0, 2), nil, "Arcane Powder is not a scroll")
+    eq(Scrolls.IsScroll(0, 3), 281018, "a skill 175 scroll")
+    eq(Scrolls.IsScroll(0, 4), nil, "unknown item, no tooltip API")
+    C_TooltipInfo.GetBagItem = function(bag, slot)
+        return { lines = { { leftText = "Scroll: NEW ONE" }, { leftText = "A Mage can decipher this with their Comprehension skill." } } }
+    end
+    eq(Scrolls.IsScroll(0, 4), 999001, "unknown id, but the tooltip says so")
+    C_TooltipInfo.GetBagItem = nil
+    eq(#Scrolls.Find(), 3, "three in the bags")
+    BAGS[4] = SECRET
+    eq(Scrolls.IsScroll(0, 4), nil, "a secret value is never a scroll")
+end)
+
+test("scrolls: hovering a scroll arms a right-click Comprehend Scroll on that slot", function()
+    reset()
+    KNOWN[Scrolls.SPELL] = true
+    BAGS[1], BAGS[2] = 17020, 211854
+    local btn = bagButton(0, 2)
+    hover(btn, 0, 2)
+    local o = Scrolls.overlay
+    assert(o, "secure button made")
+    eq(o._shown, true, "shown over the slot")
+    eq(o._attr.type2, "spell", "right-click casts a spell")
+    eq(o._attr.spell, Scrolls.SPELL, "Comprehend Scroll (id while the name isn't loaded)")
+    eq(o._attr["target-bag"], 0) eq(o._attr["target-slot"], 2)
+    eq(o._attr.type1, nil, "left-click does nothing of ours")
+    assert(table.concat(GameTooltip.lines, "|"):find("Right%-click"), "tooltip hint")
+    -- the mouse moves to a slot that isn't a scroll: the button goes away
+    hover(bagButton(0, 1), 0, 1)
+    eq(o._shown, false, "not a scroll: hidden")
+    -- the scroll gets read: the button goes away
+    hover(btn, 0, 2)
+    eq(o._shown, true)
+    BAGS[2] = 17020
+    Scrolls.events._scripts.OnEvent(Scrolls.events, "BAG_UPDATE_DELAYED")
+    eq(o._shown, false, "slot changed: hidden")
+end)
+
+test("scrolls: no button in combat, without the spell, or with the switches off", function()
+    reset()
+    BAGS[1] = 213543
+    local btn = bagButton(0, 1)
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, false, "Comprehend Scroll not learned: nothing")
+    KNOWN[Scrolls.SPELL] = true
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, true, "learned: armed")
+    Scrolls.events._scripts.OnEvent(Scrolls.events, "PLAYER_REGEN_DISABLED")
+    eq(Scrolls.overlay._shown, false, "combat starts: hidden before lockdown")
+    COMBAT = true
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, false, "in combat: never armed")
+    COMBAT = false
+    ns.db.scrolls.rightClick = false
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, false, "right-click off")
+    ns.db.scrolls.rightClick = true
+    ns.db.scrolls.enabled = false
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, false, "feature off")
+    ns.db.scrolls.enabled = true
+    -- a tooltip for another slot's button never arms over the wrong button
+    local other = bagButton(0, 5)
+    other.GetBagID = function() return 0 end
+    hover(other, 0, 1)
+    eq(Scrolls.overlay._shown, false, "owner shows another slot: skipped")
+end)
+
+test("scrolls: holding Alt lights up the scrolls in the open bags", function()
+    reset()
+    BAGS[1], BAGS[2], BAGS[3] = 211780, 17020, 213547
+    local frame = CreateFrame("Frame")
+    frame.IsShown = function() return true end
+    frame.GetID = function() return 0 end
+    frame.Items = { bagButton(0, 1), bagButton(0, 2), bagButton(0, 3) }
+    ContainerFrame1 = frame
+    ALT = false
+    IsAltKeyDown = function() return ALT end
+    eq(Scrolls:UpdateGlow(), 0, "no Alt: nothing")
+    ALT = true
+    Scrolls.events._scripts.OnEvent(Scrolls.events, "MODIFIER_STATE_CHANGED", "LALT", 1)
+    eq(Scrolls:UpdateGlow(), 2, "two scrolls glow")
+    ns.db.scrolls.altGlow = false
+    eq(Scrolls:UpdateGlow(), 0, "Alt glow off")
+    ns.db.scrolls.altGlow = true
+    ALT = false
+    eq(Scrolls:UpdateGlow(), 0, "Alt up: glows cleared")
+    ContainerFrame1, IsAltKeyDown = nil, nil
+end)
+
+test("scrolls: /magekit scrolls on|off and the report", function()
+    reset()
+    SlashCmdList.MAGEKIT("scrolls off")
+    eq(ns.db.scrolls.enabled, false)
+    SlashCmdList.MAGEKIT("scrolls on")
+    eq(ns.db.scrolls.enabled, true)
+    BAGS[1] = 211780
+    SlashCmdList.MAGEKIT("scrolls")
+    assert(table.concat(CHAT, "\n"):find("bag 0 slot 1"), "lists the scroll")
+    ns.db.scrolls.hint = false
+    ns.ResetSettings("Scrolls")
+    eq(ns.db.scrolls.hint, true, "tab reset")
 end)
 
 test("options button on a non-mage: a message, no error", function()

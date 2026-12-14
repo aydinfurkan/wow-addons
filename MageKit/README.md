@@ -70,6 +70,16 @@ A slim Glass bar for your Arcane Blast stacks (ArcaneBlast.lua), for the WoW For
 - Forever hides buffs in combat: the bar counts your own casts (`UNIT_SPELLCAST_SUCCEEDED`) and reads the real buff (400573) whenever it can to put the count and time right. Hidden on characters without Arcane Blast.
 - Arcane Blast page: Enable Arcane Blast; when to show (with stacks, with stacks or in combat, always) and only in dungeons and raids; number, seconds, cast time mark, glows; warning time; sounds (4 stacks, warning, Arcane Wrath ready; all off at first); colors (Arcane, Frost, Fire, Fel, Gold, Mono or your own), time line below / above, width, size, above the cast bar; Test (four casts and the whole countdown), Move on screen, Reset position. `/magekit blast` prints what the game tells it.
 
+## Scrolls
+
+Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the rest) in your bags to cast **Comprehend Scroll** on it (Scrolls.lua). No macro, no spellbook.
+
+- Works with the default bags and with Baganator. Left-click and drag still work as usual. Out of combat only (the game doesn't let addons do it in combat); in combat your bags behave as normal.
+- **Hold Alt** to light up every untranslated scroll in your open bags. In Baganator, turn on **MageKit: Untranslated scrolls** under Baganator > Icon Corners for a scroll mark.
+- The scroll's tooltip gets a "Right-click: Comprehend Scroll" line.
+- Knows all 17 untranslated scrolls by item id (skill 1, 15, 50 and 175 tiers) and also catches any other item whose tooltip says a mage can decipher it.
+- Scrolls page: Enable Scrolls, right-click on / off, Alt glow on / off, tooltip hint, glow color, how many scrolls you carry, List in chat. `/magekit scrolls` lists them in chat.
+
 ## Portal ring
 
 Open `/magekit` and drag the **MK Portals** icon from the Macros section to your action bar (or run `/magekit macros` and drag it from Character Macros).
@@ -101,7 +111,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -126,6 +136,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast. The main MageKit pag
 | `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
+| `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it, Alt lights them up (`/magekit scrolls` lists them) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |

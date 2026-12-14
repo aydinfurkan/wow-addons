@@ -69,10 +69,22 @@ for i = 1, 5 do
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.15)
+    -- Right-click: the blacklist menu, like the rows below. Left clicks
+    -- pass through to the world, so a row never eats them. (Before 2.7.0
+    -- the whole row let clicks through, so the top player of the list, the
+    -- one you target, had no menu.)
+    b.passLeft = b.SetPassThroughButtons and pcall(b.SetPassThroughButtons, b, "LeftButton") or false
+    b:SetScript("OnMouseUp", function(self, button)
+        local name = self.hsName
+        if button == "RightButton" and not self.filtered and name and name ~= "?" and HS.BLMenu then
+            HS.BLMenu(self, name)
+        end
+    end)
     b:SetScript("OnEnter", function(self)
         if not self.who or self.filtered then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Targeted by: " .. table.concat(self.who, ", "), 1, 0.82, 0)
+        if self.passLeft and self.hsName then GameTooltip:AddLine("Right-click: blacklist", 0.5, 0.8, 1) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -82,13 +94,15 @@ for i = 1, 5 do
     partyButtons[i] = b
 end
 
--- Target rows only show a tooltip, so clicks always go through them to
--- the world (an invisible row could otherwise eat clicks in combat, when
--- its mouse can't be switched off). Hover is switched out of combat only.
+-- Left clicks always go through target rows to the world (an invisible
+-- row could otherwise eat clicks in combat, when its mouse can't be
+-- switched off); a visible one takes right-clicks for the blacklist menu.
+-- Hover and clicks are switched out of combat only.
 function HS.RowMouse(b, on)
     if b.SetMouseMotionEnabled then
         if b:IsMouseMotionEnabled() ~= on then b:SetMouseMotionEnabled(on) end
-        if b:IsMouseClickEnabled() then b:SetMouseClickEnabled(false) end
+        local click = (on and b.passLeft) and true or false
+        if b:IsMouseClickEnabled() ~= click then b:SetMouseClickEnabled(click) end
     elseif b:IsMouseEnabled() ~= on then
         b:EnableMouse(on)
     end
@@ -188,6 +202,7 @@ local function UpdatePartyButtons()
                 shown[#shown + 1] = b
                 if not fight then HS.RowMouse(b, true) end
             else
+                b.hsName = nil
                 b:SetAlpha(0)
                 if not fight then HS.RowMouse(b, false) end
             end
@@ -222,6 +237,8 @@ local function UpdatePartyButtons()
         local class, classTag = UnitClass(b.unit)
         local c = enemy and Usable(classTag) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classTag]
         local pct = HealthPct(b.unit)
+        -- the name for the right-click menu: enemy players only
+        b.hsName = enemy and name or nil
         StyleRow(b, b.count, level, name or "?", c,
             (Usable(isPlayer) and isPlayer and Usable(classTag)) and classTag or nil, pct, enemy)
         HS.LiveHealth(b, b.unit, pct, false)

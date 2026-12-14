@@ -195,12 +195,14 @@ SlashCmdList.HORDESENSE = function(msg)
         if HS.LB then HS.LB.Status() end
     elseif cmd == "lb" or cmd == "leaderboard" or cmd == "board" then
         if HS.OpenLeaderboard then HS.OpenLeaderboard() end
+    elseif cmd == "claim" then
+        if HS.AskClaim then HS.AskClaim(true) end
     elseif cmd == "history" or cmd == "log" then
         if HS.OpenHistory then HS.OpenHistory() end
     elseif cmd == "config" or cmd == "options" then
         ns.OpenSettings()
     else
-        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | lb | lb status | gy debug | config | debug | faction horde or alliance")
+        Print("/hs on | off | sound | chat | test | test party | test targeted | test kos | test blacklist | test history | test graveyard [level] | history | gy | lb | lb status | gy debug | claim | config | debug | faction horde or alliance")
         Print("blacklist: /hs bl | bl add [Name] [note] | bl remove [Name] | bl list | bl send | bl clear")
         Print("quiet places: /hs quiet (pause where you stand) | quiet zone | quiet list | quiet clear")
         Print(("status: %s, sound %s, counting %s"):format(

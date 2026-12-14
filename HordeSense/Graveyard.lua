@@ -11,7 +11,8 @@
 --           seconds, so a hunter's Feign Death doesn't count);
 --   deaths: when you die, the Horde player who was targeting you at that
 --           moment (the one on you longest if there were several).
--- Saved per account in HordeSenseDB.graves (name -> { k, d, ... }).
+-- Saved per character (2.7.0) as db.graves (name -> { k, d, ... }), see
+-- ns.SplitCharDB in Core.lua.
 
 local HS = HordeSenseFrame
 if not HS or not HS.GY_ART then return end
@@ -46,6 +47,47 @@ function GY.Data()
         db.graves[me] = nil
     end
     return db
+end
+
+----------------------------------------------------------------------
+-- Totals from before 2.7.0 (kept for the whole account): one character
+-- claims them, see ns.SplitCharDB in Core.lua
+----------------------------------------------------------------------
+local ns = select(2, ...)
+local function OldSummary(old)
+    local k = (tonumber(old.gyKills) or 0) + (tonumber(old.gyAssists) or 0)
+    return ("%d kills, %d deaths"):format(k, tonumber(old.gyDeaths) or 0)
+end
+function GY.Claim()
+    local db = DB()
+    if not (db and ns.ClaimOld(db)) then return false end
+    HS.Print("the saved kills and deaths are now this character's")
+    if HS.Rating then HS.Rating.Get() end
+    GY.Refresh()
+    if HS.LB and HS.LB.Update then pcall(HS.LB.Update) end
+    return true
+end
+StaticPopupDialogs.HORDESENSE_CLAIM = {
+    text = "HordeSense now keeps kills, deaths, the graveyard and rating for each character.\n\n"
+        .. "Your saved totals (%s) were counted before. Are they this character's?",
+    button1 = "Yes, mine", button2 = "No",
+    OnAccept = function() GY.Claim() end,
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" and ns.CharDB() then ns.CharDB().oldNotMine = true end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+-- force: /hs claim (asks again even after "No")
+function HS.AskClaim(force)
+    local db = DB()
+    local old = db and ns.Unclaimed(db)
+    if not old then
+        if force then HS.Print("there are no older totals to claim") end
+        return
+    end
+    local char = ns.CharDB()
+    if not force and char and char.oldNotMine then return end
+    StaticPopup_Show("HORDESENSE_CLAIM", OldSummary(old))
 end
 
 -- an enemy player: one HordeSense saw as an enemy, or of the watched faction's races

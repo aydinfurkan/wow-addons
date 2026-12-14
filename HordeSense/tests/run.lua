@@ -1171,3 +1171,64 @@ do
   wipe(STUB_UNITS)
 end
 print("FULL NAMES OK")
+
+-- per character (2.7.0): an alt starts at zero; the old account-wide totals wait for one character to claim them
+do
+  local GY = HS.GY
+  HordeSenseCharDB = nil
+  HordeSenseDB = { graves = { Gorzak = { k = 5, a = 1, d = 2, last = 10 } }, gyKills = 5, gyAssists = 1, gyDeaths = 2,
+    rating = 1200, ratingFights = 8, lbWeek = { id = 1, k0 = 0, d0 = 0 }, blacklist = {}, history = {}, quiet = {} }
+  onEvent(HS, "ADDON_LOADED", "HordeSense")
+  assert(rawget(HordeSenseDB, "graves") == nil and rawget(HordeSenseDB, "gyKills") == nil, "moved out of the account")
+  assert(rawget(HordeSenseDB, "unclaimed").gyKills == 5, "kept aside")
+  assert(next(GY.Data().graves) == nil and HordeSenseDB.gyKills == 0, "a new character starts empty")
+  assert(HS.LB.Mine().k == 0 and HS.LB.Mine().d == 0, "the leaderboard sends this character's totals")
+  -- kills now go to this character only
+  GY.AddKill("Mokra", nil, "killing blow")
+  assert(HordeSenseCharDB.graves.Mokra.k == 1 and HordeSenseCharDB.gyKills == 1 and rawget(HordeSenseDB, "graves") == nil)
+  -- the popup asks; "No" is remembered for this character
+  local n = #POPUPS
+  HS.AskClaim(false)
+  assert(#POPUPS == n + 1 and POPUPS[#POPUPS].which == "HORDESENSE_CLAIM")
+  StaticPopupDialogs.HORDESENSE_CLAIM.OnCancel(nil, nil, "clicked")
+  HS.AskClaim(false)
+  assert(#POPUPS == n + 1, "not asked again after No")
+  -- another character (its own HordeSenseCharDB) says yes: the totals are added to its own
+  HordeSenseCharDB = { graves = { Gorzak = { k = 1, d = 0, last = 20 } }, gyKills = 1, gyAssists = 0, gyDeaths = 0 }
+  onEvent(HS, "ADDON_LOADED", "HordeSense")
+  assert(HordeSenseDB.gyKills == 1, "the other character's own")
+  HS.AskClaim(false)
+  assert(#POPUPS == n + 2, "asked on a character that didn't say No")
+  StaticPopupDialogs.HORDESENSE_CLAIM.OnAccept()
+  local g = HordeSenseDB.graves.Gorzak
+  assert(g.k == 6 and g.a == 1 and g.d == 2 and g.last == 20, "graves merged")
+  assert(HordeSenseDB.gyKills == 6 and HordeSenseDB.gyAssists == 1 and HordeSenseDB.gyDeaths == 2, "totals added")
+  assert(type(HordeSenseDB.rating) == "number" and HordeSenseDB.rating >= 1200, "old rating kept")
+  assert(rawget(HordeSenseDB, "unclaimed") == nil and HordeSenseCharDB.gyKills == 6, "claimed once")
+  HS.AskClaim(false)
+  assert(#POPUPS == n + 2, "nothing left to ask about")
+  -- an empty old graveyard isn't worth a popup
+  HordeSenseCharDB = nil
+  HordeSenseDB = { graves = {}, gyKills = 0, gyAssists = 0, gyDeaths = 0, blacklist = {}, history = {}, quiet = {} }
+  onEvent(HS, "ADDON_LOADED", "HordeSense")
+  assert(rawget(HordeSenseDB, "unclaimed") == nil)
+end
+print("PER CHARACTER OK")
+
+-- the top row (your target) has the blacklist menu too: right-click opens it
+do
+  local b = _G.HordeSensePartyTarget1
+  assert(b and b.passLeft, "left clicks pass through")
+  local opened
+  local oldMenu = HS.BLMenu
+  HS.BLMenu = function(_, name) opened = name end
+  b.hsName, b.filtered = "Gorzak Skull", false
+  b._scripts.OnMouseUp(b, "LeftButton") assert(opened == nil, "left click goes to the world")
+  b._scripts.OnMouseUp(b, "RightButton") assert(opened == "Gorzak Skull", "right-click: menu")
+  opened = nil
+  b.filtered = true
+  b._scripts.OnMouseUp(b, "RightButton") assert(opened == nil, "no menu on a hidden (mob) row")
+  b.hsName, b.filtered = nil, nil
+  HS.BLMenu = oldMenu
+end
+print("TARGET ROW MENU OK")

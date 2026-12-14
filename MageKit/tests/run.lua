@@ -1763,13 +1763,14 @@ test("barrier: switching side moves the bar to the other side of you", function(
     barrierReset()
     ns.db.barrier.side, ns.db.barrier.point = "left", { "CENTER", "UIParent", "CENTER", -130, -40 }
     Barrier.SetSide("right")
-    eq(ns.db.barrier.side, "right") eq(ns.db.barrier.point[4], 130) eq(ns.db.barrier.point[5], 0)
+    eq(ns.db.barrier.side, "right") eq(ns.db.barrier.point[4], 130) eq(ns.db.barrier.point[5], -40, "keeps its height")
     Barrier.SetSide("right")
     eq(ns.db.barrier.point[4], 130, "same side: stays")
     Barrier.SetSide("left")
     eq(ns.db.barrier.point[4], -130)
     eq(Barrier.DefaultPoint("right")[4], 130, "reset on the right side: right of you")
     eq(Barrier.DefaultPoint("left")[4], -130)
+    eq(Barrier.DefaultPoint("right")[5], 0, "at the height of the screen middle")
     ns.db.barrier.side, ns.db.barrier.point = nil, nil
 end)
 

@@ -353,8 +353,52 @@ function Overlay.ReadFrozen()
     return false
 end
 
+-- Your last Frost Nova: until when it holds and which enemies it caught (by
+-- GUID: your target and the nameplates within 8 yards when you cast it).
+Overlay.nova = { guids = {} }
+
+-- Is an enemy inside Frost Nova (8 yards)? The game only answers the 8-yard
+-- check on enemies in combat (the 10-yard one is blocked); nil when it won't say.
+local function Near(unit)
+    if not CheckInteractDistance then return nil end
+    local ok, v = pcall(CheckInteractDistance, unit, 2)
+    if ok and Readable(v) and v ~= nil then return v and true or false end
+    return nil
+end
+
+local function GuidOf(unit)
+    if not UnitGUID then return nil end
+    local ok, g = pcall(UnitGUID, unit)
+    if ok and Readable(g) and type(g) == "string" then return g end
+    return nil
+end
+
+-- Your Frost Nova landed: remember everyone it caught.
+function Overlay.NovaCast(now)
+    local n = Overlay.nova
+    wipe(n.guids)
+    local units = { "target" }
+    for i = 1, 40 do units[#units + 1] = "nameplate" .. i end
+    for _, u in ipairs(units) do
+        if UnitExists(u) and Near(u) ~= false then
+            local g = GuidOf(u)
+            if g then n.guids[g] = true end
+        end
+    end
+    Overlay.novaUntil = now + Overlay.NOVA_TIME
+end
+
+-- Does your last Frost Nova hold your (new) target? Caught by it, or (when the
+-- game won't say who) within its 8 yards now.
+function Overlay.NovaHolds(now)
+    if not (Overlay.novaUntil and Overlay.novaUntil > now and UnitExists("target")) then return false end
+    local g = GuidOf("target")
+    if g and Overlay.nova.guids[g] then return true end
+    return Near("target") ~= false
+end
+
 -- Frozen target: its debuffs when readable, else the game's own alert, else a
--- Frost Nova of yours that landed on it (target within 10 yards) a moment ago.
+-- Frost Nova of yours that caught it a moment ago (also after you switch targets).
 local function ScanFrozen(st, now)
     local f, e = Overlay.ReadFrozen()
     local on, src = false, nil
@@ -363,12 +407,10 @@ local function ScanFrozen(st, now)
         for _, id in ipairs(Overlay.FROZEN) do
             if gameArt[id] then on, src = true, "game art" end
         end
-        if not on and Overlay.novaUntil and Overlay.novaUntil > now then
+        if not on and Overlay.NovaHolds(now) then
             on, src = true, "your Frost Nova"
             st.expires = Overlay.novaUntil
         end
-    else
-        Overlay.novaUntil = nil
     end
     st.active, st.stacks, st.src = on, on and 1 or 0, src
     if not on or src == "game art" then st.expires = nil end
@@ -448,15 +490,9 @@ end
 -- A spell you cast: procs it spends go away at once (the buff may stay hidden).
 function Overlay:OnCast(spellId)
     if not Readable(spellId) or not spellId then return end
-    if InList(spellId, FROST_NOVA) and UnitExists("target") then
-        -- Inside Frost Nova (8 yards)? The game only answers the 8-yard check on
-        -- enemies in combat (the 10-yard one is blocked); when it won't say, count it.
-        local near = true
-        if CheckInteractDistance then
-            local ok, v = pcall(CheckInteractDistance, "target", 2)
-            if ok and Readable(v) and v ~= nil then near = v and true or false end
-        end
-        if near then Overlay.novaUntil = Now() + Overlay.NOVA_TIME Overlay.dirty = true end
+    if InList(spellId, FROST_NOVA) then
+        Overlay.NovaCast(Now())
+        Overlay.dirty = true
     end
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
@@ -627,7 +663,9 @@ function Overlay:OnEvent(event, a1, a3)
     elseif event == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then
         return
     elseif event == "PLAYER_TARGET_CHANGED" then
-        Overlay.novaUntil = nil
+        -- (your Frost Nova stays: the new target may be one it caught; drawn again)
+        local a = self.frame and self.frame.art.frozen
+        if a and a:IsShown() and not a.leaving then a.since = Now() end
     elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
         if Readable(a1) and a1 then gameArt[a1] = event == "SPELL_ACTIVATION_OVERLAY_SHOW" or nil end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then

@@ -2902,5 +2902,39 @@ test("spell overlay: in combat an empty buff list means 'can't tell' (Forever le
     eq(Overlay.state.fingers.active, false, "out of combat the list is the truth")
 end)
 
+test("spell overlay: your Frost Nova stays on the enemies it caught when you switch targets", function()
+    ovReset()
+    UNITS.boar = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    UNITS.wolf = { name = "Wolf", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    UNITS.bear = { name = "Bear", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    local plates = { nameplate1 = "boar", nameplate2 = "wolf", nameplate3 = "bear" }
+    local yards = { boar = 3, wolf = 6, bear = 20 }
+    local realExists = UnitExists
+    function UnitGUID(u) local k = plates[u] or (u == "target" and TARGET) return k and ("Creature-" .. k) end
+    function UnitExists(u) if plates[u] then return true end return realExists(u) end
+    function CheckInteractDistance(u, i)
+        local k = plates[u] or (u == "target" and TARGET)
+        if i ~= 2 then error("blocked") end
+        return k and yards[k] <= 8
+    end
+    COMBAT = true
+    TARGET = "boar"
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(art("frozen"), true, "Boar frozen")
+    yards.wolf = 12   -- (it was caught, then you stepped back)
+    TARGET = "wolf" ovEvent("PLAYER_TARGET_CHANGED")
+    eq(Overlay.state.frozen.active, true, "switch to the Wolf: it was caught too")
+    eq(art("frozen"), true, "drawn again")
+    TARGET = "bear" ovEvent("PLAYER_TARGET_CHANGED")
+    eq(art("frozen"), false, "the Bear was too far: not frozen")
+    TARGET = "boar" ovEvent("PLAYER_TARGET_CHANGED")
+    eq(art("frozen"), true, "back to the Boar: frozen again")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("frozen"), false, "Nova ran out")
+    COMBAT = false
+    UnitGUID, CheckInteractDistance, UnitExists = nil, nil, realExists
+    TARGET = nil UNITS.boar, UNITS.wolf, UNITS.bear = nil, nil, nil
+end)
+
 io.write(("\n%d tests, %d failed\n"):format(count, failures))
 return failures == 0

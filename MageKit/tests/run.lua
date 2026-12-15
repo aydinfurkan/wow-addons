@@ -2490,7 +2490,7 @@ test("scrolls: /magekit scrolls on|off and the report", function()
     eq(ns.db.scrolls.hint, true, "tab reset")
 end)
 
--- Spell Overlay: proc art around you and glowing buttons
+-- Spell Overlay: proc art around you with seconds left
 local Overlay = ns.Overlay
 local function ovEvent(e, a1, a2, a3)
     Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3)
@@ -2514,8 +2514,8 @@ C_Spell = {
 local function ovReset()
     reset()
     wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow) wipe(Overlay.names) wipe(Overlay.known)
-    Overlay.buttonMap, Overlay.dirty = nil, nil
-    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt = false, 0, nil, nil end
+    Overlay.dirty = nil
+    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt, st.expires = false, 0, nil, nil, nil end
     Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
     Overlay:Apply()
 end
@@ -2560,13 +2560,14 @@ test("spell overlay: in combat (buffs hidden) the game's own alerts and free Mis
     -- Fingers of Frost: only the game's glow on Ice Lance tells
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 400640)
     eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
+    eq(Overlay.state.fingers.stacks, 2, "a new proc: both charges")
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
     eq(Overlay.state.fingers.active, false, "glow gone")
     ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
     COMBAT = false
 end)
 
-test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast glows at 3", function()
+test("spell overlay: Heating Up from Pyroblast's cast time, art grows", function()
     ovReset()
     KNOWN[11366] = true KNOWN[133] = true
     CASTS["Pyroblast"], CASTS["Fireball"] = 6000, 3000
@@ -2581,21 +2582,11 @@ test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast
     ns.db.overlay.heatingFrom = 3
     Overlay:Update()
     eq(art("heating"), false, "set to 3: not yet")
-    -- the button
-    ActionButton1 = CreateFrame("CheckButton") ActionButton1.action = 1
-    function GetActionInfo(a) if a == 1 then return "spell", 11366 end end
-    Overlay.buttonMap = nil
     CASTS["Pyroblast"], CASTS["Fireball"] = 1650, 2200   -- with haste too: still 3 stacks
     ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
     eq(art("heating"), true, "art at 3")
-    eq(Overlay:GlowCount(), 1, "Pyroblast button glows")
-    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
-    eq(Overlay:GlowCount(), 0, "the game glows it itself: ours steps back")
-    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366)
-    ns.db.overlay.glow = false Overlay:Update()
-    eq(Overlay:GlowCount(), 0, "button glow off")
-    ActionButton1, GetActionInfo = nil, nil
+    eq(Overlay.GlowCount, nil, "no button glow any more")
     COMBAT = false
 end)
 
@@ -2776,6 +2767,75 @@ test("options button on a non-mage: a message, no error", function()
     local said = CHAT[#CHAT] or ""
     assert(said:find("only runs on mages"), said)
     ns = saved
+end)
+
+local function ovCount(key, side)
+    local t = Overlay.frame.art[key].tex[side or "left"]
+    return t.count._shown and t.count._text or nil
+end
+
+test("spell overlay: seconds left from the buff, kept when combat hides it", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 400589 }   -- (the stub's buffs run out in 1800 s)
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    eq(ovCount("barrage"), "1800", "the buff's own time") eq(ovCount("barrage", "right"), "1800", "on both sides")
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    advance(10) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "still up (free Missiles)")
+    Overlay:Animate()
+    eq(ovCount("barrage"), "1790", "hidden in combat: keeps counting from what the buff said")
+    ns.db.overlay.timer = false Overlay:Update()
+    eq(ovCount("barrage"), nil, "Time left off")
+    ns.db.overlay.timer = true
+    COMBAT = false
+end)
+
+test("spell overlay: seconds left counted from the proc when the buff is hidden", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    settle()
+    eq(ovCount("barrage"), "15", "Missile Barrage: 15 s from when it came up")
+    advance(5.5) Overlay:Animate()
+    eq(ovCount("barrage"), "10", "counts down")
+    advance(0.6) ovEvent("SPELL_UPDATE_USABLE")
+    Overlay:Animate()
+    eq(ovCount("barrage"), "9", "a rescan doesn't start it over")
+    advance(10) Overlay:Animate()
+    eq(ovCount("barrage"), nil, "run out: no number")
+    COMBAT = false
+end)
+
+test("spell overlay: Fingers of Frost in combat, right side goes first", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "new proc: both charges")
+    eq(art("fingers"), true)
+    local tex = Overlay.frame.art.fingers.tex
+    eq(tex.left._shown and tex.right._shown, true, "both sides")
+    eq(ovCount("fingers"), "15", "15 s")
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
+    settle()
+    eq(Overlay.state.fingers.stacks, 1, "one Ice Lance: one charge left")
+    eq(tex.left._shown, true, "left stays") eq(tex.right._shown, false, "right goes")
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.fingers.stacks, 1, "a rescan keeps one")
+    eq(ovCount("fingers"), "13", "same clock")
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
+    eq(art("fingers"), false, "second Ice Lance: gone")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 400670)
+    advance(1) ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "procs again: both sides")
+    COMBAT = false
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

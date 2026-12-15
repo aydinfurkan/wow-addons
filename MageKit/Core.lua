@@ -26,7 +26,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
-    overlay = ns.Overlay.DEFAULTS, -- proc art around you + button glow (Overlay.lua)
+    overlay = ns.Overlay.DEFAULTS, -- proc art around you + seconds left (Overlay.lua)
 }
 
 local function ApplyDefaults(db, defaults)
@@ -282,7 +282,7 @@ local function Help()
     print("  /magekit blast move | test  - drag the Arcane Blast bar on screen, or play a test run")
     print("  /magekit blast  - what the game tells the Arcane Blast bar")
     print("  /magekit scrolls on | off  - right-click an untranslated scroll to comprehend it (now " .. OnOff(db.scrolls.enabled) .. ")")
-    print("  /magekit overlay on | off  - proc art around you and glowing buttons (now " .. OnOff(db.overlay.enabled) .. ")")
+    print("  /magekit overlay on | off  - proc art around you with seconds left (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
     print("  /magekit scrolls  - list your untranslated scrolls and what the game tells MageKit")

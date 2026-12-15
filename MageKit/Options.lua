@@ -220,7 +220,7 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
-    { name = "Spell Overlay", desc = "Proc art around your character and a glow on the buttons that use the proc.",
+    { name = "Spell Overlay", desc = "Proc art around your character, with the seconds the proc has left.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
 }
 ns.FEATURES = FEATURES
@@ -1808,11 +1808,11 @@ local function BuildScrolls()
 end
 
 -- ---------------------------------------------------------------------------
--- Spell Overlay page: proc art around your character, glowing buttons.
+-- Spell Overlay page: proc art around your character, seconds left.
 -- ---------------------------------------------------------------------------
 
 local function BuildOverlay()
-    local p = Page("Spell Overlay", "Big art around your character when a proc is up, and a glow on the buttons that use it.")
+    local p = Page("Spell Overlay", "Big art around your character when a proc is up, with the seconds it has left.")
     local O = ns.Overlay
     local function od() return db().overlay end
     local L, R = 16, 340
@@ -1850,11 +1850,12 @@ local function BuildOverlay()
     y = -98
     check("Art around your character", "The game's own proc art, left and right of your character (Presence of Mind above).",
         function() return od().art end, function(v) od().art = v end, R)
-    check("Glow on action buttons", "Arcane Missiles, Pyroblast (at 3 Heating Up stacks) and Ice Lance glow on your bars while their proc is up.",
-        function() return od().glow end, function(v) od().glow = v end, R)
+    check("Time left", "The seconds the proc has left, on its art. In combat, when the game hides the buff, "
+        .. "it counts from when the proc came up.",
+        function() return od().timer ~= false end, function(v) od().timer = v end, R)
     check("Breathing art", "The art grows and shrinks a little while the proc is up.",
         function() return od().pulse end, function(v) od().pulse = v end, R)
-    check("Only in combat", "Keeps the art away while you're out of combat (buttons still glow).",
+    check("Only in combat", "Keeps the art away while you're out of combat.",
         function() return od().combatOnly end, function(v) od().combatOnly = v end, R)
     check("Don't draw it twice", "When the game shows its own spell alert for a proc, MageKit leaves that one to the game.",
         function() return od().leaveGame end, function(v) od().leaveGame = v end, R)

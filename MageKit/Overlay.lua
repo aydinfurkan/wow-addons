@@ -1,6 +1,5 @@
--- MageKit Spell Overlay: the big proc art around your character and a glow on
--- the action buttons that spend the proc, like the retail spell activation
--- overlay. Covers the mage procs WoW Forever has: Clearcasting, Missile
+-- MageKit Spell Overlay: the big proc art around your character with the
+-- seconds the proc has left, like the retail spell activation overlay. Covers the mage procs WoW Forever has: Clearcasting, Missile
 -- Barrage, Presence of Mind, Heating Up (1 to 3 stacks) and Fingers of Frost.
 --
 -- The art is the game's own (Forever ships the spell activation textures, so
@@ -39,32 +38,34 @@ Overlay.SPELLS = {
 -- The procs, in options order.
 --   buff: the proc's buff id; talent: what grants it (for the options' "you have it")
 --   art, sides: the art and where it goes ("sides" = left + right flipped, "top", "left")
---   glow: spells whose buttons glow; spend: casts that use the proc up ("cast" = any
---   spell with a cast time); color: tint of the art
+--   glow: spells the game glows for the proc (read only, to tell the proc is up);
+--   spend: casts that use the proc up ("cast" = any spell with a cast time);
+--   time: how long the proc lasts (for the countdown when the buff is hidden);
+--   color: tint of the art
 --   outer: how far out the art sits (in short sides; - = inward), level: which art
 --   is on top, pulse: false = no breathing. All as Spell Activation Overlay sets them
 --   up for Forever, so procs that are up together don't sit on top of each other.
 Overlay.PROCS = {
     { key = "clearcasting", name = "Clearcasting", buff = 12536, talent = 11213,
       art = "genericarc_05", sides = "sides", outer = .75, level = 7, pulse = false,
-      spend = "damage", color = { 1, 1, 1 },
+      spend = "damage", time = 15, color = { 1, 1, 1 },
       desc = "Arcane Concentration: your next damage spell costs no mana." },
     { key = "witsend", name = "Wit's End", buff = 1300140, talent = 1300141,
       art = "genericarc_05", sides = "sides", outer = .6, level = 8, pulse = false,
-      spend = "damage", color = { 100 / 255, 170 / 255, 1 },
+      spend = "damage", time = 15, color = { 100 / 255, 170 / 255, 1 },
       desc = "Your next damage spell costs no mana (level 57)." },
     { key = "barrage", name = "Missile Barrage", buff = 400589, talent = 400588,
       art = "arcane_missiles", sides = "sides", outer = .32, level = 5,
-      glow = { ARCANE_MISSILES }, spend = { ARCANE_MISSILES },
+      glow = { ARCANE_MISSILES }, spend = { ARCANE_MISSILES }, time = 15,
       color = { 1, 1, 1 }, desc = "Your next Arcane Missiles is free and fires faster." },
     { key = "pom", name = "Presence of Mind", buff = 12043, talent = 12043,
       art = "generictop_01", sides = "top", level = 6, spend = "cast", color = { .75, .6, 1 },
       desc = "Your next spell with a cast time is instant." },
     { key = "heating", name = "Heating Up", buff = 400625, talent = 400624, stacks = 3,
-      art = "hot_streak", sides = "sides", glow = { PYROBLAST }, glowAt = 3, spend = { PYROBLAST },
+      art = "hot_streak", sides = "sides", glow = { PYROBLAST }, glowAt = 3, spend = { PYROBLAST }, time = 20,
       color = { 1, 1, 1 }, desc = "Each stack makes your next Pyroblast 25% faster (up to 3)." },
     { key = "fingers", name = "Fingers of Frost", buff = 400670, talent = 400647, stacks = 2,
-      art = "frozen_fingers", sides = "left", level = 1, glow = { ICE_LANCE }, spend = { ICE_LANCE },
+      art = "frozen_fingers", sides = "left", level = 1, glow = { ICE_LANCE }, spend = { ICE_LANCE }, time = 15,
       color = { 1, 1, 1 }, desc = "Your next spells treat the target as frozen: Ice Lance hits hard." },
     { key = "frozen", name = "Frozen target", target = true, talent = 11170,
       art = "frozen_fingers", sides = "topcw", level = 3, pulse = false, glow = { ICE_LANCE },
@@ -94,7 +95,7 @@ Overlay.DEFAULTS = {
               frozen = true },
     heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
     art = true,          -- the art around your character
-    glow = true,         -- glow on the action buttons that spend the proc
+    timer = true,        -- the seconds the proc has left, on its art
     pulse = true,        -- the art breathes while the proc is up
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
@@ -167,7 +168,7 @@ function Overlay.ReadAll()
             if not Readable(sid) then
                 hidden = true
             elseif WANT[sid] then
-                out[sid] = { (Readable(c) and type(c) == "number" and c > 0) and c or 1, Readable(e) and e or nil }
+                out[sid] = { (Readable(c) and type(c) == "number" and c > 0) and c or 1, (Readable(e) and type(e) == "number" and e > 0) and e or nil }
             end
         end
     end)
@@ -306,42 +307,44 @@ local function LearnHeatBase()
     if pyro and fire and pyro > 0 and fire > 0 then Overlay.heatBase = pyro / fire end
 end
 
--- Is your target frozen? true / false, or nil when the game hides its debuffs.
+-- Is your target frozen? true / false, or nil when the game hides its debuffs;
+-- and when it thaws (if the game says).
 function Overlay.ReadFrozen()
     if not UnitExists("target") then return false end
-    local hidden, found = false, false
+    local hidden, found, until_ = false, false, nil
     local names
     pcall(function()
         for i = 1, 40 do
-            local n, sid
+            local n, sid, e
             if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
                 local a = C_UnitAuras.GetAuraDataByIndex("target", i, "HARMFUL")
                 if not a then return end
-                n, sid = a.name, a.spellId
+                n, sid, e = a.name, a.spellId, a.expirationTime
             elseif UnitAura then
-                local an, _, _, _, _, _, _, _, _, aid = UnitAura("target", i, "HARMFUL")
+                local an, _, _, _, _, ae, _, _, _, aid = UnitAura("target", i, "HARMFUL")
                 if not an then return end
-                n, sid = an, aid
+                n, sid, e = an, aid, ae
             else
                 return
             end
             if not Readable(n) then n = nil end
             if not Readable(sid) then sid = nil end
+            if not (Readable(e) and type(e) == "number" and e > 0) then e = nil end
             if not n and not sid then
                 hidden = true
             elseif (sid and FROZEN_ID[sid]) then
-                found = true
+                found, until_ = true, e
                 return
             elseif n then
                 if not names then
                     names = {}
                     for _, id in ipairs(Overlay.FROZEN) do local nm = NameOf(id) if nm then names[nm] = true end end
                 end
-                if names[n] then found = true return end
+                if names[n] then found, until_ = true, e return end
             end
         end
     end)
-    if found then return true end
+    if found then return true, until_ end
     if hidden then return nil end
     return false
 end
@@ -349,19 +352,39 @@ end
 -- Frozen target: its debuffs when readable, else the game's own alert, else a
 -- Frost Nova of yours that landed on it (target within 10 yards) a moment ago.
 local function ScanFrozen(st, now)
-    local f = Overlay.ReadFrozen()
+    local f, e = Overlay.ReadFrozen()
     local on, src = false, nil
-    if f then on, src = true, "debuff"
+    if f then on, src = true, "debuff" st.expires = e
     elseif f == nil then
         for _, id in ipairs(Overlay.FROZEN) do
             if gameArt[id] then on, src = true, "game art" end
         end
-        if not on and Overlay.novaUntil and Overlay.novaUntil > now then on, src = true, "your Frost Nova" end
+        if not on and Overlay.novaUntil and Overlay.novaUntil > now then
+            on, src = true, "your Frost Nova"
+            st.expires = Overlay.novaUntil
+        end
     else
         Overlay.novaUntil = nil
     end
     st.active, st.stacks, st.src = on, on and 1 or 0, src
+    if not on or src == "game art" then st.expires = nil end
 end
+
+-- The time a proc has left when its buff is hidden: what the buff said last, or
+-- our own clock from when the proc came up (again when it gains a stack) at its
+-- usual length.
+local function Clock(p, st, was, wasStacks, now)
+    if not st.active or not p.time then
+        if not st.active or st.src ~= "buff" then st.expires = nil end
+        return
+    end
+    if st.src == "buff" then
+        if not st.expires and not was then st.expires = now + p.time end   -- (the buff gave no time)
+        return
+    end
+    if not was or (st.stacks or 0) > (wasStacks or 0) or not st.expires then st.expires = now + p.time end
+end
+Overlay.Clock = Clock
 
 -- Read everything again and decide which procs are up.
 function Overlay:Scan()
@@ -369,6 +392,7 @@ function Overlay:Scan()
     local auras = Overlay.ReadAll()
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
+        local was, wasStacks = st.active, st.stacks
         local found, n, e
         if p.target then
             ScanFrozen(st, now)
@@ -383,7 +407,9 @@ function Overlay:Scan()
             st.active, st.stacks, st.expires, st.src = true, math.min(p.stacks or 1, n or 1), e, "buff"
         elseif found == false and gameArt[p.buff] and InCombatLockdown() then
             -- (in combat the game's own alert beats a buff list that may leave it out)
-            st.active, st.stacks, st.src = true, math.max(1, st.stacks or 0), "game art"
+            local k = math.max(1, st.stacks or 0)
+            if p.key == "fingers" and (not was or (wasStacks or 0) == 0) then k = p.stacks end
+            st.active, st.stacks, st.src = true, k, "game art"
         elseif found == false then
             st.active, st.stacks, st.expires, st.src = false, 0, nil, nil
             if p.key == "heating" and not InCombatLockdown() then LearnHeatBase() end
@@ -400,11 +426,16 @@ function Overlay:Scan()
                 local ok, v, k = pcall(probe)
                 if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1) end
             end
+            -- Fingers of Frost has no stack count we can read here: a new proc comes
+            -- with both charges (both sides), and each spending cast takes one (OnCast).
+            if on and p.key == "fingers" then
+                stacks = (was and (wasStacks or 0) > 0) and wasStacks or p.stacks
+            end
             -- (just spent: the game may take a moment to catch up)
             if st.spentAt and now - st.spentAt < 0.6 and src ~= "game art" then on = false end
             st.active, st.stacks, st.src = on, on and math.max(1, stacks) or 0, on and src or nil
-            st.expires = nil
         end
+        if not p.target then Clock(p, st, was, wasStacks, now) end
     end
 end
 
@@ -430,7 +461,7 @@ function Overlay:OnCast(spellId)
                 if p.key == "fingers" and st.stacks > 1 then
                     st.stacks = st.stacks - 1
                 else
-                    st.active, st.stacks, st.src = false, 0, nil
+                    st.active, st.stacks, st.src, st.expires = false, 0, nil, nil
                     st.spentAt = Now()
                     if p.glow then for _, g in ipairs(p.glow) do gameGlow[g] = nil end end
                     gameArt[p.buff] = nil
@@ -500,6 +531,15 @@ local function MakeArt(parent, key)
         t:SetBlendMode("ADD")
         t:Hide()
         f.tex[name] = t
+        -- the seconds left, in the middle of the piece (as Spell Activation Overlay does)
+        local c = f:CreateFontString(nil, "OVERLAY")
+        if not (c.SetFont and pcall(c.SetFont, c, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 26, "THICKOUTLINE")) then
+            c:SetFontObject("GameFontNormalHuge")
+        end
+        c:SetTextColor(1, 1, 1)
+        c:SetPoint("CENTER", t, "CENTER")
+        c:Hide()
+        t.count = c
     end
     f.key = key
     f:Hide()
@@ -515,7 +555,6 @@ function Overlay:Create()
     f.art = {}
     for _, p in ipairs(Overlay.PROCS) do f.art[p.key] = MakeArt(f, p.key) end
     self.frame = f
-    self.glows = {}
 
     local ev = CreateFrame("Frame")
     if ev.RegisterUnitEvent then
@@ -527,8 +566,7 @@ function Overlay:Create()
     end
     -- (never the combat log: Forever blocks addons that ask for it)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-        "SPELLS_CHANGED", "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_SLOT_CHANGED",
-        "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+        "SPELLS_CHANGED", "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN",
         "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE",
         "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" }) do
         pcall(ev.RegisterEvent, ev, e)
@@ -538,8 +576,8 @@ function Overlay:Create()
     end)
     -- Events only mark a rescan; it runs at most 5 times a second (and every
     -- half second in combat, for the guesses that have no event). Between scans
-    -- only the shown art and glows animate.
-    local wait, poll = 0, 0
+    -- only the shown art animates, and the seconds left tick ten times a second.
+    local wait, poll, tick = 0, 0, 0
     ev:SetScript("OnUpdate", function(_, elapsed)
         elapsed = elapsed or 0
         local d = db()
@@ -556,6 +594,9 @@ function Overlay:Create()
             Overlay:Update()   -- (the test steps through the procs)
         elseif Overlay.animating then
             Overlay:Animate()
+        elseif Overlay.ticking then
+            tick = tick - elapsed
+            if tick <= 0 then tick = 0.1 Overlay:Animate() end
         end
     end)
     self.events = ev
@@ -580,15 +621,16 @@ function Overlay:OnEvent(event, a1, a3)
         if Readable(a1) and a1 then gameArt[a1] = event == "SPELL_ACTIVATION_OVERLAY_SHOW" or nil end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
         if Readable(a1) and a1 then gameGlow[a1] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil end
-    elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" then
-        self.buttonMap = nil
     elseif event == "SPELLS_CHANGED" then
-        self.buttonMap = nil
         wipe(names) wipe(known)
     end
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         wipe(gameArt) wipe(gameGlow)
-        self.buttonMap = nil
+    end
+    -- A new alert for Fingers of Frost is a new proc: both charges again.
+    if (event == "SPELL_ACTIVATION_OVERLAY_SHOW" and a1 == BY_KEY.fingers.buff)
+        or (event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" and Readable(a1) and a1 and InList(a1, BY_KEY.fingers.glow)) then
+        state.fingers.stacks = 0
     end
     -- (the game's own alerts show at once; everything else waits for the next scan)
     if event:find("^SPELL_ACTIVATION") then
@@ -671,14 +713,24 @@ function Overlay:Update()
             local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
             if a.pieces ~= key then
                 a.pieces = key
-                for _, t in pairs(a.tex) do t:Hide() end
+                for _, t in pairs(a.tex) do t:Hide() t.count:Hide() end
                 for _, name in ipairs(Overlay.Pieces(p, stacks)) do
                     local t = a.tex[name]
                     t:SetTexture(Overlay.ART[p.art])
                     t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
                     t:Show()
                 end
+                a.text = nil
             end
+            -- the seconds left (a sample counts down from the proc's usual length)
+            if not (d.timer or sample) then
+                a.expires = nil
+            elseif sample then
+                if not a.sample or not a:IsShown() or a.leaving then a.expires = now + (p.time or Overlay.NOVA_TIME) end
+            else
+                a.expires = state[p.key].expires
+            end
+            a.sample = sample
             Place(a, outer)
             if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end
             a.size, a.pulse = size, pulse
@@ -693,25 +745,40 @@ function Overlay:Update()
     -- Out of combat the art shows at half strength, like the game's own (not samples).
     self.half = not sample and not InCombatLockdown()
     if any then f:Show() end
-    self:UpdateGlows(shown, sample)
     self:Animate()
 end
 
+-- The whole seconds left on an art's pieces (hidden when unknown or up).
+local function Count(a, now)
+    local left = a.expires and a.expires - now
+    if a.sample and left and left <= 0 then
+        a.expires = now + 15 left = 15   -- (samples start over)
+    end
+    local text = (left and left > 0) and tostring(math.ceil(left)) or nil
+    if text == a.text then return text ~= nil end
+    a.text = text
+    for _, t in pairs(a.tex) do
+        if text and t:IsShown() then t.count:SetText(text) t.count:Show() else t.count:Hide() end
+    end
+    return text ~= nil
+end
+Overlay.Count = Count
+
 -- Every frame while something shows: the art fades in, breathes (8% bigger and
--- back each second) and fades out; the glows pulse.
+-- back each second) and fades out; the seconds left count down.
 function Overlay:Animate()
     local f = self.frame
     local d = db()
     if not (f and d) then return end
     local now = Now()
-    local busy, any = false, false
+    local busy, any, ticking = false, false, false
     local half = self.half and .5 or 1
     for _, a in pairs(f.art) do
         if a:IsShown() then
             if a.leaving and now - a.leaving >= .1 then
                 a:Hide()
-                a.leaving, a.pieces = nil, nil
-                for _, t in pairs(a.tex) do t:Hide() end
+                a.leaving, a.pieces, a.text, a.expires = nil, nil, nil, nil
+                for _, t in pairs(a.tex) do t:Hide() t.count:Hide() end
             else
                 any = true
                 local age = now - (a.since or now)
@@ -725,144 +792,12 @@ function Overlay:Animate()
                 if a.leaving then alpha = 1 - (now - a.leaving) / .1 end
                 if age < .2 or a.leaving then busy = true end
                 a:SetAlpha(math.max(0, alpha) * half)
+                if Count(a, now) then ticking = true end
             end
         end
     end
     if not any then f:Hide() end
-    local alpha = .6 + .4 * math.abs(math.sin(now * 3))
-    for _, g in pairs(self.glows or {}) do
-        if g.on then g.tex:SetAlpha(alpha) busy = true end
-    end
-    self.animating = busy
-end
-
--- ---------------------------------------------------------------------------
--- Button glow
--- ---------------------------------------------------------------------------
-
--- Action buttons we know: the game's bars, Bartender, Dominos, ElvUI.
-local BARS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
-    "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
-function Overlay.Buttons()
-    local out = {}
-    for _, prefix in ipairs(BARS) do
-        for i = 1, 12 do
-            local b = _G[prefix .. i]
-            if b then out[#out + 1] = b end
-        end
-    end
-    for i = 1, 180 do
-        local b = _G["BT4Button" .. i] or _G["DominosActionButton" .. i]
-        if b then out[#out + 1] = b end
-    end
-    for bar = 1, 10 do
-        for i = 1, 12 do
-            local b = _G["ElvUI_Bar" .. bar .. "Button" .. i]
-            if b then out[#out + 1] = b end
-        end
-    end
-    return out
-end
-
--- The spell on a button (spell or macro), or nil.
-function Overlay.ButtonSpell(b)
-    local action = b.action or b._state_action
-    if not action and b.GetAttribute then
-        local ok, a = pcall(b.GetAttribute, b, "action")
-        if ok then action = a end
-    end
-    if not (Readable(action) and type(action) == "number" and GetActionInfo) then return nil end
-    local ok, kind, id = pcall(GetActionInfo, action)
-    if not ok or not Readable(kind) or not Readable(id) then return nil end
-    if kind == "spell" then return id end
-    if kind == "macro" and GetMacroSpell then
-        local ok2, sid = pcall(GetMacroSpell, id)
-        if ok2 and Readable(sid) then return sid end
-    end
-    return nil
-end
-
--- One glow frame per button: a soft gold border that pulses, drawn over it.
-local function GlowFor(self, b)
-    local g = self.glows[b]
-    if g then return g end
-    g = CreateFrame("Frame", nil, UIParent)
-    g:SetAllPoints(b)
-    -- just above the button, so bags and menus still cover it
-    local ok, strata = pcall(b.GetFrameStrata, b)
-    g:SetFrameStrata(ok and Readable(strata) and strata or "MEDIUM")
-    local ok2, level = pcall(b.GetFrameLevel, b)
-    if ok2 and Readable(level) and type(level) == "number" then g:SetFrameLevel(level + 10) end
-    g:EnableMouse(false)
-    local t = g:CreateTexture(nil, "OVERLAY")
-    t:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    t:SetBlendMode("ADD")
-    t:SetPoint("CENTER")
-    t:SetVertexColor(1, .85, .35)
-    g.tex = t
-    g.button = b
-    g:Hide()
-    self.glows[b] = g
-    return g
-end
-
--- Buttons by the spell name on them: { [name] = { button, ... } }. Built once,
--- again only when your bars or spells change.
-function Overlay:ButtonMap()
-    if self.buttonMap then return self.buttonMap end
-    local map = {}
-    for _, b in ipairs(Overlay.Buttons()) do
-        local sid = Overlay.ButtonSpell(b)
-        local n = sid and NameOf(sid)
-        if n then
-            map[n] = map[n] or {}
-            table.insert(map[n], b)
-        end
-    end
-    self.buttonMap = map
-    return map
-end
-
-function Overlay:UpdateGlows(shown, sample)
-    local d = db()
-    local lit = {}   -- button -> true
-    if d and (d.glow or sample) then
-        for _, p in ipairs(Overlay.PROCS) do
-            local stacks = shown[p.key]
-            if stacks and p.glow and stacks >= (p.glowAt or 1) then
-                for _, id in ipairs(p.glow) do
-                    -- the game glows it already: leave it to the game
-                    if sample or not Overlay.GameGlows(id) then
-                        local n = NameOf(id)
-                        for _, b in ipairs(n and self:ButtonMap()[n] or {}) do
-                            if b:IsVisible() then lit[b] = true end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    for b in pairs(lit) do
-        local g = GlowFor(self, b)
-        if not g.on then
-            local w = 64
-            local ok, bw = pcall(b.GetWidth, b)
-            if ok and Readable(bw) and type(bw) == "number" and bw > 0 then w = bw * 1.6 end   -- (10% tighter than the game's glow)
-            g.tex:SetSize(w, w)
-            g:Show()
-            g.on = true
-        end
-    end
-    for b, g in pairs(self.glows) do
-        if g.on and not lit[b] then g:Hide() g.on = nil end
-    end
-end
-
--- How many buttons glow now (for the options page and tests).
-function Overlay:GlowCount()
-    local n = 0
-    for _, g in pairs(self.glows or {}) do if g.on then n = n + 1 end end
-    return n
+    self.animating, self.ticking = busy, ticking
 end
 
 -- ---------------------------------------------------------------------------

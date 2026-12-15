@@ -44,15 +44,15 @@ Overlay.SPELLS = {
 --   time: how long the proc lasts (for the countdown when the buff is hidden);
 --   color: tint of the art
 --   outer: how far out the art sits (in short sides; - = inward), level: which art
---   is on top, pulse: false = no breathing. All as Spell Activation Overlay sets them
+--   is on top. All as Spell Activation Overlay sets them
 --   up for Forever, so procs that are up together don't sit on top of each other.
 Overlay.PROCS = {
     { key = "clearcasting", name = "Clearcasting", buff = 12536, talent = 11213,
-      art = "genericarc_05", sides = "sides", outer = .75, level = 7, pulse = false,
+      art = "genericarc_05", sides = "sides", outer = .75, level = 7,
       spend = "damage", time = 15, color = { 1, 1, 1 },
       desc = "Arcane Concentration: your next damage spell costs no mana." },
     { key = "witsend", name = "Wit's End", buff = 1300140, talent = 1300141,
-      art = "genericarc_05", sides = "sides", outer = .6, level = 8, pulse = false,
+      art = "genericarc_05", sides = "sides", outer = .6, level = 8,
       spend = "damage", time = 15, color = { 100 / 255, 170 / 255, 1 },
       desc = "Your next damage spell costs no mana (level 57)." },
     { key = "barrage", name = "Missile Barrage", buff = 400589, talent = 400588,
@@ -70,15 +70,15 @@ Overlay.PROCS = {
       color = { 1, 1, 1 }, desc = "Your next spells treat the target as frozen: Ice Lance hits hard." },
     { key = "frozen", name = "Frozen target", target = true,
       talent = { 122, 865, 6131, 10230, 12494, 33395, 11170 },   -- (Frost Nova is enough; Frostbite, Freeze, Shatter too)
-      art = "frozen_fingers", sides = "topcw", level = 3, pulse = false, glow = { ICE_LANCE },
+      art = "frozen_fingers", sides = "topcw", level = 3, glow = { ICE_LANCE },
       color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
 }
 
--- Heating Up per stack: further in, smaller and greyer at 1 and 2, breathing at 3.
+-- Heating Up per stack: further in, smaller and greyer at 1 and 2.
 Overlay.HEAT = {
-    { outer = -.25, size = .5, tint = 200 / 255, pulse = false, level = 2 },
-    { outer = -.20, size = .7, tint = 222 / 255, pulse = false, level = 3 },
-    { outer = -.15, size = .9, tint = 1, pulse = true, level = 4 },
+    { outer = -.25, size = .5, tint = 200 / 255, level = 2 },
+    { outer = -.20, size = .7, tint = 222 / 255, level = 3 },
+    { outer = -.15, size = .9, tint = 1, level = 4 },
 }
 
 -- What freezes a target (any rank, matched by id or name).
@@ -98,7 +98,6 @@ Overlay.DEFAULTS = {
     heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
     art = true,          -- the art around your character
     timer = true,        -- countdown: the art shrinks toward its middle as the proc runs out
-    pulse = true,        -- the art breathes while the proc is up
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
     scale = .8,          -- size of the art (Furkan: 80% by default)
@@ -506,13 +505,13 @@ function Overlay.Pieces(p, stacks)
     return SIDES[p.sides] or SIDES.sides
 end
 
--- How a proc looks at `stacks`: size, breathes?, outer, tint, level.
+-- How a proc looks at `stacks`: size, outer, tint, level. (No breathing: Furkan.)
 function Overlay.Look(p, stacks)
     if p.key == "heating" then
         local h = Overlay.HEAT[math.max(1, math.min(3, stacks or 1))]
-        return h.size, h.pulse, h.outer, h.tint, h.level
+        return h.size, h.outer, h.tint, h.level
     end
-    return 1, p.pulse ~= false, p.outer or 0, 1, p.level or 3
+    return 1, p.outer or 0, 1, p.level or 3
 end
 
 -- Put the pieces of the art `outer` short sides away from the middle (Spell
@@ -581,7 +580,7 @@ function Overlay:Create()
     end)
     -- Events only mark a rescan; it runs at most 5 times a second (and every
     -- half second in combat, for the guesses that have no event). Between scans
-    -- only the shown art animates (fades, breathes, counts down).
+    -- only the shown art animates (fades, counts down).
     local wait, poll = 0, 0
     ev:SetScript("OnUpdate", function(_, elapsed)
         elapsed = elapsed or 0
@@ -713,7 +712,7 @@ function Overlay:Update()
         local want = a and artOn and stacks ~= nil and (sample or not (d.leaveGame and Overlay.GameDraws(p)))
         if want then
             any = true
-            local size, pulse, outer, tint, level = Overlay.Look(p, stacks)
+            local size, outer, tint, level = Overlay.Look(p, stacks)
             local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
             if a.pieces ~= key then
                 a.pieces = key
@@ -740,7 +739,7 @@ function Overlay:Update()
             a.sample = sample
             Place(a, outer)
             if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end
-            a.size, a.pulse = size, pulse
+            a.size = size
             if not a:IsShown() or a.leaving then a.since = now a.leaving = nil a:Show() end
         elseif a and a:IsShown() and not a.leaving then
             a.leaving = now   -- (fades out over a tenth of a second, in Animate)
@@ -804,8 +803,8 @@ local function Countdown(a, now)
 end
 Overlay.Countdown = Countdown
 
--- Every frame while something shows: the art fades in, breathes (8% bigger and
--- back each second), counts down (shrinks toward its middle) and fades out.
+-- Every frame while something shows: the art fades in, counts down (shrinks
+-- toward its middle) and fades out. No breathing (Furkan).
 function Overlay:Animate()
     local f = self.frame
     local d = db()
@@ -824,11 +823,7 @@ function Overlay:Animate()
                 any = true
                 local age = now - (a.since or now)
                 local s = a.size or 1
-                if d.pulse and a.pulse then
-                    s = s * (1 + .04 * (1 - math.cos(age * 2 * math.pi)))
-                    busy = true
-                end
-                a:SetScale(s)
+                if a.scaled ~= s then a.scaled = s a:SetScale(s) end
                 local alpha = math.min(1, age / .2)
                 if a.leaving then alpha = 1 - (now - a.leaving) / .1 end
                 if age < .2 or a.leaving then busy = true end

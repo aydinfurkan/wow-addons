@@ -1853,8 +1853,6 @@ local function BuildOverlay()
     check("Countdown", "The art shrinks toward its middle as the proc runs out, like Spell Activation Overlay. "
         .. "In combat, when the game hides the buff, it counts from when the proc came up.",
         function() return od().timer ~= false end, function(v) od().timer = v end, R)
-    check("Breathing art", "The art grows and shrinks a little while the proc is up.",
-        function() return od().pulse end, function(v) od().pulse = v end, R)
     check("Only in combat", "Keeps the art away while you're out of combat.",
         function() return od().combatOnly end, function(v) od().combatOnly = v end, R)
     check("Don't draw it twice", "When the game shows its own spell alert for a proc, MageKit leaves that one to the game.",

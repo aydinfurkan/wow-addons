@@ -2676,20 +2676,23 @@ test("spell overlay: frozen target from its debuff, the game's alert, or your Fr
     TARGET = nil UNITS.mob = nil
 end)
 
-test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, pulse, half out of combat)", function()
+test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, no breathing, half out of combat)", function()
     ovReset()
     local look = { Overlay.Look(Overlay.BY_KEY.clearcasting, 1) }
-    eq(look[2], false, "Clearcasting doesn't breathe") eq(look[3], .75, "Clearcasting sits further out")
-    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[3], .32, "Missile Barrage a bit out")
+    eq(look[2], .75, "Clearcasting sits further out")
+    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[2], .32, "Missile Barrage a bit out")
     local h1 = { Overlay.Look(Overlay.BY_KEY.heating, 1) }
     local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
-    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[3], -.25, "and further in") eq(h1[2], false)
-    eq(h3[1], .9, "Heating Up 3: 90%") eq(h3[2], true, "breathes at 3")
+    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[2], -.25, "and further in")
+    eq(h3[1], .9, "Heating Up 3: 90%")
     UNITS.player.auras = { ARMOR, 400589 }
     ovEvent("UNIT_AURA", "player")
     settle()
     eq(Overlay.frame.art.barrage.outer, .32, "placed out")
     eq(Overlay.half, true, "out of combat: half strength")
+    eq(Overlay.DEFAULTS.pulse, nil, "no breathing switch")
+    advance(.5) Overlay:Animate()
+    eq(Overlay.frame.art.barrage.scaled, 1, "no breathing: same size")
     COMBAT = true Overlay:Update()
     eq(Overlay.half, false, "in combat: full")
     COMBAT = false

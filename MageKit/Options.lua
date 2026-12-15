@@ -1831,7 +1831,7 @@ local function BuildOverlay()
             function() return od().procs[pr.key] ~= false end,
             function(v) od().procs[pr.key] = v end)
         OnRefresh(function()
-            local known = Util.KnowsAny({ pr.talent })
+            local known = Util.KnowsAny(type(pr.talent) == "table" and pr.talent or { pr.talent })
             if cb.label then cb.label:SetTextColor(known and 1 or .6, known and 1 or .6, known and 1 or .6) end
         end)
     end

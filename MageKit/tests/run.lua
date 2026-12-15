@@ -2838,5 +2838,14 @@ test("spell overlay: Fingers of Frost in combat, right side goes first", functio
     COMBAT = false
 end)
 
+test("spell overlay: Frozen target counts as yours with just Frost Nova", function()
+    ovReset()
+    KNOWN[122] = true
+    wipe(CHAT)
+    Overlay.Report()
+    assert(table.concat(CHAT, "\n"):find("Frozen target: talent true"), "Frost Nova is enough")
+    KNOWN[122] = nil
+end)
+
 io.write(("\n%d tests, %d failed\n"):format(count, failures))
 return failures == 0

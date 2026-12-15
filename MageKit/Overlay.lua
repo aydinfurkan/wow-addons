@@ -36,7 +36,7 @@ Overlay.SPELLS = {
 }
 
 -- The procs, in options order.
---   buff: the proc's buff id; talent: what grants it (for the options' "you have it")
+--   buff: the proc's buff id; talent: what grants it, an id or a list (for the options' "you have it")
 --   art, sides: the art and where it goes ("sides" = left + right flipped, "top", "left")
 --   glow: spells the game glows for the proc (read only, to tell the proc is up);
 --   spend: casts that use the proc up ("cast" = any spell with a cast time);
@@ -67,7 +67,8 @@ Overlay.PROCS = {
     { key = "fingers", name = "Fingers of Frost", buff = 400670, talent = 400647, stacks = 2,
       art = "frozen_fingers", sides = "left", level = 1, glow = { ICE_LANCE }, spend = { ICE_LANCE }, time = 15,
       color = { 1, 1, 1 }, desc = "Your next spells treat the target as frozen: Ice Lance hits hard." },
-    { key = "frozen", name = "Frozen target", target = true, talent = 11170,
+    { key = "frozen", name = "Frozen target", target = true,
+      talent = { 122, 865, 6131, 10230, 12494, 33395, 11170 },   -- (Frost Nova is enough; Frostbite, Freeze, Shatter too)
       art = "frozen_fingers", sides = "topcw", level = 3, pulse = false, glow = { ICE_LANCE },
       color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
 }
@@ -225,7 +226,7 @@ end
 local known = {}   -- spell id -> true / false, cleared when your spells change
 local function Knows(id)
     local k = known[id]
-    if k == nil then k = Util.KnowsAny({ id }) known[id] = k end
+    if k == nil then k = Util.KnowsAny(type(id) == "table" and id or { id }) known[id] = k end
     return k
 end
 Overlay.known = known

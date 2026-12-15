@@ -1,15 +1,17 @@
 -- MageKit Scrolls: right-click an untranslated scroll in your bags to cast
--- Comprehend Scroll on it, and hold Alt to light up every untranslated scroll
--- in your bags.
+-- Comprehend Scroll on it.
 --
 -- How the right-click works: when the game shows the tooltip of a bag slot
 -- (GameTooltip:SetBagItem) that holds an untranslated scroll, a secure button
 -- is laid over that slot. Its right-click casts Comprehend Scroll and, while
 -- the spell waits for an item, the secure code targets that bag slot
--- ("target-bag" / "target-slot"). A left-click passes through to the slot, so
--- dragging and moving the scroll work as usual. Secure buttons can't move in
--- combat, so the button goes away when combat starts and the bags behave as
--- normal until it ends.
+-- ("target-bag" / "target-slot"). Every other click (left, with a modifier,
+-- or a right-click while a merchant, bank or mailbox is open) is handed to the
+-- bag slot's own button, and a drag picks the scroll up, so the slot works as
+-- usual. (The button can't let clicks fall through by itself: on Forever
+-- SetPassThroughButtons is protected, and calling it got MageKit blocked.)
+-- Secure buttons can't move in combat, so the button goes away when combat
+-- starts and the bags behave as normal until it ends.
 local _, ns = ...
 local Util = ns.Util
 local Readable = Util.Readable
@@ -43,13 +45,14 @@ Scrolls.ITEMS = {
 -- The game's own line on every untranslated scroll (English clients), to catch
 -- one that isn't in the list above.
 Scrolls.TOOLTIP_LINE = "decipher this with their Comprehension skill"
+-- and its skill line ("Requires Comprehension (15)"), in English too
+Scrolls.TOOLTIP_SKILL = "Comprehension"
 
 Scrolls.DEFAULTS = {
     enabled = true,
     rightClick = true,   -- right-click a scroll in your bags to comprehend it
-    altGlow = true,      -- hold Alt to light up untranslated scrolls
     hint = true,         -- "Right-click: Comprehend Scroll" on the scroll's tooltip
-    color = { .70, .45, 1 },
+    color = { .70, .45, 1 }, -- the rim on a hovered scroll and the Baganator mark
 }
 
 local function db() return ns.db and ns.db.scrolls end
@@ -80,7 +83,11 @@ local function TooltipSaysScroll(bag, slot, id)
     local found = false
     for _, line in ipairs(data.lines) do
         local t = line.leftText
-        if Readable(t) and type(t) == "string" and t:find(Scrolls.TOOLTIP_LINE, 1, true) then found = true break end
+        if Readable(t) and type(t) == "string"
+            and (t:find(Scrolls.TOOLTIP_LINE, 1, true) or t:find("^%S+ " .. Scrolls.TOOLTIP_SKILL .. " %(%d+%)")) then
+            found = true
+            break
+        end
     end
     byTooltip[id] = found
     return found
@@ -118,6 +125,16 @@ function Scrolls.Known()
     return false
 end
 
+-- Should a right-click try it? Any mage: Forever doesn't reliably say a
+-- Comprehension skill spell is known, and a wrong "no" left right-click doing
+-- nothing. A mage who hasn't learned it yet gets the game's own error.
+function Scrolls.CanTry()
+    if Scrolls.Known() then return true end
+    if not UnitClass then return false end
+    local _, class = UnitClass("player")
+    return class == "MAGE"
+end
+
 -- The bag and slot an item button shows (default bags, Baganator and most bag
 -- addons build their buttons the same way).
 function Scrolls.ButtonSlot(btn)
@@ -149,6 +166,22 @@ end
 
 local overlay
 
+-- The overlay sits one strata above the bag (bag windows raise themselves when
+-- clicked and would cover it otherwise).
+local ABOVE = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
+    DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG" }
+
+-- While one of these is open a right-click in the bags sells, deposits, mails
+-- or trades the item, so it goes to the bag slot instead.
+local BUSY = { "MerchantFrame", "BankFrame", "SendMailFrame", "TradeFrame", "AuctionHouseFrame", "GuildBankFrame" }
+local function Busy()
+    for _, name in ipairs(BUSY) do
+        local f = _G[name]
+        if f and f.IsShown and f:IsShown() then return true end
+    end
+    return false
+end
+
 local function SpellToCast()
     -- by name, so the game picks your best rank; the id when the name isn't loaded
     return Util.SpellNameIcon(Scrolls.SPELL) or Scrolls.SPELL
@@ -164,12 +197,38 @@ end
 local function CreateOverlay()
     local b = CreateFrame("Button", "MageKitScrollButton", UIParent, "SecureActionButtonTemplate")
     b:Hide()
-    -- Mouse clicks act on release (the secure code ignores the press for mouse).
-    b:RegisterForClicks("RightButtonUp")
+    -- Every click acts on release, like the bag slot's own.
+    b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
-    -- Left-clicks go to the bag slot underneath (drag, move, link)
-    if b.SetPassThroughButtons then pcall(b.SetPassThroughButtons, b, "LeftButton") end
     b:SetAttribute("type2", "spell")
+    -- Before the click: only a plain right-click (no merchant, bank...) casts.
+    b:SetScript("PreClick", function(self, button)
+        self.handled = false
+        if button ~= "RightButton" or InCombatLockdown() then return end
+        local cast = not (IsModifierKeyDown and IsModifierKeyDown()) and not Busy()
+            and Scrolls.IsScroll(self.bag, self.slot) ~= nil
+        self:SetAttribute("type2", cast and "spell" or nil)
+        self.handled = cast and true or false
+    end)
+    -- Everything we didn't cast for goes to the bag slot, as if it was clicked:
+    -- left-click picks up or places, Shift-click links, a right-click sells.
+    b:SetScript("PostClick", function(self, button)
+        local owner = self.owner
+        if not self.handled and owner and owner.Click then pcall(owner.Click, owner, button) end
+        self.handled = false
+    end)
+    -- Dragging the scroll (or dropping something on its slot) works as usual.
+    b:RegisterForDrag("LeftButton")
+    local function pickup(self)
+        if not (self.bag and self.slot) then return end
+        if C_Container and C_Container.PickupContainerItem then
+            C_Container.PickupContainerItem(self.bag, self.slot)
+        elseif PickupContainerItem then
+            PickupContainerItem(self.bag, self.slot)
+        end
+    end
+    b:SetScript("OnDragStart", pickup)
+    b:SetScript("OnReceiveDrag", pickup)
     -- A faint rim so you can see the scroll is armed.
     local rim = b:CreateTexture(nil, "OVERLAY")
     rim:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
@@ -203,7 +262,8 @@ function Scrolls:Arm(owner, bag, slot)
     overlay:SetAttribute("target-slot", slot)
     overlay:ClearAllPoints()
     overlay:SetAllPoints(owner)
-    if owner.GetFrameStrata then overlay:SetFrameStrata(owner:GetFrameStrata() or "HIGH") end
+    local strata = owner.GetFrameStrata and owner:GetFrameStrata()
+    overlay:SetFrameStrata(ABOVE[strata] or "DIALOG")
     if owner.GetFrameLevel then overlay:SetFrameLevel((owner:GetFrameLevel() or 1) + 10) end
     local w = owner.GetWidth and owner:GetWidth() or 37
     local c = db().color or Scrolls.DEFAULTS.color
@@ -221,7 +281,7 @@ function Scrolls:OnBagTooltip(tooltip, bag, slot)
     -- A button that says which slot it is must be this slot's (bag addons that
     -- don't say are trusted: the game showed this slot's tooltip for them).
     local ob, oslot = Scrolls.ButtonSlot(owner)
-    local ok = id and d.rightClick and owner and not InCombatLockdown() and Scrolls.Known()
+    local ok = id and d.rightClick and owner and not InCombatLockdown() and Scrolls.CanTry()
         and not (ob and (ob ~= bag or oslot ~= slot) and Scrolls.ownSlot(owner))
     if not ok then
         if overlay and overlay:IsShown() and owner ~= overlay.owner then self:HideOverlay() end
@@ -232,71 +292,6 @@ function Scrolls:OnBagTooltip(tooltip, bag, slot)
         tooltip:AddLine("Right-click: " .. tostring(SpellToCast()), .70, .55, 1)
         if tooltip.Show then tooltip:Show() end
     end
-end
-
--- ---------------------------------------------------------------------------
--- Hold Alt: light up every untranslated scroll in the open bags
--- ---------------------------------------------------------------------------
-
-local glows = {}   -- button -> texture
-
-local function Glow(btn)
-    local g = glows[btn]
-    if not g then
-        g = btn:CreateTexture(nil, "OVERLAY", nil, 7)
-        g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        g:SetBlendMode("ADD")
-        g:SetPoint("CENTER")
-        glows[btn] = g
-    end
-    local w = btn.GetWidth and btn:GetWidth() or 37
-    local c = db().color or Scrolls.DEFAULTS.color
-    g:SetSize(w * 1.85, w * 1.85)
-    g:SetVertexColor(c[1], c[2], c[3], 1)
-    return g
-end
-
--- The default bags' item buttons that are on screen.
-function Scrolls.BagButtons()
-    local list = {}
-    local function add(btn) if btn and btn.IsVisible and btn:IsVisible() then list[#list + 1] = btn end end
-    local frames = {}
-    for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
-    frames[#frames + 1] = _G.ContainerFrameCombinedBags
-    for _, frame in ipairs(frames) do
-        if frame and frame.IsShown and frame:IsShown() then
-            if type(frame.Items) == "table" then
-                for _, btn in ipairs(frame.Items) do add(btn) end
-            elseif frame.EnumerateValidItems then
-                pcall(function() for _, btn in frame:EnumerateValidItems() do add(btn) end end)
-            else
-                local name = frame.GetName and frame:GetName()
-                for j = 1, 40 do
-                    local btn = name and _G[name .. "Item" .. j]
-                    if not btn then break end
-                    add(btn)
-                end
-            end
-        end
-    end
-    return list
-end
-
--- Alt down (and the feature on): glow the scrolls; else clear every glow.
-function Scrolls:UpdateGlow()
-    local d = db()
-    local lit = d and d.enabled and d.altGlow and IsAltKeyDown and IsAltKeyDown()
-    for _, g in pairs(glows) do g:Hide() end
-    if not lit then return 0 end
-    local n = 0
-    for _, btn in ipairs(Scrolls.BagButtons()) do
-        local bag, slot = Scrolls.ButtonSlot(btn)
-        if bag and Scrolls.IsScroll(bag, slot) then
-            Glow(btn):Show()
-            n = n + 1
-        end
-    end
-    return n
 end
 
 -- ---------------------------------------------------------------------------
@@ -339,7 +334,7 @@ function Scrolls:Create()
         hooksecurefunc(GameTooltip, "SetBagItem", function(tt, bag, slot) Scrolls:OnBagTooltip(tt, bag, slot) end)
         self.hooked = true
     end
-    for _, e in ipairs({ "MODIFIER_STATE_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "ADDON_LOADED" }) do
+    for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "ADDON_LOADED" }) do
         pcall(events.RegisterEvent, events, e)
     end
     events:SetScript("OnEvent", function(_, event, arg1)
@@ -351,9 +346,6 @@ function Scrolls:Create()
             if overlay and overlay:IsShown() and not Scrolls.IsScroll(overlay.bag, overlay.slot) then
                 Scrolls:HideOverlay()
             end
-            Scrolls:UpdateGlow()
-        elseif event == "MODIFIER_STATE_CHANGED" then
-            if arg1 == "LALT" or arg1 == "RALT" then Scrolls:UpdateGlow() end
         elseif event == "ADDON_LOADED" and arg1 == "Baganator" then
             Scrolls:HookBaganator()
         end
@@ -364,7 +356,6 @@ end
 -- Settings changed (or the feature turned off).
 function Scrolls:Apply()
     if not On() or not db().rightClick then self:HideOverlay() end
-    self:UpdateGlow()
 end
 
 -- /magekit scrolls: what the game tells it.
@@ -372,8 +363,10 @@ function Scrolls.Report()
     local P = Util.Print
     local d = db()
     P("Scrolls: " .. (d.enabled and "on" or "off") .. ", right-click " .. (d.rightClick and "on" or "off")
-        .. ", Alt glow " .. (d.altGlow and "on" or "off") .. ".")
-    P("Comprehend Scroll: " .. (Scrolls.Known() and "known" or "not known yet (learn it from a mage trainer, level 6)")
+        .. ".")
+    P("Comprehend Scroll: " .. (Scrolls.Known() and "known" or (Scrolls.CanTry()
+        and "the game doesn't say it's known (right-click still tries it)"
+        or "not known (learn it from a mage trainer, level 6)"))
         .. "; bag tooltips " .. (Scrolls.hooked and "hooked" or "NOT hooked") .. "; Baganator corner "
         .. (Scrolls.baganator and "added" or "not loaded") .. ".")
     local list = Scrolls.Find()

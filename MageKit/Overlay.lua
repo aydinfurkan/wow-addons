@@ -101,7 +101,7 @@ Overlay.DEFAULTS = {
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
     scale = .8,          -- size of the art (Furkan: 80% by default)
-    alpha = .5,          -- opacity of the art (Furkan: .8 was too bright)
+    alpha = .6,          -- opacity of the art (Furkan: 60%; .8 was too bright)
     y = 0,               -- height of the art (from the middle of the screen)
 }
 
@@ -658,10 +658,11 @@ function Overlay.Migrate(d)
         if d.scale == 1 or d.scale == .9 then d.scale = Overlay.DEFAULTS.scale end
         d.sizeVersion = 2
     end
-    -- 1.6.3: the art was too bright at 80%: down to the new 50% once (unless you changed it)
-    if d and (d.alphaVersion or 0) < 1 then
-        if d.alpha == nil or d.alpha == .8 then d.alpha = Overlay.DEFAULTS.alpha end
-        d.alphaVersion = 1
+    -- 1.6.3: the art was too bright at 80% (then 50% for a moment): to the new 60%
+    -- once (unless you changed it)
+    if d and (d.alphaVersion or 0) < 2 then
+        if d.alpha == nil or d.alpha == .8 or d.alpha == .5 then d.alpha = Overlay.DEFAULTS.alpha end
+        d.alphaVersion = 2
     end
 end
 

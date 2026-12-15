@@ -2943,11 +2943,14 @@ test("spell overlay: your Frost Nova stays on the enemies it caught when you swi
     TARGET = nil UNITS.boar, UNITS.wolf, UNITS.bear = nil, nil, nil
 end)
 
-test("spell overlay: art opacity 50% by default; old 80% moves down once", function()
-    eq(Overlay.DEFAULTS.alpha, .5, "default 50%")
+test("spell overlay: art opacity 60% by default; old 80% / 50% moves once", function()
+    eq(Overlay.DEFAULTS.alpha, .6, "default 60%")
     local d = { alpha = .8 }
     Overlay.Migrate(d)
-    eq(d.alpha, .5, "the old default 80% moves to 50%")
+    eq(d.alpha, .6, "the old default 80% moves to 60%")
+    local mid = { alpha = .5, alphaVersion = 1 }
+    Overlay.Migrate(mid)
+    eq(mid.alpha, .6, "the short-lived 50% moves to 60%")
     d.alpha = .8 Overlay.Migrate(d)
     eq(d.alpha, .8, "only once: set it back to 80% and it stays")
     local mine = { alpha = .65 }

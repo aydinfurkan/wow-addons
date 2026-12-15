@@ -2330,6 +2330,12 @@ test("scrolls: untranslated scrolls are found by id, or by the game's tooltip li
         return { lines = { { leftText = "Scroll: NEW ONE" }, { leftText = "A Mage can decipher this with their Comprehension skill." } } }
     end
     eq(Scrolls.IsScroll(0, 4), 999001, "unknown id, but the tooltip says so")
+    BAGS[5] = 999002
+    C_TooltipInfo.GetBagItem = function(bag, slot)
+        return { lines = { { leftText = "Scroll: ANOTHER" }, { leftText = "Requires Comprehension (50)" } } }
+    end
+    eq(Scrolls.IsScroll(0, 5), 999002, "or its Requires Comprehension line")
+    BAGS[5] = nil
     C_TooltipInfo.GetBagItem = nil
     eq(#Scrolls.Find(), 3, "three in the bags")
     BAGS[4] = SECRET
@@ -2350,6 +2356,37 @@ test("scrolls: hovering a scroll arms a right-click Comprehend Scroll on that sl
     eq(o._attr["target-bag"], 0) eq(o._attr["target-slot"], 2)
     eq(o._attr.type1, nil, "left-click does nothing of ours")
     assert(table.concat(GameTooltip.lines, "|"):find("Right%-click"), "tooltip hint")
+    eq(o._attr.useOnKeyDown, false, "acts on release")
+    -- clicks: a plain right-click casts; anything else goes to the bag slot
+    local clicks = {}
+    btn.Click = function(_, b) clicks[#clicks + 1] = b end
+    local function click(b)
+        o._scripts.PreClick(o, b, false)
+        o._scripts.PostClick(o, b, false)
+    end
+    click("RightButton")
+    eq(o._attr.type2, "spell", "right-click casts")
+    eq(#clicks, 0, "and isn't passed on")
+    click("LeftButton")
+    eq(clicks[1], "LeftButton", "left-click goes to the slot (pick up, move)")
+    IsModifierKeyDown = function() return true end
+    click("RightButton")
+    eq(o._attr.type2, nil, "modified right-click: no cast")
+    eq(clicks[2], "RightButton", "passed on")
+    IsModifierKeyDown = nil
+    MerchantFrame = CreateFrame("Frame")
+    click("RightButton")
+    eq(o._attr.type2, nil, "at a merchant: no cast")
+    eq(clicks[3], "RightButton", "the slot sells it")
+    MerchantFrame = nil
+    click("RightButton")
+    eq(o._attr.type2, "spell", "merchant gone: casts again")
+    local picked, hadContainer = nil, C_Container
+    C_Container = { PickupContainerItem = function(b, sl) picked = b .. ":" .. sl end }
+    o._scripts.OnDragStart(o)
+    eq(picked, "0:2", "drag picks the scroll up")
+    C_Container = hadContainer
+    btn.Click = nil
     -- the mouse moves to a slot that isn't a scroll: the button goes away
     hover(bagButton(0, 1), 0, 1)
     eq(o._shown, false, "not a scroll: hidden")
@@ -2365,8 +2402,13 @@ test("scrolls: no button in combat, without the spell, or with the switches off"
     reset()
     BAGS[1] = 213543
     local btn = bagButton(0, 1)
+    UNITS.player.class = "WARRIOR"
     hover(btn, 0, 1)
-    eq(Scrolls.overlay._shown, false, "Comprehend Scroll not learned: nothing")
+    eq(Scrolls.overlay._shown, false, "not a mage, spell not known: nothing")
+    UNITS.player.class = "MAGE"
+    hover(btn, 0, 1)
+    eq(Scrolls.overlay._shown, true, "a mage: armed even when the game doesn't say the spell is known")
+    Scrolls:HideOverlay()
     KNOWN[Scrolls.SPELL] = true
     hover(btn, 0, 1)
     eq(Scrolls.overlay._shown, true, "learned: armed")

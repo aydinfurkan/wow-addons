@@ -1790,7 +1790,7 @@ local function BuildScrolls()
     status:SetJustifyH("LEFT")
     OnRefresh(function()
         local n = #S.Find()
-        local known = S.Known()
+        local known = S.CanTry()
         local text = n == 0 and "No untranslated scrolls in your bags." or
             (n == 1 and "1 untranslated scroll in your bags." or n .. " untranslated scrolls in your bags.")
         if not known then text = text .. "\n|cffff8040Learn Comprehend Scroll from a mage trainer (level 6) first.|r" end

@@ -489,6 +489,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local LONG, SHORT = 256, 128
+Overlay.CD_ALPHA = .6   -- how bright the countdown layer is over the art
 
 -- Where each piece of art goes: { point on the piece, point on the frame, w, h, flip }.
 local PIECES = {
@@ -543,7 +544,16 @@ local function MakeArt(parent, key)
         t:SetBlendMode("ADD")
         t:Hide()
         f.tex[name] = t
-        t.piece, t.cut = name, 1
+        -- the countdown layer: the same art again on top, brighter where time is
+        -- left; the art under it stays whole (Furkan)
+        local c = f:CreateTexture(nil, "OVERLAY")
+        c:SetSize(pc[3], pc[4])
+        c:SetPoint("CENTER", t, "CENTER")
+        c:SetBlendMode("ADD")
+        c:SetAlpha(Overlay.CD_ALPHA)
+        c:Hide()
+        c.piece, c.cut = name, nil
+        t.cd = c
     end
     f.key = key
     f:Hide()
@@ -716,12 +726,14 @@ function Overlay:Update()
             local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
             if a.pieces ~= key then
                 a.pieces = key
-                for _, t in pairs(a.tex) do t:Hide() end
+                for _, t in pairs(a.tex) do t:Hide() t.cd:Hide() end
                 for _, name in ipairs(Overlay.Pieces(p, stacks)) do
                     local t = a.tex[name]
                     t:SetTexture(Overlay.ART[p.art])
                     t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
                     t:Show()
+                    t.cd:SetTexture(Overlay.ART[p.art])
+                    t.cd:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
                 end
                 a.cut = nil   -- (new pieces: cut them all again)
             end
@@ -754,9 +766,10 @@ function Overlay:Update()
     self:Animate()
 end
 
--- Visual countdown (as Spell Activation Overlay draws it): each piece is cut
--- toward its middle along its long side, from full length down to 5% when the
--- time runs out, slowly at first and faster at the end.
+-- Visual countdown (as Spell Activation Overlay draws it, but as a layer over
+-- the art, which stays whole): the layer is cut toward its middle along its long
+-- side, from full length down to 5% when the time runs out, slowly at first and
+-- faster at the end.
 local MIN_CUT = .05
 function Overlay.CutAt(started, expires, now)
     if not (started and expires) or expires <= started then return 1 end
@@ -783,7 +796,7 @@ local function Cut(t, k)
 end
 Overlay.Cut = Cut
 
--- Cut an art's pieces for now; true while it still counts down.
+-- Cut an art's countdown layer for now; true while it still counts down.
 local function Countdown(a, now)
     if a.sample and a.expires and a.expires <= now then
         a.started, a.expires = now, now + (a.expires - (a.started or now))   -- (samples start over)
@@ -795,11 +808,15 @@ local function Countdown(a, now)
     end
     -- (only real changes: a hundredth of the length)
     k = math.floor(k * 100 + 0.5) / 100
-    if k ~= a.cut then
-        a.cut = k
-        for _, t in pairs(a.tex) do Cut(t, k) end
+    local on = a.expires ~= nil
+    if k ~= a.cut or on ~= a.cdOn then
+        a.cut, a.cdOn = k, on
+        for _, t in pairs(a.tex) do
+            local show = on and t:IsShown()
+            if show then Cut(t.cd, k) t.cd:Show() else t.cd:Hide() end
+        end
     end
-    return a.expires ~= nil and a.expires > now
+    return on and a.expires > now
 end
 Overlay.Countdown = Countdown
 
@@ -817,8 +834,8 @@ function Overlay:Animate()
             if a.leaving and now - a.leaving >= .1 then
                 a:Hide()
                 a.leaving, a.pieces, a.expires, a.started = nil, nil, nil, nil
-                for _, t in pairs(a.tex) do t:Hide() Cut(t, 1) end
-                a.cut = 1
+                for _, t in pairs(a.tex) do t:Hide() t.cd:Hide() end
+                a.cut, a.cdOn = nil, nil
             else
                 any = true
                 local age = now - (a.since or now)

@@ -2785,8 +2785,11 @@ test("options button on a non-mage: a message, no error", function()
     ns = saved
 end)
 
+-- how long the countdown layer is (nil: not shown); the art under it is never cut
 local function ovCut(key, side)
-    return Overlay.frame.art[key].tex[side or "left"].cut
+    local t = Overlay.frame.art[key].tex[side or "left"]
+    assert(t.cut == nil, "the art itself stays whole")
+    return t.cd._shown and t.cd.cut or nil
 end
 
 test("spell overlay: countdown from the buff's time, kept when combat hides it", function()
@@ -2806,7 +2809,8 @@ test("spell overlay: countdown from the buff's time, kept when combat hides it",
     eq(Overlay.state.barrage.active, true, "still up (free Missiles)")
     eq(a.expires, e, "hidden in combat: keeps the end time the buff said")
     ns.db.overlay.timer = false Overlay:Update()
-    eq(a.expires, nil, "Countdown off") eq(ovCut("barrage"), 1, "full art")
+    eq(a.expires, nil, "Countdown off") eq(ovCut("barrage"), nil, "no countdown layer")
+    eq(Overlay.frame.art.barrage.tex.left._shown, true, "the art still shows")
     ns.db.overlay.timer = true
     COMBAT = false
 end)
@@ -2828,7 +2832,8 @@ test("spell overlay: countdown shrinks the art toward its middle, then it's gone
     eq(ovCut("barrage"), 1, "full")
     eq(Overlay.animating, true, "animates while it counts down")
     advance(7.5) Overlay:Animate()
-    eq(ovCut("barrage"), .76, "half time: 76%") eq(ovCut("barrage", "right"), .76, "both sides")
+    eq(ovCut("barrage"), .76, "half time: the layer is 76% long") eq(ovCut("barrage", "right"), .76, "both sides")
+    eq(Overlay.frame.art.barrage.tex.left._shown, true, "the art under it stays")
     advance(0.5) ovEvent("SPELL_UPDATE_USABLE")
     eq(a.expires, t0 + 15, "a rescan doesn't start it over")
     advance(7.1) Overlay:Animate()

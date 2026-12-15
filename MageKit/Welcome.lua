@@ -103,16 +103,21 @@ local function Picture(r, name)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
     elseif name == "Spell Overlay" then
-        -- The Missile Barrage art left and right of Arcane Missiles, part way through its countdown.
+        -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay
         for i, flip in ipairs({ false, true }) do
-            local t = box:CreateTexture(nil, "ARTWORK")
-            t:SetSize(30, 42)
-            t:SetPoint("CENTER", i == 1 and -40 or 40, 0)
-            t:SetTexture(O.ART.arcane_missiles)
-            if flip then t:SetTexCoord(1, 0, .15, .85) else t:SetTexCoord(0, 1, .15, .85) end
-            t:SetBlendMode("ADD")
-            greys[#greys + 1] = t
+            -- the whole art, and the countdown layer over it (70% left)
+            for _, cut in ipairs({ 1, .7 }) do
+                local t = box:CreateTexture(nil, cut < 1 and "OVERLAY" or "ARTWORK")
+                t:SetSize(30, 60 * cut)
+                t:SetPoint("CENTER", i == 1 and -40 or 40, 0)
+                t:SetTexture(O.ART.arcane_missiles)
+                local lo, hi = (1 - cut) / 2, (1 + cut) / 2
+                if flip then t:SetTexCoord(1, 0, lo, hi) else t:SetTexCoord(0, 1, lo, hi) end
+                t:SetBlendMode("ADD")
+                if cut < 1 then t:SetAlpha(O.CD_ALPHA) end
+                greys[#greys + 1] = t
+            end
         end
         local _, icon = Util.SpellNameIcon(O.SPELLS.missiles)
         local b = box:CreateTexture(nil, "ARTWORK")

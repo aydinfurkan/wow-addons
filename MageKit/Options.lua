@@ -1850,7 +1850,7 @@ local function BuildOverlay()
     y = -98
     check("Art around your character", "The game's own proc art, left and right of your character (Presence of Mind above).",
         function() return od().art end, function(v) od().art = v end, R)
-    check("Countdown", "The art shrinks toward its middle as the proc runs out, like Spell Activation Overlay. "
+    check("Countdown", "A brighter layer over the art shrinks toward its middle as the proc runs out; the art stays whole. "
         .. "In combat, when the game hides the buff, it counts from when the proc came up.",
         function() return od().timer ~= false end, function(v) od().timer = v end, R)
     check("Only in combat", "Keeps the art away while you're out of combat.",

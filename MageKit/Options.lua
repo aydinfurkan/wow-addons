@@ -220,7 +220,7 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
-    { name = "Spell Overlay", desc = "Proc art around your character and a glow on the buttons that use the proc.",
+    { name = "Spell Overlay", desc = "Proc art around your character that shrinks as the proc runs out.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
 }
 ns.FEATURES = FEATURES
@@ -1808,11 +1808,11 @@ local function BuildScrolls()
 end
 
 -- ---------------------------------------------------------------------------
--- Spell Overlay page: proc art around your character, glowing buttons.
+-- Spell Overlay page: proc art around your character, with a countdown.
 -- ---------------------------------------------------------------------------
 
 local function BuildOverlay()
-    local p = Page("Spell Overlay", "Big art around your character when a proc is up, and a glow on the buttons that use it.")
+    local p = Page("Spell Overlay", "Big art around your character when a proc is up, shrinking as it runs out.")
     local O = ns.Overlay
     local function od() return db().overlay end
     local L, R = 16, 340
@@ -1831,7 +1831,7 @@ local function BuildOverlay()
             function() return od().procs[pr.key] ~= false end,
             function(v) od().procs[pr.key] = v end)
         OnRefresh(function()
-            local known = Util.KnowsAny({ pr.talent })
+            local known = Util.KnowsAny(type(pr.talent) == "table" and pr.talent or { pr.talent })
             if cb.label then cb.label:SetTextColor(known and 1 or .6, known and 1 or .6, known and 1 or .6) end
         end)
     end
@@ -1850,11 +1850,10 @@ local function BuildOverlay()
     y = -98
     check("Art around your character", "The game's own proc art, left and right of your character (Presence of Mind above).",
         function() return od().art end, function(v) od().art = v end, R)
-    check("Glow on action buttons", "Arcane Missiles, Pyroblast (at 3 Heating Up stacks) and Ice Lance glow on your bars while their proc is up.",
-        function() return od().glow end, function(v) od().glow = v end, R)
-    check("Breathing art", "The art grows and shrinks a little while the proc is up.",
-        function() return od().pulse end, function(v) od().pulse = v end, R)
-    check("Only in combat", "Keeps the art away while you're out of combat (buttons still glow).",
+    check("Countdown", "A brighter layer over the art shrinks toward its middle as the proc runs out; the art stays whole. "
+        .. "In combat, when the game hides the buff, it counts from when the proc came up.",
+        function() return od().timer ~= false end, function(v) od().timer = v end, R)
+    check("Only in combat", "Keeps the art away while you're out of combat.",
         function() return od().combatOnly end, function(v) od().combatOnly = v end, R)
     check("Don't draw it twice", "When the game shows its own spell alert for a proc, MageKit leaves that one to the game.",
         function() return od().leaveGame end, function(v) od().leaveGame = v end, R)
@@ -1866,7 +1865,7 @@ local function BuildOverlay()
         function(v) od().scale = v / 100 end,
         function(v) return v .. "%" end)
     Slider(p, "Opacity", R + 4, -302, 20, 100, 5,
-        function() return math.floor((od().alpha or .8) * 100 + 0.5) end,
+        function() return math.floor((od().alpha or O.DEFAULTS.alpha) * 100 + 0.5) end,
         function(v) od().alpha = v / 100 end,
         function(v) return v .. "%" end)
     Slider(p, "Height", R + 4, -346, -300, 300, 10,

@@ -2490,7 +2490,7 @@ test("scrolls: /magekit scrolls on|off and the report", function()
     eq(ns.db.scrolls.hint, true, "tab reset")
 end)
 
--- Spell Overlay: proc art around you and glowing buttons
+-- Spell Overlay: proc art around you with seconds left
 local Overlay = ns.Overlay
 local function ovEvent(e, a1, a2, a3)
     Overlay.events._scripts.OnEvent(Overlay.events, e, a1, a2, a3)
@@ -2514,8 +2514,8 @@ C_Spell = {
 local function ovReset()
     reset()
     wipe(COSTS) wipe(CASTS) wipe(Overlay.gameArt) wipe(Overlay.gameGlow) wipe(Overlay.names) wipe(Overlay.known)
-    Overlay.buttonMap, Overlay.dirty = nil, nil
-    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt = false, 0, nil, nil end
+    Overlay.dirty = nil
+    for _, st in pairs(Overlay.state) do st.active, st.stacks, st.src, st.spentAt, st.expires = false, 0, nil, nil, nil end
     Overlay.test, Overlay.preview, Overlay.heatBase = nil, nil, nil
     Overlay:Apply()
 end
@@ -2560,13 +2560,14 @@ test("spell overlay: in combat (buffs hidden) the game's own alerts and free Mis
     -- Fingers of Frost: only the game's glow on Ice Lance tells
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 400640)
     eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
+    eq(Overlay.state.fingers.stacks, 2, "a new proc: both charges")
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
     eq(Overlay.state.fingers.active, false, "glow gone")
     ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
     COMBAT = false
 end)
 
-test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast glows at 3", function()
+test("spell overlay: Heating Up from Pyroblast's cast time, art grows", function()
     ovReset()
     KNOWN[11366] = true KNOWN[133] = true
     CASTS["Pyroblast"], CASTS["Fireball"] = 6000, 3000
@@ -2581,21 +2582,11 @@ test("spell overlay: Heating Up from Pyroblast's cast time, art grows, Pyroblast
     ns.db.overlay.heatingFrom = 3
     Overlay:Update()
     eq(art("heating"), false, "set to 3: not yet")
-    -- the button
-    ActionButton1 = CreateFrame("CheckButton") ActionButton1.action = 1
-    function GetActionInfo(a) if a == 1 then return "spell", 11366 end end
-    Overlay.buttonMap = nil
     CASTS["Pyroblast"], CASTS["Fireball"] = 1650, 2200   -- with haste too: still 3 stacks
     ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
     eq(art("heating"), true, "art at 3")
-    eq(Overlay:GlowCount(), 1, "Pyroblast button glows")
-    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 11366)
-    eq(Overlay:GlowCount(), 0, "the game glows it itself: ours steps back")
-    ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 11366)
-    ns.db.overlay.glow = false Overlay:Update()
-    eq(Overlay:GlowCount(), 0, "button glow off")
-    ActionButton1, GetActionInfo = nil, nil
+    eq(Overlay.GlowCount, nil, "no button glow any more")
     COMBAT = false
 end)
 
@@ -2667,27 +2658,46 @@ test("spell overlay: frozen target from its debuff, the game's alert, or your Fr
     eq(Overlay.state.frozen.active, true, "the game's own alert")
     ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 122)
     eq(Overlay.state.frozen.active, false)
+    -- Forever in combat: hidden debuffs may be left out of the list (empty), and
+    -- only the 8-yard distance check answers on enemies
+    UNITS.mob.debuffs = {}
+    local asked
+    function CheckInteractDistance(u, i) asked = i if i == 2 then return true end error("blocked") end
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(asked, 2, "asks the 8-yard check")
+    eq(Overlay.state.frozen.active, true, "empty debuff list in combat: your Nova still counts")
+    eq(art("frozen"), true, "frost art above you")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    function CheckInteractDistance() error("blocked") end
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(Overlay.state.frozen.active, true, "distance check blocked: your Nova counts")
     COMBAT = false
     CheckInteractDistance = nil
     TARGET = nil UNITS.mob = nil
 end)
 
-test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, pulse, half out of combat)", function()
+test("spell overlay: looks like Spell Activation Overlay on Forever (spots, sizes, no breathing, half out of combat)", function()
     ovReset()
     local look = { Overlay.Look(Overlay.BY_KEY.clearcasting, 1) }
-    eq(look[2], false, "Clearcasting doesn't breathe") eq(look[3], .75, "Clearcasting sits further out")
-    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[3], .32, "Missile Barrage a bit out")
+    eq(look[2], .75, "Clearcasting sits further out")
+    eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[2], .32, "Missile Barrage a bit out")
     local h1 = { Overlay.Look(Overlay.BY_KEY.heating, 1) }
     local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
-    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[3], -.25, "and further in") eq(h1[2], false)
-    eq(h3[1], .9, "Heating Up 3: 90%") eq(h3[2], true, "breathes at 3")
+    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[2], -.25, "and further in")
+    eq(h3[1], .9, "Heating Up 3: 90%")
+    Overlay.frame.art.barrage.SetAlpha = function(self, v) self._alpha = v end
     UNITS.player.auras = { ARMOR, 400589 }
     ovEvent("UNIT_AURA", "player")
-    settle()
+    settle() advance(.3) Overlay:Animate()
     eq(Overlay.frame.art.barrage.outer, .32, "placed out")
-    eq(Overlay.half, true, "out of combat: half strength")
+    local function alpha() local a = Overlay.frame.art.barrage return a._alpha end
+    local outside = alpha()
+    eq(Overlay.DEFAULTS.pulse, nil, "no breathing switch")
+    advance(.5) Overlay:Animate()
+    eq(Overlay.frame.art.barrage.scaled, 1, "no breathing: same size")
     COMBAT = true Overlay:Update()
-    eq(Overlay.half, false, "in combat: full")
+    Overlay:Animate()
+    eq(outside, 1, "out of combat: full strength") eq(alpha(), 1, "same in combat")
     COMBAT = false
 end)
 
@@ -2776,6 +2786,198 @@ test("options button on a non-mage: a message, no error", function()
     local said = CHAT[#CHAT] or ""
     assert(said:find("only runs on mages"), said)
     ns = saved
+end)
+
+-- how long the countdown layer is (nil: not shown); the art under it is never cut
+local function ovCut(key, side)
+    local t = Overlay.frame.art[key].tex[side or "left"]
+    assert(t.cut == nil, "the art itself stays whole")
+    return t.cd._shown and t.cd.cut or nil
+end
+
+test("spell overlay: countdown from the buff's time, kept when combat hides it", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 400589 }   -- (the stub's buffs run out in 1800 s)
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    local a = Overlay.frame.art.barrage
+    eq(a.expires, GetTime() - 0.11 + 1800, "the buff's own end time")
+    eq(ovCut("barrage"), 1, "starts at full length") eq(ovCut("barrage", "right"), 1, "both sides")
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    local e = a.expires
+    advance(10) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "still up (free Missiles)")
+    eq(a.expires, e, "hidden in combat: keeps the end time the buff said")
+    ns.db.overlay.timer = false Overlay:Update()
+    eq(a.expires, nil, "Countdown off") eq(ovCut("barrage"), nil, "no countdown layer")
+    eq(Overlay.frame.art.barrage.tex.left._shown, true, "the art still shows")
+    ns.db.overlay.timer = true
+    COMBAT = false
+end)
+
+test("spell overlay: countdown shrinks the art toward its middle, then it's gone", function()
+    eq(Overlay.CutAt(0, 10, 0), 1, "full at the start")
+    eq(Overlay.CutAt(0, 10, 5), .5, "evenly: half at half time")
+    eq(Overlay.CutAt(0, 10, 10), 0, "collapsed fully at the end")
+    eq(Overlay.CutAt(nil, nil, 3), 1, "no time: full")
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    local a = Overlay.frame.art.barrage
+    local t0 = GetTime()
+    eq(a.expires, t0 + 15, "Missile Barrage: 15 s from when it came up")
+    eq(ovCut("barrage"), 1, "full")
+    eq(Overlay.animating, true, "animates while it counts down")
+    advance(7.5) Overlay:Animate()
+    eq(ovCut("barrage"), .5, "half time: the layer is half as long") eq(ovCut("barrage", "right"), .5, "both sides")
+    eq(Overlay.frame.art.barrage.tex.left._shown, true, "the art under it stays")
+    advance(0.5) ovEvent("SPELL_UPDATE_USABLE")
+    eq(a.expires, t0 + 15, "a rescan doesn't start it over")
+    advance(7.1) Overlay:Animate()
+    eq(Overlay.dirty, true, "time's up: rescan")
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("barrage"), false, "time's up: gone, even though Missiles still look free")
+    COMBAT = false
+end)
+
+test("spell overlay: no number on the art", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    eq(Overlay.frame.art.barrage.tex.left.count, nil, "no countdown text")
+end)
+
+test("spell overlay: Fingers of Frost in combat, right side goes first", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "new proc: both charges")
+    eq(art("fingers"), true)
+    local tex = Overlay.frame.art.fingers.tex
+    eq(tex.left._shown and tex.right._shown, true, "both sides")
+    local t0 = GetTime() - 0.11   -- (art() let the fade-in run a moment)
+    eq(Overlay.frame.art.fingers.expires, t0 + 15, "15 s")
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
+    settle()
+    eq(Overlay.state.fingers.stacks, 1, "one Ice Lance: one charge left")
+    eq(tex.left._shown, true, "left stays") eq(tex.right._shown, false, "right goes")
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.fingers.stacks, 1, "a rescan keeps one")
+    eq(Overlay.frame.art.fingers.expires, t0 + 15, "same clock")
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
+    eq(art("fingers"), false, "second Ice Lance: gone")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 400670)
+    advance(1) ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "procs again: both sides")
+    COMBAT = false
+end)
+
+test("spell overlay: Frozen target counts as yours with just Frost Nova", function()
+    ovReset()
+    KNOWN[122] = true
+    wipe(CHAT)
+    Overlay.Report()
+    assert(table.concat(CHAT, "\n"):find("Frozen target: talent true"), "Frost Nova is enough")
+    KNOWN[122] = nil
+end)
+
+test("spell overlay: in combat an empty buff list means 'can't tell' (Forever leaves hidden buffs out)", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = {}
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "free Missiles still tell Barrage")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.active, true, "the game's Fingers of Frost alert")
+    eq(Overlay.state.fingers.stacks, 2, "both sides")
+    COMBAT = false
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.fingers.active, false, "out of combat the list is the truth")
+end)
+
+test("spell overlay: your Frost Nova stays on the enemies it caught when you switch targets", function()
+    ovReset()
+    UNITS.boar = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    UNITS.wolf = { name = "Wolf", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    UNITS.bear = { name = "Bear", class = "WARRIOR", level = 60, auras = {}, debuffs = { "hidden" } }
+    local plates = { nameplate1 = "boar", nameplate2 = "wolf", nameplate3 = "bear" }
+    local yards = { boar = 3, wolf = 6, bear = 20 }
+    local realExists = UnitExists
+    function UnitGUID(u) local k = plates[u] or (u == "target" and TARGET) return k and ("Creature-" .. k) end
+    function UnitExists(u) if plates[u] then return true end return realExists(u) end
+    function CheckInteractDistance(u, i)
+        local k = plates[u] or (u == "target" and TARGET)
+        if i ~= 2 then error("blocked") end
+        return k and yards[k] <= 8
+    end
+    COMBAT = true
+    TARGET = "boar"
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(art("frozen"), true, "Boar frozen")
+    yards.wolf = 12   -- (it was caught, then you stepped back)
+    local fa = Overlay.frame.art.frozen
+    local since, started = fa.since, fa.started
+    advance(1)
+    TARGET = "wolf" Overlay.events._scripts.OnEvent(Overlay.events, "PLAYER_TARGET_CHANGED")
+    eq(Overlay.state.frozen.active, true, "switch to the Wolf: it was caught too (checked at once)")
+    eq(fa.since, since, "no fade-in again: no flicker") eq(fa.started, started, "countdown goes on")
+    eq(art("frozen"), true, "drawn again")
+    TARGET = "bear" ovEvent("PLAYER_TARGET_CHANGED")
+    eq(art("frozen"), false, "the Bear was too far: not frozen")
+    TARGET = "boar" ovEvent("PLAYER_TARGET_CHANGED")
+    eq(art("frozen"), true, "back to the Boar: frozen again")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("frozen"), false, "Nova ran out")
+    COMBAT = false
+    UnitGUID, CheckInteractDistance, UnitExists = nil, nil, realExists
+    TARGET = nil UNITS.boar, UNITS.wolf, UNITS.bear = nil, nil, nil
+end)
+
+test("spell overlay: art opacity 60% by default; old 80% / 50% moves once", function()
+    eq(Overlay.DEFAULTS.alpha, .6, "default 60%")
+    local d = { alpha = .8 }
+    Overlay.Migrate(d)
+    eq(d.alpha, .6, "the old default 80% moves to 60%")
+    local mid = { alpha = .5, alphaVersion = 1 }
+    Overlay.Migrate(mid)
+    eq(mid.alpha, .6, "the short-lived 50% moves to 60%")
+    d.alpha = .8 Overlay.Migrate(d)
+    eq(d.alpha, .8, "only once: set it back to 80% and it stays")
+    local mine = { alpha = .65 }
+    Overlay.Migrate(mine)
+    eq(mine.alpha, .65, "your own value stays")
+end)
+
+test("spell overlay: a late end time keeps the countdown as far along as it is", function()
+    ovReset()
+    UNITS.mob = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = {} }
+    TARGET = "mob"
+    ovEvent("PLAYER_TARGET_CHANGED")
+    -- (the stub's debuffs end in 1800 s: more than Frozen's 8 s, so it starts full)
+    UNITS.mob.debuffs = { 122 }
+    ovEvent("UNIT_AURA", "target")
+    local fa = Overlay.frame.art.frozen
+    eq(fa.started, GetTime(), "longer than usual: starts now")
+    TARGET = nil UNITS.mob = nil
+    ovEvent("PLAYER_TARGET_CHANGED")
+    -- Missile Barrage read 5 s into its 15 s: a third of the way already
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    local sb = Overlay.state.barrage
+    sb.active, sb.stacks, sb.expires, sb.src = true, 1, GetTime() + 10, "buff"
+    Overlay:Update()
+    eq(Overlay.frame.art.barrage.started, GetTime() - 5, "started 5 s ago")
+    COMBAT = false
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

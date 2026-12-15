@@ -815,8 +815,6 @@ function Overlay:Update()
             any = true
         end
     end
-    -- Out of combat the art shows at half strength, like the game's own (not samples).
-    self.half = not sample and not InCombatLockdown()
     if any then f:Show() end
     self:Animate()
 end
@@ -882,7 +880,6 @@ function Overlay:Animate()
     if not (f and d) then return end
     local now = Now()
     local busy, any = false, false
-    local half = self.half and .5 or 1
     for _, a in pairs(f.art) do
         if a:IsShown() then
             if a.leaving and now - a.leaving >= .1 then
@@ -898,7 +895,7 @@ function Overlay:Animate()
                 local alpha = math.min(1, age / .2)
                 if a.leaving then alpha = 1 - (now - a.leaving) / .1 end
                 if age < .2 or a.leaving then busy = true end
-                a:SetAlpha(math.max(0, alpha) * half)
+                a:SetAlpha(math.max(0, alpha))   -- (same in and out of combat: Furkan)
                 if Countdown(a, now) and not a.leaving then busy = true end
             end
         end

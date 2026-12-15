@@ -2685,16 +2685,19 @@ test("spell overlay: looks like Spell Activation Overlay on Forever (spots, size
     local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
     eq(h1[1], .5, "Heating Up 1: half size") eq(h1[2], -.25, "and further in")
     eq(h3[1], .9, "Heating Up 3: 90%")
+    Overlay.frame.art.barrage.SetAlpha = function(self, v) self._alpha = v end
     UNITS.player.auras = { ARMOR, 400589 }
     ovEvent("UNIT_AURA", "player")
-    settle()
+    settle() advance(.3) Overlay:Animate()
     eq(Overlay.frame.art.barrage.outer, .32, "placed out")
-    eq(Overlay.half, true, "out of combat: half strength")
+    local function alpha() local a = Overlay.frame.art.barrage return a._alpha end
+    local outside = alpha()
     eq(Overlay.DEFAULTS.pulse, nil, "no breathing switch")
     advance(.5) Overlay:Animate()
     eq(Overlay.frame.art.barrage.scaled, 1, "no breathing: same size")
     COMBAT = true Overlay:Update()
-    eq(Overlay.half, false, "in combat: full")
+    Overlay:Animate()
+    eq(outside, 1, "out of combat: full strength") eq(alpha(), 1, "same in combat")
     COMBAT = false
 end)
 

@@ -218,7 +218,7 @@ local FEATURES = {
       get = function() return db().barrier.enabled end, set = function(v) db().barrier.enabled = v end },
     { name = "Arcane Blast", desc = "Your Arcane Blast stacks and the time before they drop.",
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
-    { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it. Hold Alt to light them up.",
+    { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
     { name = "Spell Overlay", desc = "Proc art around your character and a glow on the buttons that use the proc.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
@@ -1746,7 +1746,7 @@ local function BuildBlast()
 end
 
 -- ---------------------------------------------------------------------------
--- Scrolls page: right-click to comprehend, Alt to light them up.
+-- Scrolls page: right-click to comprehend.
 -- ---------------------------------------------------------------------------
 
 local function BuildScrolls()
@@ -1765,13 +1765,11 @@ local function BuildScrolls()
     check("Right-click to comprehend",
         "Right-click an untranslated scroll in your bags: MageKit casts Comprehend Scroll on it. Left-click and drag work as usual. Out of combat only: in combat your bags behave as normal.",
         "rightClick")
-    check("Hold Alt to light up scrolls",
-        "While you hold Alt, every untranslated scroll in your open bags glows.", "altGlow")
     check("Tooltip hint", "Adds \"Right-click: Comprehend Scroll\" to the scroll's tooltip.", "hint")
     local colorLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     colorLabel:SetPoint("TOPLEFT", L + 4, y - 6)
-    colorLabel:SetText("Glow color")
-    Swatch(p, L + 90, y - 4, "Glow color",
+    colorLabel:SetText("Color")
+    Swatch(p, L + 90, y - 4, "Color",
         function()
             if type(sd().color) ~= "table" then sd().color = { unpack(S.DEFAULTS.color) } end
             return sd().color

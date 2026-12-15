@@ -2302,7 +2302,7 @@ test("arcane blast: Arcane Wrath icon when ready, off by default", function()
     ns.db.blast.wrath, ns.db.blast.wrathAlways = false, false
 end)
 
--- Scrolls: right-click an untranslated scroll to comprehend it, Alt lights them up
+-- Scrolls: right-click an untranslated scroll to comprehend it
 local Scrolls = ns.Scrolls
 GameTooltip.GetOwner = function(self) return self.owner end
 local function bagButton(bag, slot)
@@ -2431,28 +2431,6 @@ test("scrolls: no button in combat, without the spell, or with the switches off"
     other.GetBagID = function() return 0 end
     hover(other, 0, 1)
     eq(Scrolls.overlay._shown, false, "owner shows another slot: skipped")
-end)
-
-test("scrolls: holding Alt lights up the scrolls in the open bags", function()
-    reset()
-    BAGS[1], BAGS[2], BAGS[3] = 211780, 17020, 213547
-    local frame = CreateFrame("Frame")
-    frame.IsShown = function() return true end
-    frame.GetID = function() return 0 end
-    frame.Items = { bagButton(0, 1), bagButton(0, 2), bagButton(0, 3) }
-    ContainerFrame1 = frame
-    ALT = false
-    IsAltKeyDown = function() return ALT end
-    eq(Scrolls:UpdateGlow(), 0, "no Alt: nothing")
-    ALT = true
-    Scrolls.events._scripts.OnEvent(Scrolls.events, "MODIFIER_STATE_CHANGED", "LALT", 1)
-    eq(Scrolls:UpdateGlow(), 2, "two scrolls glow")
-    ns.db.scrolls.altGlow = false
-    eq(Scrolls:UpdateGlow(), 0, "Alt glow off")
-    ns.db.scrolls.altGlow = true
-    ALT = false
-    eq(Scrolls:UpdateGlow(), 0, "Alt up: glows cleared")
-    ContainerFrame1, IsAltKeyDown = nil, nil
 end)
 
 test("scrolls: /magekit scrolls on|off and the report", function()

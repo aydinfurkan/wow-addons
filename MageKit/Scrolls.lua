@@ -1,6 +1,5 @@
 -- MageKit Scrolls: right-click an untranslated scroll in your bags to cast
--- Comprehend Scroll on it, and hold Alt to light up every untranslated scroll
--- in your bags.
+-- Comprehend Scroll on it.
 --
 -- How the right-click works: when the game shows the tooltip of a bag slot
 -- (GameTooltip:SetBagItem) that holds an untranslated scroll, a secure button
@@ -52,9 +51,8 @@ Scrolls.TOOLTIP_SKILL = "Comprehension"
 Scrolls.DEFAULTS = {
     enabled = true,
     rightClick = true,   -- right-click a scroll in your bags to comprehend it
-    altGlow = true,      -- hold Alt to light up untranslated scrolls
     hint = true,         -- "Right-click: Comprehend Scroll" on the scroll's tooltip
-    color = { .70, .45, 1 },
+    color = { .70, .45, 1 }, -- the rim on a hovered scroll and the Baganator mark
 }
 
 local function db() return ns.db and ns.db.scrolls end
@@ -297,71 +295,6 @@ function Scrolls:OnBagTooltip(tooltip, bag, slot)
 end
 
 -- ---------------------------------------------------------------------------
--- Hold Alt: light up every untranslated scroll in the open bags
--- ---------------------------------------------------------------------------
-
-local glows = {}   -- button -> texture
-
-local function Glow(btn)
-    local g = glows[btn]
-    if not g then
-        g = btn:CreateTexture(nil, "OVERLAY", nil, 7)
-        g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        g:SetBlendMode("ADD")
-        g:SetPoint("CENTER")
-        glows[btn] = g
-    end
-    local w = btn.GetWidth and btn:GetWidth() or 37
-    local c = db().color or Scrolls.DEFAULTS.color
-    g:SetSize(w * 1.85, w * 1.85)
-    g:SetVertexColor(c[1], c[2], c[3], 1)
-    return g
-end
-
--- The default bags' item buttons that are on screen.
-function Scrolls.BagButtons()
-    local list = {}
-    local function add(btn) if btn and btn.IsVisible and btn:IsVisible() then list[#list + 1] = btn end end
-    local frames = {}
-    for i = 1, (NUM_CONTAINER_FRAMES or 13) do frames[#frames + 1] = _G["ContainerFrame" .. i] end
-    frames[#frames + 1] = _G.ContainerFrameCombinedBags
-    for _, frame in ipairs(frames) do
-        if frame and frame.IsShown and frame:IsShown() then
-            if type(frame.Items) == "table" then
-                for _, btn in ipairs(frame.Items) do add(btn) end
-            elseif frame.EnumerateValidItems then
-                pcall(function() for _, btn in frame:EnumerateValidItems() do add(btn) end end)
-            else
-                local name = frame.GetName and frame:GetName()
-                for j = 1, 40 do
-                    local btn = name and _G[name .. "Item" .. j]
-                    if not btn then break end
-                    add(btn)
-                end
-            end
-        end
-    end
-    return list
-end
-
--- Alt down (and the feature on): glow the scrolls; else clear every glow.
-function Scrolls:UpdateGlow()
-    local d = db()
-    local lit = d and d.enabled and d.altGlow and IsAltKeyDown and IsAltKeyDown()
-    for _, g in pairs(glows) do g:Hide() end
-    if not lit then return 0 end
-    local n = 0
-    for _, btn in ipairs(Scrolls.BagButtons()) do
-        local bag, slot = Scrolls.ButtonSlot(btn)
-        if bag and Scrolls.IsScroll(bag, slot) then
-            Glow(btn):Show()
-            n = n + 1
-        end
-    end
-    return n
-end
-
--- ---------------------------------------------------------------------------
 -- Baganator: an "Untranslated scrolls" corner mark (Baganator > Icon Corners)
 -- ---------------------------------------------------------------------------
 
@@ -401,7 +334,7 @@ function Scrolls:Create()
         hooksecurefunc(GameTooltip, "SetBagItem", function(tt, bag, slot) Scrolls:OnBagTooltip(tt, bag, slot) end)
         self.hooked = true
     end
-    for _, e in ipairs({ "MODIFIER_STATE_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "ADDON_LOADED" }) do
+    for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "ADDON_LOADED" }) do
         pcall(events.RegisterEvent, events, e)
     end
     events:SetScript("OnEvent", function(_, event, arg1)
@@ -413,9 +346,6 @@ function Scrolls:Create()
             if overlay and overlay:IsShown() and not Scrolls.IsScroll(overlay.bag, overlay.slot) then
                 Scrolls:HideOverlay()
             end
-            Scrolls:UpdateGlow()
-        elseif event == "MODIFIER_STATE_CHANGED" then
-            if arg1 == "LALT" or arg1 == "RALT" then Scrolls:UpdateGlow() end
         elseif event == "ADDON_LOADED" and arg1 == "Baganator" then
             Scrolls:HookBaganator()
         end
@@ -426,7 +356,6 @@ end
 -- Settings changed (or the feature turned off).
 function Scrolls:Apply()
     if not On() or not db().rightClick then self:HideOverlay() end
-    self:UpdateGlow()
 end
 
 -- /magekit scrolls: what the game tells it.
@@ -434,7 +363,7 @@ function Scrolls.Report()
     local P = Util.Print
     local d = db()
     P("Scrolls: " .. (d.enabled and "on" or "off") .. ", right-click " .. (d.rightClick and "on" or "off")
-        .. ", Alt glow " .. (d.altGlow and "on" or "off") .. ".")
+        .. ".")
     P("Comprehend Scroll: " .. (Scrolls.Known() and "known" or (Scrolls.CanTry()
         and "the game doesn't say it's known (right-click still tries it)"
         or "not known (learn it from a mage trainer, level 6)"))

@@ -101,7 +101,7 @@ Overlay.DEFAULTS = {
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
     scale = .8,          -- size of the art (Furkan: 80% by default)
-    alpha = .8,          -- opacity of the art
+    alpha = .5,          -- opacity of the art (Furkan: .8 was too bright)
     y = 0,               -- height of the art (from the middle of the screen)
 }
 
@@ -525,7 +525,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local LONG, SHORT = 256, 128
-Overlay.CD_ALPHA = .15  -- how bright the countdown layer is over the art
+Overlay.CD_ALPHA = .3   -- how bright the countdown layer is over the art
 
 -- Where each piece of art goes: { point on the piece, point on the frame, w, h, flip }.
 local PIECES = {
@@ -647,13 +647,22 @@ function Overlay:Create()
         end
     end)
     self.events = ev
+    Overlay.Migrate(db())
+    self:Apply()
+end
+
+-- Old saved looks moved to the new defaults once (only values you never changed).
+function Overlay.Migrate(d)
     -- 1.6.0 test builds started at 100%, then 90%: down to the new 80% once
-    local d = db()
     if d and (d.sizeVersion or 0) < 2 then
         if d.scale == 1 or d.scale == .9 then d.scale = Overlay.DEFAULTS.scale end
         d.sizeVersion = 2
     end
-    self:Apply()
+    -- 1.6.3: the art was too bright at 80%: down to the new 50% once (unless you changed it)
+    if d and (d.alphaVersion or 0) < 1 then
+        if d.alpha == nil or d.alpha == .8 then d.alpha = Overlay.DEFAULTS.alpha end
+        d.alphaVersion = 1
+    end
 end
 
 function Overlay:OnEvent(event, a1, a3)
@@ -696,7 +705,7 @@ function Overlay:Apply()
     local d = db()
     if not (f and d) then return end
     f:SetScale(d.scale or .8)
-    f:SetAlpha(d.alpha or .8)
+    f:SetAlpha(d.alpha or Overlay.DEFAULTS.alpha)
     f:ClearAllPoints()
     f:SetPoint("CENTER", UIParent, "CENTER", 0, (d.y or 0) / (d.scale or .8))
     self:Update()

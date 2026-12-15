@@ -1865,7 +1865,7 @@ local function BuildOverlay()
         function(v) od().scale = v / 100 end,
         function(v) return v .. "%" end)
     Slider(p, "Opacity", R + 4, -302, 20, 100, 5,
-        function() return math.floor((od().alpha or .8) * 100 + 0.5) end,
+        function() return math.floor((od().alpha or O.DEFAULTS.alpha) * 100 + 0.5) end,
         function(v) od().alpha = v / 100 end,
         function(v) return v .. "%" end)
     Slider(p, "Height", R + 4, -346, -300, 300, 10,

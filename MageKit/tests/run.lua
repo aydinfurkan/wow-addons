@@ -1485,6 +1485,50 @@ test("range: item checks add 10, 40 and 45 yd; Cone of Cold counts 8 yd", functi
     C_Item = realItem
     Range.edges = nil
 end)
+test("range: Arctic Reach 2/2 moves Frost Nova and Cone of Cold to the 10 yd check", function()
+    enemyAt(38)
+    local realItem, ips, gt = C_Item, IsPlayerSpell, GetTime
+    local dist = { nameplate1 = 5, nameplate2 = 9 }
+    C_Item = {
+        IsItemDataCachedByID = function() return true end,
+        IsItemInRange = function(id, u)
+            for yards, list in pairs(Range.ITEMS) do
+                for _, x in ipairs(list) do
+                    if x == id then local y = dist[u] or DIST return y <= yards end
+                end
+            end
+        end,
+    }
+    local talent = {}
+    IsPlayerSpell = function(id) return talent[id] or false end
+    local clock = 100
+    GetTime = function() return clock end
+    Range.reachAt = nil
+    ns.db.range.novaCount, ns.db.range.coneCount, ns.db.range.aeCount = true, true, false
+    UNITS.nameplate1 = { name = "A", class = "WARRIOR", level = 20 }
+    UNITS.nameplate2 = { name = "B", class = "WARRIOR", level = 20 }
+    local ue = UnitExists
+    UnitExists = function(u) return UNITS[u] ~= nil end
+    CheckInteractDistance = function(u, i) local y = dist[u] or DIST return y <= (i == 2 and 8 or 28) end
+    Range:Update()
+    eq(Range.counter.nova, 1, "no talent: 8 yd") eq(Range.counter.cone, 1)
+    talent[16757] = true clock = clock + 6 Range:Update()
+    eq(Range.FrostReach(), 8, "rank 1 (8.8 yd) stays on 8") eq(Range.counter.cone, 1)
+    talent[16758] = true clock = clock + 6 Range:Update()
+    eq(Range.FrostReach(), 10, "rank 2: 10 yd")
+    eq(Range.counter.nova, 2, "Nova 10 yd") eq(Range.counter.cone, 2, "Cone 10 yd")
+    talent = {}
+    local gti, gnt, gnn = GetTalentInfo, GetNumTalentTabs, GetNumTalents
+    GetNumTalentTabs = function() return 3 end
+    GetNumTalents = function() return 2 end
+    GetTalentInfo = function(tab, i) if tab == 3 and i == 2 then return "Arctic Reach", "", 1, 1, 2, 2 end return "Other", "", 1, 1, 0, 3 end
+    eq(Range.ArcticReachRank(), 2, "found in the talent tree by name")
+    GetTalentInfo, GetNumTalentTabs, GetNumTalents = gti, gnt, gnn
+    ns.db.range.novaCount, ns.db.range.coneCount = true, false
+    UnitExists, C_Item, IsPlayerSpell, GetTime = ue, realItem, ips, gt
+    UNITS.nameplate1, UNITS.nameplate2 = nil, nil
+    Range.reachAt, Range.edges = nil, nil
+end)
 test("range page: Arcane, Fire and Frost presets fill the table", function()
     enemyAt(15)
     local panels = {}

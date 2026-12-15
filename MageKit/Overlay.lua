@@ -525,7 +525,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local LONG, SHORT = 256, 128
-Overlay.CD_ALPHA = .3   -- how bright the countdown layer is over the art
+Overlay.CD_ALPHA = .15  -- how bright the countdown layer is over the art
 
 -- Where each piece of art goes: { point on the piece, point on the frame, w, h, flip }.
 local PIECES = {

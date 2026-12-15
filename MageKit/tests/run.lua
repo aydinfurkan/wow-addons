@@ -2922,8 +2922,12 @@ test("spell overlay: your Frost Nova stays on the enemies it caught when you swi
     ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
     eq(art("frozen"), true, "Boar frozen")
     yards.wolf = 12   -- (it was caught, then you stepped back)
-    TARGET = "wolf" ovEvent("PLAYER_TARGET_CHANGED")
-    eq(Overlay.state.frozen.active, true, "switch to the Wolf: it was caught too")
+    local fa = Overlay.frame.art.frozen
+    local since, started = fa.since, fa.started
+    advance(1)
+    TARGET = "wolf" Overlay.events._scripts.OnEvent(Overlay.events, "PLAYER_TARGET_CHANGED")
+    eq(Overlay.state.frozen.active, true, "switch to the Wolf: it was caught too (checked at once)")
+    eq(fa.since, since, "no fade-in again: no flicker") eq(fa.started, started, "countdown goes on")
     eq(art("frozen"), true, "drawn again")
     TARGET = "bear" ovEvent("PLAYER_TARGET_CHANGED")
     eq(art("frozen"), false, "the Bear was too far: not frozen")
@@ -2946,6 +2950,28 @@ test("spell overlay: art opacity 50% by default; old 80% moves down once", funct
     local mine = { alpha = .65 }
     Overlay.Migrate(mine)
     eq(mine.alpha, .65, "your own value stays")
+end)
+
+test("spell overlay: a late end time keeps the countdown as far along as it is", function()
+    ovReset()
+    UNITS.mob = { name = "Boar", class = "WARRIOR", level = 60, auras = {}, debuffs = {} }
+    TARGET = "mob"
+    ovEvent("PLAYER_TARGET_CHANGED")
+    -- (the stub's debuffs end in 1800 s: more than Frozen's 8 s, so it starts full)
+    UNITS.mob.debuffs = { 122 }
+    ovEvent("UNIT_AURA", "target")
+    local fa = Overlay.frame.art.frozen
+    eq(fa.started, GetTime(), "longer than usual: starts now")
+    TARGET = nil UNITS.mob = nil
+    ovEvent("PLAYER_TARGET_CHANGED")
+    -- Missile Barrage read 5 s into its 15 s: a third of the way already
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    local sb = Overlay.state.barrage
+    sb.active, sb.stacks, sb.expires, sb.src = true, 1, GetTime() + 10, "buff"
+    Overlay:Update()
+    eq(Overlay.frame.art.barrage.started, GetTime() - 5, "started 5 s ago")
+    COMBAT = false
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

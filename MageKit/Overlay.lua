@@ -70,7 +70,7 @@ Overlay.PROCS = {
       color = { 1, 1, 1 }, desc = "Your next spells treat the target as frozen: Ice Lance hits hard." },
     { key = "frozen", name = "Frozen target", target = true,
       talent = { 122, 865, 6131, 10230, 12494, 33395, 11170 },   -- (Frost Nova is enough; Frostbite, Freeze, Shatter too)
-      art = "frozen_fingers", sides = "topcw", level = 3, glow = { ICE_LANCE },
+      art = "frozen_fingers", sides = "topcw", level = 3, glow = { ICE_LANCE }, time = 8,
       color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
 }
 
@@ -672,9 +672,12 @@ function Overlay:OnEvent(event, a1, a3)
     elseif event == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then
         return
     elseif event == "PLAYER_TARGET_CHANGED" then
-        -- (your Frost Nova stays: the new target may be one it caught; drawn again)
-        local a = self.frame and self.frame.art.frozen
-        if a and a:IsShown() and not a.leaving then a.since = Now() end
+        -- (your Frost Nova stays: the new target may be one it caught. Checked at
+        -- once, so the art never shows a frame for the wrong target, and it isn't
+        -- faded in again: no flicker)
+        self:Scan()
+        self:Update()
+        return
     elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
         if Readable(a1) and a1 then gameArt[a1] = event == "SPELL_ACTIVATION_OVERLAY_SHOW" or nil end
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
@@ -794,7 +797,12 @@ function Overlay:Update()
                 e = state[p.key].expires
             end
             -- (a new end time starts the shrink over from full size, as in Spell Activation Overlay)
-            if e ~= a.expires then a.expires, a.started = e, now end
+            -- (as far along as the time says: a target caught by the same Nova, or a
+            -- buff read late, doesn't jump back to full)
+            if e ~= a.expires then
+                a.expires = e
+                a.started = (e and p.time) and math.min(now, e - p.time) or now
+            end
             a.sample = sample
             Place(a, outer)
             if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end

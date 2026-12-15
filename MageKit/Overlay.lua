@@ -1,5 +1,6 @@
--- MageKit Spell Overlay: the big proc art around your character with the
--- seconds the proc has left, like the retail spell activation overlay. Covers the mage procs WoW Forever has: Clearcasting, Missile
+-- MageKit Spell Overlay: the big proc art around your character, shrinking
+-- toward its middle as the proc runs out, like the retail spell activation
+-- overlay with Spell Activation Overlay's visual countdown. Covers the mage procs WoW Forever has: Clearcasting, Missile
 -- Barrage, Presence of Mind, Heating Up (1 to 3 stacks) and Fingers of Frost.
 --
 -- The art is the game's own (Forever ships the spell activation textures, so
@@ -96,7 +97,7 @@ Overlay.DEFAULTS = {
               frozen = true },
     heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
     art = true,          -- the art around your character
-    timer = true,        -- the seconds the proc has left, on its art
+    timer = true,        -- countdown: the art shrinks toward its middle as the proc runs out
     pulse = true,        -- the art breathes while the proc is up
     combatOnly = false,  -- art only in combat
     leaveGame = true,    -- when the game shows its own art for a proc, don't draw it twice
@@ -532,15 +533,7 @@ local function MakeArt(parent, key)
         t:SetBlendMode("ADD")
         t:Hide()
         f.tex[name] = t
-        -- the seconds left, in the middle of the piece (as Spell Activation Overlay does)
-        local c = f:CreateFontString(nil, "OVERLAY")
-        if not (c.SetFont and pcall(c.SetFont, c, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 26, "THICKOUTLINE")) then
-            c:SetFontObject("GameFontNormalHuge")
-        end
-        c:SetTextColor(1, 1, 1)
-        c:SetPoint("CENTER", t, "CENTER")
-        c:Hide()
-        t.count = c
+        t.piece, t.cut = name, 1
     end
     f.key = key
     f:Hide()
@@ -577,8 +570,8 @@ function Overlay:Create()
     end)
     -- Events only mark a rescan; it runs at most 5 times a second (and every
     -- half second in combat, for the guesses that have no event). Between scans
-    -- only the shown art animates, and the seconds left tick ten times a second.
-    local wait, poll, tick = 0, 0, 0
+    -- only the shown art animates (fades, breathes, counts down).
+    local wait, poll = 0, 0
     ev:SetScript("OnUpdate", function(_, elapsed)
         elapsed = elapsed or 0
         local d = db()
@@ -595,9 +588,6 @@ function Overlay:Create()
             Overlay:Update()   -- (the test steps through the procs)
         elseif Overlay.animating then
             Overlay:Animate()
-        elseif Overlay.ticking then
-            tick = tick - elapsed
-            if tick <= 0 then tick = 0.1 Overlay:Animate() end
         end
     end)
     self.events = ev
@@ -688,7 +678,9 @@ function Overlay:Shown(now)
     if not (d and d.enabled) then return out, false end
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
-        if st.active and d.procs[p.key] ~= false then
+        -- (its time ran out: gone, as Spell Activation Overlay ends it)
+        local over = st.expires and st.expires <= (now or Now())
+        if st.active and not over and d.procs[p.key] ~= false then
             local need = p.key == "heating" and (d.heatingFrom or 1) or 1
             if st.stacks >= need then out[p.key] = st.stacks end
         end
@@ -714,23 +706,26 @@ function Overlay:Update()
             local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
             if a.pieces ~= key then
                 a.pieces = key
-                for _, t in pairs(a.tex) do t:Hide() t.count:Hide() end
+                for _, t in pairs(a.tex) do t:Hide() end
                 for _, name in ipairs(Overlay.Pieces(p, stacks)) do
                     local t = a.tex[name]
                     t:SetTexture(Overlay.ART[p.art])
                     t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
                     t:Show()
                 end
-                a.text = nil
+                a.cut = nil   -- (new pieces: cut them all again)
             end
-            -- the seconds left (a sample counts down from the proc's usual length)
+            -- the countdown (a sample runs over the proc's usual length, again and again)
+            local e
             if not (d.timer or sample) then
-                a.expires = nil
+                e = nil
             elseif sample then
-                if not a.sample or not a:IsShown() or a.leaving then a.expires = now + (p.time or Overlay.NOVA_TIME) end
+                e = (a.sample and a:IsShown() and not a.leaving) and a.expires or now + (p.time or Overlay.NOVA_TIME)
             else
-                a.expires = state[p.key].expires
+                e = state[p.key].expires
             end
+            -- (a new end time starts the shrink over from full size, as in Spell Activation Overlay)
+            if e ~= a.expires then a.expires, a.started = e, now end
             a.sample = sample
             Place(a, outer)
             if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end
@@ -749,37 +744,71 @@ function Overlay:Update()
     self:Animate()
 end
 
--- The whole seconds left on an art's pieces (hidden when unknown or up).
-local function Count(a, now)
-    local left = a.expires and a.expires - now
-    if a.sample and left and left <= 0 then
-        a.expires = now + 15 left = 15   -- (samples start over)
-    end
-    local text = (left and left > 0) and tostring(math.ceil(left)) or nil
-    if text == a.text then return text ~= nil end
-    a.text = text
-    for _, t in pairs(a.tex) do
-        if text and t:IsShown() then t.count:SetText(text) t.count:Show() else t.count:Hide() end
-    end
-    return text ~= nil
+-- Visual countdown (as Spell Activation Overlay draws it): each piece is cut
+-- toward its middle along its long side, from full length down to 5% when the
+-- time runs out, slowly at first and faster at the end.
+local MIN_CUT = .05
+function Overlay.CutAt(started, expires, now)
+    if not (started and expires) or expires <= started then return 1 end
+    local t = math.max(0, math.min(1, (now - started) / (expires - started)))
+    return 1 - (1 - MIN_CUT) * t * t
 end
-Overlay.Count = Count
+
+-- Show `k` (0..1) of a piece's long side, centered; its texture cut to match.
+local function Cut(t, k)
+    if t.cut == k then return end
+    t.cut = k
+    local pc = PIECES[t.piece]
+    local lo, hi = (1 - k) / 2, (1 + k) / 2
+    if t.piece == "left" or t.piece == "right" then
+        t:SetSize(pc[3], pc[4] * k)
+        if pc[5] then t:SetTexCoord(1, 0, lo, hi) else t:SetTexCoord(0, 1, lo, hi) end
+    elseif t.piece == "top" then
+        t:SetSize(pc[3] * k, pc[4])
+        t:SetTexCoord(lo, hi, 0, 1)
+    else   -- topcw: the side art turned, its long side runs along the texture's height
+        t:SetSize(pc[3] * k, pc[4])
+        t:SetTexCoord(0, hi, 1, hi, 0, lo, 1, lo)
+    end
+end
+Overlay.Cut = Cut
+
+-- Cut an art's pieces for now; true while it still counts down.
+local function Countdown(a, now)
+    if a.sample and a.expires and a.expires <= now then
+        a.started, a.expires = now, now + (a.expires - (a.started or now))   -- (samples start over)
+    end
+    local k = Overlay.CutAt(a.started, a.expires, now)
+    if a.expires and a.expires <= now then
+        k = MIN_CUT
+        if not a.leaving then Overlay.dirty = true end   -- (time's up: the next scan takes it away)
+    end
+    -- (only real changes: a hundredth of the length)
+    k = math.floor(k * 100 + 0.5) / 100
+    if k ~= a.cut then
+        a.cut = k
+        for _, t in pairs(a.tex) do Cut(t, k) end
+    end
+    return a.expires ~= nil and a.expires > now
+end
+Overlay.Countdown = Countdown
 
 -- Every frame while something shows: the art fades in, breathes (8% bigger and
--- back each second) and fades out; the seconds left count down.
+-- back each second), counts down (shrinks toward its middle) and fades out.
 function Overlay:Animate()
     local f = self.frame
     local d = db()
     if not (f and d) then return end
     local now = Now()
-    local busy, any, ticking = false, false, false
+    local busy, any = false, false
     local half = self.half and .5 or 1
     for _, a in pairs(f.art) do
         if a:IsShown() then
             if a.leaving and now - a.leaving >= .1 then
                 a:Hide()
-                a.leaving, a.pieces, a.text, a.expires = nil, nil, nil, nil
-                for _, t in pairs(a.tex) do t:Hide() t.count:Hide() end
+                a.leaving, a.pieces, a.expires, a.started = nil, nil, nil, nil
+                for _, t in pairs(a.tex) do t:Hide() Cut(t, 1) end
+                a.cut = 1
             else
                 any = true
                 local age = now - (a.since or now)
@@ -793,12 +822,12 @@ function Overlay:Animate()
                 if a.leaving then alpha = 1 - (now - a.leaving) / .1 end
                 if age < .2 or a.leaving then busy = true end
                 a:SetAlpha(math.max(0, alpha) * half)
-                if Count(a, now) then ticking = true end
+                if Countdown(a, now) and not a.leaving then busy = true end
             end
         end
     end
     if not any then f:Hide() end
-    self.animating, self.ticking = busy, ticking
+    self.animating = busy
 end
 
 -- ---------------------------------------------------------------------------

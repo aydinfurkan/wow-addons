@@ -2769,48 +2769,65 @@ test("options button on a non-mage: a message, no error", function()
     ns = saved
 end)
 
-local function ovCount(key, side)
-    local t = Overlay.frame.art[key].tex[side or "left"]
-    return t.count._shown and t.count._text or nil
+local function ovCut(key, side)
+    return Overlay.frame.art[key].tex[side or "left"].cut
 end
 
-test("spell overlay: seconds left from the buff, kept when combat hides it", function()
+test("spell overlay: countdown from the buff's time, kept when combat hides it", function()
     ovReset()
     UNITS.player.auras = { ARMOR, 400589 }   -- (the stub's buffs run out in 1800 s)
     ovEvent("UNIT_AURA", "player")
     settle()
-    eq(ovCount("barrage"), "1800", "the buff's own time") eq(ovCount("barrage", "right"), "1800", "on both sides")
+    local a = Overlay.frame.art.barrage
+    eq(a.expires, GetTime() - 0.11 + 1800, "the buff's own end time")
+    eq(ovCut("barrage"), 1, "starts at full length") eq(ovCut("barrage", "right"), 1, "both sides")
     COMBAT = true
     UNITS.player.auras = { "hidden" }
     KNOWN[5143] = true
     COSTS["Arcane Missiles"] = 0
+    local e = a.expires
     advance(10) ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.barrage.active, true, "still up (free Missiles)")
-    Overlay:Animate()
-    eq(ovCount("barrage"), "1790", "hidden in combat: keeps counting from what the buff said")
+    eq(a.expires, e, "hidden in combat: keeps the end time the buff said")
     ns.db.overlay.timer = false Overlay:Update()
-    eq(ovCount("barrage"), nil, "Time left off")
+    eq(a.expires, nil, "Countdown off") eq(ovCut("barrage"), 1, "full art")
     ns.db.overlay.timer = true
     COMBAT = false
 end)
 
-test("spell overlay: seconds left counted from the proc when the buff is hidden", function()
+test("spell overlay: countdown shrinks the art toward its middle, then it's gone", function()
+    eq(Overlay.CutAt(0, 10, 0), 1, "full at the start")
+    eq(Overlay.CutAt(0, 10, 5), 1 - .95 * .25, "slow at first (a quarter of the way at half time)")
+    assert(math.abs(Overlay.CutAt(0, 10, 10) - .05) < 1e-9, "5% at the end")
+    eq(Overlay.CutAt(nil, nil, 3), 1, "no time: full")
     ovReset()
     COMBAT = true
     UNITS.player.auras = { "hidden" }
     KNOWN[5143] = true
     COSTS["Arcane Missiles"] = 0
     ovEvent("SPELL_UPDATE_USABLE")
-    settle()
-    eq(ovCount("barrage"), "15", "Missile Barrage: 15 s from when it came up")
-    advance(5.5) Overlay:Animate()
-    eq(ovCount("barrage"), "10", "counts down")
-    advance(0.6) ovEvent("SPELL_UPDATE_USABLE")
-    Overlay:Animate()
-    eq(ovCount("barrage"), "9", "a rescan doesn't start it over")
-    advance(10) Overlay:Animate()
-    eq(ovCount("barrage"), nil, "run out: no number")
+    local a = Overlay.frame.art.barrage
+    local t0 = GetTime()
+    eq(a.expires, t0 + 15, "Missile Barrage: 15 s from when it came up")
+    eq(ovCut("barrage"), 1, "full")
+    eq(Overlay.animating, true, "animates while it counts down")
+    advance(7.5) Overlay:Animate()
+    eq(ovCut("barrage"), .76, "half time: 76%") eq(ovCut("barrage", "right"), .76, "both sides")
+    advance(0.5) ovEvent("SPELL_UPDATE_USABLE")
+    eq(a.expires, t0 + 15, "a rescan doesn't start it over")
+    advance(7.1) Overlay:Animate()
+    eq(Overlay.dirty, true, "time's up: rescan")
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("barrage"), false, "time's up: gone, even though Missiles still look free")
     COMBAT = false
+end)
+
+test("spell overlay: no number on the art", function()
+    ovReset()
+    UNITS.player.auras = { ARMOR, 400589 }
+    ovEvent("UNIT_AURA", "player")
+    settle()
+    eq(Overlay.frame.art.barrage.tex.left.count, nil, "no countdown text")
 end)
 
 test("spell overlay: Fingers of Frost in combat, right side goes first", function()
@@ -2822,14 +2839,15 @@ test("spell overlay: Fingers of Frost in combat, right side goes first", functio
     eq(art("fingers"), true)
     local tex = Overlay.frame.art.fingers.tex
     eq(tex.left._shown and tex.right._shown, true, "both sides")
-    eq(ovCount("fingers"), "15", "15 s")
+    local t0 = GetTime() - 0.11   -- (art() let the fade-in run a moment)
+    eq(Overlay.frame.art.fingers.expires, t0 + 15, "15 s")
     advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
     settle()
     eq(Overlay.state.fingers.stacks, 1, "one Ice Lance: one charge left")
     eq(tex.left._shown, true, "left stays") eq(tex.right._shown, false, "right goes")
     advance(1) ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.fingers.stacks, 1, "a rescan keeps one")
-    eq(ovCount("fingers"), "13", "same clock")
+    eq(Overlay.frame.art.fingers.expires, t0 + 15, "same clock")
     advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
     eq(art("fingers"), false, "second Ice Lance: gone")
     ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 400670)

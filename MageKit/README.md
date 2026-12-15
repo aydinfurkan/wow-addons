@@ -83,15 +83,15 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Spell Overlay
 
-The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up, with the whole seconds it has left in the middle of the art (as Spell Activation Overlay shows them).
+The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up. As the proc runs out the art shrinks toward its middle, slowly at first and faster at the end (Spell Activation Overlay's visual countdown), then it's gone.
 
 - Procs (WoW Forever): **Clearcasting** (Arcane Concentration), **Wit's End** (blue arcs), **Missile Barrage**, **Presence of Mind**, **Heating Up** (the art grows with each of its 3 stacks), **Fingers of Frost** (left side at 1 stack, both at 2), **Frozen target** (Frost Nova, Frostbite or Freeze on your target, for Shatter: frost art above you; in combat, when the game hides your target's debuffs, your own Frost Nova landing within 10 yards counts for 8 s). Hot Streak, Brain Freeze and Impact procs aren't in Forever.
 - Looks like Spell Activation Overlay on Forever: each proc has its own spot (Clearcasting further out, Missile Barrage a bit out, Heating Up further in, smaller and greyer at 1-2 stacks), its own layer, breathing 8% and back each second (not Clearcasting, Wit's End, Frozen), fade in 0.2 s and out 0.1 s, half strength out of combat.
 - The art is the game's spell activation art (Forever ships it), by file id. Buttons: the game's bars, Bartender, Dominos and ElvUI.
 - Forever hides buffs in combat. The proc is read from its buff whenever the game lets us; otherwise from the game's own spell alert / button glow events, a free Arcane Missiles (Barrage) or free damage spells (Clearcasting), an instant Fireball / Frostbolt (Presence of Mind), and Pyroblast's cast time against Fireball's (Heating Up stacks, so haste doesn't count). Casting the spell that spends a proc clears it at once. No combat log.
-- Seconds left: from the buff (or your target's freeze) when the game shows it. In combat, when it's hidden, MageKit keeps the time it last read, or counts from when the proc came up at its usual length (Clearcasting, Wit's End, Missile Barrage, Fingers of Frost 15 s, Heating Up 20 s, again with each new stack; your Frost Nova 8 s). Presence of Mind has no timer. No button glow (removed in 1.6.3).
+- Countdown: the end time comes from the buff (or your target's freeze) when the game shows it. In combat, when it's hidden, MageKit keeps the time it last read, or counts from when the proc came up at its usual length (Clearcasting, Wit's End, Missile Barrage, Fingers of Frost 15 s, Heating Up 20 s, again with each new stack; your Frost Nova 8 s). Presence of Mind has no timer. No number on the art and no button glow (both left out in 1.6.3).
 - When the game already shows its own art for a proc, MageKit leaves that one to the game (switch).
-- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, time left, breathing art, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` plays each proc.
+- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, countdown, breathing art, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` plays each proc.
 
 ## Portal ring
 
@@ -150,7 +150,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |
-| `/magekit overlay on\|off` | Proc art around you with seconds left (`/magekit overlay test`, `/magekit overlay` report) |
+| `/magekit overlay on\|off` | Proc art around you with a countdown (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |
 | `/magekit macros on\|off` | Turn the three macros on or off |

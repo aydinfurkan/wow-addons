@@ -103,14 +103,14 @@ local function Picture(r, name)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
     elseif name == "Spell Overlay" then
-        -- The Missile Barrage art left and right of Arcane Missiles, with its seconds left.
+        -- The Missile Barrage art left and right of Arcane Missiles, part way through its countdown.
         local O = ns.Overlay
         for i, flip in ipairs({ false, true }) do
             local t = box:CreateTexture(nil, "ARTWORK")
-            t:SetSize(30, 60)
+            t:SetSize(30, 42)
             t:SetPoint("CENTER", i == 1 and -40 or 40, 0)
             t:SetTexture(O.ART.arcane_missiles)
-            if flip then t:SetTexCoord(1, 0, 0, 1) end
+            if flip then t:SetTexCoord(1, 0, .15, .85) else t:SetTexCoord(0, 1, .15, .85) end
             t:SetBlendMode("ADD")
             greys[#greys + 1] = t
         end
@@ -122,11 +122,6 @@ local function Picture(r, name)
         b:SetTexCoord(.07, .93, .07, .93)
         Glass.RoundIcon(box, b)
         greys[#greys + 1] = b
-        for i = 1, 2 do
-            local n = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            n:SetPoint("CENTER", i == 1 and -40 or 40, 0)
-            n:SetText("12")
-        end
     else
         -- Reminder: the reagents it watches, as their bag icons.
         for i, id in ipairs(REAGENTS) do

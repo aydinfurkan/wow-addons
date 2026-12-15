@@ -823,13 +823,12 @@ end
 
 -- Visual countdown (as Spell Activation Overlay draws it, but as a layer over
 -- the art, which stays whole): the layer is cut toward its middle along its long
--- side, from full length down to 5% when the time runs out, slowly at first and
--- faster at the end.
-local MIN_CUT = .05
+-- side, evenly from full length down to nothing when the time runs out.
+local MIN_CUT = 0   -- (collapses fully: Furkan)
 function Overlay.CutAt(started, expires, now)
     if not (started and expires) or expires <= started then return 1 end
     local t = math.max(0, math.min(1, (now - started) / (expires - started)))
-    return 1 - (1 - MIN_CUT) * t * t
+    return 1 - (1 - MIN_CUT) * t   -- (evenly, so you can see it go)
 end
 
 -- Show `k` (0..1) of a piece's long side, centered; its texture cut to match.
@@ -867,7 +866,7 @@ local function Countdown(a, now)
     if k ~= a.cut or on ~= a.cdOn then
         a.cut, a.cdOn = k, on
         for _, t in pairs(a.tex) do
-            local show = on and t:IsShown()
+            local show = on and t:IsShown() and k > 0
             if show then Cut(t.cd, k) t.cd:Show() else t.cd:Hide() end
         end
     end

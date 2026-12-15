@@ -83,7 +83,7 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Spell Overlay
 
-The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up. The art stays whole at its opacity; a brighter copy of it on top (the countdown layer) shrinks toward its middle as the proc runs out, slowly at first and faster at the end (like Spell Activation Overlay's visual countdown), then the proc is gone.
+The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up. The art stays whole at its opacity; a brighter copy of it on top (the countdown layer) shrinks evenly toward its middle as the proc runs out until it's fully collapsed (like Spell Activation Overlay's visual countdown), then the proc is gone.
 
 - Procs (WoW Forever): **Clearcasting** (Arcane Concentration), **Wit's End** (blue arcs), **Missile Barrage**, **Presence of Mind**, **Heating Up** (the art grows with each of its 3 stacks), **Fingers of Frost** (left side at 1 stack, both at 2), **Frozen target** (Frost Nova, Frostbite or Freeze on your target, for Shatter: frost art above you; in combat, when the game hides your target's debuffs, your own Frost Nova landing within 10 yards counts for 8 s). Hot Streak, Brain Freeze and Impact procs aren't in Forever.
 - Looks like Spell Activation Overlay on Forever: each proc has its own spot (Clearcasting further out, Missile Barrage a bit out, Heating Up further in, smaller and greyer at 1-2 stacks), its own layer, no breathing (left out on purpose), fade in 0.2 s and out 0.1 s, half strength out of combat.

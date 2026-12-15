@@ -45,9 +45,9 @@ Range.SPELLS = {
 }
 -- Spells that hit around you (no target): shown on the Range page ruler only.
 Range.AROUND = {
-    { id = 122,   yards = 8 },   -- Frost Nova
+    { id = 122,   yards = 8, frost = true },  -- Frost Nova (frost: Arctic Reach)
     { id = 1449,  yards = 10 },  -- Arcane Explosion
-    { id = 120,   yards = 8 },   -- Cone of Cold
+    { id = 120,   yards = 8, frost = true },  -- Cone of Cold
     { id = 11113, yards = 10 },  -- Blast Wave
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)

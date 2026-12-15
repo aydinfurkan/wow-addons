@@ -1397,7 +1397,7 @@ local function BuildRange()
             for _, sp in ipairs(groups[yards]) do if sp.name == name then return end end
             table.insert(groups[yards], { name = name, icon = icon })
         end
-        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.yards) end
+        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.frost and Range.FrostReach() or sp.yards) end
         local edges = Range.Edges()
         for _, sp in ipairs(Range.SPELLS) do
             local yards = sp.yards

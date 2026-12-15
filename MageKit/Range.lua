@@ -20,7 +20,7 @@ Range.DEFAULTS = {
     arcPoint = { "TOP", "UIParent", "CENTER", 0, -82 },    -- half ring under your feet
     topPoint = { "BOTTOM", "UIParent", "CENTER", 0, 100 },  -- upside-down half ring over your head
     novaCount = true,     -- close range counts, each on its own (from enemy nameplates):
-    aeCount = true,       --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (10 yd)
+    aeCount = true,       --   Frost Nova (8 yd), Arcane Explosion (10 yd), Cone of Cold (8 yd)
     coneCount = false,
     novaPoint = { "CENTER", "UIParent", "CENTER", 0, -65 },   -- (Furkan's spot)
     -- bands: list of { to = yards, color = { r, g, b } }, nearest first; the last has
@@ -45,15 +45,14 @@ Range.SPELLS = {
 }
 -- Spells that hit around you (no target): shown on the Range page ruler only.
 Range.AROUND = {
-    { id = 122,   yards = 8 },   -- Frost Nova
+    { id = 122,   yards = 8, frost = true },  -- Frost Nova (frost: Arctic Reach)
     { id = 1449,  yards = 10 },  -- Arcane Explosion
-    { id = 120,   yards = 10 },  -- Cone of Cold
+    { id = 120,   yards = 8, frost = true },  -- Cone of Cold
     { id = 11113, yards = 10 },  -- Blast Wave
 }
 Range.CLOSE = 8  -- CheckInteractDistance(unit, 2): trade range, 8 yards (allowed on enemies in combat)
 Range.FOLLOW = 28 -- CheckInteractDistance(unit, 4): follow range, 28 yards
 Range.INTERACT = { [Range.CLOSE] = 2, [Range.FOLLOW] = 4 }
-Range.CONE = 10  -- Cone of Cold
 
 -- Items whose use range the game will check on an enemy, by yards (the same
 -- list LibRangeCheck uses for Classic). Any one of a range whose data the
@@ -104,7 +103,7 @@ function Range.ResetBands()
 end
 
 -- One-click tables for each spec (Range page). 10 yd needs the item check.
-local PURPLE, ORANGE, YELLOW, TEAL = { .75, .55, .95 }, { .95, .62, .30 }, { .95, .80, .40 }, { .40, .85, .85 }
+local PURPLE, ORANGE, YELLOW = { .75, .55, .95 }, { .95, .62, .30 }, { .95, .80, .40 }
 Range.PRESETS = {
     { key = "arcane", text = "Arcane", tip = "Purple to 10 yd (Arcane Explosion), green to 30 (Arcane Missiles), red to 35, grey beyond. Close range: Frost Nova and Arcane Explosion counts.",
       counts = { novaCount = true, aeCount = true },
@@ -112,9 +111,9 @@ Range.PRESETS = {
     { key = "fire", text = "Fire", tip = "Orange to 10 yd (Blast Wave), yellow to 20 (Fire Blast), green to 30 (Scorch), red to 35 (Fireball), grey beyond. Close range: Frost Nova count.",
       counts = { novaCount = true },
       bands = { { to = 10, color = ORANGE }, { to = 20, color = YELLOW }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
-    { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova), teal to 10 (Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond. Close range: Frost Nova and Cone of Cold counts.",
+    { key = "frost", text = "Frost", tip = "Blue to 8 yd (Frost Nova, Cone of Cold), green to 30 (Frostbolt), red to 35, grey beyond. Close range: Frost Nova and Cone of Cold counts.",
       counts = { novaCount = true, coneCount = true },
-      bands = { { to = 8, color = BLUE }, { to = 10, color = TEAL }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
+      bands = { { to = 8, color = BLUE }, { to = 30, color = GREEN }, { to = 35, color = RED }, { color = GREY } } },
 }
 
 function Range.ApplyPreset(key)
@@ -457,32 +456,64 @@ views.top.Paint = views.ring.Paint
 -- their nameplates: the game only gives addons enemies it shows a nameplate for.
 Range.NAMEPLATES = 40
 
--- Living enemy nameplates within Frost Nova (8 yd) and Cone of Cold (10 yd)
--- range. cone is nil when the game gives no 10 yd check. Cone of Cold is a
--- cone in front of you: this counts all around.
+-- Arctic Reach (Frost talent): Frost Nova and Cone of Cold reach 10% / 20% further.
+-- Rank 1 = 8.8 yd, rank 2 = 9.6 yd. Addons can only test 8 or 10 yd, so rank 2
+-- uses the 10 yd check, rank 1 stays on 8.
+Range.ARCTIC_REACH = { 16757, 16758 }  -- rank 1, rank 2
+
+function Range.ArcticReachRank()
+    if Known(Range.ARCTIC_REACH[2]) then return 2 end
+    if Known(Range.ARCTIC_REACH[1]) then return 1 end
+    -- Talent passives aren't always "known" spells: look in the talent tree by name.
+    if GetTalentInfo and GetNumTalentTabs and GetNumTalents then
+        local want = Util.SpellNameIcon(Range.ARCTIC_REACH[1]) or "Arctic Reach"
+        for tab = 1, GetNumTalentTabs() or 0 do
+            for i = 1, GetNumTalents(tab) or 0 do
+                local ok, name, _, _, _, rank = pcall(GetTalentInfo, tab, i)
+                if ok and name == want then return tonumber(rank) or 0 end
+            end
+        end
+    end
+    return 0
+end
+
+-- Frost Nova / Cone of Cold reach in measurable yards: 8, or 10 with Arctic Reach 2/2.
+-- Read at most every 5 s (talents rarely change).
+function Range.FrostReach()
+    local now = GetTime and GetTime() or 0
+    if not Range.reachAt or now - Range.reachAt > 5 or now < Range.reachAt then
+        Range.reachAt = now
+        Range.reach = Range.ArcticReachRank() >= 2 and 10 or 8
+    end
+    return Range.reach
+end
+
+-- Living enemy nameplates within 8 yd (the trade-range check) and 10 yd (an item
+-- check). ten is nil when the game gives no 10 yd check. Cone of Cold is a cone in
+-- front of you: this counts all around.
 function Range.CountClose()
-    local nova, cone = 0, nil
-    local coneItem = Range.ItemFor(Range.CONE)
-    if coneItem then cone = 0 end
+    local eight, ten = 0, nil
+    local tenItem = Range.ItemFor(10)
+    if tenItem then ten = 0 end
     for i = 1, Range.NAMEPLATES do
         local u = "nameplate" .. i
         if UnitExists(u) and UnitCanAttack("player", u) and not UnitIsDeadOrGhost(u) then
             if CheckInteractDistance then
                 local ok, near = pcall(CheckInteractDistance, u, Range.INTERACT[Range.CLOSE])
-                if ok and Util.Readable(near) and near then nova = nova + 1 end
+                if ok and Util.Readable(near) and near then eight = eight + 1 end
             end
-            if coneItem and ItemInRange(coneItem, u) then cone = cone + 1 end
+            if tenItem and ItemInRange(tenItem, u) then ten = ten + 1 end
         end
     end
-    return nova, cone
+    return eight, ten
 end
 
 local FROST_NOVA, ARCANE_EXPLOSION, CONE_OF_COLD = 122, 1449, 120
 -- The parts of the count label, in order: spell, its setting, which count it shows.
 Range.COUNTS = {
-    { spell = FROST_NOVA, key = "novaCount", yards = 8 },
+    { spell = FROST_NOVA, key = "novaCount", yards = 8, frost = true },  -- frost: Arctic Reach
     { spell = ARCANE_EXPLOSION, key = "aeCount", yards = 10 },
-    { spell = CONE_OF_COLD, key = "coneCount", yards = 10 },
+    { spell = CONE_OF_COLD, key = "coneCount", yards = 8, frost = true },
 }
 
 function Range.AnyCount(d)
@@ -654,11 +685,15 @@ function Range:Update()
         if Range.AnyCount(d) then
             local eight, ten = Range.CountClose()
             local sample = (self.preview or self.unlocked) and eight == 0 and (ten or 0) == 0
+            local reach = Range.FrostReach()
             for i, c in ipairs(Range.COUNTS) do
                 if d[c.key] then
+                    local yards = c.frost and reach or c.yards
+                    -- No 10 yd check in this game: Arctic Reach falls back to 8.
+                    if yards == 10 and c.frost and ten == nil then yards = 8 end
                     local n
-                    if sample then n = c.yards == 8 and 2 or 3
-                    elseif c.yards == 8 then n = eight
+                    if sample then n = yards == 8 and 2 or 3
+                    elseif yards == 8 then n = eight
                     else n = ten end
                     if n and n > 0 then counts[i] = n any = true end
                 end

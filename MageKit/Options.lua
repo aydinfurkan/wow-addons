@@ -1029,9 +1029,9 @@ local function BuildRange()
     -- B. Close range: one icon switch per spell --------------------------------------
     local cc = Card(10, -254, 620, 72, nil, "Close range")
     local DESC = {
-        novaCount = "How many enemies are within Frost Nova range (8 yd).",
+        novaCount = "How many enemies are within Frost Nova range (8 yd, 10 with Arctic Reach 2/2).",
         aeCount = "How many enemies are within Arcane Explosion range (10 yd).",
-        coneCount = "How many enemies are within Cone of Cold range (10 yd, all around you, not only in front).",
+        coneCount = "How many enemies are within Cone of Cold range (8 yd, 10 with Arctic Reach 2/2; all around you, not only in front).",
     }
     p.counts = {}
     for i, c in ipairs(Range.COUNTS) do
@@ -1397,7 +1397,7 @@ local function BuildRange()
             for _, sp in ipairs(groups[yards]) do if sp.name == name then return end end
             table.insert(groups[yards], { name = name, icon = icon })
         end
-        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.yards) end
+        for _, sp in ipairs(Range.AROUND) do addSpell(sp.id, sp.frost and Range.FrostReach() or sp.yards) end
         local edges = Range.Edges()
         for _, sp in ipairs(Range.SPELLS) do
             local yards = sp.yards

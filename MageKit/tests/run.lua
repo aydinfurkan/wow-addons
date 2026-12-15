@@ -2658,6 +2658,19 @@ test("spell overlay: frozen target from its debuff, the game's alert, or your Fr
     eq(Overlay.state.frozen.active, true, "the game's own alert")
     ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 122)
     eq(Overlay.state.frozen.active, false)
+    -- Forever in combat: hidden debuffs may be left out of the list (empty), and
+    -- only the 8-yard distance check answers on enemies
+    UNITS.mob.debuffs = {}
+    local asked
+    function CheckInteractDistance(u, i) asked = i if i == 2 then return true end error("blocked") end
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(asked, 2, "asks the 8-yard check")
+    eq(Overlay.state.frozen.active, true, "empty debuff list in combat: your Nova still counts")
+    eq(art("frozen"), true, "frost art above you")
+    advance(9) ovEvent("SPELL_UPDATE_USABLE")
+    function CheckInteractDistance() error("blocked") end
+    ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 122)
+    eq(Overlay.state.frozen.active, true, "distance check blocked: your Nova counts")
     COMBAT = false
     CheckInteractDistance = nil
     TARGET = nil UNITS.mob = nil
@@ -2863,6 +2876,22 @@ test("spell overlay: Frozen target counts as yours with just Frost Nova", functi
     Overlay.Report()
     assert(table.concat(CHAT, "\n"):find("Frozen target: talent true"), "Frost Nova is enough")
     KNOWN[122] = nil
+end)
+
+test("spell overlay: in combat an empty buff list means 'can't tell' (Forever leaves hidden buffs out)", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = {}
+    KNOWN[5143] = true
+    COSTS["Arcane Missiles"] = 0
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "free Missiles still tell Barrage")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.active, true, "the game's Fingers of Frost alert")
+    eq(Overlay.state.fingers.stacks, 2, "both sides")
+    COMBAT = false
+    ovEvent("UNIT_AURA", "player")
+    eq(Overlay.state.fingers.active, false, "out of combat the list is the truth")
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

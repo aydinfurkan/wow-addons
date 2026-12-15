@@ -348,6 +348,9 @@ function Overlay.ReadFrozen()
     end)
     if found then return true, until_ end
     if hidden then return nil end
+    -- (in combat Forever may leave hidden debuffs out of the list altogether, so
+    -- "none found" there can't say the target isn't frozen)
+    if InCombatLockdown() then return nil end
     return false
 end
 
@@ -401,7 +404,9 @@ function Overlay:Scan()
             found = "skip"
         elseif auras then
             local a = auras[p.buff]
-            if a then found, n, e = true, a[1], a[2] else found = false end
+            -- (in combat Forever leaves hidden buffs out of the list altogether, as
+            -- GetPlayerAuraBySpellID finds nothing there: not found = can't tell)
+            if a then found, n, e = true, a[1], a[2] elseif not InCombatLockdown() then found = false end
         end
         if found == "skip" then
             -- (done above)
@@ -444,9 +449,15 @@ end
 -- A spell you cast: procs it spends go away at once (the buff may stay hidden).
 function Overlay:OnCast(spellId)
     if not Readable(spellId) or not spellId then return end
-    if InList(spellId, FROST_NOVA) and UnitExists("target") and CheckInteractDistance then
-        local ok, near = pcall(CheckInteractDistance, "target", 3)   -- (10 yards: inside Frost Nova)
-        if ok and Readable(near) and near then Overlay.novaUntil = Now() + Overlay.NOVA_TIME Overlay.dirty = true end
+    if InList(spellId, FROST_NOVA) and UnitExists("target") then
+        -- Inside Frost Nova (8 yards)? The game only answers the 8-yard check on
+        -- enemies in combat (the 10-yard one is blocked); when it won't say, count it.
+        local near = true
+        if CheckInteractDistance then
+            local ok, v = pcall(CheckInteractDistance, "target", 2)
+            if ok and Readable(v) and v ~= nil then near = v and true or false end
+        end
+        if near then Overlay.novaUntil = Now() + Overlay.NOVA_TIME Overlay.dirty = true end
     end
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]

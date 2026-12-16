@@ -1032,6 +1032,9 @@ local function InitButton(b, p, name, apps, parent)
     b:SetDurationCooldown(bar.cooldown)
     local dur = bar.durationBar
     if name == "top" then dur:SetOrientation("HORIZONTAL") end
+    -- (a game texture, plain white: a new file of ours would only load after the
+    -- game restarts, and a mask without its file hides the whole layer)
+    bar.mask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     bar.mask:SetAllPoints(dur:GetStatusBarTexture())
     bar.cd:AddMaskTexture(bar.mask)
     b:SetDurationBar(dur, { direction = Enum.StatusBarTimerDirection.RemainingTime })

@@ -23,7 +23,7 @@
 					</Layer>
 					<Layer level="OVERLAY">
 						<Texture parentKey="cd" setAllPoints="true" alphaMode="ADD"/>
-						<MaskTexture parentKey="mask" file="Interface\AddOns\MageKit\Media\MaskWhite" hWrapMode="CLAMP" vWrapMode="CLAMP"/>
+						<MaskTexture parentKey="mask" file="Interface\Buttons\WHITE8X8" hWrapMode="CLAMP" vWrapMode="CLAMP"/>
 					</Layer>
 				</Layers>
 			</StatusBar>

@@ -3169,6 +3169,18 @@ test("spell overlay: the game's aura frame draws the buff procs (Fingers of Fros
     if not ok then error(err, 0) end
 end)
 
+test("spell overlay: a piece the game's aura frame can't set up: MageKit draws everything itself", function()
+    ovReset()
+    local made, undo = fakeAuraGame()
+    Enum.StatusBarFillStyle = nil   -- (Fingers of Frost's stack pieces fail to set up)
+    Overlay.native = nil
+    local n = Overlay:InitNative()
+    undo()
+    eq(n, nil, "not used")
+    eq(Overlay:Native(Overlay.BY_KEY.barrage), false, "MageKit draws Missile Barrage")
+    Overlay.native = nil
+end)
+
 test("spell overlay: without the game's aura frame MageKit draws everything itself", function()
     ovReset()
     Overlay.native = nil

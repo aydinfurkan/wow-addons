@@ -482,6 +482,8 @@ function Overlay:Scan()
                 stacks = math.max(stacks, p.glowAt or 1)
             end
             local probe = Overlay.PROBES[p.key]
+            -- (the game's aura frame draws this one: no need to guess, saves work)
+            if self:Native(p) then probe = nil end
             local unsure = false   -- (the guess can't tell right now)
             -- While you cast or channel, the game's spell costs and cast times don't
             -- hold still (Furkan saw Clearcasting show and hide over and over):
@@ -1070,7 +1072,11 @@ function Overlay:InitNative()
                     local key = "magekit_" .. p.key .. "_" .. name
                     c:AddAuraSlot(key, "HELPFUL", {
                         templateNames = { "MageKitAuraButtonTemplate" },
-                        initializeFrame = function(b) InitButton(b, p, name, apps, c) end,
+                        -- (the game calls this in its own safe call, which swallows
+                        -- errors: a piece that fails marks the whole thing as not working)
+                        initializeFrame = function(b)
+                            if not pcall(InitButton, b, p, name, apps, c) then n.failed = true end
+                        end,
                         sortMethod = AuraContainerSortMethod.ExpirationOnly,
                         sortDirection = AuraContainerSortDirection.Reverse,
                         candidateFilters = { includeSpellIDs = { [p.buff] = true } },
@@ -1082,7 +1088,7 @@ function Overlay:InitNative()
             end
         end
     end)
-    if not ok then
+    if not ok or n.failed then
         if n.container then pcall(n.container.SetEnabled, n.container, false) pcall(n.container.Hide, n.container) end
         return nil
     end

@@ -433,8 +433,20 @@ end
 Overlay.Clock = Clock
 
 -- Read everything again and decide which procs are up.
+-- Are you casting or channeling a spell right now?
+function Overlay.Casting()
+    for _, f in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
+        if f then
+            local ok, name = pcall(f, "player")
+            if ok and name ~= nil then return true end
+        end
+    end
+    return false
+end
+
 function Overlay:Scan()
     local now = Now()
+    local casting = Overlay.Casting()
     local auras = Overlay.ReadAll()
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
@@ -471,24 +483,34 @@ function Overlay:Scan()
             end
             local probe = Overlay.PROBES[p.key]
             local unsure = false   -- (the guess can't tell right now)
+            -- While you cast or channel, the game's spell costs and cast times don't
+            -- hold still (Furkan saw Clearcasting show and hide over and over):
+            -- guesses wait until the cast is done.
+            if probe and casting then
+                unsure, probe = true, nil
+            end
             if probe then
                 local ok, v, k = pcall(probe)
                 if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1)
                 elseif not ok or v == nil then unsure = true end
             end
             if on and p.key == "fingers" then stacks = Overlay.FingersStacks(was, wasStacks) end
-            local spent = st.spentAt and now - st.spentAt < 0.6
+            -- (just spent: the game may take a while to show the spell's real cost
+            -- again, and a guess from the old cost would bring the art back for a
+            -- moment: a blink)
+            local spent = st.spentAt and now - st.spentAt < Overlay.SPENT_WAIT
             if on then
                 st.offSince = nil
-            elseif was and not spent and not (st.expires and st.expires <= now)
-                and st.src ~= "game art" and st.src ~= "game glow" then
-                -- (the game taking its own alert away is sure: no waiting then)
+            elseif was and not spent and not (st.expires and st.expires <= now) then
                 -- Up a moment ago and not spent: a guess that can't tell keeps it
                 -- (Missile Barrage while Clearcasting makes every spell free), and a
                 -- guess that flips off for a moment doesn't make the art blink: it has
                 -- to stay off half a second first.
                 st.offSince = st.offSince or now
-                if unsure or now - st.offSince < 0.5 then
+                -- (unsure keeps what a guess or the buff said; the game's own alert
+                -- going away only gets the short wait)
+                local kept = unsure and st.src ~= "game art" and st.src ~= "game glow"
+                if kept or now - st.offSince < Overlay.OFF_WAIT then
                     on, stacks, src = true, wasStacks, st.src
                     if not unsure then Overlay.dirty = true end   -- (look again soon)
                 end
@@ -502,6 +524,9 @@ function Overlay:Scan()
     end
     Overlay.fingersBump = nil
 end
+
+Overlay.SPENT_WAIT = 1.5   -- after a spending cast, guesses don't bring the proc back for this long
+Overlay.OFF_WAIT = 0.5     -- a proc that looks gone (not spent) must stay gone this long before the art goes
 
 -- Fingers of Frost stacks when the game hides the buff (as Spell Activation
 -- Overlay shows them on Forever: left at 1 stack, left + right at 2): a new proc

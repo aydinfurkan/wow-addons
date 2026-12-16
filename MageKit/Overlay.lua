@@ -276,7 +276,7 @@ Overlay.PROBES = {
         if c == nil then return nil end
         if c > 0 then return false end
         local free, read = FreeDamage()
-        if read >= 2 and free >= 2 then return false end  -- that's Clearcasting
+        if read >= 2 and free >= 2 then return nil end   -- Clearcasting makes Missiles free too: can't tell
         return true
     end,
     pom = function()
@@ -433,8 +433,20 @@ end
 Overlay.Clock = Clock
 
 -- Read everything again and decide which procs are up.
+-- Are you casting or channeling a spell right now?
+function Overlay.Casting()
+    for _, f in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
+        if f then
+            local ok, name = pcall(f, "player")
+            if ok and name ~= nil then return true end
+        end
+    end
+    return false
+end
+
 function Overlay:Scan()
     local now = Now()
+    local casting = Overlay.Casting()
     local auras = Overlay.ReadAll()
     for _, p in ipairs(Overlay.PROCS) do
         local st = state[p.key]
@@ -470,19 +482,53 @@ function Overlay:Scan()
                 stacks = math.max(stacks, p.glowAt or 1)
             end
             local probe = Overlay.PROBES[p.key]
+            -- (the game's aura frame draws this one: no need to guess, saves work)
+            if self:Native(p) then probe = nil end
+            local unsure = false   -- (the guess can't tell right now)
+            -- While you cast or channel, the game's spell costs and cast times don't
+            -- hold still (Furkan saw Clearcasting show and hide over and over):
+            -- guesses wait until the cast is done.
+            if probe and casting then
+                unsure, probe = true, nil
+            end
             if probe then
                 local ok, v, k = pcall(probe)
-                if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1) end
+                if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1)
+                elseif not ok or v == nil then unsure = true end
             end
             if on and p.key == "fingers" then stacks = Overlay.FingersStacks(was, wasStacks) end
+            -- (just spent: the game may take a while to show the spell's real cost
+            -- again, and a guess from the old cost would bring the art back for a
+            -- moment: a blink)
+            local spent = st.spentAt and now - st.spentAt < Overlay.SPENT_WAIT
+            if on then
+                st.offSince = nil
+            elseif was and not spent and not (st.expires and st.expires <= now) then
+                -- Up a moment ago and not spent: a guess that can't tell keeps it
+                -- (Missile Barrage while Clearcasting makes every spell free), and a
+                -- guess that flips off for a moment doesn't make the art blink: it has
+                -- to stay off half a second first.
+                st.offSince = st.offSince or now
+                -- (unsure keeps what a guess or the buff said; the game's own alert
+                -- going away only gets the short wait)
+                local kept = unsure and st.src ~= "game art" and st.src ~= "game glow"
+                if kept or now - st.offSince < Overlay.OFF_WAIT then
+                    on, stacks, src = true, wasStacks, st.src
+                    if not unsure then Overlay.dirty = true end   -- (look again soon)
+                end
+            end
             -- (just spent: the game may take a moment to catch up)
-            if st.spentAt and now - st.spentAt < 0.6 and src ~= "game art" then on = false end
+            if spent and src ~= "game art" then on = false end
+            if not on then st.offSince = nil end
             st.active, st.stacks, st.src = on, on and math.max(1, stacks) or 0, on and src or nil
         end
         if not p.target then Clock(p, st, was, wasStacks, now) end
     end
     Overlay.fingersBump = nil
 end
+
+Overlay.SPENT_WAIT = 1.5   -- after a spending cast, guesses don't bring the proc back for this long
+Overlay.OFF_WAIT = 0.5     -- a proc that looks gone (not spent) must stay gone this long before the art goes
 
 -- Fingers of Frost stacks when the game hides the buff (as Spell Activation
 -- Overlay shows them on Forever: left at 1 stack, left + right at 2): a new proc
@@ -510,6 +556,10 @@ function Overlay:OnCast(spellId)
                 spent = (Overlay.CastTime(spellId) or 0) > 0 or InList(spellId, { FIREBALL, FROSTBOLT, PYROBLAST, ARCANE_BLAST })
             elseif p.spend == "damage" then
                 spent = InList(spellId, DAMAGE) or InList(spellId, { ARCANE_MISSILES, PYROBLAST, ICE_LANCE })
+                -- (Missiles under Missile Barrage are already free: Clearcasting stays)
+                if spent and InList(spellId, { ARCANE_MISSILES }) and state.barrage.active and p.key ~= "barrage" then
+                    spent = false
+                end
             else
                 spent = InList(spellId, p.spend)
             end
@@ -614,6 +664,7 @@ function Overlay:Create()
     f.art = {}
     for _, p in ipairs(Overlay.PROCS) do f.art[p.key] = MakeArt(f, p.key) end
     self.frame = f
+    self:InitNative()   -- (the game draws the buff procs where it can)
 
     local ev = CreateFrame("Frame")
     if ev.RegisterUnitEvent then
@@ -780,7 +831,14 @@ function Overlay:Update()
     for _, p in ipairs(Overlay.PROCS) do
         local a = f.art[p.key]
         local stacks = shown[p.key]
-        local want = a and artOn and stacks ~= nil and (sample or not (d.leaveGame and Overlay.GameDraws(p)))
+        local gameDraws = d.leaveGame and Overlay.GameDraws(p)
+        local native = self:Native(p)
+        if native then
+            -- (the game's aura frame draws it; not while a sample shows)
+            self:NativeAllow(p, (not sample and d.enabled and d.art and d.procs[p.key] ~= false
+                and (not d.combatOnly or InCombatLockdown()) and not gameDraws) and true or false)
+        end
+        local want = a and artOn and stacks ~= nil and (sample or not (native or gameDraws))
         if want then
             any = true
             local size, outer, tint, level = Overlay.Look(p, stacks)
@@ -826,7 +884,8 @@ function Overlay:Update()
             any = true
         end
     end
-    if any then f:Show() end
+    if self.native then self:NativeTimer(d.timer ~= false) end
+    if any or self.native then f:Show() end   -- (the game's aura frame lives in it)
     self:Animate()
 end
 
@@ -911,8 +970,163 @@ function Overlay:Animate()
             end
         end
     end
-    if not any then f:Hide() end
+    if not any and not self.native then f:Hide() end
     self.animating = busy
+end
+
+-- ---------------------------------------------------------------------------
+-- The game's own aura frame (WoW Forever)
+-- ---------------------------------------------------------------------------
+-- In combat Forever hides buffs from addons, so a proc like Fingers of Frost
+-- leaves nothing to read. The game's aura frame (Blizzard_AuraContainer) still
+-- sees the buff: an addon tells it which buff to watch and what to draw, and the
+-- game shows it with the real stacks and time left, in and out of combat. This
+-- is how Spell Activation Overlay draws these procs on Forever. Where it works,
+-- the buff procs are drawn this way only (MageKit's own art stays for Heating
+-- Up, which grows with each stack, the Frozen target art, and the samples).
+
+-- Where a piece of art sits: as Place does for MageKit's own art.
+local function NativePoint(b, parent, name, outer)
+    local o = (outer or 0) * SHORT
+    b:ClearAllPoints()
+    if name == "left" then b:SetPoint("RIGHT", parent, "LEFT", -o, 0)
+    elseif name == "right" then b:SetPoint("LEFT", parent, "RIGHT", o, 0)
+    else b:SetPoint("BOTTOM", parent, "TOP", 0, o) end
+end
+
+-- Which procs the game draws: buff procs, but not Heating Up.
+function Overlay.NativeProc(p)
+    return p.buff ~= nil and not p.target and p.key ~= "heating"
+end
+
+-- The pieces a proc's game art has, and from how many stacks each shows
+-- (Fingers of Frost: left from 1, right from 2; others any, 0).
+function Overlay.NativePieces(p)
+    if p.key == "fingers" then return { { "left", 1 }, { "right", 2 } } end
+    local out = {}
+    for _, name in ipairs(SIDES[p.sides] or SIDES.sides) do out[#out + 1] = { name, 0 } end
+    return out
+end
+
+-- Set up one piece (the game calls this once, when it makes the frame).
+local function InitButton(b, p, name, apps, parent)
+    b:EnableMouse(false)
+    local bar = b.applicationBar
+    local pc = PIECES[name]
+    for _, t in ipairs({ bar.art, bar.cd }) do
+        t:SetTexture(Overlay.ART[p.art])
+        if pc[5] then t:SetTexCoord(1, 0, 0, 1) else t:SetTexCoord(0, 1, 0, 1) end
+        t:SetVertexColor(p.color[1], p.color[2], p.color[3])
+        t:SetBlendMode("ADD")
+    end
+    bar.cd:SetAlpha(Overlay.CD_ALPHA)
+    -- from how many stacks it shows
+    if apps > 0 then
+        bar:SetFillStyle(Enum.StatusBarFillStyle.StandardNoRangeFill)
+        b:SetApplicationBar(bar, { minApplications = apps, maxApplications = apps })
+    else
+        b:SetApplicationBar(bar, { minApplications = 0, maxApplications = 1 })
+    end
+    -- the countdown: the mask follows the duration bar, which shrinks toward its
+    -- middle along the long side as the time runs out; the art under it stays whole
+    b:SetDurationCooldown(bar.cooldown)
+    local dur = bar.durationBar
+    if name == "top" then dur:SetOrientation("HORIZONTAL") end
+    bar.mask:SetAllPoints(dur:GetStatusBarTexture())
+    bar.cd:AddMaskTexture(bar.mask)
+    b:SetDurationBar(dur, { direction = Enum.StatusBarTimerDirection.RemainingTime })
+    if b.fadeIn and b.AddAuraShownAnimation then b:AddAuraShownAnimation(b.fadeIn) end
+    if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end
+    b:SetFrameLevel((parent:GetFrameLevel() or 0) + (p.level or 3))
+    b:SetSize(pc[3], pc[4])
+    NativePoint(b, parent, name, p.outer)
+end
+
+-- Make the game's aura frame and one slot per piece. Anything missing or
+-- refused: nil, and MageKit draws every proc itself as before.
+function Overlay:InitNative()
+    if self.native ~= nil then return self.native or nil end
+    self.native = false
+    if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return nil end
+    local load = C_AddOns and C_AddOns.LoadAddOn or _G.LoadAddOn
+    if load then
+        local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
+        if not ok or (not loaded and why ~= "ALREADY_LOADED") then return nil end
+    end
+    if not (AuraContainerSortMethod and AuraContainerSortDirection and Enum and Enum.StatusBarTimerDirection) then
+        return nil
+    end
+    local f = self.frame
+    local n = { slots = {}, on = {} }
+    local ok = pcall(function()
+        local c = CreateFrame("AuraContainer", "MageKitOverlayAuras", f, "CustomAuraContainerTemplate")
+        c:SetAllPoints()
+        c:SetUnit("player")
+        c:SetEnabled(true)
+        n.container = c
+        for _, p in ipairs(Overlay.PROCS) do
+            if Overlay.NativeProc(p) then
+                local keys = {}
+                for _, piece in ipairs(Overlay.NativePieces(p)) do
+                    local name, apps = piece[1], piece[2]
+                    local key = "magekit_" .. p.key .. "_" .. name
+                    c:AddAuraSlot(key, "HELPFUL", {
+                        templateNames = { "MageKitAuraButtonTemplate" },
+                        -- (the game calls this in its own safe call, which swallows
+                        -- errors: a piece that fails marks the whole thing as not working)
+                        initializeFrame = function(b)
+                            if not pcall(InitButton, b, p, name, apps, c) then n.failed = true end
+                        end,
+                        sortMethod = AuraContainerSortMethod.ExpirationOnly,
+                        sortDirection = AuraContainerSortDirection.Reverse,
+                        candidateFilters = { includeSpellIDs = { [p.buff] = true } },
+                    })
+                    keys[#keys + 1] = key
+                    n.on[key] = true
+                end
+                n.slots[p.key] = keys
+            end
+        end
+    end)
+    if not ok or n.failed then
+        if n.container then pcall(n.container.SetEnabled, n.container, false) pcall(n.container.Hide, n.container) end
+        return nil
+    end
+    self.native = n
+    return n
+end
+
+-- Is this proc drawn by the game's aura frame?
+function Overlay:Native(p)
+    local n = self.native
+    return (n and n.slots[p.key]) and true or false
+end
+
+-- Settings say whether the game's art for a proc may show (it shows only while
+-- the buff is up; this only lets it).
+function Overlay:NativeAllow(p, on)
+    local n = self.native
+    local keys = n and n.slots[p.key]
+    if not keys then return end
+    for _, key in ipairs(keys) do
+        if n.on[key] ~= on then
+            n.on[key] = on
+            pcall(n.container.SetAuraSlotEnabled, n.container, key, on)
+        end
+    end
+end
+
+-- Countdown on or off: the layer over the art.
+function Overlay:NativeTimer(on)
+    local n = self.native
+    if not n or n.timer == on then return end
+    n.timer = on
+    for _, keys in pairs(n.slots) do
+        for _, key in ipairs(keys) do
+            local ok, b = pcall(n.container.GetAuraSlotFrame, n.container, key)
+            if ok and b and b.applicationBar then b.applicationBar.cd:SetShown(on) end
+        end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -951,6 +1165,8 @@ function Overlay.Report()
             tostring(p.glow and Overlay.GameGlows(p.glow[1]) or false),
             st.active and ("UP (" .. st.stacks .. ", " .. tostring(st.src) .. ")") or "down"))
     end
+    Util.Print(("Game aura frame: %s."):format(Overlay.native and "yes, it draws the buff procs (also in combat)"
+        or "no, MageKit reads and guesses the procs itself"))
     local cv = GetCVar and GetCVar("displaySpellActivationOverlays")
     local nf = _G.SpellActivationOverlayFrame
     Util.Print(("Game overlay frame: %s."):format(nf and (type(nf.overlaysInUse) == "table" and "yes" or "yes, no overlay list") or "none"))

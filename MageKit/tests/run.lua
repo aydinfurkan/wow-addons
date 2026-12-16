@@ -2562,6 +2562,8 @@ test("spell overlay: in combat (buffs hidden) the game's own alerts and free Mis
     eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
     eq(Overlay.state.fingers.stacks, 1, "a new proc: 1 stack (left side)")
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
+    eq(Overlay.state.fingers.active, true, "glow gone a moment: no blink")
+    advance(.6) ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.fingers.active, false, "glow gone")
     ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
     COMBAT = false
@@ -2986,6 +2988,205 @@ test("spell overlay: a late end time keeps the countdown as far along as it is",
     Overlay:Update()
     eq(Overlay.frame.art.barrage.started, GetTime() - 5, "started 5 s ago")
     COMBAT = false
+end)
+
+test("spell overlay: Clearcasting and Missile Barrage up together both show; a guess flicker doesn't blink", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true KNOWN[133] = true KNOWN[116] = true
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 0, 100, 100
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage")
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0   -- Clearcasting procs too: everything free
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "Clearcasting")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage stays (can't tell, not spent)")
+    eq(art("clearcasting") and art("barrage"), true, "both visible")
+    -- a cost the game can't give for a moment: no blink
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("clearcasting"), true, "off for a moment: still shown")
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("clearcasting"), true, "back: never blinked")
+    -- a Fireball spends Clearcasting; Barrage stays
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 133)
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.7) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, false, "Clearcasting spent")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage still up")
+    -- really gone: off after half a second
+    COSTS["Arcane Missiles"] = 100
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "just went off: waits")
+    advance(.6) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, false, "half a second later: gone")
+    COMBAT = false
+end)
+
+test("spell overlay: while you cast, guesses wait (Clearcasting doesn't show and hide over and over)", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true KNOWN[133] = true KNOWN[116] = true
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100, 100
+    local casting = true
+    function UnitCastingInfo() if casting then return "Frostbolt" end end
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0   -- the costs jump about mid-cast
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, false, "mid-cast: not shown")
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, false, "still not")
+    casting = false
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "cast done, everything free: Clearcasting")
+    casting = true
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.8) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "casting again: stays up, no blink")
+    UnitCastingInfo = nil
+    COMBAT = false
+end)
+
+test("spell overlay: Missiles under Missile Barrage don't take Clearcasting away", function()
+    ovReset()
+    UNITS.player.auras = { 12536, 400589 }
+    Overlay:Scan() Overlay:Update()
+    COMBAT = true
+    UNITS.player.auras = {}
+    Overlay:OnCast(5143)
+    eq(Overlay.state.barrage.active, false, "Barrage spent")
+    eq(Overlay.state.clearcasting.active, true, "Clearcasting stays")
+    Overlay:OnCast(133)
+    eq(Overlay.state.clearcasting.active, false, "a Fireball spends it")
+    COMBAT = false
+end)
+
+-- The game's aura frame (Forever): it draws the buff procs, also in combat
+local function fakeAuraGame()
+    local made = {}
+    C_Secrets = { GetSpellAuraSecrecy = function() return 1 end }
+    C_AddOns = C_AddOns or {}
+    local oldLoad = C_AddOns.LoadAddOn
+    C_AddOns.LoadAddOn = function(n) made.loaded = n return true end
+    AuraContainerSortMethod, AuraContainerSortDirection = { ExpirationOnly = 5 }, { Reverse = 1 }
+    local oldEnum = Enum
+    Enum = { StatusBarFillStyle = { StandardNoRangeFill = 9 }, StatusBarTimerDirection = { RemainingTime = 1 } }
+    local realCF = CreateFrame
+    CreateFrame = function(kind, name, parent, tmpl)
+        local c = realCF(kind, name)
+        if kind ~= "AuraContainer" then return c end
+        made.container, made.template, made.slots, made.enabled = c, tmpl, {}, {}
+        c.AddAuraSlot = function(self, key, filter, o)
+            local b = realCF("Frame")
+            local bar = realCF("StatusBar")
+            bar.art, bar.cd, bar.mask = realCF("Texture"), realCF("Texture"), realCF("MaskTexture")
+            bar.cooldown, bar.durationBar = realCF("Cooldown"), realCF("StatusBar")
+            b.applicationBar, b.fadeIn = bar, {}
+            b.SetApplicationBar = function(_, _, opt) b.apps = opt end
+            b.SetDurationBar = function(_, _, opt) b.dur = opt end
+            b.AddAuraShownAnimation = function(_, g) b.fades = g end
+            o.initializeFrame(b)
+            made.slots[key] = { filter = filter, ids = o.candidateFilters.includeSpellIDs, b = b, tmpl = o.templateNames[1] }
+            return b
+        end
+        c.SetAuraSlotEnabled = function(self, key, on) made.enabled[key] = on end
+        c.GetAuraSlotFrame = function(self, key) return made.slots[key] and made.slots[key].b end
+        return c
+    end
+    return made, function()
+        CreateFrame, Enum, C_Secrets = realCF, oldEnum, nil
+        C_AddOns.LoadAddOn = oldLoad
+        AuraContainerSortMethod, AuraContainerSortDirection = nil, nil
+    end
+end
+
+test("spell overlay: the game's aura frame draws the buff procs (Fingers of Frost left at 1, right at 2)", function()
+    ovReset()
+    local made, undo = fakeAuraGame()
+    Overlay.native = nil
+    local ok, err = pcall(function()
+        local n = Overlay:InitNative()
+        eq(n ~= nil, true, "set up")
+        eq(made.loaded, "Blizzard_AuraContainer", "loads the game's aura frame")
+        eq(made.template, "CustomAuraContainerTemplate", "the game's template")
+        local l, r = made.slots.magekit_fingers_left, made.slots.magekit_fingers_right
+        eq(l.ids[400670] and r.ids[400670], true, "watches the Fingers of Frost buff")
+        eq(l.filter, "HELPFUL", "a buff")
+        eq(l.tmpl, "MageKitAuraButtonTemplate", "our piece")
+        eq(l.b.apps.minApplications, 1, "left from 1 stack")
+        eq(r.b.apps.minApplications, 2, "right from 2 stacks")
+        eq(made.slots.magekit_barrage_left.b.apps.minApplications, 0, "Missile Barrage: any stack")
+        eq(made.slots.magekit_pom_top ~= nil, true, "Presence of Mind on top")
+        eq(made.slots.magekit_heating_left, nil, "Heating Up stays MageKit's own (it grows per stack)")
+        eq(made.slots.magekit_frozen_topcw, nil, "Frozen target stays MageKit's own")
+        eq(l.b.dur.direction, 1, "countdown follows the time left")
+        eq(l.b.fades ~= nil, true, "fades in")
+
+        -- a Fingers of Frost buff: the game draws it, MageKit's own art doesn't
+        UNITS.player.auras = { 400670 }
+        Overlay:Scan() Overlay:Update()
+        eq(art("fingers"), false, "no second copy of the art")
+        eq(made.enabled.magekit_fingers_left, nil, "slot left on (never turned off)")
+        eq(frameShown(), true, "the frame holding the game's art stays shown")
+
+        -- settings: proc off, then combat only
+        ns.db.overlay.procs.fingers = false
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, false, "proc off: slot off")
+        eq(made.enabled.magekit_fingers_right, false, "both pieces")
+        ns.db.overlay.procs.fingers = true
+        ns.db.overlay.combatOnly = true
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, false, "combat only, out of combat: off")
+        COMBAT = true
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, true, "in combat: on")
+        COMBAT = false
+        ns.db.overlay.combatOnly = false
+
+        -- countdown off: the layer hides
+        ns.db.overlay.timer = false
+        Overlay:Update()
+        eq(l.b.applicationBar.cd._shown, false, "no countdown layer")
+        ns.db.overlay.timer = true
+        Overlay:Update()
+        eq(l.b.applicationBar.cd._shown, true, "countdown layer back")
+
+        -- the options sample draws MageKit's own art; the game's waits
+        Overlay:SetPreview(true)
+        eq(made.enabled.magekit_barrage_left, false, "sample: game art off")
+        eq(art("fingers"), true, "sample shows")
+        Overlay:SetPreview(false)
+        eq(made.enabled.magekit_barrage_left, true, "back on")
+    end)
+    Overlay.native = nil
+    undo()
+    UNITS.player.auras = {}
+    if not ok then error(err, 0) end
+end)
+
+test("spell overlay: a piece the game's aura frame can't set up: MageKit draws everything itself", function()
+    ovReset()
+    local made, undo = fakeAuraGame()
+    Enum.StatusBarFillStyle = nil   -- (Fingers of Frost's stack pieces fail to set up)
+    Overlay.native = nil
+    local n = Overlay:InitNative()
+    undo()
+    eq(n, nil, "not used")
+    eq(Overlay:Native(Overlay.BY_KEY.barrage), false, "MageKit draws Missile Barrage")
+    Overlay.native = nil
+end)
+
+test("spell overlay: without the game's aura frame MageKit draws everything itself", function()
+    ovReset()
+    Overlay.native = nil
+    eq(Overlay:InitNative(), nil, "no C_Secrets: none")
+    eq(Overlay:Native(Overlay.BY_KEY.fingers), false, "MageKit draws Fingers of Frost")
+    Overlay.native = nil
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

@@ -2560,7 +2560,7 @@ test("spell overlay: in combat (buffs hidden) the game's own alerts and free Mis
     -- Fingers of Frost: only the game's glow on Ice Lance tells
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 400640)
     eq(Overlay.state.fingers.active, true, "Ice Lance glows: Fingers of Frost")
-    eq(Overlay.state.fingers.stacks, 2, "a new proc: both charges")
+    eq(Overlay.state.fingers.stacks, 1, "a new proc: 1 stack (left side)")
     ovEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 400640)
     eq(Overlay.state.fingers.active, false, "glow gone")
     ovEvent("UNIT_AURA", "player", "x", SECRET)  -- secret values never break it
@@ -2854,21 +2854,29 @@ test("spell overlay: no number on the art", function()
     eq(Overlay.frame.art.barrage.tex.left.count, nil, "no countdown text")
 end)
 
-test("spell overlay: Fingers of Frost in combat, right side goes first", function()
+test("spell overlay: Fingers of Frost in combat like Spell Activation Overlay: left at 1, both at 2, right goes first", function()
     ovReset()
     COMBAT = true
     UNITS.player.auras = { "hidden" }
     ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
-    eq(Overlay.state.fingers.stacks, 2, "new proc: both charges")
+    eq(Overlay.state.fingers.stacks, 1, "first proc: 1 stack")
     eq(art("fingers"), true)
     local tex = Overlay.frame.art.fingers.tex
+    eq(tex.left._shown, true, "left side") eq(tex.right._shown, false, "no right side yet")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "procs again while up: 2 stacks")
+    settle()
     eq(tex.left._shown and tex.right._shown, true, "both sides")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 2, "never more than 2")
     local t0 = GetTime() - 0.11   -- (art() let the fade-in run a moment)
     eq(Overlay.frame.art.fingers.expires, t0 + 15, "15 s")
     advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 400640)
     settle()
     eq(Overlay.state.fingers.stacks, 1, "one Ice Lance: one charge left")
     eq(tex.left._shown, true, "left stays") eq(tex.right._shown, false, "right goes")
+    ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
+    eq(Overlay.state.fingers.stacks, 1, "the game updating its alert right after: still 1")
     advance(1) ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.fingers.stacks, 1, "a rescan keeps one")
     eq(Overlay.frame.art.fingers.expires, t0 + 15, "same clock")
@@ -2876,7 +2884,7 @@ test("spell overlay: Fingers of Frost in combat, right side goes first", functio
     eq(art("fingers"), false, "second Ice Lance: gone")
     ovEvent("SPELL_ACTIVATION_OVERLAY_HIDE", 400670)
     advance(1) ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
-    eq(Overlay.state.fingers.stacks, 2, "procs again: both sides")
+    eq(Overlay.state.fingers.stacks, 1, "procs again: 1 stack, left side")
     COMBAT = false
 end)
 
@@ -2899,7 +2907,7 @@ test("spell overlay: in combat an empty buff list means 'can't tell' (Forever le
     eq(Overlay.state.barrage.active, true, "free Missiles still tell Barrage")
     ovEvent("SPELL_ACTIVATION_OVERLAY_SHOW", 400670)
     eq(Overlay.state.fingers.active, true, "the game's Fingers of Frost alert")
-    eq(Overlay.state.fingers.stacks, 2, "both sides")
+    eq(Overlay.state.fingers.stacks, 1, "left side")
     COMBAT = false
     ovEvent("UNIT_AURA", "player")
     eq(Overlay.state.fingers.active, false, "out of combat the list is the truth")

@@ -2,7 +2,7 @@
 ## Title: MageKit
 ## Notes: Mage helper for WoW Forever. Quick Buff: one button that casts your next missing mage buff on you or your party and removes curses. Conjures water, food and gems when you run low, reminds you to buy reagents in cities. Reminds you of XP food, sleeping bag and camp tent while leveling. Shows how far your enemy target is. A barrier bar shows time and absorb left on Ice Barrier, Mana Shield and wards. An Arcane Blast bar shows your stacks and the time before they drop. Spell Overlay: proc art around your character, shrinking as the proc runs out, for Clearcasting, Missile Barrage, Presence of Mind, Heating Up and Fingers of Frost. Right-click an untranslated scroll in your bags to comprehend it. Plus a portal ring and potion macros.
 ## Author: Furkan
-## Version: 1.6.4
+## Version: 1.6.5
 ## SavedVariables: MageKitDB
 ## IconTexture: Interface\AddOns\MageKit\Media\Logo
 ## Category: Class

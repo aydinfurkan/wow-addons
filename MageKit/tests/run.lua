@@ -2988,5 +2988,40 @@ test("spell overlay: a late end time keeps the countdown as far along as it is",
     COMBAT = false
 end)
 
+test("spell overlay: Clearcasting and Missile Barrage up together both show; a guess flicker doesn't blink", function()
+    ovReset()
+    COMBAT = true
+    UNITS.player.auras = { "hidden" }
+    KNOWN[5143] = true KNOWN[133] = true KNOWN[116] = true
+    COSTS["Arcane Missiles"], COSTS["Fireball"], COSTS["Frostbolt"] = 0, 100, 100
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage")
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0   -- Clearcasting procs too: everything free
+    advance(1) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, true, "Clearcasting")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage stays (can't tell, not spent)")
+    eq(art("clearcasting") and art("barrage"), true, "both visible")
+    -- a cost the game can't give for a moment: no blink
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("clearcasting"), true, "off for a moment: still shown")
+    COSTS["Fireball"], COSTS["Frostbolt"] = 0, 0
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(art("clearcasting"), true, "back: never blinked")
+    -- a Fireball spends Clearcasting; Barrage stays
+    advance(1) ovEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 133)
+    COSTS["Fireball"], COSTS["Frostbolt"] = 100, 100
+    advance(.7) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.clearcasting.active, false, "Clearcasting spent")
+    eq(Overlay.state.barrage.active, true, "Missile Barrage still up")
+    -- really gone: off after half a second
+    COSTS["Arcane Missiles"] = 100
+    advance(.3) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, true, "just went off: waits")
+    advance(.6) ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.barrage.active, false, "half a second later: gone")
+    COMBAT = false
+end)
+
 io.write(("\n%d tests, %d failed\n"):format(count, failures))
 return failures == 0

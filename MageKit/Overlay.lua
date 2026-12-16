@@ -276,7 +276,7 @@ Overlay.PROBES = {
         if c == nil then return nil end
         if c > 0 then return false end
         local free, read = FreeDamage()
-        if read >= 2 and free >= 2 then return false end  -- that's Clearcasting
+        if read >= 2 and free >= 2 then return nil end   -- Clearcasting makes Missiles free too: can't tell
         return true
     end,
     pom = function()
@@ -470,13 +470,32 @@ function Overlay:Scan()
                 stacks = math.max(stacks, p.glowAt or 1)
             end
             local probe = Overlay.PROBES[p.key]
+            local unsure = false   -- (the guess can't tell right now)
             if probe then
                 local ok, v, k = pcall(probe)
-                if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1) end
+                if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1)
+                elseif not ok or v == nil then unsure = true end
             end
             if on and p.key == "fingers" then stacks = Overlay.FingersStacks(was, wasStacks) end
+            local spent = st.spentAt and now - st.spentAt < 0.6
+            if on then
+                st.offSince = nil
+            elseif was and not spent and not (st.expires and st.expires <= now)
+                and st.src ~= "game art" and st.src ~= "game glow" then
+                -- (the game taking its own alert away is sure: no waiting then)
+                -- Up a moment ago and not spent: a guess that can't tell keeps it
+                -- (Missile Barrage while Clearcasting makes every spell free), and a
+                -- guess that flips off for a moment doesn't make the art blink: it has
+                -- to stay off half a second first.
+                st.offSince = st.offSince or now
+                if unsure or now - st.offSince < 0.5 then
+                    on, stacks, src = true, wasStacks, st.src
+                    if not unsure then Overlay.dirty = true end   -- (look again soon)
+                end
+            end
             -- (just spent: the game may take a moment to catch up)
-            if st.spentAt and now - st.spentAt < 0.6 and src ~= "game art" then on = false end
+            if spent and src ~= "game art" then on = false end
+            if not on then st.offSince = nil end
             st.active, st.stacks, st.src = on, on and math.max(1, stacks) or 0, on and src or nil
         end
         if not p.target then Clock(p, st, was, wasStacks, now) end

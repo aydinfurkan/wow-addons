@@ -456,7 +456,7 @@ function Overlay:Scan()
         elseif found == false and gameArt[p.buff] and InCombatLockdown() then
             -- (in combat the game's own alert beats a buff list that may leave it out)
             local k = math.max(1, st.stacks or 0)
-            if p.key == "fingers" and (not was or (wasStacks or 0) == 0) then k = p.stacks end
+            if p.key == "fingers" then k = Overlay.FingersStacks(was, wasStacks) end
             st.active, st.stacks, st.src = true, k, "game art"
         elseif found == false then
             st.active, st.stacks, st.expires, st.src = false, 0, nil, nil
@@ -474,17 +474,25 @@ function Overlay:Scan()
                 local ok, v, k = pcall(probe)
                 if ok and v then on, src = true, src or "guess" stacks = math.max(stacks, k or 1) end
             end
-            -- Fingers of Frost has no stack count we can read here: a new proc comes
-            -- with both charges (both sides), and each spending cast takes one (OnCast).
-            if on and p.key == "fingers" then
-                stacks = (was and (wasStacks or 0) > 0) and wasStacks or p.stacks
-            end
+            if on and p.key == "fingers" then stacks = Overlay.FingersStacks(was, wasStacks) end
             -- (just spent: the game may take a moment to catch up)
             if st.spentAt and now - st.spentAt < 0.6 and src ~= "game art" then on = false end
             st.active, st.stacks, st.src = on, on and math.max(1, stacks) or 0, on and src or nil
         end
         if not p.target then Clock(p, st, was, wasStacks, now) end
     end
+    Overlay.fingersBump = nil
+end
+
+-- Fingers of Frost stacks when the game hides the buff (as Spell Activation
+-- Overlay shows them on Forever: left at 1 stack, left + right at 2): a new proc
+-- is 1 stack, the game's alert again while it's up adds one (up to 2), and each
+-- Ice Lance takes one (OnCast: the right side goes first).
+function Overlay.FingersStacks(was, wasStacks)
+    local n = (was and wasStacks or 0)
+    if n <= 0 then return 1 end
+    if Overlay.fingersBump then return math.min(BY_KEY.fingers.stacks, n + 1) end
+    return n
 end
 
 -- A spell you cast: procs it spends go away at once (the buff may stay hidden).
@@ -508,6 +516,7 @@ function Overlay:OnCast(spellId)
             if spent and not p.target and spellId ~= p.buff then
                 if p.key == "fingers" and st.stacks > 1 then
                     st.stacks = st.stacks - 1
+                    st.usedAt = Now()
                 else
                     st.active, st.stacks, st.src, st.expires = false, 0, nil, nil
                     st.spentAt = Now()
@@ -689,10 +698,11 @@ function Overlay:OnEvent(event, a1, a3)
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         wipe(gameArt) wipe(gameGlow)
     end
-    -- A new alert for Fingers of Frost is a new proc: both charges again.
-    if (event == "SPELL_ACTIVATION_OVERLAY_SHOW" and a1 == BY_KEY.fingers.buff)
-        or (event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" and Readable(a1) and a1 and InList(a1, BY_KEY.fingers.glow)) then
-        state.fingers.stacks = 0
+    -- The game's alert for Fingers of Frost again while it's up: one more stack.
+    -- (not right after an Ice Lance took one: that may be the game updating its alert)
+    if event == "SPELL_ACTIVATION_OVERLAY_SHOW" and a1 == BY_KEY.fingers.buff then
+        local used = state.fingers.usedAt
+        if not (used and Now() - used < 1) then Overlay.fingersBump = true end
     end
     -- (the game's own alerts show at once; everything else waits for the next scan)
     if event:find("^SPELL_ACTIVATION") then

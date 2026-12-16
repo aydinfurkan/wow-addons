@@ -1,0 +1,37 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<!-- One piece of Spell Overlay art drawn by the game's own aura frame
+	     (Blizzard_AuraContainer, WoW Forever). The game shows it while the buff is
+	     up, also in combat when addons can't read the buff, with its real stacks
+	     and time. Same layout Spell Activation Overlay uses for its secret auras.
+	       applicationBar: shown from a number of stacks on (Fingers of Frost: 1, 2)
+	       art: the art, whole; cd: the countdown layer, cut toward its middle by
+	       mask, which follows the duration bar as the time runs out. -->
+	<Frame name="MageKitAuraButtonTemplate" virtual="true">
+		<Frames>
+			<StatusBar parentKey="applicationBar" setAllPoints="true" hidden="true" clipChildren="false" fillStyle="Standard">
+				<Frames>
+					<Cooldown parentKey="cooldown" inherits="CooldownFrameTemplate" setAllPoints="true" drawBling="false" drawEdge="false" drawSwipe="false" hideCountdownNumbers="true" reverse="true"/>
+					<StatusBar parentKey="durationBar" setAllPoints="true" orientation="VERTICAL" fillStyle="Center">
+						<BarTexture>
+							<Color r="1" g="1" b="1" a="0"/>
+						</BarTexture>
+					</StatusBar>
+				</Frames>
+				<Layers>
+					<Layer level="ARTWORK">
+						<Texture parentKey="art" setAllPoints="true" alphaMode="ADD"/>
+					</Layer>
+					<Layer level="OVERLAY">
+						<Texture parentKey="cd" setAllPoints="true" alphaMode="ADD"/>
+						<MaskTexture parentKey="mask" file="Interface\AddOns\MageKit\Media\MaskWhite" hWrapMode="CLAMP" vWrapMode="CLAMP"/>
+					</Layer>
+				</Layers>
+			</StatusBar>
+		</Frames>
+		<Animations>
+			<AnimationGroup parentKey="fadeIn" setToFinalAlpha="true">
+				<Alpha fromAlpha="0" toAlpha="1" duration="0.2" order="1"/>
+			</AnimationGroup>
+		</Animations>
+	</Frame>
+</Ui>

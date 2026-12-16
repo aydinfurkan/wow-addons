@@ -3051,5 +3051,117 @@ test("spell overlay: while you cast, guesses wait (Clearcasting doesn't show and
     COMBAT = false
 end)
 
+-- The game's aura frame (Forever): it draws the buff procs, also in combat
+local function fakeAuraGame()
+    local made = {}
+    C_Secrets = { GetSpellAuraSecrecy = function() return 1 end }
+    C_AddOns = C_AddOns or {}
+    local oldLoad = C_AddOns.LoadAddOn
+    C_AddOns.LoadAddOn = function(n) made.loaded = n return true end
+    AuraContainerSortMethod, AuraContainerSortDirection = { ExpirationOnly = 5 }, { Reverse = 1 }
+    local oldEnum = Enum
+    Enum = { StatusBarFillStyle = { StandardNoRangeFill = 9 }, StatusBarTimerDirection = { RemainingTime = 1 } }
+    local realCF = CreateFrame
+    CreateFrame = function(kind, name, parent, tmpl)
+        local c = realCF(kind, name)
+        if kind ~= "AuraContainer" then return c end
+        made.container, made.template, made.slots, made.enabled = c, tmpl, {}, {}
+        c.AddAuraSlot = function(self, key, filter, o)
+            local b = realCF("Frame")
+            local bar = realCF("StatusBar")
+            bar.art, bar.cd, bar.mask = realCF("Texture"), realCF("Texture"), realCF("MaskTexture")
+            bar.cooldown, bar.durationBar = realCF("Cooldown"), realCF("StatusBar")
+            b.applicationBar, b.fadeIn = bar, {}
+            b.SetApplicationBar = function(_, _, opt) b.apps = opt end
+            b.SetDurationBar = function(_, _, opt) b.dur = opt end
+            b.AddAuraShownAnimation = function(_, g) b.fades = g end
+            o.initializeFrame(b)
+            made.slots[key] = { filter = filter, ids = o.candidateFilters.includeSpellIDs, b = b, tmpl = o.templateNames[1] }
+            return b
+        end
+        c.SetAuraSlotEnabled = function(self, key, on) made.enabled[key] = on end
+        c.GetAuraSlotFrame = function(self, key) return made.slots[key] and made.slots[key].b end
+        return c
+    end
+    return made, function()
+        CreateFrame, Enum, C_Secrets = realCF, oldEnum, nil
+        C_AddOns.LoadAddOn = oldLoad
+        AuraContainerSortMethod, AuraContainerSortDirection = nil, nil
+    end
+end
+
+test("spell overlay: the game's aura frame draws the buff procs (Fingers of Frost left at 1, right at 2)", function()
+    ovReset()
+    local made, undo = fakeAuraGame()
+    Overlay.native = nil
+    local ok, err = pcall(function()
+        local n = Overlay:InitNative()
+        eq(n ~= nil, true, "set up")
+        eq(made.loaded, "Blizzard_AuraContainer", "loads the game's aura frame")
+        eq(made.template, "CustomAuraContainerTemplate", "the game's template")
+        local l, r = made.slots.magekit_fingers_left, made.slots.magekit_fingers_right
+        eq(l.ids[400670] and r.ids[400670], true, "watches the Fingers of Frost buff")
+        eq(l.filter, "HELPFUL", "a buff")
+        eq(l.tmpl, "MageKitAuraButtonTemplate", "our piece")
+        eq(l.b.apps.minApplications, 1, "left from 1 stack")
+        eq(r.b.apps.minApplications, 2, "right from 2 stacks")
+        eq(made.slots.magekit_barrage_left.b.apps.minApplications, 0, "Missile Barrage: any stack")
+        eq(made.slots.magekit_pom_top ~= nil, true, "Presence of Mind on top")
+        eq(made.slots.magekit_heating_left, nil, "Heating Up stays MageKit's own (it grows per stack)")
+        eq(made.slots.magekit_frozen_topcw, nil, "Frozen target stays MageKit's own")
+        eq(l.b.dur.direction, 1, "countdown follows the time left")
+        eq(l.b.fades ~= nil, true, "fades in")
+
+        -- a Fingers of Frost buff: the game draws it, MageKit's own art doesn't
+        UNITS.player.auras = { 400670 }
+        Overlay:Scan() Overlay:Update()
+        eq(art("fingers"), false, "no second copy of the art")
+        eq(made.enabled.magekit_fingers_left, nil, "slot left on (never turned off)")
+        eq(frameShown(), true, "the frame holding the game's art stays shown")
+
+        -- settings: proc off, then combat only
+        ns.db.overlay.procs.fingers = false
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, false, "proc off: slot off")
+        eq(made.enabled.magekit_fingers_right, false, "both pieces")
+        ns.db.overlay.procs.fingers = true
+        ns.db.overlay.combatOnly = true
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, false, "combat only, out of combat: off")
+        COMBAT = true
+        Overlay:Update()
+        eq(made.enabled.magekit_fingers_left, true, "in combat: on")
+        COMBAT = false
+        ns.db.overlay.combatOnly = false
+
+        -- countdown off: the layer hides
+        ns.db.overlay.timer = false
+        Overlay:Update()
+        eq(l.b.applicationBar.cd._shown, false, "no countdown layer")
+        ns.db.overlay.timer = true
+        Overlay:Update()
+        eq(l.b.applicationBar.cd._shown, true, "countdown layer back")
+
+        -- the options sample draws MageKit's own art; the game's waits
+        Overlay:SetPreview(true)
+        eq(made.enabled.magekit_barrage_left, false, "sample: game art off")
+        eq(art("fingers"), true, "sample shows")
+        Overlay:SetPreview(false)
+        eq(made.enabled.magekit_barrage_left, true, "back on")
+    end)
+    Overlay.native = nil
+    undo()
+    UNITS.player.auras = {}
+    if not ok then error(err, 0) end
+end)
+
+test("spell overlay: without the game's aura frame MageKit draws everything itself", function()
+    ovReset()
+    Overlay.native = nil
+    eq(Overlay:InitNative(), nil, "no C_Secrets: none")
+    eq(Overlay:Native(Overlay.BY_KEY.fingers), false, "MageKit draws Fingers of Frost")
+    Overlay.native = nil
+end)
+
 io.write(("\n%d tests, %d failed\n"):format(count, failures))
 return failures == 0

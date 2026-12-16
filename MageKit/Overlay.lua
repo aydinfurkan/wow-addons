@@ -554,6 +554,10 @@ function Overlay:OnCast(spellId)
                 spent = (Overlay.CastTime(spellId) or 0) > 0 or InList(spellId, { FIREBALL, FROSTBOLT, PYROBLAST, ARCANE_BLAST })
             elseif p.spend == "damage" then
                 spent = InList(spellId, DAMAGE) or InList(spellId, { ARCANE_MISSILES, PYROBLAST, ICE_LANCE })
+                -- (Missiles under Missile Barrage are already free: Clearcasting stays)
+                if spent and InList(spellId, { ARCANE_MISSILES }) and state.barrage.active and p.key ~= "barrage" then
+                    spent = false
+                end
             else
                 spent = InList(spellId, p.spend)
             end

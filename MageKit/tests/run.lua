@@ -3051,6 +3051,20 @@ test("spell overlay: while you cast, guesses wait (Clearcasting doesn't show and
     COMBAT = false
 end)
 
+test("spell overlay: Missiles under Missile Barrage don't take Clearcasting away", function()
+    ovReset()
+    UNITS.player.auras = { 12536, 400589 }
+    Overlay:Scan() Overlay:Update()
+    COMBAT = true
+    UNITS.player.auras = {}
+    Overlay:OnCast(5143)
+    eq(Overlay.state.barrage.active, false, "Barrage spent")
+    eq(Overlay.state.clearcasting.active, true, "Clearcasting stays")
+    Overlay:OnCast(133)
+    eq(Overlay.state.clearcasting.active, false, "a Fireball spends it")
+    COMBAT = false
+end)
+
 -- The game's aura frame (Forever): it draws the buff procs, also in combat
 local function fakeAuraGame()
     local made = {}

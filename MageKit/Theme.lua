@@ -15,7 +15,8 @@ local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 local TILE, CAP, EDGE, OVER = 48, 12, 6, 1.5   -- top strip's tile, end piece, box edge inside it, reach past the side
 local SWAG, SAG, WIRE_TOP = 24, 3, 1           -- one swag of the light string, how deep it hangs
 local BULB_W = 6.5
-local WHITE = { 1, 1, 1 }
+local WHITE, GREY = { 1, 1, 1 }, { .8, .8, .85 }
+local max = math.max
 
 -- ---------------------------------------------------------------------------
 -- Which theme
@@ -76,8 +77,55 @@ local function Lights(d)
     l:SetHeight(CAP)
     l.wire = l:CreateTexture(nil, "ARTWORK")
     l.wire:SetAllPoints()
-    l.bulbs = {}
+    l.bulbs, l.picked, l.before = {}, {}, {}
+    -- In combat clicks go through the bulbs.
+    l:SetScript("OnEvent", function(self, event)
+        for _, b in ipairs(self.bulbs) do b.hit:EnableMouse(event == "PLAYER_REGEN_ENABLED") end
+    end)
+    l:RegisterEvent("PLAYER_REGEN_DISABLED")
+    l:RegisterEvent("PLAYER_REGEN_ENABLED")
     d.lights = l
+end
+
+-- Colors a bulb. l.picked holds the ones you clicked: a color's number, or 0 for off.
+local function PaintBulb(l, i, combat)
+    local b, look = l.bulbs[i], Theme.current.lights
+    local pick = l.picked[i] or (i - 1) % #look.colors + 1
+    local c = look.colors[max(1, pick)]
+    b.off = pick == 0
+    local dim = (b.off and .3) or (combat and .45) or 1
+    if b.off then c = GREY end
+    b.tex:SetVertexColor(c[1] * dim, c[2] * dim, c[3] * dim)
+    b.glow:SetVertexColor(c[1], c[2], c[3])
+    if b.off or combat then b.glow:SetAlpha(0) end
+end
+
+-- Click a bulb: the next color. Right click: off, or on again.
+local function ClickBulb(hit, button)
+    local l, i = hit.lights, hit.i
+    local look = Theme.current and Theme.current.lights
+    if not look or InCombatLockdown() then return end
+    local own = (i - 1) % #look.colors + 1
+    local pick = l.picked[i] or own
+    if button == "RightButton" then
+        if pick == 0 then pick = l.before[i] or own else l.before[i] = pick pick = 0 end
+    else
+        pick = pick % #look.colors + 1
+    end
+    l.picked[i] = pick
+    l.bulbs[i].glow:SetAlpha(.9)
+    PaintBulb(l, i)
+end
+
+local function BulbHit(l, i, tex)
+    local hit = CreateFrame("Button", nil, l)
+    hit.lights, hit.i = l, i
+    hit:SetSize(SWAG / 2, 11)
+    hit:SetPoint("CENTER", tex, "CENTER")
+    hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    hit:SetScript("OnClick", ClickBulb)
+    hit:EnableMouse(not InCombatLockdown())
+    return hit
 end
 
 -- `count` bulbs, half a swag apart: at the low points and where the string is tied up.
@@ -96,18 +144,17 @@ local function LayBulbs(l, width, look)
             b.tex = l:CreateTexture(nil, "ARTWORK", nil, 2)
             b.tex:SetSize(BULB_W, BULB_W)
             b.glow:SetPoint("CENTER", b.tex, "CENTER", 0, -1)
+            b.hit = BulbHit(l, i, b.tex)
             l.bulbs[i] = b
         end
         local show = i <= count
         b.tex:SetShown(show)
         b.glow:SetShown(show)
+        b.hit:SetShown(show)
         if show then
-            local c = look.colors[(i - 1) % #look.colors + 1]
-            b.color = c
             b.tex:SetTexture(MEDIA .. look.bulb)
-            b.tex:SetVertexColor(c[1], c[2], c[3])
             b.glow:SetTexture(MEDIA .. look.glow)
-            b.glow:SetVertexColor(c[1], c[2], c[3])
+            PaintBulb(l, i)
             b.tex:ClearAllPoints()
             b.tex:SetPoint("TOP", l, "TOPLEFT", i * step, -(WIRE_TOP + (i % 2 == 1 and SAG or 0)) + .3)
         end
@@ -148,9 +195,10 @@ local function Animate(d, elapsed)
     local dt = math.min(d.wait, .2)
     d.wait, d.time = 0, d.time + dt
     if d.flakes and d.falling then MoveFlakes(d, dt) end
+    if d.figure then d.figure:Watch(dt) end
     if d.lights and Theme.current and Theme.current.lights then
         for i, b in ipairs(d.lights.bulbs) do
-            b.glow:SetAlpha(.55 + .35 * math.sin(d.time * 1.7 + i * 2.1))
+            if not b.off then b.glow:SetAlpha(.55 + .35 * math.sin(d.time * 1.7 + i * 2.1)) end
         end
     end
 end
@@ -181,11 +229,7 @@ local function ShowLook(d)
     for _, k in ipairs(d.flakes or {}) do k.tex:SetShown(d.falling) end
     if d.lights and t and t.lights then
         -- In combat the lights go out, like the rest of the box.
-        for _, b in ipairs(d.lights.bulbs) do
-            local c = combat and .45 or 1
-            b.tex:SetVertexColor(b.color[1] * c, b.color[2] * c, b.color[3] * c)
-            if combat then b.glow:SetAlpha(0) end
-        end
+        for i in ipairs(d.lights.bulbs) do PaintBulb(d.lights, i, combat) end
     end
 end
 
@@ -204,6 +248,7 @@ local function ApplyDeco(d)
             d.figure.worn = t
             d.figure:Wear(t.figure)
         end
+        if d.lights and d.lights.worn ~= t then d.lights.worn, d.lights.picked, d.lights.before = t, {}, {} end
         if t.falling then
             local c = t.falling.color or WHITE
             for _, k in ipairs(d.flakes or {}) do
@@ -251,8 +296,10 @@ end
 -- The box's look: "normal", "set" (All set: no flakes) or "combat" (lights out).
 function Theme.SetLook(d, look)
     if not d or d.look == look then return end
+    local was = d.look
     d.look = look
     ShowLook(d)
+    if look == "set" and was == "normal" and d.figure and Theme.current then d.figure:Cheer() end
 end
 
 local function LogoFile()

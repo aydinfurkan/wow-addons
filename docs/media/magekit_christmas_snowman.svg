@@ -21,10 +21,35 @@
 </g>
 <g class="part head">
 <circle cx="64" cy="50" r="22" fill="url(#s)" stroke="#6f93b5" stroke-width="2.500"/>
+</g>
+<!-- the faces, same place as the head -->
+<g class="part face">
 <circle cx="56" cy="46" r="3.600" fill="#1d1a24"/><circle cx="73" cy="46" r="3.600" fill="#1d1a24"/>
 <path d="M63 52L46 57L64 59Z" fill="#ff8a24" stroke="#a84c0a" stroke-width="1.500" stroke-linejoin="round"/>
 <path d="M60 63Q67 66 74 60" stroke="#1d1a24" stroke-width="2.500" fill="none" stroke-linecap="round"/>
 </g>
+<!-- the rest only shows up in his tricks -->
+<g class="part facesleep" display="none">
+<path d="M51 46Q56 51 61 46M68 46Q73 51 78 46" stroke="#1d1a24" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M63 52L46 57L64 59Z" fill="#ff8a24" stroke="#a84c0a" stroke-width="1.500" stroke-linejoin="round"/>
+<ellipse cx="67" cy="64" rx="3.500" ry="3" fill="#1d1a24"/>
+</g>
+<g class="part facedizzy" display="none">
+<path d="M52 42l8 8M60 42l-8 8M69 42l8 8M77 42l-8 8" stroke="#1d1a24" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M63 52L46 57L64 59Z" fill="#ff8a24" stroke="#a84c0a" stroke-width="1.500" stroke-linejoin="round"/>
+<path d="M57 64q3 -4 6 0t6 0t6 0" stroke="#1d1a24" stroke-width="2.500" fill="none" stroke-linecap="round"/>
+</g>
+<g class="part pile" display="none">
+<path d="M14 120C24 112 26 101 38 99C44 90 54 95 62 94C74 90 80 97 88 98C102 100 102 112 114 120Z" fill="url(#s)" stroke="#6f93b5" stroke-width="2"/>
+<circle cx="42" cy="106" r="3.400" fill="#1d1a24"/>
+<path d="M2 119C22 118 30 107 44 104C56 102 74 102 86 104C100 107 106 118 126 119V128H2Z" fill="#fff" filter="url(#soft)" mask="url(#melt)"/>
+</g>
+<g class="part star" display="none"><polygon points="64.0,38.0 71.1,56.3 90.6,57.3 75.4,69.7 80.5,88.7 64.0,78.0 47.5,88.7 52.6,69.7 37.4,57.3 56.9,56.3" fill="#ffd75a" stroke="#a86a10" stroke-width="4" stroke-linejoin="round"/></g>
+<g class="part zzz" display="none"><path d="M46 44H82L46 84H82" stroke="#1c3552" stroke-width="18" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 44H82L46 84H82" stroke="#dff0ff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="part ball" display="none"><circle cx="64" cy="64" r="26" fill="url(#s)" stroke="#6f93b5" stroke-width="3"/></g>
+<g class="part splat" display="none">
+<path d="M64 26C70 26 70 38 77 38C85 36 92 28 97 34C102 41 88 46 90 53C94 60 108 58 108 66C107 74 93 70 89 76C87 84 96 94 88 98C80 100 78 87 71 88C64 90 66 104 58 104C50 102 55 89 49 85C41 83 32 94 26 87C22 79 37 76 36 68C34 61 19 62 20 53C23 46 36 53 41 48C45 42 36 32 44 28C52 26 52 38 58 37C62 35 59 27 64 26Z" fill="url(#s)" stroke="#9dbcd8" stroke-width="2"/>
+<circle cx="104" cy="44" r="4" fill="#fff"/><circle cx="28" cy="36" r="3.500" fill="#fff"/><circle cx="104" cy="90" r="3.500" fill="#fff"/></g>
 <g class="part scarf">
 <path d="M44 62Q64 78 84 62L86 70Q64 86 42 70Z" fill="#d8262c" stroke="#7c0c14" stroke-width="2" stroke-linejoin="round"/>
 <path d="M76 72L88 96L77 99L69 75Z" fill="#d8262c" stroke="#7c0c14" stroke-width="2" stroke-linejoin="round"/>

@@ -2285,42 +2285,172 @@ test("themes: a new one only needs a Register, and the picker lists it", functio
     wear("default")
 end)
 
-test("snowman: waves on hover, rolls his head on click, keeps still in combat", function()
+-- The snowman on Quick Buff, put together and awake; tick(s) lets him move for s seconds.
+local function snowman()
     reset()
     wear("christmas")
-    local man, F = button.deco.figure, ns.Figure
-    local tick = function(s) for _ = 1, s / .05 do local f = man._scripts.OnUpdate if f then f(man, .05) end end end
+    local man = button.deco.figure
+    man:Rest()
+    return man, function(s)
+        for _ = 1, math.floor(s / .05 + .5) do local f = man._scripts.OnUpdate if f then f(man, .05) end end
+        advance(s)
+    end
+end
+
+test("snowman: waves on hover, rolls his head on click", function()
+    local man, tick = snowman()
     man._scripts.OnEnter(man)
     tick(.5)
     eq(man.wave, 1, "arm up")
     man._scripts.OnLeave(man)
     tick(.5)
     eq(man.wave, 0, "arm down") eq(man._scripts.OnUpdate, nil, "and idle again")
-    man._scripts.OnClick(man)
+    man._scripts.OnClick(man, "LeftButton")
     tick(1)
-    local x, y = F.Trip(man.trip, man.def.head)
+    local x, y = ns.Figure.Trip(man.t, man.def.head)
     eq(x < -100, true, "head is away") eq(y, man.def.head.fall[2], "on the snow")
-    man._scripts.OnClick(man)
-    eq(man.trip > .5, true, "a second click doesn't start over")
+    man._scripts.OnClick(man, "LeftButton")
+    eq(man.t > .5, true, "a second click doesn't start over")
     wear("christmas")
-    eq(man.trip ~= nil, true, "a refresh doesn't stop it")
+    eq(man.act, "roll", "a refresh doesn't stop it")
     tick(3)
-    eq(man.trip, nil, "head back on") eq(man._scripts.OnUpdate, nil, "idle")
-    man._scripts.OnClick(man)
-    tick(1)
-    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
-    eq(man.trip, nil, "a fight puts him back together")
-    COMBAT = true
-    man._scripts.OnClick(man)
-    eq(man.trip, nil, "no rolling in combat")
-    COMBAT = false
-    -- no jumps between the parts of the trip
-    local px, py = 0, 0
-    for i = 1, 260 do
-        local nx, ny = F.Trip(i * .01, man.def.head)
-        eq(math.abs(nx - px) < 12 and math.abs(ny - py) < 12, true, "smooth at " .. i * .01)
-        px, py = nx, ny
+    eq(man.act, nil, "head back on") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("snowman: every act starts and ends in his place, without jumps", function()
+    local man = snowman()
+    for name, act in pairs(ns.Figure.ACTS) do
+        local last
+        for i = 0, math.floor(act.time * 100) do
+            local p = { x = 0, y = 0, turn = 0, hatX = 0, hatY = 0, hatTurn = 0, scarfY = 0, arm = 0, armY = 0, stars = 0, fallen = 0 }
+            act.pose(p, i * .01, man.def)
+            for _, k in ipairs({ "x", "y", "hatX", "hatY", "scarfY", "armY" }) do
+                if i == 0 or i == math.floor(act.time * 100) then eq(math.abs(p[k]) < 3, true, name .. " " .. k .. " at home, " .. i) end
+                if last then eq(math.abs(p[k] - last[k]) < 14, true, name .. " " .. k .. " smooth at " .. i) end
+            end
+            last = p
+        end
     end
+    wear("default")
+end)
+
+test("snowman: five quick clicks make him fall apart, slow ones don't", function()
+    local man, tick = snowman()
+    for _ = 1, 6 do man._scripts.OnClick(man, "LeftButton") tick(1.5) end
+    eq(man.act ~= "crash" and not man.dizzy, true, "slow clicks only roll")
+    man:Rest()
+    for _ = 1, 5 do man._scripts.OnClick(man, "LeftButton") tick(.1) end
+    eq(man.dizzy, true, "the head comes back first")
+    tick(1.5)
+    eq(man.act, "crash", "then he falls apart")
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    eq(man.act, "crash") eq(man.ball, nil, "no tricks while in pieces")
+    tick(4)
+    eq(man.act, nil, "whole again") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("snowman: right click throws a snowball onto the box", function()
+    local man, tick = snowman()
+    man._scripts.OnClick(man, "RightButton")
+    local b = man.ball
+    eq(b.x < man.size * .5, true, "left of him") eq(b.y > man.size, true, "below the edge")
+    eq(b.slide >= 0, true, "slides down")
+    tick(.3)
+    eq(man.snowball._shown, true, "flies") eq(man.splat._shown, false)
+    tick(.5)
+    eq(man.snowball._shown, false) eq(man.splat._shown, true, "splat")
+    tick(2)
+    eq(man.ball, nil, "melted") eq(man.splat._shown, false) eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("snowman: throws his hat when Quick Buff becomes All set", function()
+    local man, tick = snowman()
+    act()
+    eq(button.look, "normal") eq(man.act, nil, "not yet")
+    UNITS.player.auras = { ARMOR, 10157 }
+    QB:Refresh()
+    eq(button.look, "set") eq(man.act, "toss", "hat up")
+    tick(2)
+    QB:Refresh()
+    eq(man.act, nil, "once, not on every refresh")
+    ns.Theme.SetLook(button.deco, "combat") ns.Theme.SetLook(button.deco, "set")
+    eq(man.act, nil, "not after a fight")
+    wear("default")
+end)
+
+test("snowman: sleeps while you are AFK, looks at the mouse nearby", function()
+    local man, tick = snowman()
+    man.GetCenter = function() return 100, 100 end
+    man.GetEffectiveScale = function() return 1 end
+    local cursor = GetCursorPosition
+    GetCursorPosition = function() return 60, 100 end
+    for _ = 1, 40 do man:Watch(.05) end
+    eq(man.lookX < -4, true, "looks left")
+    GetCursorPosition = function() return 900, 100 end
+    for _ = 1, 60 do man:Watch(.05) end
+    eq(math.abs(man.lookX) < .1, true, "too far away")
+    man.GetCenter = function() return SECRET, SECRET end
+    man:Watch(.05)   -- no error on hidden values
+    GetCursorPosition = cursor
+    man.GetCenter, man.GetEffectiveScale = nil, nil
+    local away = true
+    UnitIsAFK = function() return away end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    tick(1)
+    eq(man.nap, 1, "asleep") eq(man.shownFace, "sleep")
+    man:Cheer()
+    eq(man.act, nil, "sleeps through All set")
+    away = SECRET
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    tick(1)
+    eq(man.nap, 0, "awake") eq(man.shownFace, "awake") eq(man._scripts.OnUpdate, nil, "idle")
+    UnitIsAFK = nil
+    wear("default")
+end)
+
+test("snowman and lights: keep still in combat, clicks go through", function()
+    local man, tick = snowman()
+    local bulb = button.deco.lights.bulbs[1]
+    eq(man._mouse, true) eq(bulb.hit._mouse, true)
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    tick(.5)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    button.deco.lights._scripts.OnEvent(button.deco.lights, "PLAYER_REGEN_DISABLED")
+    eq(man.act, nil, "a fight puts him back together") eq(man.ball, nil)
+    eq(man._mouse, false, "clicks pass") eq(bulb.hit._mouse, false, "through the bulbs too")
+    COMBAT = true
+    UnitIsAFK = function() return true end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    man._scripts.OnEnter(man)
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    man:Cheer()
+    eq(man.act or man.ball or man._scripts.OnUpdate, nil, "nothing starts")
+    COMBAT, UnitIsAFK = false, nil
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
+    button.deco.lights._scripts.OnEvent(button.deco.lights, "PLAYER_REGEN_ENABLED")
+    eq(man._mouse, true, "and back") eq(bulb.hit._mouse, true)
+    wear("default")
+end)
+
+test("lights: click a bulb for the next color, right click for off and on", function()
+    snowman()
+    local l = button.deco.lights
+    local hit = l.bulbs[2].hit
+    local click = function(b) hit._scripts.OnClick(hit, b) return l.picked[2] end
+    eq(click("LeftButton"), 3, "green to gold") eq(click("LeftButton"), 4) eq(click("LeftButton"), 1, "round again")
+    eq(click("RightButton"), 0) eq(l.bulbs[2].off, true, "off")
+    button.deco._scripts.OnSizeChanged(button.deco)
+    eq(l.bulbs[2].off, true, "stays off when the box changes")
+    eq(click("RightButton"), 1, "on, same color") eq(l.bulbs[2].off, false)
+    COMBAT = true
+    eq(click("LeftButton"), 1, "not in combat")
+    COMBAT = false
     wear("default")
 end)
 

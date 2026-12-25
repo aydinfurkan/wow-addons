@@ -9,10 +9,11 @@ WinterBulb      64x64  a bulb and its socket (white, tinted in game).
 WinterGlow      64x64  a soft round glow (also the small falling flakes).
 WinterFlake     64x64  a six-armed snowflake.
 From the SVG files next to this script (needs Node + Playwright), 128x128:
-ChristmasLogo, Snowman* (body, scarf, hat, head and arm: Figure.lua moves them).
+ChristmasLogo, Snowman* (his parts and the bits of his tricks: Figure.lua moves them).
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
 """
 import math, os, struct, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "MageKit", "Media")
@@ -144,9 +145,11 @@ tga("WinterGlow", 64, 64, glow)
 tga("WinterFlake", 64, 64, flake)
 svg("ChristmasLogo", "magekit_christmas_logo.svg")
 SNOWMAN = "magekit_christmas_snowman.svg"
-for part in ("body", "scarf", "hat"):
-    svg("Snowman" + part.capitalize(), SNOWMAN, part)
-# These two turn around their middle: the head's middle and the shoulder (see Themes.lua).
-svg("SnowmanHead", SNOWMAN, "head", "36 22 56 56")
-svg("SnowmanArm", SNOWMAN, "arm", "54 40 68 68")
+HEAD, SMALL = "36 22 56 56", "30 30 68 68"
+# Arm, head and hat turn around the middle of their box: the shoulder, the head's middle, the hat's (see Themes.lua).
+PIECES = {"Body": None, "Scarf": None, "Pile": None, "Arm": "54 40 68 68", "Hat": "29 -16 72 72",
+          "Head": HEAD, "Face": HEAD, "FaceSleep": HEAD, "FaceDizzy": HEAD,
+          "Star": SMALL, "Zzz": SMALL, "Ball": SMALL, "Splat": "10 14 108 108"}
+with ThreadPoolExecutor(4) as pool:   # each piece starts its own browser
+    list(pool.map(lambda p: svg("Snowman" + p[0], SNOWMAN, p[0].lower(), p[1] or "0 0 128 128"), PIECES.items()))
 print("written to", os.path.abspath(OUT))

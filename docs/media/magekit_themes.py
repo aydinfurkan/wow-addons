@@ -122,14 +122,14 @@ def flake(x, y):
     return 1, 1, 1, aa(best)
 
 
-def svg(name, file, part=None, box="0 0 128 128"):
-    """Draws an SVG to a 128x128 texture; with `part` only that class, `box` = which part of the picture."""
+def svg(name, file, part=None, box=""):
+    """Draws an SVG to a 128x128 texture; with `part` only that class, `box` = which part of the picture (all of it)."""
     from PIL import Image
     svg = os.path.join(HERE, file)
     png = os.path.join(tempfile.mkdtemp(), "logo.png")
     js = """const {chromium}=require('playwright'),fs=require('fs');(async()=>{const b=await chromium.launch();
       const p=await b.newPage({viewport:{width:512,height:512}});
-      await p.setContent('<style>body{margin:0}svg{width:512px;height:512px;display:block}'+process.argv[3]+'</style>'+fs.readFileSync(process.argv[1],'utf8').replace(/viewBox="[^"]*"/,`viewBox="${process.argv[4]}"`));
+      await p.setContent('<style>body{margin:0}svg{width:512px;height:512px;display:block}'+process.argv[3]+'</style>'+fs.readFileSync(process.argv[1],'utf8').replace(/viewBox="[^"]*"/,m=>process.argv[4]?`viewBox="${process.argv[4]}"`:m));
       await p.screenshot({path:process.argv[2],omitBackground:true});await b.close()})()"""
     css = f".part{{display:none}}.{part}{{display:inline}}" if part else ""
     subprocess.run(["node", "-e", js, svg, png, css, box], check=True)
@@ -151,5 +151,5 @@ PIECES = {"Body": None, "Scarf": None, "Pile": None, "Arm": "54 40 68 68", "Hat"
           "Head": HEAD, "Face": HEAD, "FaceSleep": HEAD, "FaceDizzy": HEAD,
           "Star": SMALL, "Zzz": SMALL, "Ball": SMALL, "Splat": "10 14 108 108"}
 with ThreadPoolExecutor(4) as pool:   # each piece starts its own browser
-    list(pool.map(lambda p: svg("Snowman" + p[0], SNOWMAN, p[0].lower(), p[1] or "0 0 128 128"), PIECES.items()))
+    list(pool.map(lambda p: svg("Snowman" + p[0], SNOWMAN, p[0].lower(), p[1] or ""), PIECES.items()))
 print("written to", os.path.abspath(OUT))

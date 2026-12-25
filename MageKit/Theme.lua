@@ -1,12 +1,14 @@
 -- MageKit themes: the engine. A theme is a table in Themes.lua (colors, a strip
 -- along the top of the Glass boxes, lights, falling bits, a logo...);
 -- this file puts the chosen one on every box. Only looks: nothing here changes
--- what a button does. db.theme = "default" (MageKit's own look) or a theme's key.
+-- what a button does. db.theme = "default" (MageKit's own look) or a theme's key,
+-- nil until the player picks one: then it is Theme.DEFAULT.
 local _, ns = ...
 local Glass = ns.Glass
 local Util = ns.Util
 
-local Theme = { DEFAULT = "default", LIST = {}, BY_KEY = {} }   -- Theme.current: the theme showing, nil = the default look
+-- DEFAULT: what everyone sees who hasn't picked. Set it to "default" when the season is over.
+local Theme = { DEFAULT = "christmas", LIST = {}, BY_KEY = {} }   -- Theme.current: the theme showing, nil = the default look
 ns.Theme = Theme
 
 local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
@@ -30,7 +32,7 @@ end
 
 -- The saved choice; a theme that no longer exists counts as the default look.
 function Theme.Choice()
-    local c = ns.db and ns.db.theme
+    local c = ns.db and ns.db.theme or Theme.DEFAULT
     return Theme.BY_KEY[c or ""] and c or "default"
 end
 

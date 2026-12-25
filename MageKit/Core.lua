@@ -22,7 +22,7 @@ local DEFAULTS = {
     cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
     macrosOn = true,        -- Macros tab: MK Portals, MK Health, MK Mana (off = they do nothing)
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
-    theme = ns.Theme.DEFAULT,      -- "default" or a theme's key (Themes.lua)
+    -- theme: "default" or a theme's key (Themes.lua), saved only once you pick one
     minimap = ns.Minimap.DEFAULTS, -- minimap button (Minimap.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
@@ -59,7 +59,7 @@ end
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
 local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
-              bindZones = false, welcomeSeen = false, keep = false, minimap = false, theme = false }
+              bindZones = false, welcomeSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
 -- that tab's settings.

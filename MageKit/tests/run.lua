@@ -2227,9 +2227,17 @@ local function wear(key)
     return Theme.current and Theme.current.key
 end
 
-test("themes: default look until you pick one", function()
+test("themes: Christmas for everyone who hasn't picked, your pick stays", function()
     reset()
-    eq(ns.db.theme, "default") eq(wear("default"), nil, "nothing on")
+    eq(ns.db.theme, nil, "nothing saved") eq(wear(nil), "christmas", "on by itself")
+    SlashCmdList.MAGEKIT("theme default")
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.theme, "default", "your pick is kept") eq(wear(ns.db.theme), nil, "nothing on")
+    Theme.DEFAULT = "default"
+    eq(wear(nil), nil, "season over: back to MageKit's own look")
+    eq(wear("christmas"), "christmas", "unless you picked it")
+    Theme.DEFAULT = "christmas"
+    wear("default")
     SlashCmdList.MAGEKIT("theme christmas")
     eq(Theme.current.key, "christmas")
     SlashCmdList.MAGEKIT("theme nonsense")

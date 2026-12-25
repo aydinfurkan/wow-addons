@@ -2285,11 +2285,10 @@ test("themes: a new one only needs a Register, and the picker lists it", functio
     local under = ns.Glass.colors.under
     Theme.Register({ key = "autumn", name = "Autumn", colors = { normal = { { .4, .2, .1, .8 }, { .2, .1, .05, .8 } } } })
     local pick = ns.Options.ThemePicker(CreateFrame("Frame"), 0, 0)
-    eq(#pick.menu.rows, 4, "default, simple, christmas, autumn")
-    pick._scripts.OnClick(pick)
-    eq(pick.menu._shown, true, "opens")
-    pick.menu.rows[4]._scripts.OnClick(pick.menu.rows[4])
-    eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn") eq(pick._text, "Autumn") eq(pick.menu._shown, false, "closes")
+    eq(#pick, 4, "default, simple, christmas, autumn")
+    pick[4]._scripts.OnClick(pick[4])
+    eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn")
+    eq(pick[4].on, true, "lit") eq(pick[1].on, false, "the others are not")
     eq(ns.Glass.colors.normal[1][1], .4, "its color") eq(ns.Glass.colors.under, under, "the rest stays")
     eq(button.deco.top._shown, false, "no strip") eq(button.deco.falling, false, "nothing falls")
     Theme.LIST[#Theme.LIST], Theme.BY_KEY.autumn = nil, nil

@@ -161,19 +161,19 @@ function M:Pose()
 end
 
 -- A snowball flies in an arc onto the box, splats, slides down and melts. Every
--- throw has its own textures, so the ones before it stay until they are gone.
-local FLY, SLIDE = .5, 1.6
+-- throw has its own textures, size and times, so the ones before it stay until
+-- they are gone.
 function M:PoseBalls(k)
     for _, b in ipairs(self.balls) do
-        b.ball:SetShown(b.t < FLY)
-        b.splat:SetShown(b.t >= FLY)
-        if b.t < FLY then
-            local q = b.t / FLY
+        b.ball:SetShown(b.t < b.fly)
+        b.splat:SetShown(b.t >= b.fly)
+        if b.t < b.fly then
+            local q = b.t / b.fly
             local x, y = 104 * k, 44 * k                        -- from the hand
             b.ball:SetPoint("CENTER", self, "TOPLEFT", x + (b.x - x) * q, -(y + (b.y - y) * q - 60 * k * sin(q * pi)))
         else
-            local q = (b.t - FLY) / SLIDE
-            local w = b.size * min(1, .5 + (b.t - FLY) * 6)
+            local q = (b.t - b.fly) / b.melt
+            local w = b.size * min(1, .5 + (b.t - b.fly) * 6)
             b.splat:SetSize(w, w * (1 + .25 * q))
             b.splat:SetPoint("CENTER", self, "TOPLEFT", b.x, -(b.y + b.slide * q * q))
             b.splat:SetAlpha(.95 * Clamp((1 - q) * 2))
@@ -211,7 +211,7 @@ local function Moving(self, elapsed)
     for i = #self.balls, 1, -1 do
         local b = self.balls[i]
         b.t = b.t + elapsed
-        if b.t >= FLY + SLIDE then self:Melt(i) end
+        if b.t >= b.fly + b.melt then self:Melt(i) end
     end
     self:Pose()
     if not (self.act or self.balls[1] or self.hover or self.asleep or self.scared) and self.wave == 0 and self.nap == 0 then
@@ -242,11 +242,14 @@ function M:Throw()
     local w, h = box.w or 160, box.h or 36
     -- The figure stands on the box's top right corner; the ball lands left of the middle of the box.
     local corner = self.size * 1.05                             -- the box's right side, from the figure's left
-    local size = 62 * self.size / PX
+    local big = .55 + 1.05 * math.random()                      -- small ones to big ones
+    local size = 62 * big * self.size / PX
     local y = self.size + max(size * .4, h * (.25 + .15 * math.random()))
     local b = table.remove(self.spare) or { ball = self.Bit(4, 20), splat = self.Bit(3) }
     b.ball:SetTexture(MEDIA .. self.def.ball)
     b.splat:SetTexture(MEDIA .. self.def.splat)
+    b.ball:SetSize(20 * big * self.size / PX, 20 * big * self.size / PX)
+    b.fly, b.melt = .4 + .3 * math.random(), 1 + 3 * math.random()
     b.t, b.x, b.y, b.size = 0, corner - w * (.3 + .35 * math.random()), y, size
     b.slide = max(0, min(self.size, self.size + h - size * .5 - y))
     self.balls[#self.balls + 1] = b

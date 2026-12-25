@@ -2,20 +2,26 @@
 <defs>
 <radialGradient id="s" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#eaf4fd"/><stop offset="1" stop-color="#a9c8e4"/></radialGradient>
 <linearGradient id="h" x2="1"><stop stop-color="#9b7bff"/><stop offset="1" stop-color="#43208a"/></linearGradient>
+<filter id="soft" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>
+<linearGradient id="side"><stop stop-color="#000"/><stop offset=".14" stop-color="#fff"/><stop offset=".86" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="down" x2="0" y2="1"><stop offset=".90" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000"/></linearGradient>
+<mask id="melt" maskUnits="userSpaceOnUse" x="0" y="80" width="128" height="48"><rect y="80" width="128" height="48" fill="url(#side)"/><rect width="128" height="128" fill="url(#down)"/></mask>
+<linearGradient id="foot" x2="0" y2="1"><stop offset=".76" stop-color="#fff"/><stop offset=".90" stop-color="#000"/></linearGradient>
+<mask id="body" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="url(#foot)"/></mask>
 </defs>
 <g stroke="#5d3a1c" stroke-width="4" stroke-linecap="round" fill="none"><path d="M88 74L112 56M104 62L106 50M104 62L115 64"/><path d="M40 74L16 60M24 65L20 53M24 65L13 68"/></g>
-<circle cx="64" cy="92" r="30" fill="url(#s)" stroke="#6f93b5" stroke-width="2.500"/>
+<circle cx="64" cy="92" r="30" fill="url(#s)" mask="url(#body)"/>
+<circle cx="64" cy="92" r="30" fill="none" stroke="#6f93b5" stroke-width="2.500" mask="url(#body)"/>
 <circle cx="64" cy="50" r="22" fill="url(#s)" stroke="#6f93b5" stroke-width="2.500"/>
 <path d="M44 62Q64 78 84 62L86 70Q64 86 42 70Z" fill="#d8262c" stroke="#7c0c14" stroke-width="2" stroke-linejoin="round"/>
 <path d="M76 72L88 96L77 99L69 75Z" fill="#d8262c" stroke="#7c0c14" stroke-width="2" stroke-linejoin="round"/>
 <circle cx="56" cy="46" r="3.600" fill="#1d1a24"/><circle cx="73" cy="46" r="3.600" fill="#1d1a24"/>
 <path d="M63 52L46 57L64 59Z" fill="#ff8a24" stroke="#a84c0a" stroke-width="1.500" stroke-linejoin="round"/>
 <path d="M60 63Q67 66 74 60" stroke="#1d1a24" stroke-width="2.500" fill="none" stroke-linecap="round"/>
-<circle cx="60" cy="90" r="3.400" fill="#1d1a24"/><circle cx="60" cy="104" r="3.400" fill="#1d1a24"/>
+<circle cx="60" cy="87" r="3.400" fill="#1d1a24"/>
 <path d="M46 31C54 22 60 12 66 5Q76 -1 86 9Q78 9 76 14L86 31Z" fill="url(#h)" stroke="#170838" stroke-width="2.500" stroke-linejoin="round"/>
 <ellipse cx="65" cy="32" rx="29" ry="6.500" fill="#7a55e0" stroke="#170838" stroke-width="2.500"/>
 <path d="M47 25Q65 32 84 25L86 30Q65 37 45 30Z" fill="#e3b24c" stroke="#6b430c" stroke-width="1.200"/>
-<!-- a drift over his foot, plain white so it blends into the snow on the box -->
-<path d="M12 123C30 121 34 112 46 111C56 107 74 107 84 111C94 112 98 121 114 123Q64 128 12 123Z" fill="#fff"/>
-<path d="M34 116Q48 111 62 113" stroke="#d6e8f7" stroke-width="2" fill="none" stroke-linecap="round"/>
+<!-- his foot fades into a soft drift that thins out to nothing on both sides, so it melts into the snow on the box -->
+<path d="M2 119C22 118 30 107 44 104C56 102 74 102 86 104C100 107 106 118 126 119V128H2Z" fill="#fff" filter="url(#soft)" mask="url(#melt)"/>
 </svg>

@@ -2363,7 +2363,7 @@ end)
 test("snowman: right click throws a snowball onto the box", function()
     local man, tick = snowman()
     local random = math.random
-    math.random = function(n) return n and 1 or .4 end   -- flies .5 s, melts in 5.4
+    math.random = function(n) return n and 2 or .4 end   -- flies .5 s, melts in 5.4
     man._scripts.OnClick(man, "RightButton")
     local b = man.balls[1]
     eq(b.x < man.size * .5, true, "left of him") eq(b.y > man.size, true, "below the edge")
@@ -2385,6 +2385,14 @@ test("snowman: right click throws a snowball onto the box", function()
     eq(#man.spare, spare - 1, "textures are used again")
     man:Rest()
     eq(#man.balls, 0)
+    math.random = function(n) return n and 1 or .4 end
+    man._scripts.OnClick(man, "RightButton")
+    eq(man.balls[1].gold, true, "one in a hundred is golden") eq(man.act, nil)
+    tick(.6)
+    eq(man.act, "toss", "he cheers when it lands")
+    tick(9)
+    eq(#man.balls, 1, "stays longer than the others")
+    man:Rest()
     math.random = random
     local small, large, short, long, near, far = 99, 0, 99, 0, -999, 999
     local left = man.size * 1.05 - button.deco.w           -- the box's left end

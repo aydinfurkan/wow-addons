@@ -22,7 +22,7 @@
 --            { file, size, x, y } where x, y is the point it turns around, the middle of its
 --            own texture, in pixels of the 128x128 picture; face = { awake, sleep, dizzy, scared },
 --            same size as the head; star, zzz, ball and splat = a list, one is
---            picked for each throw (small ones, any size).
+--            picked for each throw (small ones, any size); gold = { ball, splat }, the rare one.
 --            head also has r (its radius), fall (how far left and down to the snow), roll
 --            (how far left it rolls) and hatDrop (how far the hat falls)
 --   falling  small and big (64x64, white), color to tint them (white if left out)
@@ -58,6 +58,7 @@ Theme.Register({
         face = { awake = "SnowmanFace", sleep = "SnowmanFaceSleep", dizzy = "SnowmanFaceDizzy", scared = "SnowmanFaceScared" },
         star = "SnowmanStar", zzz = "SnowmanZzz", ball = "SnowmanBall",
         splat = { "SnowmanSplat", "SnowmanSplat2", "SnowmanSplat3", "SnowmanSplat4", "SnowmanSplat5", "SnowmanSplat6" },
+        gold = { ball = "SnowmanBallGold", splat = "SnowmanSplatGold" },
         arm = { file = "SnowmanArm", size = 68, x = 88, y = 74 },
         head = { file = "SnowmanHead", size = 56, x = 64, y = 50, r = 22, fall = { 46, 44 }, roll = 170, hatDrop = 30 },
     },

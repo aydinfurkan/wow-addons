@@ -162,7 +162,8 @@ end
 
 -- A snowball flies in an arc onto the box, splats, slides down and melts. Every
 -- throw has its own textures, size and times, so the ones before it stay until
--- they are gone.
+-- they are gone. One in GOLD is golden: big, stays long, and he cheers.
+local GOLD = 100
 function M:PoseBalls(k)
     for _, b in ipairs(self.balls) do
         b.ball:SetShown(b.t < b.fly)
@@ -210,6 +211,7 @@ local function Moving(self, elapsed)
     end
     for i = #self.balls, 1, -1 do
         local b = self.balls[i]
+        if b.gold and b.t < b.fly and b.t + elapsed >= b.fly then self:Play("toss") end
         b.t = b.t + elapsed
         if b.t >= b.fly + b.melt then self:Melt(i) end
     end
@@ -243,21 +245,23 @@ function M:Throw()
     -- The figure stands on the box's top right corner; the ball lands anywhere from
     -- just beside him to the far left end.
     local corner = self.size * 1.05                             -- the box's right side, from the figure's left
-    local big = .55 + 1.05 * math.random()                      -- small ones to big ones
+    local gold = math.random(GOLD) == 1
+    local big = gold and 1.6 or .55 + 1.05 * math.random()                      -- small ones to big ones
     local size = 62 * big * self.size / PX
     local y = self.size + max(size * .4, h * (.25 + .15 * math.random()))
     local b = table.remove(self.spare) or { ball = self.Bit(4, 20), splat = self.Bit(3) }
-    b.ball:SetTexture(MEDIA .. self.def.ball)
+    b.gold = gold
+    b.ball:SetTexture(MEDIA .. (gold and self.def.gold.ball or self.def.ball))
     -- A random splat, half of them mirrored, never the same twice in a row.
     local looks = self.def.splat
     local pick = math.random(#looks)
     if pick == self.lastSplat then pick = pick % #looks + 1 end
     self.lastSplat = pick
-    b.splat:SetTexture(MEDIA .. looks[pick])
+    b.splat:SetTexture(MEDIA .. (gold and self.def.gold.splat or looks[pick]))
     if math.random() < .5 then b.splat:SetTexCoord(1, 0, 0, 1) else b.splat:SetTexCoord(0, 1, 0, 1) end
     b.ball:SetSize(20 * big * self.size / PX, 20 * big * self.size / PX)
     local far = math.random()
-    b.fly, b.melt = .3 + .3 * far + .2 * math.random(), 3 + 6 * math.random()   -- far throws take longer
+    b.fly, b.melt = .3 + .3 * far + .2 * math.random(), gold and 12 or 3 + 6 * math.random()   -- far throws take longer
     b.t, b.x, b.y, b.size = 0, corner - max(self.size, size / 2) - far * max(0, w - self.size - size / 2), y, size
     b.arc = 60 * self.size / PX + .08 * far * w                 -- and fly higher
     b.slide = max(0, min(self.size, self.size + h - size * .5 - y))

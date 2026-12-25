@@ -1,5 +1,5 @@
 -- MageKit themes: the engine. A theme is a table in Themes.lua (colors, a strip
--- along the top of the Glass boxes, lights, icicles, falling bits, a logo...);
+-- along the top of the Glass boxes, lights, falling bits, a logo...);
 -- this file puts the chosen one on every box. Only looks: nothing here changes
 -- what a button does. db.theme = "default" (MageKit's own look) or a theme's key.
 local _, ns = ...
@@ -76,24 +76,8 @@ local function Lights(d)
     l:SetHeight(CAP)
     l.wire = l:CreateTexture(nil, "ARTWORK")
     l.wire:SetAllPoints()
-    l.hang = l:CreateTexture(nil, "ARTWORK")
-    l.hang:SetAllPoints()
     l.bulbs = {}
     d.lights = l
-end
-
--- Icicles share the lights' frame: both hang from the bottom edge.
-local function LayHang(l, width, look)
-    l.hang:SetTexture(MEDIA .. look.tile, "REPEAT", "CLAMP")
-    l.hang:SetTexCoord(0, math.max(1, math.floor(width / TILE + .5)), 0, 1)
-end
-
--- Frost in the top right corner, on the box itself, under its text.
-local function Corner(d, frame, size)
-    d.corner = frame:CreateTexture(nil, "BORDER")
-    d.corner:SetSize(size, size)
-    d.corner:SetPoint("TOPRIGHT")
-    d.corner:Hide()
 end
 
 -- `count` bulbs, half a swag apart: at the low points and where the string is tied up.
@@ -171,16 +155,12 @@ local function Animate(d, elapsed)
     end
 end
 
--- The theme's small character: "side" stands right of the box, feet level with
--- its bottom; "top" stands on the strip, near the right corner.
-local function Figure(d, place, size)
+-- The theme's small character, standing on the strip near the top right corner,
+-- its feet sunk a little into the snow.
+local function Figure(d, size)
     local t = d:CreateTexture(nil, "OVERLAY", nil, 1)
     t:SetSize(size, size)
-    if place == "side" then
-        t:SetPoint("BOTTOMLEFT", d, "BOTTOMRIGHT", -1, -2)
-    else
-        t:SetPoint("BOTTOMRIGHT", d, "TOPRIGHT", -24, 0)
-    end
+    t:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5 * d.topScale)
     d.figure = t
 end
 
@@ -192,10 +172,7 @@ local function Fit(d)
     d.w, d.h = w, Size(d, "GetHeight") or 36
     local middle = math.max(1, w - 2 * (CAP - OVER) * d.topScale)
     d.top:SetTexCoord(0, math.max(1, math.floor(middle / (TILE * d.topScale) + .5)), 0, 1)
-    if d.lights then
-        if t.lights then LayBulbs(d.lights, w - 2 * Glass.RADIUS, t.lights) end
-        if t.hang then LayHang(d.lights, w - 2 * Glass.RADIUS, t.hang) end
-    end
+    if d.lights and t.lights then LayBulbs(d.lights, w - 2 * Glass.RADIUS, t.lights) end
 end
 
 local function ShowLook(d)
@@ -203,8 +180,6 @@ local function ShowLook(d)
     local combat, normal = d.look == "combat", (d.look or "normal") == "normal"
     d.falling = (t and t.falling and normal) and true or false
     for _, k in ipairs(d.flakes or {}) do k.tex:SetShown(d.falling) end
-    -- (All set has no panel to freeze over, and its counts reach the corner)
-    if d.corner then d.corner:SetShown(t and t.corner and d.look ~= "set" and true or false) end
     if d.lights and t and t.lights then
         -- In combat the lights go out, like the rest of the box.
         for _, b in ipairs(d.lights.bulbs) do
@@ -225,14 +200,7 @@ local function ApplyDeco(d)
             p:SetShown(t.top ~= nil)
             if t.top then p:SetTexture(MEDIA .. (p == d.top and t.top.tile or t.top.cap), "REPEAT", "CLAMP") end
         end
-        if d.lights then
-            d.lights.wire:SetShown(t.lights ~= nil)
-            d.lights.hang:SetShown(t.hang ~= nil)
-            if not t.lights then
-                for _, b in ipairs(d.lights.bulbs) do b.tex:Hide() b.glow:Hide() end
-            end
-        end
-        if d.corner and t.corner then d.corner:SetTexture(MEDIA .. t.corner) end
+        if d.lights then d.lights:SetShown(t.lights ~= nil) end
         if d.figure then
             d.figure:SetShown(t.figure ~= nil)
             if t.figure then d.figure:SetTexture(MEDIA .. t.figure) end
@@ -251,10 +219,9 @@ end
 
 -- Puts the theme on a Glass box. opts:
 --   scale   size of the strip along the top (1)
---   lights  room for lights or icicles along the bottom
---   corner  size of the frost in the top right corner
+--   lights  a string of lights along the bottom
 --   flakes  how many bits fall behind the content
---   figure  where the small character stands, "side" or "top"; figureSize = its size
+--   figure  size of the small character on the top right corner
 --   paint   colors the box again (called when the theme changes)
 --   hidden  returns true while this box should have no decorations
 function Theme.Decorate(frame, opts)
@@ -264,8 +231,7 @@ function Theme.Decorate(frame, opts)
     d.topScale, d.paint, d.hidden, d.time = opts.scale or 1, opts.paint, opts.hidden, 0
     Top(d, d.topScale)
     if opts.lights then Lights(d) Theme.Below(d, frame) end
-    if opts.corner then Corner(d, frame, opts.corner) end
-    if opts.figure then Figure(d, opts.figure, opts.figureSize) end
+    if opts.figure then Figure(d, opts.figure) end
     if opts.flakes then Flakes(d, frame, opts.flakes) end
     d:SetScript("OnSizeChanged", function(self) if Theme.current then Fit(self) ShowLook(self) end end)
     if opts.lights or opts.flakes then d:SetScript("OnUpdate", Animate) end

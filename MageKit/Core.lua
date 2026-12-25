@@ -259,7 +259,7 @@ local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
-    print("  /magekit theme <name>  - default, christmas, frozen: how MageKit looks (now " .. ns.Theme.Choice() .. ")")
+    print("  /magekit theme <name>  - default, simple, christmas: how MageKit looks (now " .. ns.Theme.Choice() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")

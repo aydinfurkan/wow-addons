@@ -2265,25 +2265,18 @@ test("themes: colors change and come back, the button still casts", function()
     eq(d._shown, false, "decorations gone")
 end)
 
-test("themes: switching from one to another leaves nothing behind", function()
+test("themes: switching from Christmas to Simple leaves nothing behind", function()
     reset()
     act()
     local d = button.deco
     wear("christmas")
-    wear("frozen")
-    eq(d.lights.hang._shown, true, "icicles") eq(d.lights.wire._shown, false, "no light string")
-    eq(d.lights.bulbs[1].tex._shown, false, "no bulbs") eq(d.figure._shown, false, "no snowman")
-    eq(d.falling, false, "nothing falls") eq(d.corner._shown, true, "frost")
+    wear("simple")
+    eq(ns.Glass.colors.shadow[4], 0, "no shadow") eq(d.top._shown, false, "no snow") eq(d.lights._shown, false, "no lights")
+    eq(d.figure._shown, false, "no snowman") eq(d.falling, false, "nothing falls")
     d._scripts.OnUpdate(d, 1)
-    UNITS.player.auras = { ARMOR, 10157 }
-    QB:Refresh()
-    eq(d.corner._shown, false, "All set: no frost over the counts")
-    UNITS.player.auras = { ARMOR }
-    QB:Refresh()
     wear("christmas")
-    eq(d.lights.hang._shown, false) eq(d.lights.bulbs[1].tex._shown, true) eq(d.corner._shown, false)
+    eq(ns.Glass.colors.shadow[4], .45, "shadow back") eq(d.lights._shown, true) eq(d.figure._shown, true)
     wear("default")
-    eq(d.corner._shown, false) eq(d.falling, false)
 end)
 
 test("themes: a new one only needs a Register, and the picker lists it", function()
@@ -2292,7 +2285,7 @@ test("themes: a new one only needs a Register, and the picker lists it", functio
     local under = ns.Glass.colors.under
     Theme.Register({ key = "autumn", name = "Autumn", colors = { normal = { { .4, .2, .1, .8 }, { .2, .1, .05, .8 } } } })
     local pick = ns.Options.ThemePicker(CreateFrame("Frame"), 0, 0)
-    eq(#pick.menu.rows, 4, "default, christmas, frozen, autumn")
+    eq(#pick.menu.rows, 4, "default, simple, christmas, autumn")
     pick._scripts.OnClick(pick)
     eq(pick.menu._shown, true, "opens")
     pick.menu.rows[4]._scripts.OnClick(pick.menu.rows[4])
@@ -2307,7 +2300,7 @@ test("themes: a hidden (secret) width doesn't stop them", function()
     reset()
     local d = button.deco
     d.GetWidth = function() return SECRET end
-    for _, key in ipairs({ "christmas", "frozen" }) do
+    for _, key in ipairs({ "simple", "christmas" }) do
         wear(key)
         eq(type(d.w), "number", "falls back")
         d._scripts.OnSizeChanged(d)

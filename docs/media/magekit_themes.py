@@ -1,4 +1,4 @@
-"""Writes the themes' textures (Winter*, Christmas*, Frozen*.tga) to MageKit/Media.
+"""Writes the themes' textures (Winter*, Christmas*.tga) to MageKit/Media.
 
     python3 docs/media/magekit_themes.py
 
@@ -8,10 +8,8 @@ WinterWire     128x64  one swag of the light string, 24 x 12 units, tiles sidewa
 WinterBulb      64x64  a bulb and its socket (white, tinted in game).
 WinterGlow      64x64  a soft round glow (also the small falling flakes).
 WinterFlake     64x64  a six-armed snowflake.
-FrozenRim, FrozenRimEnd   like the snow, but a thin edge of ice.
-FrozenIcicles  256x64  icicles under a bottom edge, 48 x 12 units, tiles sideways.
 From the SVG files next to this script (needs Node + Playwright), 128x128:
-ChristmasLogo, ChristmasSnowman, FrozenLogo, FrozenFrost (frost in the top right corner).
+ChristmasLogo, ChristmasSnowman.
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
 """
 import math, os, struct, subprocess, sys, tempfile
@@ -61,22 +59,22 @@ def snow_color(y, top, low):   # y in units from the edge, up is positive
     return 1 - .20 * k, 1 - .10 * k, 1 - .01 * k
 
 
-def snow(x, y, tops=snow_top, lows=snow_low):
+def snow(x, y):
     t, up = x / 256, EDGE - y / PX
-    top, low = tops(t), lows(t)
+    top, low = snow_top(t), snow_low(t)
     a = min(aa((up - top) * PX), aa((-low - up) * PX))
     return (*snow_color(up, top, low), a * .97)
 
 
-def snow_end(x, y, top0=TOP0, low0=LOW0):
+def snow_end(x, y):
     # u = units from the box's left side. The box's edge falls away along the corner.
     u, up = x / PX - OVER, EDGE - y / PX
     c = min(max(u, 0), RADIUS)
     fall = RADIUS - math.sqrt(max(0.0, RADIUS ** 2 - (RADIUS - c) ** 2))
     k = max(0.0, min(1.0, (u + OVER) / 5))
     thick = math.sqrt(1 - (1 - k) ** 2)
-    top = top0 * thick - min(fall, 3.2) * (1 - k * .35)
-    low = low0 * thick + min(fall, 3.2)
+    top = TOP0 * thick - min(fall, 3.2) * (1 - k * .35)
+    low = LOW0 * thick + min(fall, 3.2)
     a = min(aa((up - top) * PX), aa((-low - up) * PX), aa((-OVER - u) * PX + 1))
     return (*snow_color(up, top, low), a * .97)
 
@@ -123,38 +121,6 @@ def flake(x, y):
     return 1, 1, 1, aa(best)
 
 
-RIM_TOP, RIM_LOW = 1.0, 1.0
-
-
-def rim_top(t):
-    return RIM_TOP + wave(t, (4, .15, .2), (7, .15, .6))
-
-
-def rim_low(t):       # small teeth of ice, all ending back at RIM_LOW
-    return RIM_LOW + 1.1 * abs(math.sin(math.pi * 6 * t)) ** 3 * (.6 + .4 * math.sin(2 * math.pi * 2 * t))
-
-
-# Icicles: (middle, width, length) in units along the 48-unit tile.
-ICICLES = [(2, 2.6, 5), (5, 2, 2.6), (8, 2.8, 8.5), (11, 2, 4), (15, 2.4, 3), (18, 2.8, 6.5), (20.6, 2, 3.4),
-           (25, 2.8, 10), (28, 2.2, 4.6), (31, 2, 2.4), (34.6, 2.6, 7.4), (37.4, 2, 3.6), (41.4, 2.6, 5.4), (45, 2.4, 3.2)]
-
-
-def icicles(x, y):
-    u, v = x / PX, y / PX
-    best, cover = None, 0.0
-    for mid, wide, long in ICICLES:
-        if v < long:
-            half = wide / 2 * (1 - v / long) ** .8
-            a = aa((abs(u - mid) - half) * PX)
-            if a > cover:
-                best, cover = ((u - mid) / max(half, .1), v / long), a
-    if not best:
-        return .8, .93, 1, 0
-    side, down = best
-    shine = .80 + .20 * max(0, 1 - abs(side + .35) * 1.6)
-    return shine * .95, min(1, shine * 1.05), 1, cover * (.95 - .35 * down)
-
-
 def svg(name, file):   # draws an SVG to a 128x128 texture
     from PIL import Image
     svg = os.path.join(HERE, file)
@@ -174,11 +140,6 @@ tga("WinterWire", 128, 64, wire)
 tga("WinterBulb", 64, 64, bulb)
 tga("WinterGlow", 64, 64, glow)
 tga("WinterFlake", 64, 64, flake)
-tga("FrozenRim", 256, 64, lambda x, y: snow(x, y, rim_top, rim_low))
-tga("FrozenRimEnd", 64, 64, lambda x, y: snow_end(x, y, RIM_TOP, RIM_LOW))
-tga("FrozenIcicles", 256, 64, icicles)
 svg("ChristmasLogo", "magekit_christmas_logo.svg")
 svg("ChristmasSnowman", "magekit_christmas_snowman.svg")
-svg("FrozenLogo", "magekit_frozen_logo.svg")
-svg("FrozenFrost", "magekit_frozen_frost.svg")
 print("written to", os.path.abspath(OUT))

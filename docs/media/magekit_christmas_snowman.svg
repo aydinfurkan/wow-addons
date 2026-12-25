@@ -3,7 +3,6 @@
 <radialGradient id="s" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#eaf4fd"/><stop offset="1" stop-color="#a9c8e4"/></radialGradient>
 <linearGradient id="h" x2="1"><stop stop-color="#9b7bff"/><stop offset="1" stop-color="#43208a"/></linearGradient>
 </defs>
-<ellipse cx="64" cy="119" rx="46" ry="8" fill="#eef6fd"/><ellipse cx="64" cy="122" rx="40" ry="5" fill="#c4dbef"/>
 <g stroke="#5d3a1c" stroke-width="4" stroke-linecap="round" fill="none"><path d="M88 74L112 56M104 62L106 50M104 62L115 64"/><path d="M40 74L16 60M24 65L20 53M24 65L13 68"/></g>
 <circle cx="64" cy="92" r="30" fill="url(#s)" stroke="#6f93b5" stroke-width="2.500"/>
 <circle cx="64" cy="50" r="22" fill="url(#s)" stroke="#6f93b5" stroke-width="2.500"/>
@@ -16,4 +15,7 @@
 <path d="M46 31C54 22 60 12 66 5Q76 -1 86 9Q78 9 76 14L86 31Z" fill="url(#h)" stroke="#170838" stroke-width="2.500" stroke-linejoin="round"/>
 <ellipse cx="65" cy="32" rx="29" ry="6.500" fill="#7a55e0" stroke="#170838" stroke-width="2.500"/>
 <path d="M47 25Q65 32 84 25L86 30Q65 37 45 30Z" fill="#e3b24c" stroke="#6b430c" stroke-width="1.200"/>
+<!-- a drift over his foot, plain white so it blends into the snow on the box -->
+<path d="M12 123C30 121 34 112 46 111C56 107 74 107 84 111C94 112 98 121 114 123Q64 128 12 123Z" fill="#fff"/>
+<path d="M34 116Q48 111 62 113" stroke="#d6e8f7" stroke-width="2" fill="none" stroke-linecap="round"/>
 </svg>

@@ -257,7 +257,8 @@ function Welcome:Create()
 
     local height = 78 + h + 56
     f:SetSize(WIDTH, height)
-    ns.Theme.Decorate(f, { scale = 1.6, lights = true, flakes = 40, corner = 90, figure = "top", figureSize = 56, paint = function()
+    ns.Theme.Decorate(f, { scale = 1.6, lights = true, flakes = 40, figure = 56, paint = function()
+        shadow:SetColor(unpack(Glass.colors.shadow))
         bg:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], height)
     end })
     f:SetScript("OnShow", refresh)

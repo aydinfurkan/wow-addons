@@ -206,6 +206,7 @@ Glass.colors = {
     clear  = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },   -- All set: no fill, only a grey outline
     outlineSet = { .46, .44, .52, .75 },   -- soft grey, the panel's own tone
     shadow = { 0, 0, 0, .45 },
+    sheen = { 1, 1, 1, .14 },              -- the light along the top edge
 }
 -- Softer text colors.
 Glass.text = {

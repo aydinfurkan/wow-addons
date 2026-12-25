@@ -170,13 +170,13 @@ function M:PoseBalls(k)
         if b.t < b.fly then
             local q = b.t / b.fly
             local x, y = 104 * k, 44 * k                        -- from the hand
-            b.ball:SetPoint("CENTER", self, "TOPLEFT", x + (b.x - x) * q, -(y + (b.y - y) * q - 60 * k * sin(q * pi)))
+            b.ball:SetPoint("CENTER", self, "TOPLEFT", x + (b.x - x) * q, -(y + (b.y - y) * q - b.arc * sin(q * pi)))
         else
             local q = (b.t - b.fly) / b.melt
             local w = b.size * min(1, .5 + (b.t - b.fly) * 6)
             b.splat:SetSize(w, w * (1 + .25 * q))
             b.splat:SetPoint("CENTER", self, "TOPLEFT", b.x, -(b.y + b.slide * q * q))
-            b.splat:SetAlpha(.95 * Clamp((1 - q) * 2))
+            b.splat:SetAlpha(.95 * Clamp((1 - q) * 3))
         end
     end
 end
@@ -240,7 +240,8 @@ function M:Throw()
     if self.act == "crash" or not self:Awake() then return end
     local box = self.box
     local w, h = box.w or 160, box.h or 36
-    -- The figure stands on the box's top right corner; the ball lands left of the middle of the box.
+    -- The figure stands on the box's top right corner; the ball lands anywhere from
+    -- just beside him to the far left end.
     local corner = self.size * 1.05                             -- the box's right side, from the figure's left
     local big = .55 + 1.05 * math.random()                      -- small ones to big ones
     local size = 62 * big * self.size / PX
@@ -249,8 +250,10 @@ function M:Throw()
     b.ball:SetTexture(MEDIA .. self.def.ball)
     b.splat:SetTexture(MEDIA .. self.def.splat)
     b.ball:SetSize(20 * big * self.size / PX, 20 * big * self.size / PX)
-    b.fly, b.melt = .4 + .3 * math.random(), 1 + 3 * math.random()
-    b.t, b.x, b.y, b.size = 0, corner - w * (.3 + .35 * math.random()), y, size
+    local far = math.random()
+    b.fly, b.melt = .3 + .3 * far + .2 * math.random(), 3 + 6 * math.random()   -- far throws take longer
+    b.t, b.x, b.y, b.size = 0, corner - max(self.size, size / 2) - far * max(0, w - self.size - size / 2), y, size
+    b.arc = 60 * self.size / PX + .08 * far * w                 -- and fly higher
     b.slide = max(0, min(self.size, self.size + h - size * .5 - y))
     self.balls[#self.balls + 1] = b
     self:Start()

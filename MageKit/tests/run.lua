@@ -2363,7 +2363,7 @@ end)
 test("snowman: right click throws a snowball onto the box", function()
     local man, tick = snowman()
     local random = math.random
-    math.random = function() return .2 end   -- flies .46 s, melts in 1.6
+    math.random = function() return .4 end   -- flies .5 s, melts in 5.4
     man._scripts.OnClick(man, "RightButton")
     local b = man.balls[1]
     eq(b.x < man.size * .5, true, "left of him") eq(b.y > man.size, true, "below the edge")
@@ -2376,7 +2376,7 @@ test("snowman: right click throws a snowball onto the box", function()
     man._scripts.OnClick(man, "RightButton")
     tick(.6)
     eq(#man.balls, 3) eq(b.splat._shown, true)
-    tick(1)
+    tick(4.8)
     eq(#man.balls, 2, "the first melts first") eq(b.splat._shown, false)
     tick(2)
     eq(#man.balls, 0, "all melted") eq(man._scripts.OnUpdate, nil, "idle")
@@ -2386,14 +2386,18 @@ test("snowman: right click throws a snowball onto the box", function()
     man:Rest()
     eq(#man.balls, 0)
     math.random = random
-    local small, large, short, long = 99, 0, 99, 0
+    local small, large, short, long, near, far = 99, 0, 99, 0, -999, 999
+    local left = man.size * 1.05 - button.deco.w           -- the box's left end
     for _ = 1, 200 do
         man._scripts.OnClick(man, "RightButton")
         local n = man.balls[#man.balls]
         small, large = math.min(small, n.size), math.max(large, n.size)
         short, long = math.min(short, n.melt), math.max(long, n.melt)
+        near, far = math.max(near, n.x), math.min(far, n.x)
+        eq(n.x - n.size / 2 >= left - .01, true, "never past the box")
         eq(n.slide >= 0, true)
     end
+    eq(far < left + 14, true, "reaches the far left") eq(near > -man.size * .3, true, "and close to him")
     eq(large > small * 2, true, "small and big ones") eq(long > short * 2, true, "melt at different times")
     man:Rest()
     wear("default")

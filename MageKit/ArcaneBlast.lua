@@ -307,7 +307,7 @@ function Blast:Create()
     f.panel:SetColors(ns.Glass.colors.normal[1], ns.Glass.colors.normal[2], SEG_H + PAD * 2)
     f.segs = {}
     for i = 1, Blast.MAX do f.segs[i] = NewSeg(f.box) end
-    -- (no snow while the time line sits on top of the box)
+    -- (no theme while the time line sits on top of the box)
     ns.Theme.Decorate(f.box, { scale = .8, hidden = function() local d = db() return d and d.linePos == "above" end,
         paint = function() f.panel:SetColors(ns.Glass.colors.normal[1], ns.Glass.colors.normal[2], SEG_H + PAD * 2) end })
 

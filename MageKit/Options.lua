@@ -202,11 +202,62 @@ end
 
 local function db() return ns.db end
 
--- The winter theme's setting, at the top right of the main options page and the welcome window.
+-- The theme picker, at the top right of the main options page and the welcome
+-- window: a button with the current choice that opens a list of every theme.
+local PICK_W, PICK_ROW = 150, 20
 function Options.ThemePicker(parent, x, y)
-    Radio(parent, "Winter theme", x, y, {
-        { value = "season", text = "Dec 1 - Jan 6" }, { value = "on", text = "Always" }, { value = "off", text = "Off" },
-    }, function() return ns.Theme.Mode() end, function(v) db().winter = v end)
+    local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", x, y - 5)
+    label:SetText("Theme")
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(PICK_W, 22)
+    b:SetPoint("LEFT", label, "RIGHT", 10, 0)
+
+    local menu = CreateFrame("Frame", nil, b)
+    menu:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:EnableMouse(true)
+    menu:Hide()
+    local choices = ns.Theme.Choices()
+    menu:SetSize(PICK_W, #choices * PICK_ROW + 8)
+    ns.Glass.Panel(menu):SetColors({ .13, .12, .17, .98 }, { .08, .07, .11, .98 }, #choices * PICK_ROW + 8)
+    menu.rows = {}
+    for i, c in ipairs(choices) do
+        local row = CreateFrame("Button", nil, menu)
+        row:SetSize(PICK_W - 8, PICK_ROW)
+        row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * PICK_ROW)
+        row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        row.text:SetPoint("LEFT", 8, 0)
+        row.text:SetText(c.text)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, .10)
+        row:SetScript("OnClick", function()
+            menu:Hide()
+            db().theme = c.value
+            Changed()
+        end)
+        menu.rows[i] = row
+    end
+    b:SetScript("OnClick", function() menu:SetShown(not menu:IsShown()) end)
+    b:SetScript("OnHide", function() menu:Hide() end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Theme")
+        GameTooltip:AddLine("How MageKit looks. It changes nothing else.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    OnRefresh(function()
+        local now = ns.Theme.Choice()
+        for i, c in ipairs(choices) do
+            local on = c.value == now
+            menu.rows[i].text:SetTextColor(1, on and .82 or 1, on and 0 or 1)
+            if on then b:SetText(c.text) end
+        end
+    end)
+    b.menu = menu
+    return b
 end
 
 local ICON_SIZE = 40

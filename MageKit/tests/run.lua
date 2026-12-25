@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Theme.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -2219,69 +2219,102 @@ test("minimap button: on the edge, click opens options, switch hides it", functi
     Minimap = nil
 end)
 
--- Winter theme (Theme.lua): looks only, December 1 to January 6 unless told otherwise
+-- Themes (Theme.lua, Themes.lua): looks only
 local Theme = ns.Theme
-local function on(month, day)
-    date = function() return { month = month, day = day } end
+local function wear(key)
+    ns.db.theme = key
     Theme:Apply()
-    return Theme.on
+    return Theme.current and Theme.current.key
 end
 
-test("winter theme: in season by itself, always or never when told", function()
+test("themes: default look until you pick one", function()
     reset()
-    eq(ns.db.winter, "season", "default")
-    eq(on(11, 30), false, "Nov 30") eq(on(12, 1), true, "Dec 1") eq(on(12, 25), true, "Dec 25")
-    eq(on(1, 6), true, "Jan 6") eq(on(1, 7), false, "Jan 7") eq(on(7, 1), false, "July")
-    SlashCmdList.MAGEKIT("winter on")
-    eq(ns.db.winter, "on") eq(Theme.on, true, "on in July")
-    SlashCmdList.MAGEKIT("winter off")
-    eq(on(12, 25), false, "off at Christmas")
-    SlashCmdList.MAGEKIT("winter season")
-    eq(Theme.on, true, "back to the season")
-    ns.db.winter = "off"
+    eq(ns.db.theme, "default") eq(wear("default"), nil, "nothing on")
+    SlashCmdList.MAGEKIT("theme christmas")
+    eq(Theme.current.key, "christmas")
+    SlashCmdList.MAGEKIT("theme nonsense")
+    eq(ns.db.theme, "christmas", "unknown name changes nothing")
     ns.ResetSettings("Quick Buff")
-    eq(ns.db.winter, "off", "a tab reset leaves it")
-    date = nil
-    ns.db.winter = "season"
-    Theme:Apply()
-    eq(Theme.on, false, "no calendar: off")
+    eq(ns.db.theme, "christmas", "a tab reset leaves it")
+    SlashCmdList.MAGEKIT("theme default")
+    eq(Theme.current, nil, "off again")
+    eq(wear("removed"), nil, "a theme that is gone counts as default")
+    ns.db.theme = "default"
 end)
 
-test("winter theme: colors change and come back, the button still casts", function()
+test("themes: colors change and come back, the button still casts", function()
     reset()
     local normal = ns.Glass.colors.normal
-    on(12, 25)
+    wear("christmas")
+    local d = button.deco
     eq(ns.Glass.colors.normal ~= normal, true, "icy")
-    eq(button.winter._shown, true, "snow on Quick Buff")
-    local attr = act()
-    eq(attr.spell, "Arcane Intellect", "still casts")
-    eq(button.winter.falling, true, "flakes fall")
+    eq(d._shown, true, "decorated") eq(d.figure._shown, true, "snowman")
+    eq(act().spell, "Arcane Intellect", "still casts")
+    eq(d.falling, true, "flakes fall")
     COMBAT = true
-    button.winter._scripts.OnUpdate(button.winter, 1)
-    eq(button.winter.time, 0, "nothing moves in combat")
+    d._scripts.OnUpdate(d, 1)
+    eq(d.time, 0, "nothing moves in combat")
     COMBAT = false
-    button.winter._scripts.OnUpdate(button.winter, 1)
-    eq(button.winter.time > 0, true, "moves again")
+    d._scripts.OnUpdate(d, 1)
+    eq(d.time > 0, true, "moves again")
     UNITS.player.auras = { ARMOR, 10157 }
     QB:Refresh()
-    eq(button.look, "set") eq(button.winter.falling, false, "All set: no flakes")
-    on(2, 1)
-    eq(ns.Glass.colors.normal, normal, "classic colors back")
-    eq(button.winter._shown, false, "snow gone")
-    date = nil
+    eq(button.look, "set") eq(d.falling, false, "All set: no flakes")
+    wear("default")
+    eq(ns.Glass.colors.normal, normal, "own colors back")
+    eq(d._shown, false, "decorations gone")
 end)
 
-test("winter theme: a hidden (secret) width doesn't stop it", function()
+test("themes: switching from one to another leaves nothing behind", function()
     reset()
-    local w = button.winter
-    w.GetWidth = function() return SECRET end
-    on(12, 25)
-    eq(type(w.w), "number", "falls back")
-    w._scripts.OnSizeChanged(w)
-    w._scripts.OnUpdate(w, 1)
-    w.GetWidth = nil
-    on(2, 1)
-    date = nil
+    act()
+    local d = button.deco
+    wear("christmas")
+    wear("frozen")
+    eq(d.lights.hang._shown, true, "icicles") eq(d.lights.wire._shown, false, "no light string")
+    eq(d.lights.bulbs[1].tex._shown, false, "no bulbs") eq(d.figure._shown, false, "no snowman")
+    eq(d.falling, false, "nothing falls") eq(d.corner._shown, true, "frost")
+    d._scripts.OnUpdate(d, 1)
+    UNITS.player.auras = { ARMOR, 10157 }
+    QB:Refresh()
+    eq(d.corner._shown, false, "All set: no frost over the counts")
+    UNITS.player.auras = { ARMOR }
+    QB:Refresh()
+    wear("christmas")
+    eq(d.lights.hang._shown, false) eq(d.lights.bulbs[1].tex._shown, true) eq(d.corner._shown, false)
+    wear("default")
+    eq(d.corner._shown, false) eq(d.falling, false)
+end)
+
+test("themes: a new one only needs a Register, and the picker lists it", function()
+    reset()
+    ns.Minimap.button = nil   -- (the minimap test's, its minimap is gone)
+    local under = ns.Glass.colors.under
+    Theme.Register({ key = "autumn", name = "Autumn", colors = { normal = { { .4, .2, .1, .8 }, { .2, .1, .05, .8 } } } })
+    local pick = ns.Options.ThemePicker(CreateFrame("Frame"), 0, 0)
+    eq(#pick.menu.rows, 4, "default, christmas, frozen, autumn")
+    pick._scripts.OnClick(pick)
+    eq(pick.menu._shown, true, "opens")
+    pick.menu.rows[4]._scripts.OnClick(pick.menu.rows[4])
+    eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn") eq(pick._text, "Autumn") eq(pick.menu._shown, false, "closes")
+    eq(ns.Glass.colors.normal[1][1], .4, "its color") eq(ns.Glass.colors.under, under, "the rest stays")
+    eq(button.deco.top._shown, false, "no strip") eq(button.deco.falling, false, "nothing falls")
+    Theme.LIST[#Theme.LIST], Theme.BY_KEY.autumn = nil, nil
+    wear("default")
+end)
+
+test("themes: a hidden (secret) width doesn't stop them", function()
+    reset()
+    local d = button.deco
+    d.GetWidth = function() return SECRET end
+    for _, key in ipairs({ "christmas", "frozen" }) do
+        wear(key)
+        eq(type(d.w), "number", "falls back")
+        d._scripts.OnSizeChanged(d)
+        d._scripts.OnUpdate(d, 1)
+    end
+    d.GetWidth = nil
+    wear("default")
 end)
 
 -- Arcane Blast bar: stacks from your casts, 18 s from the first, corrected by the buff

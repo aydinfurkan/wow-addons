@@ -22,7 +22,7 @@ local DEFAULTS = {
     cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
     macrosOn = true,        -- Macros tab: MK Portals, MK Health, MK Mana (off = they do nothing)
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
-    winter = ns.Theme.DEFAULT,     -- winter theme: "season" (Dec 1 - Jan 6), "on" or "off" (Theme.lua)
+    theme = ns.Theme.DEFAULT,      -- "default" or a theme's key (Themes.lua)
     minimap = ns.Minimap.DEFAULTS, -- minimap button (Minimap.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
@@ -59,7 +59,7 @@ end
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
 local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
-              bindZones = false, welcomeSeen = false, keep = false, minimap = false, winter = false }
+              bindZones = false, welcomeSeen = false, keep = false, minimap = false, theme = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
 -- that tab's settings.
@@ -259,7 +259,7 @@ local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
-    print("  /magekit winter season | on | off  - snow and lights: Dec 1 to Jan 6, always or never (now " .. ns.Theme.Mode() .. ")")
+    print("  /magekit theme <name>  - default, christmas, frozen: how MageKit looks (now " .. ns.Theme.Choice() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
@@ -318,8 +318,17 @@ SlashCmdList.MAGEKIT = function(msg)
         ns.Options:Refresh()
         return
     end
-    if cmd == "winter" and (Flag(arg) ~= nil or arg == "season") then
-        db.winter = arg
+    if cmd == "theme" then
+        local names, ok = {}, false
+        for _, c in ipairs(ns.Theme.Choices()) do
+            names[#names + 1] = c.value
+            if c.value == arg then ok = true end
+        end
+        if not ok then
+            Util.Print("Themes: " .. table.concat(names, ", ") .. ". Now: " .. ns.Theme.Choice() .. ".")
+            return
+        end
+        db.theme = arg
         ns.Theme:Apply()
         ns.Options:Refresh()
         return

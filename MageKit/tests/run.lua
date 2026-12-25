@@ -2345,6 +2345,54 @@ test("arcane blast: Arcane Wrath icon when ready, off by default", function()
     ns.db.blast.wrath, ns.db.blast.wrathAlways = false, false
 end)
 
+test("arcane blast: curved style draws on the barrier's curve and keeps its own spot", function()
+    blastReset()
+    local f, d = Blast.frame, ns.db.blast
+    eq(d.style, "bar", "straight at first")
+    d.point = { "CENTER", "UIParent", "CENTER", 10, 20 }
+    d.style = "arc"
+    Blast:Apply()
+    eq(f._shown, false, "no stacks: hidden")
+    local fill = {}
+    for i, s in ipairs(f.arc.segs) do rawset(s, "SetValue", function(_, v) fill[i] = v end) end
+    blastCast(Blast.SPELL) blastCast(Blast.SPELL)
+    eq(f.arc._shown, true, "curve shown") eq(f.box._shown, false, "straight box hidden") eq(f.track._shown, false)
+    eq(table.concat(fill, ","), "1,1,0,0", "a box per stack, from the bottom")
+    eq(f.arc.timeFrac, 1, "full time line") eq(f.arc.time._shown, true)
+    advance(9) Blast:Update()
+    eq(f.arc.timeFrac, .5, "half the time left") eq(f.secs._text, "9.0", "seconds too")
+    advance(9.1) Blast:Update()
+    eq(f._shown, false, "dropped: hidden")
+    -- the side mirrors its spot; the straight bar's stays
+    eq(d.arcPoint[4], 175) Blast.SetSide("left") eq(d.arcPoint[4], -175, "mirrored") Blast.SetSide("left") eq(d.arcPoint[4], -175)
+    Blast:Apply() eq(f.arc.side, "left")
+    d.arcPoint[4], d.castBar = -300, true
+    Blast.ResetPoint()
+    eq(d.arcPoint[4], -175, "reset on its side") eq(d.point[4], 10, "straight spot kept") eq(d.castBar, true)
+    -- back to straight: the curve goes away at once
+    blastCast(Blast.SPELL)
+    d.style = "bar"
+    Blast:Apply()
+    eq(f.arc._shown, false) eq(f.box._shown, true) eq(f.track._shown, true) eq(f.time._shown, true)
+    for _, s in ipairs(f.arc.segs) do rawset(s, "SetValue", nil) end
+end)
+
+test("arcane blast: curved style warns in the last seconds and hides for a lone Arcane Wrath icon", function()
+    blastReset()
+    ns.db.blast.style, ns.db.blast.soundWarn, ns.db.blast.wrath = "arc", true, true
+    KNOWN[Blast.WRATH] = true
+    GetSpellCooldown = function() return 0, 0 end
+    local played, real = 0, PlaySound
+    PlaySound = function() played = played + 1 end
+    Blast:Apply()
+    eq(Blast.frame.wrath._shown, true) eq(Blast.frame.arc._shown, false, "no stacks: only the icon")
+    blastCast(Blast.SPELL)
+    eq(Blast.frame.arc._shown, true)
+    advance(16) Blast:Update() Blast:Update()
+    eq(played, 1, "one warning")
+    PlaySound, GetSpellCooldown = real, nil
+end)
+
 -- Scrolls: right-click an untranslated scroll to comprehend it
 local Scrolls = ns.Scrolls
 GameTooltip.GetOwner = function(self) return self.owner end

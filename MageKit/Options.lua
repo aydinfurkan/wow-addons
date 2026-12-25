@@ -133,7 +133,7 @@ local function Radio(parent, label, x, y, choices, get, set)
     local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetText(label)
-    local cx = x
+    local parts, cx = { fs }, x
     for _, c in ipairs(choices) do
         local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
         cb:SetSize(22, 22)
@@ -145,7 +145,9 @@ local function Radio(parent, label, x, y, choices, get, set)
         cb:SetScript("OnClick", function() set(c.value); Changed() end)
         OnRefresh(function() cb:SetChecked(get() == c.value) end)
         cx = cx + 30 + t:GetStringWidth()
+        parts[#parts + 1] = cb
     end
+    return { SetShown = function(_, on) for _, part in ipairs(parts) do part:SetShown(on) end end }
 end
 
 local function Slider(parent, text, x, y, minV, maxV, step, get, set, fmt)
@@ -1653,7 +1655,7 @@ local function BuildBlast()
         return cb
     end
     check("Only in dungeons and raids", "Keeps the bar out of the open world.", "instancesOnly")
-    check("Stack number", "A big number on the left.", "number")
+    check("Stack number", "A big number by the bar.", "number")
     check("Seconds left", "Next to the bar.", "seconds")
     check("Decimals under 10 seconds", "7.4 instead of 8.", "decimals", L + 20)
     check("Cast time mark", "A small mark on the line for your Arcane Blast cast time. Once the line is shorter than the mark, another cast won't land in time.", "castMark")
@@ -1666,6 +1668,11 @@ local function BuildBlast()
         { text = "Only when ready", value = false },
         { text = "Always, with its cooldown", value = true },
     }, function() return bd().wrathAlways and true or false end, function(v) bd().wrathAlways = v end)
+
+    Radio(p, "Style", L + 4, -382, {
+        { text = "Straight", value = "bar" },
+        { text = "Curved, like the barrier", value = "arc" },
+    }, function() return Blast.Curved() and "arc" or "bar" end, function(v) bd().style = v end)
 
     -- Warning and sounds
     Header(p, "Warning", R, -72)
@@ -1705,18 +1712,29 @@ local function BuildBlast()
             return bd().custom
         end,
         function() local _, light = Blast.Colors() return light end)
-    Radio(p, "Time line", R + 4, -362, {
+    local line = Radio(p, "Time line", R + 4, -362, {
         { text = "Below", value = "below" },
         { text = "Above", value = "above" },
     }, function() return bd().linePos end, function(v) bd().linePos = v end)
-    Slider(p, "Width", R + 4, -406, 100, 300, 10,
+    -- (curved: which side of you instead of the line's place)
+    local side = Radio(p, "Side", R + 4, -362, {
+        { text = "Left", value = "left" },
+        { text = "Right", value = "right" },
+    }, function() return bd().side == "left" and "left" or "right" end, Blast.SetSide)
+    local width = Slider(p, "Width", R + 4, -406, 100, 300, 10,
         function() return bd().width or 160 end, function(v) bd().width = v end)
     Slider(p, "Size", R + 4, -450, 70, 150, 10,
         function() return math.floor((bd().scale or 1) * 100 + 0.5) end,
         function(v) bd().scale = v / 100 end,
         function(v) return v .. "%" end)
     y = -496
-    check("Above the cast bar", "Sits just above the game's cast bar instead of where you moved it.", "castBar", R)
+    local castBar = check("Above the cast bar", "Sits just above the game's cast bar instead of where you moved it.", "castBar", R)
+    -- only what the chosen style uses
+    OnRefresh(function()
+        local curved = Blast.Curved()
+        for _, w in ipairs({ line, width, castBar }) do w:SetShown(not curved) end
+        side:SetShown(curved)
+    end)
 
     -- Test / move / reset
     local test = TextButton(p, "Test", 90, function(self)
@@ -1727,15 +1745,14 @@ local function BuildBlast()
     Tip(test, "Test", "Plays four casts and the full countdown, so you can set the bar up out of combat. Click again to stop.")
     OnRefresh(function() test:SetText(Blast.test and "Stop test" or "Test") end)
     local reset = TextButton(p, "Reset position", 120, function()
-        bd().point = { unpack(Blast.DEFAULTS.point) }
-        bd().castBar = false
+        Blast.ResetPoint()
         Changed()
     end)
     reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
     local move = TextButton(p, "Move on screen", 130, function()
         if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel)
         elseif InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then HideUIPanel(InterfaceOptionsFrame) end
-        bd().castBar = false
+        if not Blast.Curved() then bd().castBar = false end
         Blast:SetUnlocked(true)
     end)
     move:SetPoint("TOPLEFT", test, "BOTTOMLEFT", 0, -6)

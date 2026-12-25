@@ -655,6 +655,8 @@ local W = SEG_W + BULGE + 2 * (LINE_GAP + LINE_W) + 16
 local CW, CH, ARC_Y = BULGE + 56, H + 24, 11
 local OUT_LINE = SEG_W / 2 + LINE_GAP + LINE_W / 2
 Barrier.R = R
+-- (shared with the curved Arcane Blast bar)
+Barrier.W, Barrier.ARC_Y, Barrier.OUT_LINE = W, ARC_Y, OUT_LINE
 
 -- Point on the arc at height t (0 bottom .. 1 top), `out` pixels outside the
 -- bar's middle line. Side "left" bows out to the left, like (.
@@ -713,6 +715,54 @@ function Barrier.NewBox(f)
     return b
 end
 
+-- The curved time line of `f`: a faint track the whole length, the time left
+-- bright over it, and a small dot at its tip.
+function Barrier.NewLine(f)
+    f.track = f:CreateTexture(nil, "ARTWORK")
+    f.track:SetSize(CW, CH)
+    f.track:SetVertexColor(1, 1, 1, .12)
+    f.time = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.tip = f:CreateTexture(nil, "OVERLAY")
+    f.tip:SetTexture(MEDIA .. "Dot")
+    f.tip:SetSize(5, 5)
+end
+
+-- Puts the line on f.side.
+function Barrier.PlaceLine(f)
+    local line = MEDIA .. "ArcLine" .. Suffix(f.side)
+    f.track:SetTexture(line)
+    f.track:ClearAllPoints()
+    f.track:SetPoint("CENTER", f, "CENTER", 0, ARC_Y)
+    f.time:SetTexture(line)
+    f.pOn = nil
+end
+
+-- The part still to run (0-1) is bright: the curved line cropped at the height
+-- the time has reached.
+function Barrier.DrawLine(f, timeFrac)
+    timeFrac = math.max(0, math.min(1, timeFrac))
+    local on = math.floor(timeFrac * PIECES * 5 + 0.5)
+    if f.pOn == on then return end
+    f.timeFrac = on / (PIECES * 5)
+    local x, y = Barrier.CurvePoint(f.timeFrac, f.side, OUT_LINE)
+    -- height from the canvas bottom up to the time's point
+    local h = math.max(0, math.min(CH, y + CH / 2))
+    if on > 0 and h > 0 then
+        f.time:ClearAllPoints()
+        f.time:SetPoint("BOTTOM", f, "CENTER", 0, ARC_Y - CH / 2)
+        f.time:SetSize(CW, h)
+        f.time:SetTexCoord(0, 1, 1 - h / CH, 1)
+        f.time:Show()
+        f.tip:ClearAllPoints()
+        f.tip:SetPoint("CENTER", f, "CENTER", x, y + ARC_Y)
+        f.tip:Show()
+    else
+        f.time:Hide()
+        f.tip:Hide()
+    end
+    f.pOn = on
+end
+
 local function NewBar(index)
     local f = CreateFrame("Frame", index == 1 and "MageKitBarrier" or "MageKitBarrier2", UIParent)
     f.index = index
@@ -723,15 +773,7 @@ local function NewBar(index)
     f:EnableMouse(false)
     f.segs = {}
     for i = 1, MAXSEG do f.segs[i] = Barrier.NewBox(f) end
-    -- time line: a faint track the whole length, the time left bright over it
-    f.track = f:CreateTexture(nil, "ARTWORK")
-    f.track:SetSize(CW, CH)
-    f.track:SetVertexColor(1, 1, 1, .12)
-    f.time = f:CreateTexture(nil, "ARTWORK", nil, 1)
-    -- the time line's tip: a small dot
-    f.tip = f:CreateTexture(nil, "OVERLAY")
-    f.tip:SetTexture(MEDIA .. "Dot")
-    f.tip:SetSize(5, 5)
+    Barrier.NewLine(f)
     -- icon and number in one row under the bar's bottom end
     f.info = CreateFrame("Frame", nil, f)
     f.info:SetSize(16 + 4 + 34, 16)
@@ -938,11 +980,7 @@ function Barrier:Apply()
         f:ClearAllPoints()
         f:SetPoint(at[1], UIParent, at[3], at[4], at[5])
         self:Layout(f, f.nSegs or 10)
-        local line = MEDIA .. "ArcLine" .. Suffix(f.side)
-        f.track:SetTexture(line)
-        f.track:ClearAllPoints()
-        f.track:SetPoint("CENTER", f, "CENTER", 0, ARC_Y)
-        f.time:SetTexture(line)
+        Barrier.PlaceLine(f)
         -- under the bottom end of the arc, centred on it
         local bx, by = Barrier.CurvePoint(0, f.side)
         f.info:ClearAllPoints()
@@ -1125,30 +1163,7 @@ function Barrier:Paint(f, key, id, timeFrac, left, max, base, cap, noNumber, sec
         f.pKey, f.pMax, f.pRange, f.pOn, f.pNum = key, max, range, nil, nil
     end
     for i = 1, f.nSegs do f.segs[i]:SetValue(left) end  -- secret or not, the bar draws it
-    -- time line: the part still to run is bright (the curved line cropped at
-    -- the height the time has reached), the rest the faint track
-    timeFrac = math.max(0, math.min(1, timeFrac))
-    local on = math.floor(timeFrac * PIECES * 5 + 0.5)
-    if f.pOn ~= on then
-        f.timeFrac = on / (PIECES * 5)
-        local x, y = Barrier.CurvePoint(f.timeFrac, f.side, OUT_LINE)
-        -- height from the canvas bottom up to the time's point
-        local h = math.max(0, math.min(CH, y + CH / 2))
-        if on > 0 and h > 0 then
-            f.time:ClearAllPoints()
-            f.time:SetPoint("BOTTOM", f, "CENTER", 0, ARC_Y - CH / 2)
-            f.time:SetSize(CW, h)
-            f.time:SetTexCoord(0, 1, 1 - h / CH, 1)
-            f.time:Show()
-            f.tip:ClearAllPoints()
-            f.tip:SetPoint("CENTER", f, "CENTER", x, y + ARC_Y)
-            f.tip:Show()
-        else
-            f.time:Hide()
-            f.tip:Hide()
-        end
-        f.pOn = on
-    end
+    Barrier.DrawLine(f, timeFrac)
     if f.pId ~= id then
         local _, icon = Util.SpellNameIcon(id)
         f.icon:SetTexture(icon)

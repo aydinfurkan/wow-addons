@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -2217,6 +2217,395 @@ test("minimap button: on the edge, click opens options, switch hides it", functi
     eq(ns.db.minimap.angle, 90, "a tab reset leaves it")
     ns.Welcome.frame = ns.Welcome.frame
     Minimap = nil
+end)
+
+-- Themes (Theme.lua, Themes.lua): looks only
+local Theme = ns.Theme
+local function wear(key)
+    ns.db.theme = key
+    Theme:Apply()
+    return Theme.current and Theme.current.key
+end
+
+test("themes: Christmas for everyone who hasn't picked, your pick stays", function()
+    reset()
+    eq(ns.db.theme, nil, "nothing saved") eq(wear(nil), "christmas", "on by itself")
+    SlashCmdList.MAGEKIT("theme default")
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.theme, "default", "your pick is kept") eq(wear(ns.db.theme), nil, "nothing on")
+    Theme.DEFAULT = "default"
+    eq(wear(nil), nil, "season over: back to MageKit's own look")
+    eq(wear("christmas"), "christmas", "unless you picked it")
+    Theme.DEFAULT = "christmas"
+    wear("default")
+    SlashCmdList.MAGEKIT("theme christmas")
+    eq(Theme.current.key, "christmas")
+    SlashCmdList.MAGEKIT("theme nonsense")
+    eq(ns.db.theme, "christmas", "unknown name changes nothing")
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.theme, "christmas", "a tab reset leaves it")
+    SlashCmdList.MAGEKIT("theme default")
+    eq(Theme.current, nil, "off again")
+    eq(wear("removed"), nil, "a theme that is gone counts as default")
+    ns.db.theme = "default"
+end)
+
+test("themes: colors change and come back, the button still casts", function()
+    reset()
+    local normal = ns.Glass.colors.normal
+    wear("christmas")
+    local d = button.deco
+    eq(ns.Glass.colors.normal ~= normal, true, "icy")
+    eq(d._shown, true, "decorated") eq(d.figure._shown, true, "snowman")
+    eq(act().spell, "Arcane Intellect", "still casts")
+    eq(d.falling, true, "flakes fall")
+    COMBAT = true
+    d._scripts.OnUpdate(d, 1)
+    eq(d.time, 0, "nothing moves in combat")
+    COMBAT = false
+    d._scripts.OnUpdate(d, 1)
+    eq(d.time > 0, true, "moves again")
+    UNITS.player.auras = { ARMOR, 10157 }
+    QB:Refresh()
+    eq(button.look, "set") eq(d.falling, false, "All set: no flakes")
+    wear("default")
+    eq(ns.Glass.colors.normal, normal, "own colors back")
+    eq(d._shown, false, "decorations gone")
+end)
+
+test("themes: a new one only needs a Register, and the picker lists it", function()
+    reset()
+    ns.Minimap.button = nil   -- (the minimap test's, its minimap is gone)
+    local under = ns.Glass.colors.under
+    Theme.Register({ key = "autumn", name = "Autumn", colors = { normal = { { .4, .2, .1, .8 }, { .2, .1, .05, .8 } } } })
+    local pick = ns.Options.ThemePicker(CreateFrame("Frame"), 0, 0)
+    eq(#pick, 3, "default, christmas, autumn")
+    pick[3]._scripts.OnClick(pick[3])
+    eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn")
+    eq(pick[3].on, true, "lit") eq(pick[1].on, false, "the others are not")
+    eq(ns.Glass.colors.normal[1][1], .4, "its color") eq(ns.Glass.colors.under, under, "the rest stays")
+    eq(button.deco.top._shown, false, "no strip") eq(button.deco.falling, false, "nothing falls")
+    wear("christmas")
+    eq(button.deco.lights._shown, true, "lights") eq(button.deco.figure._shown, true, "snowman")
+    wear("autumn")   -- switching leaves nothing behind
+    eq(button.deco.lights._shown, false) eq(button.deco.figure._shown, false) eq(button.deco.top._shown, false)
+    Theme.LIST[#Theme.LIST], Theme.BY_KEY.autumn = nil, nil
+    wear("default")
+end)
+
+-- The snowman on Quick Buff, put together and awake; tick(s) lets him move for s seconds.
+local function snowman()
+    reset()
+    wear("christmas")
+    local man = button.deco.figure
+    man:Rest()
+    return man, function(s)
+        for _ = 1, math.floor(s / .05 + .5) do local f = man._scripts.OnUpdate if f then f(man, .05) end end
+        advance(s)
+    end
+end
+
+test("snowman: waves on hover, rolls his head on click", function()
+    local man, tick = snowman()
+    man._scripts.OnEnter(man)
+    tick(.5)
+    eq(man.wave, 1, "arm up")
+    man._scripts.OnLeave(man)
+    tick(.5)
+    eq(man.wave, 0, "arm down") eq(man._scripts.OnUpdate, nil, "and idle again")
+    man._scripts.OnClick(man, "LeftButton")
+    tick(1)
+    local x, y = ns.Figure.Trip(man.t, man.def.head)
+    eq(x < -100, true, "head is away") eq(y, man.def.head.fall[2], "on the snow")
+    man._scripts.OnClick(man, "LeftButton")
+    eq(man.t > .5, true, "a second click doesn't start over")
+    wear("christmas")
+    eq(man.act, "roll", "a refresh doesn't stop it")
+    tick(3)
+    eq(man.act, nil, "head back on") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("snowman: every act starts and ends in his place, without jumps", function()
+    local man = snowman()
+    for name, act in pairs(ns.Figure.ACTS) do
+        local last
+        for i = 0, math.floor(act.time * 100) do
+            local p = { x = 0, y = 0, turn = 0, hatX = 0, hatY = 0, hatTurn = 0, scarfY = 0, arm = 0, armY = 0, stars = 0, fallen = 0 }
+            act.pose(p, i * .01, man.def)
+            for _, k in ipairs({ "x", "y", "hatX", "hatY", "scarfY", "armY" }) do
+                if i == 0 or i == math.floor(act.time * 100) then eq(math.abs(p[k]) < 3, true, name .. " " .. k .. " at home, " .. i) end
+                if last then eq(math.abs(p[k] - last[k]) < 14, true, name .. " " .. k .. " smooth at " .. i) end
+            end
+            last = p
+        end
+    end
+    wear("default")
+end)
+
+test("snowman: five quick clicks make him fall apart, slow ones don't", function()
+    local man, tick = snowman()
+    for _ = 1, 6 do man._scripts.OnClick(man, "LeftButton") tick(1.5) end
+    eq(man.act ~= "crash" and not man.dizzy, true, "slow clicks only roll")
+    man:Rest()
+    for _ = 1, 5 do man._scripts.OnClick(man, "LeftButton") tick(.1) end
+    eq(man.dizzy, true, "the head comes back first")
+    tick(1.5)
+    eq(man.act, "crash", "then he falls apart")
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    eq(man.act, "crash") eq(man.balls[1], nil, "no tricks while in pieces")
+    tick(4)
+    eq(man.act, nil, "whole again") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("snowman: right click throws a snowball onto the box", function()
+    local man, tick = snowman()
+    local random = math.random
+    math.random = function(n) return n and 2 or .4 end   -- flies .5 s, melts in 5.4
+    man._scripts.OnClick(man, "RightButton")
+    local b = man.balls[1]
+    eq(b.x < man.size * .5, true, "left of him") eq(b.y > man.size, true, "below the edge")
+    eq(b.slide >= 0, true, "slides down")
+    tick(.3)
+    eq(b.ball._shown, true, "flies") eq(b.splat._shown, false)
+    man._scripts.OnClick(man, "RightButton")
+    tick(.3)
+    eq(#man.balls, 2, "a second one doesn't wait") eq(b.splat._shown, true, "splat, the first stays")
+    man._scripts.OnClick(man, "RightButton")
+    tick(.6)
+    eq(#man.balls, 3) eq(b.splat._shown, true)
+    tick(4.8)
+    eq(#man.balls, 2, "the first melts first") eq(b.splat._shown, false)
+    tick(2)
+    eq(#man.balls, 0, "all melted") eq(man._scripts.OnUpdate, nil, "idle")
+    local spare = #man.spare
+    man._scripts.OnClick(man, "RightButton")
+    eq(#man.spare, spare - 1, "textures are used again")
+    man:Rest()
+    eq(#man.balls, 0)
+    math.random = function(n) return n and 1 or .4 end
+    man._scripts.OnClick(man, "RightButton")
+    eq(man.balls[1].gold, true, "one in a hundred is golden") eq(man.act, nil)
+    local d, bulb = button.deco, button.deco.lights.bulbs[1].tex
+    local red = bulb._color[3]
+    eq(ns.Glass.Colors(button), ns.Glass.colors, "still flying")
+    tick(.6)
+    eq(man.act, "toss", "he cheers when it lands")
+    eq(d.golden, true) eq(ns.Glass.Colors(button), ns.Glass.gold, "the box is gold")
+    eq(bulb._color[2], .76, "the lights too") eq(d.top._color[3], .48, "and the snow")
+    QB:Refresh()
+    eq(ns.Glass.Colors(button).combat, ns.Glass.colors.combat, "but not In combat")
+    tick(9)
+    eq(#man.balls, 1, "stays longer than the others")
+    tick(4)
+    eq(d.golden, false, "melted: back to normal") eq(bulb._color[3], red) eq(d.top._color[3], 1)
+    man._scripts.OnClick(man, "RightButton")
+    tick(1)
+    eq(d.golden, true)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    eq(d.golden, false, "a fight ends it")
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
+    man:Rest()
+    math.random = random
+    local small, large, short, long, near, far = 99, 0, 99, 0, -999, 999
+    local left = man.size * 1.05 - button.deco.w           -- the box's left end
+    local looks, last = {}, nil
+    for _ = 1, 200 do
+        man._scripts.OnClick(man, "RightButton")
+        eq(man.lastSplat ~= last, true, "another shape each time")
+        last = man.lastSplat
+        looks[last] = true
+        local n = man.balls[#man.balls]
+        small, large = math.min(small, n.size), math.max(large, n.size)
+        short, long = math.min(short, n.melt), math.max(long, n.melt)
+        near, far = math.max(near, n.x), math.min(far, n.x)
+        eq(n.x - n.size / 2 >= left - .01, true, "never past the box")
+        eq(n.slide >= 0, true)
+    end
+    eq(far < left + 14, true, "reaches the far left") eq(near > -man.size * .3, true, "and close to him")
+    eq(#looks, #man.def.splat, "every shape comes up")
+    eq(large > small * 2, true, "small and big ones") eq(long > short * 2, true, "melt at different times")
+    man:Rest()
+    wear("default")
+end)
+
+test("snowman: throws his hat when Quick Buff becomes All set", function()
+    local man, tick = snowman()
+    act()
+    eq(button.look, "normal") eq(man.act, nil, "not yet")
+    UNITS.player.auras = { ARMOR, 10157 }
+    QB:Refresh()
+    eq(button.look, "set") eq(man.act, "toss", "hat up")
+    tick(2)
+    QB:Refresh()
+    eq(man.act, nil, "once, not on every refresh")
+    ns.Theme.SetLook(button.deco, "combat") ns.Theme.SetLook(button.deco, "set")
+    eq(man.act, nil, "not after a fight")
+    wear("default")
+end)
+
+test("snowman: sleeps while you are AFK, looks at the mouse nearby", function()
+    local man, tick = snowman()
+    man.GetCenter = function() return 100, 100 end
+    man.GetEffectiveScale = function() return 1 end
+    local cursor = GetCursorPosition
+    GetCursorPosition = function() return 60, 100 end
+    for _ = 1, 40 do man:Watch(.05) end
+    eq(man.lookX < -4, true, "looks left")
+    GetCursorPosition = function() return 900, 100 end
+    for _ = 1, 60 do man:Watch(.05) end
+    eq(math.abs(man.lookX) < .1, true, "too far away")
+    man.GetCenter = function() return SECRET, SECRET end
+    man:Watch(.05)   -- no error on hidden values
+    GetCursorPosition = cursor
+    man.GetCenter, man.GetEffectiveScale = nil, nil
+    local away = true
+    UnitIsAFK = function() return away end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    tick(1)
+    eq(man.nap, 1, "asleep") eq(man.shownFace, "sleep")
+    man:Cheer()
+    eq(man.act, nil, "sleeps through All set")
+    away = SECRET
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    tick(1)
+    eq(man.nap, 0, "awake") eq(man.shownFace, "awake") eq(man._scripts.OnUpdate, nil, "idle")
+    UnitIsAFK = nil
+    wear("default")
+end)
+
+test("snowman and lights: keep still in combat, clicks go through", function()
+    local man, tick = snowman()
+    local bulb = button.deco.lights.bulbs[1]
+    eq(man._mouse, true) eq(bulb.hit._mouse, true)
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    tick(.5)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    button.deco.lights._scripts.OnEvent(button.deco.lights, "PLAYER_REGEN_DISABLED")
+    eq(man.act, nil, "a fight puts him back together") eq(man.balls[1], nil)
+    eq(man._mouse, false, "clicks pass") eq(bulb.hit._mouse, false, "through the bulbs too")
+    COMBAT = true
+    UnitIsAFK = function() return true end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    man._scripts.OnEnter(man)
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    man:Cheer()
+    eq(man.act or man.balls[1] or man._scripts.OnUpdate, nil, "nothing starts")
+    COMBAT, UnitIsAFK = false, nil
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
+    button.deco.lights._scripts.OnEvent(button.deco.lights, "PLAYER_REGEN_ENABLED")
+    eq(man._mouse, true, "and back") eq(bulb.hit._mouse, true)
+    wear("default")
+end)
+
+test("lights: click a bulb for the next color, right click for off and on", function()
+    snowman()
+    local l = button.deco.lights
+    local hit = l.bulbs[2].hit
+    local click = function(b) hit._scripts.OnClick(hit, b) return l.picked[2] end
+    eq(click("LeftButton"), 3, "green to gold") eq(click("LeftButton"), 4) eq(click("LeftButton"), 1, "round again")
+    eq(click("RightButton"), 0) eq(l.bulbs[2].off, true, "off")
+    button.deco._scripts.OnSizeChanged(button.deco)
+    eq(l.bulbs[2].off, true, "stays off when the box changes")
+    eq(click("RightButton"), 1, "on, same color") eq(l.bulbs[2].off, false)
+    COMBAT = true
+    eq(click("LeftButton"), 1, "not in combat")
+    COMBAT = false
+    wear("default")
+end)
+
+test("lights: one color on all of them starts its effect", function()
+    local man, tick = snowman()
+    local d = button.deco
+    ns.Theme.SetLook(d, "normal")
+    man:Rest()
+    local l = d.lights
+    local kind = function() return d.effect.def and d.effect.def.kind end
+    local paint = function(c) for i = 1, l.count do l.picked[i] = c end end
+    local click = function(i, b) l.bulbs[i].hit._scripts.OnClick(l.bulbs[i].hit, b or "LeftButton") end
+    eq(kind(), nil, "mixed colors: none")
+    for c, name in ipairs({ "embers", "aurora", "stars", "blizzard" }) do
+        paint(c)
+        l.picked[1] = (c - 2) % 4 + 1
+        click(1)   -- the last one turns to color c
+        eq(kind(), name, "color " .. c)
+        eq(d.falling, name == "aurora", "own bits instead of the flakes")
+        for _ = 1, 100 do d._scripts.OnUpdate(d, .1) end
+        for i = 1, l.count do eq(ns.Effects.Bulb(d.effect, i) <= 1, true) end
+    end
+    eq(man.act, "toss", "he likes it")
+    l.count = l.count + 1
+    d._scripts.OnSizeChanged(d)
+    eq(kind(), "blizzard", "a wider box keeps it")
+    click(2, "RightButton")
+    eq(kind(), nil, "one light off ends it") eq(d.falling, true, "flakes again") eq(d.effect.tex[1]._shown, false)
+    click(2, "RightButton")
+    eq(kind(), "blizzard", "and back on")
+    ns.Theme.SetLook(d, "combat")
+    eq(kind(), nil, "not in combat")
+    ns.Theme.SetLook(d, "set")
+    eq(kind(), "blizzard", "also with All set")
+    wear("default")
+    eq(kind(), nil, "gone with the theme") eq(d.effect.tex[1]._shown, false)
+    ns.Theme.SetLook(d, "normal")
+end)
+
+test("lights: all off is night, and the snowman is scared", function()
+    local man, tick = snowman()
+    local d = button.deco
+    local l = d.lights
+    ns.Theme.SetLook(d, "normal")
+    man:Rest()
+    local both = function(s) for _ = 1, s / .05 do d._scripts.OnUpdate(d, .05) tick(.05) end end
+    local click = function(i) l.bulbs[i].hit._scripts.OnClick(l.bulbs[i].hit, "RightButton") end
+    for i = 1, l.count - 1 do click(i) end
+    both(.5)
+    eq(d.effect.def, nil, "one is still on") eq(man.scared, nil)
+    click(l.count)
+    eq(d.effect.def.kind, "night") eq(man.act, nil, "nothing to cheer about") eq(d.falling, false)
+    both(2)
+    man._scripts.OnClick(man, "LeftButton")
+    man._scripts.OnClick(man, "RightButton")
+    eq(man.act or man.balls[1], nil, "too scared to play")
+    eq(man.scared, 0) eq(man.shownFace, "scared") eq(d.effect.tex[3]._shown, true)
+    both(3)
+    eq(man.scared, 1, "something looks at him") eq(man.fright, 1)
+    both(4)
+    eq(man.scared, 0, "gone again")
+    UnitIsAFK = function() return true end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    both(1)
+    eq(man.nap, 0, "too scared to sleep")
+    UnitIsAFK = nil
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    eq(man.scared, nil, "a fight ends it") eq(man._scripts.OnUpdate, nil)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
+    both(.2)
+    eq(man.scared ~= nil, true, "and it is still dark after")
+    click(1)
+    eq(d.effect.def, nil, "light") eq(man.act, "toss", "he is happy")
+    both(3)
+    eq(man.scared, nil) eq(man.shownFace, "awake") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
+test("themes: a hidden (secret) width doesn't stop them", function()
+    reset()
+    local d = button.deco
+    d.GetWidth = function() return SECRET end
+    for _, key in ipairs({ "christmas" }) do
+        wear(key)
+        eq(type(d.w), "number", "falls back")
+        d._scripts.OnSizeChanged(d)
+        d._scripts.OnUpdate(d, 1)
+    end
+    d.GetWidth = nil
+    wear("default")
 end)
 
 -- Arcane Blast bar: stacks from your casts, 18 s from the first, corrected by the buff

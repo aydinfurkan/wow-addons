@@ -29,6 +29,7 @@ local function Changed()
     if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
+    ns.Theme:Apply()
 end
 Options.Changed = function() Changed() end
 
@@ -200,6 +201,43 @@ end
 -- ---------------------------------------------------------------------------
 
 local function db() return ns.db end
+
+-- The theme picker, at the top right of the main options page and the welcome
+-- window: a button per theme, three to a row, the current one lit.
+local PICK_W, PICK_H, PICK_GAP, PICK_ROW = 68, 20, 4, 3
+function Options.ThemePicker(parent, x, y)
+    local Glass = ns.Glass
+    local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", x, y)
+    label:SetText("Theme")
+    local buttons = {}
+    for i, c in ipairs(ns.Theme.Choices()) do
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(PICK_W, PICK_H)
+        local col, row = (i - 1) % PICK_ROW, math.floor((i - 1) / PICK_ROW)
+        b:SetPoint("TOPLEFT", x + col * (PICK_W + PICK_GAP), y - 17 - row * (PICK_H + PICK_GAP))
+        b.panel = Glass.Panel(b)
+        Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .12 }, { 1, 1, 1, .12 }, PICK_H)
+        b.outline = Glass.Outline(b)
+        b.outline:SetColor(1, .82, 0, .8)
+        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(c.text)
+        b:SetScript("OnClick", function()
+            db().theme = c.value
+            Changed()
+        end)
+        OnRefresh(function()
+            b.on = ns.Theme.Choice() == c.value
+            if b.on then b.panel:SetColors({ .42, .34, .12, .9 }, { .26, .20, .06, .9 }, PICK_H)
+            else b.panel:SetColors({ .20, .19, .24, .9 }, { .11, .10, .14, .9 }, PICK_H) end
+            b.outline:SetShown(b.on)
+            b.text:SetTextColor(1, b.on and .82 or 1, b.on and 0 or 1)
+        end)
+        buttons[i] = b
+    end
+    return buttons
+end
 
 local ICON_SIZE = 40
 
@@ -390,10 +428,12 @@ local function Build()
         self:SetScript("OnUpdate", Glide)
     end)
 
-    ns.Welcome.Title(c, 16, -12, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
+    ns.Welcome.Title(c, 16, -12, "Each feature has its own tab on the left.")
+    Options.ThemePicker(c, 410, -14)
     -- Minimap button on / off at the top, above the feature list.
     Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
         20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
+
 
     local TOP = -128
     Header(c, "Features", 16, TOP + 26)

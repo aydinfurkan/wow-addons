@@ -22,6 +22,7 @@ local DEFAULTS = {
     cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
     macrosOn = true,        -- Macros tab: MK Portals, MK Health, MK Mana (off = they do nothing)
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
+    -- theme: "default" or a theme's key (Themes.lua), saved only once you pick one
     minimap = ns.Minimap.DEFAULTS, -- minimap button (Minimap.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
@@ -144,6 +145,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Scrolls:Create()
         ns.Overlay:Create()
         ns.Minimap:Create()
+        ns.Theme:Apply()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -257,6 +259,7 @@ local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
+    print("  /magekit theme <name>  - default, christmas: how MageKit looks (now " .. ns.Theme.Choice() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
@@ -312,6 +315,21 @@ SlashCmdList.MAGEKIT = function(msg)
     if cmd == "minimap" and Flag(arg) ~= nil then
         db.minimap.hide = not Flag(arg)
         ns.Minimap:Apply()
+        ns.Options:Refresh()
+        return
+    end
+    if cmd == "theme" then
+        local names, ok = {}, false
+        for _, c in ipairs(ns.Theme.Choices()) do
+            names[#names + 1] = c.value
+            if c.value == arg then ok = true end
+        end
+        if not ok then
+            Util.Print("Themes: " .. table.concat(names, ", ") .. ". Now: " .. ns.Theme.Choice() .. ".")
+            return
+        end
+        db.theme = arg
+        ns.Theme:Apply()
         ns.Options:Refresh()
         return
     end
@@ -390,5 +408,6 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Blast:Apply()
     ns.Scrolls:Apply()
     ns.Overlay:Apply()
+    ns.Theme:Apply()
     ns.Options:Refresh()
 end

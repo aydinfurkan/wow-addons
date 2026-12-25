@@ -22,20 +22,6 @@ local Theme = ns.Theme
 
 local function C(r, g, b, a) return { r / 255, g / 255, b / 255, a } end
 
--- Flat and quiet: one plain dark color, no shadow, no shine.
-Theme.Register({
-    key = "simple", name = "Simple",
-    colors = {
-        normal = { C(18, 18, 20, .70), C(18, 18, 20, .70) },
-        hover  = { C(48, 48, 52, .75), C(48, 48, 52, .75) },
-        combat = { C(44, 44, 46, .70), C(44, 44, 46, .70) },
-        under  = C(18, 18, 20, .70),
-        outlineSet = { .5, .5, .5, .35 },
-        shadow = { 0, 0, 0, 0 },
-        sheen  = { 1, 1, 1, 0 },
-    },
-})
-
 Theme.Register({
     key = "christmas", name = "Christmas",
     logo = "ChristmasLogo",

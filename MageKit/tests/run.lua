@@ -2265,32 +2265,22 @@ test("themes: colors change and come back, the button still casts", function()
     eq(d._shown, false, "decorations gone")
 end)
 
-test("themes: switching from Christmas to Simple leaves nothing behind", function()
-    reset()
-    act()
-    local d = button.deco
-    wear("christmas")
-    wear("simple")
-    eq(ns.Glass.colors.shadow[4], 0, "no shadow") eq(d.top._shown, false, "no snow") eq(d.lights._shown, false, "no lights")
-    eq(d.figure._shown, false, "no snowman") eq(d.falling, false, "nothing falls")
-    d._scripts.OnUpdate(d, 1)
-    wear("christmas")
-    eq(ns.Glass.colors.shadow[4], .45, "shadow back") eq(d.lights._shown, true) eq(d.figure._shown, true)
-    wear("default")
-end)
-
 test("themes: a new one only needs a Register, and the picker lists it", function()
     reset()
     ns.Minimap.button = nil   -- (the minimap test's, its minimap is gone)
     local under = ns.Glass.colors.under
     Theme.Register({ key = "autumn", name = "Autumn", colors = { normal = { { .4, .2, .1, .8 }, { .2, .1, .05, .8 } } } })
     local pick = ns.Options.ThemePicker(CreateFrame("Frame"), 0, 0)
-    eq(#pick, 4, "default, simple, christmas, autumn")
-    pick[4]._scripts.OnClick(pick[4])
+    eq(#pick, 3, "default, christmas, autumn")
+    pick[3]._scripts.OnClick(pick[3])
     eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn")
-    eq(pick[4].on, true, "lit") eq(pick[1].on, false, "the others are not")
+    eq(pick[3].on, true, "lit") eq(pick[1].on, false, "the others are not")
     eq(ns.Glass.colors.normal[1][1], .4, "its color") eq(ns.Glass.colors.under, under, "the rest stays")
     eq(button.deco.top._shown, false, "no strip") eq(button.deco.falling, false, "nothing falls")
+    wear("christmas")
+    eq(button.deco.lights._shown, true, "lights") eq(button.deco.figure._shown, true, "snowman")
+    wear("autumn")   -- switching leaves nothing behind
+    eq(button.deco.lights._shown, false) eq(button.deco.figure._shown, false) eq(button.deco.top._shown, false)
     Theme.LIST[#Theme.LIST], Theme.BY_KEY.autumn = nil, nil
     wear("default")
 end)
@@ -2299,7 +2289,7 @@ test("themes: a hidden (secret) width doesn't stop them", function()
     reset()
     local d = button.deco
     d.GetWidth = function() return SECRET end
-    for _, key in ipairs({ "simple", "christmas" }) do
+    for _, key in ipairs({ "christmas" }) do
         wear(key)
         eq(type(d.w), "number", "falls back")
         d._scripts.OnSizeChanged(d)

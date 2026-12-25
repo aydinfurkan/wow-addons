@@ -127,7 +127,6 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 A theme changes MageKit's looks: panel colors, a strip on top of the boxes, lights, falling bits, a small character and the logo. Pick one at the top of the welcome window or the main MageKit options page, or type `/magekit theme <name>`:
 
 - **Default**: MageKit's own look.
-- **Simple**: one flat dark color, no shadow or shine.
 - **Christmas**: snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner, icy panels and a Santa hat on the logo.
 
 In combat nothing moves and the lights go out. To add a theme, see the notes at the top of `Themes.lua`.
@@ -149,7 +148,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
-| `/magekit theme <name>` | `default`, `simple` or `christmas`: how MageKit looks |
+| `/magekit theme <name>` | `default` or `christmas`: how MageKit looks |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |

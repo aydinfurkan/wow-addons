@@ -12,6 +12,10 @@
 
 Util.lua
 Glass.lua
+Figure.lua
+Effects.lua
+Theme.lua
+Themes.lua
 Buffs.lua
 Decurse.lua
 QuickBuff.lua

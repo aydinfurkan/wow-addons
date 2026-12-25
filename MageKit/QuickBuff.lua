@@ -570,6 +570,7 @@ local function FitWidth()
         local bs = Get(button, "GetEffectiveScale") or 1
         w = Get(frame, "GetWidth") * fs / bs
     end
+    if button.deco then button.deco.hint = w end   -- in case the game hides the real width
     button:SetWidth(w)
 end
 
@@ -749,7 +750,6 @@ function QB:Create()
     button.sheen:SetPoint("TOPLEFT", Glass.RADIUS, 0)
     button.sheen:SetPoint("TOPRIGHT", -Glass.RADIUS, 0)
     button.sheen:SetHeight(1)
-    button.sheen:SetVertexColor(1, 1, 1, 0.14)
     button.halo = Glass.Halo(button)
     button.outline = Glass.Outline(button)
     button.hover = Glass.Panel(button, "HIGHLIGHT")
@@ -814,6 +814,11 @@ function QB:Create()
 
     QB:LayoutInner()
     QB:SetLook("normal")
+    -- Theme: a strip on top, lights under the box (or the waiting row), falling bits.
+    ns.Theme.Decorate(button, { lights = true, flakes = 9, figure = 28, paint = function()
+        queue.panel:SetColors(Glass.Colors(button).under, nil, QUEUE_ICON + 4)
+        QB:SetLook(button.look)
+    end })
 
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.
@@ -992,7 +997,7 @@ end
 -- all, only a thin grey outline around the counts.
 function QB:SetLook(look)
     look = look or "normal"
-    local col = Glass.colors
+    local col = Glass.Colors(button)
     local set = look == "set"
     local c = set and col.clear or col[look] or col.normal
     local bh = button.h or HEIGHT
@@ -1003,10 +1008,13 @@ function QB:SetLook(look)
     button.halo:SetColor(g[1], g[2], g[3], g[4])
     button.halo:SetShown(not set)
     button.sheen:SetShown(not set)
+    local sh = col.sheen
+    button.sheen:SetVertexColor(sh[1], sh[2], sh[3], sh[4])
     local o = col.outlineSet
     button.outline:SetColor(o[1], o[2], o[3], o[4])
     button.outline:SetShown(set)
     button.look = look
+    ns.Theme.SetLook(button.deco, look)
     QB:FitHalo()
 end
 
@@ -1020,6 +1028,7 @@ function QB:FitHalo()
     button.halo:ClearAllPoints()
     button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
     button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
+    ns.Theme.Below(button.deco, below or button)
 end
 
 -- Icon and text positions follow the button height.

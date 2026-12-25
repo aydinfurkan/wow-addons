@@ -123,6 +123,24 @@ Every tab has **Reset to defaults** at the top right: it puts only that tab's se
 
 A round button with the MageKit logo sits on the minimap edge. Left-click opens the options, right-click the welcome window; drag it around the edge. Turn it off on the main MageKit options page or with `/magekit minimap off`.
 
+## Themes
+
+A theme changes MageKit's looks: panel colors, a strip on top of the boxes, lights, falling bits, a small character and the logo. Pick one at the top of the welcome window or the main MageKit options page, or type `/magekit theme <name>`:
+
+- **Default**: MageKit's own look.
+- **Christmas** (on until you pick another): snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner (see below), icy panels and a Santa hat on the logo.
+
+The snowman likes attention:
+
+- Hover: he waves. When the mouse is near, he looks at it.
+- Click: his head rolls off and jumps back on. Five quick clicks make him dizzy and he falls apart, then builds himself up again.
+- Right-click: he throws a snowball at the box. One in a hundred is golden and turns the whole box to gold for a while.
+- All set: he throws his hat in the air and catches it.
+- AFK: he sleeps until you are back.
+- The lights: click a bulb for another color, right-click to turn it off or on (until you log out or reload). When all lights have one color, something happens on the box: embers for red, northern lights for green, stars for gold, a blizzard for blue. Turn all of them off and see what happens to the snowman.
+
+In combat nothing moves, the lights go out and clicks go through him and the lights. To add a theme, see the notes at the top of `Themes.lua`.
+
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
@@ -140,6 +158,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
+| `/magekit theme <name>` | `default` or `christmas`: how MageKit looks |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |

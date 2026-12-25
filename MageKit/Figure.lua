@@ -248,7 +248,13 @@ function M:Throw()
     local y = self.size + max(size * .4, h * (.25 + .15 * math.random()))
     local b = table.remove(self.spare) or { ball = self.Bit(4, 20), splat = self.Bit(3) }
     b.ball:SetTexture(MEDIA .. self.def.ball)
-    b.splat:SetTexture(MEDIA .. self.def.splat)
+    -- A random splat, half of them mirrored, never the same twice in a row.
+    local looks = self.def.splat
+    local pick = math.random(#looks)
+    if pick == self.lastSplat then pick = pick % #looks + 1 end
+    self.lastSplat = pick
+    b.splat:SetTexture(MEDIA .. looks[pick])
+    if math.random() < .5 then b.splat:SetTexCoord(1, 0, 0, 1) else b.splat:SetTexCoord(0, 1, 0, 1) end
     b.ball:SetSize(20 * big * self.size / PX, 20 * big * self.size / PX)
     local far = math.random()
     b.fly, b.melt = .3 + .3 * far + .2 * math.random(), 3 + 6 * math.random()   -- far throws take longer

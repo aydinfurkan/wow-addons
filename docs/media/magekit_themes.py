@@ -191,7 +191,7 @@ HEAD, SMALL = "36 22 56 56", "30 30 68 68"
 # Arm, head and hat turn around the middle of their box: the shoulder, the head's middle, the hat's (see Themes.lua).
 PIECES = {"Body": None, "Scarf": None, "Pile": None, "Arm": "54 40 68 68", "Hat": "29 -16 72 72",
           "Head": HEAD, "Face": HEAD, "FaceSleep": HEAD, "FaceDizzy": HEAD, "FaceScared": HEAD,
-          "Star": SMALL, "Zzz": SMALL, "Ball": SMALL, "Splat": "10 14 108 108"}
+          "Star": SMALL, "Zzz": SMALL, "Ball": SMALL, **{"Splat" + n: "10 14 108 108" for n in ("", "2", "3", "4", "5", "6")}}
 with ThreadPoolExecutor(4) as pool:   # each piece starts its own browser
     list(pool.map(lambda p: svg("Snowman" + p[0], SNOWMAN, p[0].lower(), p[1] or ""), PIECES.items()))
 print("written to", os.path.abspath(OUT))

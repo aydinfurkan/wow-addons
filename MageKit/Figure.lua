@@ -372,6 +372,7 @@ function Figure.New(parent, size)
     f:SetScript("OnEnter", function(self) if self:Awake() then self.hover = true self:Start() end end)
     f:SetScript("OnLeave", function(self) self.hover = false end)
     f:SetScript("OnClick", function(self, button)
+        if self.scared then return end                            -- too scared to play
         if button == "RightButton" then self:Throw() else self:Click() end
     end)
     f:SetScript("OnHide", function(self) self:Rest() end)

@@ -22,6 +22,7 @@ local DEFAULTS = {
     cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
     macrosOn = true,        -- Macros tab: MK Portals, MK Health, MK Mana (off = they do nothing)
     range = ns.Range.DEFAULTS, -- range label under your character (Range.lua)
+    winter = ns.Theme.DEFAULT,     -- winter theme: "season" (Dec 1 - Jan 6), "on" or "off" (Theme.lua)
     minimap = ns.Minimap.DEFAULTS, -- minimap button (Minimap.lua)
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
@@ -58,7 +59,7 @@ end
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
 local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
-              bindZones = false, welcomeSeen = false, keep = false, minimap = false }
+              bindZones = false, welcomeSeen = false, keep = false, minimap = false, winter = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
 -- that tab's settings.
@@ -144,6 +145,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         ns.Scrolls:Create()
         ns.Overlay:Create()
         ns.Minimap:Create()
+        ns.Theme:Apply()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
@@ -257,6 +259,7 @@ local function Help()
     local db = ns.db
     Util.Print("/magekit opens the options page. Commands:")
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
+    print("  /magekit winter season | on | off  - snow and lights: Dec 1 to Jan 6, always or never (now " .. ns.Theme.Mode() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
@@ -312,6 +315,12 @@ SlashCmdList.MAGEKIT = function(msg)
     if cmd == "minimap" and Flag(arg) ~= nil then
         db.minimap.hide = not Flag(arg)
         ns.Minimap:Apply()
+        ns.Options:Refresh()
+        return
+    end
+    if cmd == "winter" and (Flag(arg) ~= nil or arg == "season") then
+        db.winter = arg
+        ns.Theme:Apply()
         ns.Options:Refresh()
         return
     end
@@ -390,5 +399,6 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Blast:Apply()
     ns.Scrolls:Apply()
     ns.Overlay:Apply()
+    ns.Theme:Apply()
     ns.Options:Refresh()
 end

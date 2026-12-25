@@ -29,6 +29,7 @@ local function Changed()
     if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     if ns.Minimap.button then ns.Minimap:Apply() end
+    ns.Theme:Apply()
 end
 Options.Changed = function() Changed() end
 
@@ -395,7 +396,12 @@ local function Build()
     Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
         20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
 
-    local TOP = -128
+    -- Winter theme, right of it.
+    Radio(c, "Winter theme", 300, -62, {
+        { value = "season", text = "Dec 1 - Jan 6" }, { value = "on", text = "Always" }, { value = "off", text = "Off" },
+    }, function() return ns.Theme.Mode() end, function(v) db().winter = v end)
+
+    local TOP = -136
     Header(c, "Features", 16, TOP + 26)
     local h, refresh = ns.Welcome.Rows(c, 16, TOP, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)

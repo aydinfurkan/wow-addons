@@ -122,6 +122,10 @@ Every tab has **Reset to defaults** at the top right: it puts only that tab's se
 
 A round button with the MageKit logo sits on the minimap edge. Left-click opens the options, right-click the welcome window; drag it around the edge. Turn it off on the main MageKit options page or with `/magekit minimap off`.
 
+## Winter theme
+
+From December 1 to January 6 MageKit dresses up: snow on the Quick Buff box, the range labels, the Arcane Blast bar and the welcome window, a string of twinkling lights and a few falling flakes on Quick Buff and the welcome window, icy panel colors and a Santa hat on the logo. In combat nothing moves and the lights go out. Pick **Dec 1 - Jan 6**, **Always** or **Off** on the main MageKit options page, or type `/magekit winter season`, `on` or `off`.
+
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
@@ -139,6 +143,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
+| `/magekit winter season\|on\|off` | The winter theme: December 1 to January 6, always or never |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |

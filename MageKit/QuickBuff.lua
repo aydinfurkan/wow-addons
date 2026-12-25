@@ -570,6 +570,7 @@ local function FitWidth()
         local bs = Get(button, "GetEffectiveScale") or 1
         w = Get(frame, "GetWidth") * fs / bs
     end
+    if button.winter then button.winter.hint = w end   -- in case the game hides the real width
     button:SetWidth(w)
 end
 
@@ -814,6 +815,11 @@ function QB:Create()
 
     QB:LayoutInner()
     QB:SetLook("normal")
+    -- Winter theme: snow on top, lights under the box (or the waiting row), falling flakes.
+    ns.Theme.Decorate(button, { lights = true, flakes = 9, paint = function()
+        queue.panel:SetColors(Glass.colors.under, nil, QUEUE_ICON + 4)
+        QB:SetLook(button.look)
+    end })
 
     -- Shift+drag moves it (plain drags do nothing, so it can't be moved by accident).
     -- Moving a pinned button unpins it where you drop it.
@@ -1007,6 +1013,7 @@ function QB:SetLook(look)
     button.outline:SetColor(o[1], o[2], o[3], o[4])
     button.outline:SetShown(set)
     button.look = look
+    ns.Theme.SetLook(button.winter, look)
     QB:FitHalo()
 end
 
@@ -1020,6 +1027,7 @@ function QB:FitHalo()
     button.halo:ClearAllPoints()
     button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
     button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
+    ns.Theme.Below(button.winter, below or button)
 end
 
 -- Icon and text positions follow the button height.

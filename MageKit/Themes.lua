@@ -12,14 +12,15 @@
 --            6 units (32 pixels) from the texture's top
 --   lights   wire (128x64, one swag, repeats), bulb (64x64, white), glow (64x64, white)
 --            and the bulbs' colors, in turn. effects (optional): one per color, on while all
---            lights have it: kind (Effects.lua: embers, aurora, stars, blizzard), tex, big
---            (every fourth bit), colors in turn, add = true to glow
+--            lights have it, and [0] for all off: kind (Effects.lua: embers, aurora, stars,
+--            blizzard, night), tex, big (every fourth bit), bits (the first ones), colors in
+--            turn, add = true to glow
 --   figure   a small character (128x128, feet at the bottom) standing on the top right
 --            corner of Quick Buff and the welcome window. A texture name stands still. A
 --            table of parts moves (Figure.lua) and needs all of them: body, scarf and pile
 --            (what is left when it falls apart), 128x128 each; arm, head and hat =
 --            { file, size, x, y } where x, y is the point it turns around, the middle of its
---            own texture, in pixels of the 128x128 picture; face = { awake, sleep, dizzy },
+--            own texture, in pixels of the 128x128 picture; face = { awake, sleep, dizzy, scared },
 --            same size as the head; star, zzz, ball and splat (small ones, any size).
 --            head also has r (its radius), fall (how far left and down to the snow), roll
 --            (how far left it rolls) and hatDrop (how far the hat falls)
@@ -44,6 +45,7 @@ Theme.Register({
     lights = { wire = "WinterWire", bulb = "WinterBulb", glow = "WinterGlow",
                colors = { { .95, .22, .20 }, { .25, .80, .36 }, { 1, .78, .25 }, { .36, .66, 1 } },   -- red, green, gold, blue
                effects = {
+                   [0] = { kind = "night", tex = "WinterGlow", bits = { "NightDark", "NightMoon", "NightEyes" }, colors = { { 1, 1, 1 } } },
                    { kind = "embers", tex = "WinterGlow", add = true, colors = { { 1, .45, .12 }, { 1, .25, .10 }, { 1, .70, .25 } } },
                    { kind = "aurora", tex = "WinterAurora", add = true, colors = { { .20, 1, .50 }, { .15, .85, .75 }, { .45, 1, .35 } } },
                    { kind = "stars", tex = "SnowmanStar", colors = { { 1, 1, 1 }, { 1, .95, .75 } } },
@@ -52,7 +54,7 @@ Theme.Register({
     figure = {
         body = "SnowmanBody", scarf = "SnowmanScarf", pile = "SnowmanPile",
         hat = { file = "SnowmanHat", size = 72, x = 65, y = 20 },
-        face = { awake = "SnowmanFace", sleep = "SnowmanFaceSleep", dizzy = "SnowmanFaceDizzy" },
+        face = { awake = "SnowmanFace", sleep = "SnowmanFaceSleep", dizzy = "SnowmanFaceDizzy", scared = "SnowmanFaceScared" },
         star = "SnowmanStar", zzz = "SnowmanZzz", ball = "SnowmanBall", splat = "SnowmanSplat",
         arm = { file = "SnowmanArm", size = 68, x = 88, y = 74 },
         head = { file = "SnowmanHead", size = 56, x = 64, y = 50, r = 22, fall = { 46, 44 }, roll = 170, hatDrop = 30 },

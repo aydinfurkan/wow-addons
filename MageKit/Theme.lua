@@ -109,13 +109,13 @@ local function PaintBulb(l, i, combat)
     if b.off or combat then b.glow:SetAlpha(0) end
 end
 
--- The color all lights have, or nil.
+-- The color all lights have (0 = all off), or nil.
 local function OneColor(l)
     local first = l.count and l.count > 0 and BulbColor(l, 1)
     for i = 2, l.count or 0 do
         if BulbColor(l, i) ~= first then return nil end
     end
-    return first and first > 0 and first or nil
+    return first or nil
 end
 
 -- Click a bulb: the next color. Right click: off, or on again.
@@ -133,8 +133,11 @@ local function ClickBulb(hit, button)
     l.all = OneColor(l)
     l.bulbs[i].glow:SetAlpha(.9)
     PaintBulb(l, i)
-    ShowLook(l.deco)
-    if l.deco.effect and l.deco.effect.new and l.deco.figure then l.deco.figure:Cheer() end
+    local d = l.deco
+    local dark = Effects.Fright(d.effect)
+    ShowLook(d)
+    -- The figure likes a new effect, and light after the dark.
+    if d.effect and d.figure and not Effects.Fright(d.effect) and (d.effect.new or dark) then d.figure:Cheer() end
 end
 
 local function BulbHit(l, i, tex)
@@ -217,7 +220,10 @@ local function Animate(d, elapsed)
     d.wait, d.time = 0, d.time + dt
     if d.flakes and d.falling then MoveFlakes(d, dt) end
     if d.effect then Effects.Move(d.effect, dt) end
-    if d.figure then d.figure:Watch(dt) end
+    if d.figure then
+        d.figure:Scare(Effects.Fright(d.effect))
+        d.figure:Watch(dt)
+    end
     if d.lights and Theme.current and Theme.current.lights then
         for i, b in ipairs(d.lights.bulbs) do
             if not b.off then b.glow:SetAlpha(d.effect and Effects.Bulb(d.effect, i) or .55 + .35 * math.sin(d.time * 1.7 + i * 2.1)) end
@@ -247,9 +253,9 @@ end
 function ShowLook(d)
     local t = Theme.current
     local combat, normal = d.look == "combat", (d.look or "normal") == "normal"
-    -- All lights in one color: that color's effect, also with All set.
+    -- All lights in one color, or all off: its effect, also with All set.
     local lights = d.lights and t and t.lights
-    local effect = lights and lights.effects and not combat and d:IsShown() and lights.effects[OneColor(d.lights) or 0] or nil
+    local effect = lights and lights.effects and not combat and d:IsShown() and lights.effects[OneColor(d.lights) or -1] or nil
     if d.effect then d.effect.new = Effects.Set(d.effect, effect) end
     d.falling = (t and t.falling and normal and not (effect and not Effects.KINDS[effect.kind].flakes)) and true or false
     for _, k in ipairs(d.flakes or {}) do k.tex:SetShown(d.falling) end

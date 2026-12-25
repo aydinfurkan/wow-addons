@@ -9,6 +9,7 @@ WinterBulb      64x64  a bulb and its socket (white, tinted in game).
 WinterGlow      64x64  a soft round glow (also the small falling flakes).
 WinterFlake     64x64  a six-armed snowflake.
 WinterAurora   128x64  a soft curtain of light (white, tinted in game).
+NightDark, NightMoon (64x64), NightEyes (128x64): all lights off.
 From the SVG files next to this script (needs Node + Playwright), 128x128:
 ChristmasLogo, Snowman* (his parts and the bits of his tricks: Figure.lua moves them).
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
@@ -132,6 +133,33 @@ def aurora(x, y):     # a curtain of light: rays, bright at the foot, gone at th
     return 1, 1, 1, side * high * rays
 
 
+def dark(x, y):       # night over the box, soft at the rim
+    edge = min(1, min(x, 64 - x) / 1.2) * min(1, min(y, 64 - y) / 4)
+    return .01, .015, .05, edge
+
+
+def moon(x, y):       # a crescent with a soft shine
+    d = math.hypot(x - 32, y - 32)
+    a = min(aa(d - 21), aa(18.5 - math.hypot(x - 42, y - 26)))
+    shine = .30 * max(0, 1 - d / 31) ** 1.2
+    k = a + shine * (1 - a)
+    return 1, .95, .78, k
+
+
+def eyes(x, y):       # two slanted glowing eyes
+    a = glow_ = 0
+    for side in (-1, 1):
+        u, v = (x - 64) * side - 26, y - 32          # outward and down from this eye's middle
+        v = v + u * .30                               # the outer corner is higher
+        r = math.hypot(u / 17, v / 9)
+        a = max(a, aa((r - 1) * 9))
+        if math.hypot(u / 3.2, v / 9) < 1:            # the slit
+            a = min(a, .25)
+        glow_ = max(glow_, .55 * max(0, 1 - math.hypot(u / 30, v / 24)) ** 1.6)
+    k = a + glow_ * (1 - a)
+    return 1, .80 - .25 * (1 - a), .12, k
+
+
 def svg(name, file, part=None, box=""):
     """Draws an SVG to a 128x128 texture; with `part` only that class, `box` = which part of the picture (all of it)."""
     from PIL import Image
@@ -154,12 +182,15 @@ tga("WinterBulb", 64, 64, bulb)
 tga("WinterGlow", 64, 64, glow)
 tga("WinterFlake", 64, 64, flake)
 tga("WinterAurora", 128, 64, aurora)
+tga("NightDark", 64, 64, dark)
+tga("NightMoon", 64, 64, moon)
+tga("NightEyes", 128, 64, eyes)
 svg("ChristmasLogo", "magekit_christmas_logo.svg")
 SNOWMAN = "magekit_christmas_snowman.svg"
 HEAD, SMALL = "36 22 56 56", "30 30 68 68"
 # Arm, head and hat turn around the middle of their box: the shoulder, the head's middle, the hat's (see Themes.lua).
 PIECES = {"Body": None, "Scarf": None, "Pile": None, "Arm": "54 40 68 68", "Hat": "29 -16 72 72",
-          "Head": HEAD, "Face": HEAD, "FaceSleep": HEAD, "FaceDizzy": HEAD,
+          "Head": HEAD, "Face": HEAD, "FaceSleep": HEAD, "FaceDizzy": HEAD, "FaceScared": HEAD,
           "Star": SMALL, "Zzz": SMALL, "Ball": SMALL, "Splat": "10 14 108 108"}
 with ThreadPoolExecutor(4) as pool:   # each piece starts its own browser
     list(pool.map(lambda p: svg("Snowman" + p[0], SNOWMAN, p[0].lower(), p[1] or ""), PIECES.items()))

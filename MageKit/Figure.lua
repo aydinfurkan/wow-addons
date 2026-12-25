@@ -3,7 +3,7 @@
 --   hover          waves                       left click   the head rolls off and back
 --   right click    throws a snowball           five quick   dizzy, falls apart, builds itself up
 --   All set        throws the hat and catches  AFK          sleeps
---   mouse nearby   looks at it
+--   mouse nearby   looks at it                  all lights off  is scared
 -- Does nothing in combat, and clicks go through it then.
 local _, ns = ...
 local Util = ns.Util
@@ -112,6 +112,14 @@ function M:Pose()
         p.x, p.hatX, p.hatY, p.hatTurn = -3 * n, -6 * n, p.y + n, p.turn
         p.arm = -.5 * n
     end
+    if self.scared and not self.act then
+        local f = self.fright                                      -- 1 while something looks at him
+        p.face = "scared"
+        p.x = (.7 + 1.3 * f) * sin(time * 47)
+        p.y = 2 + 2 * f
+        p.hatX, p.hatY, p.hatTurn = p.x, p.y - 15 * f, .06 * sin(time * 39)
+        p.arm = .25 + .75 * f + .10 * sin(time * 43)
+    end
     p.arm = p.arm + self.wave * (.45 + .42 * sin(time * 11))
     if self.ball then p.arm = p.arm + 1.3 * sin(Clamp(self.ball.t / .3) * pi) end
 
@@ -182,7 +190,8 @@ local function Moving(self, elapsed)
     elapsed = min(elapsed or 0, .1)
     self.time = self.time + elapsed
     self.wave = Toward(self.wave, self.hover and 1 or 0, elapsed / EASE_IN)
-    self.nap = Toward(self.nap, self.asleep and not self.hover and 1 or 0, elapsed / .6)
+    self.nap = Toward(self.nap, self.asleep and not self.hover and not self.scared and 1 or 0, elapsed / .6)
+    self.fright = Toward(self.fright, self.scared or 0, elapsed / .12)
     if self.act then
         self.t = self.t + elapsed * (self.dizzy and 2.5 or 1)   -- the head hurries back to get dizzy
         if self.t >= ACTS[self.act].time then
@@ -195,7 +204,7 @@ local function Moving(self, elapsed)
         if self.ball.t >= FLY + SLIDE then self.ball = nil end
     end
     self:Pose()
-    if not (self.act or self.ball or self.hover or self.asleep) and self.wave == 0 and self.nap == 0 then
+    if not (self.act or self.ball or self.hover or self.asleep or self.scared) and self.wave == 0 and self.nap == 0 then
         self:SetScript("OnUpdate", nil)
     end
 end
@@ -249,7 +258,9 @@ end
 function M:Watch(elapsed)
     if not self:Awake() then return end
     local x, y = 0, 0
-    if not self.act and not self.asleep then
+    if self.scared then
+        x = TURN * max(-1, min(1, 2.5 * sin(self.time * 1.9)))    -- looks left, right, left...
+    elseif not self.act and not self.asleep then
         local cx, cy = self:GetCenter()
         local mx, my = GetCursorPosition()
         local s = self:GetEffectiveScale()
@@ -270,6 +281,13 @@ function M:Watch(elapsed)
     if not self:GetScript("OnUpdate") then self:Pose() end     -- else it is drawn anyway
 end
 
+-- Afraid of the dark: nil = no, 0 = yes, 1 = something is looking at him.
+function M:Scare(fright)
+    if self.scared == fright or not self:Awake() then return end
+    self.scared = fright
+    self:Start()
+end
+
 -- Sleeps while you are away.
 function M:CheckAFK()
     local away = UnitIsAFK and UnitIsAFK("player")
@@ -280,7 +298,7 @@ end
 -- Everything back in its place, nothing moving.
 function M:Rest()
     self.act, self.t, self.ball, self.dizzy, self.first = nil, 0, nil, nil, nil
-    self.hover, self.asleep = false, false
+    self.hover, self.asleep, self.scared, self.fright = false, false, nil, 0
     self.wave, self.nap, self.time, self.lookX, self.lookY = 0, 0, 0, 0, 0
     self:SetScript("OnUpdate", nil)
     self:Pose()

@@ -2498,6 +2498,43 @@ test("lights: one color on all of them starts its effect", function()
     ns.Theme.SetLook(d, "normal")
 end)
 
+test("lights: all off is night, and the snowman is scared", function()
+    local man, tick = snowman()
+    local d = button.deco
+    local l = d.lights
+    ns.Theme.SetLook(d, "normal")
+    man:Rest()
+    local both = function(s) for _ = 1, s / .05 do d._scripts.OnUpdate(d, .05) tick(.05) end end
+    local click = function(i) l.bulbs[i].hit._scripts.OnClick(l.bulbs[i].hit, "RightButton") end
+    for i = 1, l.count - 1 do click(i) end
+    both(.5)
+    eq(d.effect.def, nil, "one is still on") eq(man.scared, nil)
+    click(l.count)
+    eq(d.effect.def.kind, "night") eq(man.act, nil, "nothing to cheer about") eq(d.falling, false)
+    both(2)
+    eq(man.scared, 0) eq(man.shownFace, "scared") eq(d.effect.tex[3]._shown, true)
+    both(3)
+    eq(man.scared, 1, "something looks at him") eq(man.fright, 1)
+    both(4)
+    eq(man.scared, 0, "gone again")
+    UnitIsAFK = function() return true end
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    both(1)
+    eq(man.nap, 0, "too scared to sleep")
+    UnitIsAFK = nil
+    man._scripts.OnEvent(man, "PLAYER_FLAGS_CHANGED")
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    eq(man.scared, nil, "a fight ends it") eq(man._scripts.OnUpdate, nil)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
+    both(.2)
+    eq(man.scared ~= nil, true, "and it is still dark after")
+    click(1)
+    eq(d.effect.def, nil, "light") eq(man.act, "toss", "he is happy")
+    both(3)
+    eq(man.scared, nil) eq(man.shownFace, "awake") eq(man._scripts.OnUpdate, nil, "idle")
+    wear("default")
+end)
+
 test("themes: a hidden (secret) width doesn't stop them", function()
     reset()
     local d = button.deco

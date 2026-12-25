@@ -1,4 +1,5 @@
--- MageKit: what happens on a Glass box when all its lights have the same color.
+-- MageKit: what happens on a Glass box when all its lights have the same color,
+-- or when all of them are off.
 -- A theme names one effect per light color (Themes.lua); Theme.lua starts and
 -- moves them. Bits are drawn on the box itself, under its icon and text.
 local _, ns = ...
@@ -70,12 +71,41 @@ KINDS.blizzard = {
     end,
 }
 
+-- All lights off: dark, a moon and stars, and now and then something looks at you.
+-- Bit 1 is the dark, 2 the moon, 3 the eyes, the rest are stars.
+local FIRST, EVERY, LOOK = 4, 10, 2.8                -- the eyes: first after, then every, for so long (seconds)
+local function Eyes(t)
+    if t < FIRST then return nil end
+    local c = (t - FIRST) % EVERY
+    return c < LOOK and c or nil, math.floor((t - FIRST) / EVERY)
+end
+KINDS.night = {
+    count = 1.2, least = 12, fromStart = true,
+    bulb = function() return 0 end,
+    fright = function(t) return Eyes(t) and 1 or 0 end,
+    move = function(_, i, t, w, h)
+        if i == 1 then return w / 2, h / 2, w, .8, h end
+        local moon = min(34, h * .42)
+        if i == 2 then
+            local up = min(1, t / 1.6)
+            up = 1 - (1 - up) * (1 - up)
+            return w * .70, h * (.75 - .42 * up), moon, up
+        elseif i == 3 then
+            local c, n = Eyes(t)
+            if not c then return w / 2, h / 2, 1, 0 end
+            local blink = (c > 1 and c < 1.14 or c > 1.9 and c < 2.04) and .12 or 1
+            return w * (.42 + .5 * Scatter(n * 5.3 + 2)), h * .72, moon * 1.25, Fade(c / LOOK, 7), moon * .62 * blink
+        end
+        return Scatter(i * 6.7) * w, h * (.08 + .62 * Scatter(i * 4.9)), 2 + 2.5 * Scatter(i * 8.3), .55 + .4 * sin(t * (1 + Scatter(i)) + i * 2.4)
+    end,
+}
+
 -- For a box that shows `flakes` falling bits.
 function Effects.New(d, frame, flakes)
     return { deco = d, frame = frame, flakes = flakes, tex = {}, shown = 0 }
 end
 
--- Shows an effect of the theme ({ kind, tex, big, color }), or nothing. True if it is a new one.
+-- Shows an effect of the theme ({ kind, tex, big, bits, colors, add }), or nothing. True if it is a new one.
 function Effects.Set(e, def)
     if e.def == def then return false end
     e.def, e.time = def, 0
@@ -89,7 +119,7 @@ function Effects.Set(e, def)
         end
         t:SetShown(i <= n)
         if i <= n then
-            t:SetTexture(MEDIA .. (def.big and i % 4 == 0 and def.big or def.tex))
+            t:SetTexture(MEDIA .. (def.bits and def.bits[i] or def.big and i % 4 == 0 and def.big or def.tex))
             t:SetBlendMode(def.add and "ADD" or "BLEND")
             local c = def.colors[(i - 1) % #def.colors + 1]
             t:SetVertexColor(c[1], c[2], c[3])
@@ -109,13 +139,19 @@ function Effects.Move(e, dt)
     local come = min(1, e.time * 1.5)                -- fades in
     for i = 1, e.shown do
         local tex = e.tex[i]
-        local x, y, size, alpha, high = kind.move(tex, i, e.time + 50, w, h)
+        local x, y, size, alpha, high = kind.move(tex, i, e.time + (kind.fromStart and 0 or 50), w, h)
         tex:SetSize(size, high or size)
         -- Nothing sticks out of the box.
         local rx, ry = min(w, size) / 2, min(h, high or size) / 2
         tex:SetPoint("CENTER", d, "TOPLEFT", 4 + max(rx, min(w - rx, x)), -2 - max(ry, min(h - ry, y)))
         tex:SetAlpha(max(0, min(1, alpha * come)))
     end
+end
+
+-- Is it scary? nil = no, 0 = dark, 1 = something is looking.
+function Effects.Fright(e)
+    local kind = e and e.def and KINDS[e.def.kind]
+    return kind and kind.fright and kind.fright(e.time) or nil
 end
 
 -- How bright light i is now, or nil without an effect.

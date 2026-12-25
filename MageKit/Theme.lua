@@ -118,7 +118,7 @@ local function OneColor(l)
     return first and first > 0 and first or nil
 end
 
--- Click a bulb: the next color, with Shift for all of them. Right click: off, or on again.
+-- Click a bulb: the next color. Right click: off, or on again.
 local function ClickBulb(hit, button)
     local l, i = hit.lights, hit.i
     local look = Theme.current and Theme.current.lights
@@ -129,15 +129,10 @@ local function ClickBulb(hit, button)
     else
         pick = pick % #look.colors + 1
     end
-    local all = IsShiftKeyDown()
-    for n = 1, l.count do l.picked[n] = (all or n == i) and pick or BulbColor(l, n) end
+    for n = 1, l.count do l.picked[n] = n == i and pick or BulbColor(l, n) end
     l.all = OneColor(l)
-    for n = 1, l.count do
-        if all or n == i then
-            l.bulbs[n].glow:SetAlpha(.9)
-            PaintBulb(l, n)
-        end
-    end
+    l.bulbs[i].glow:SetAlpha(.9)
+    PaintBulb(l, i)
     ShowLook(l.deco)
     if l.deco.effect and l.deco.effect.new and l.deco.figure then l.deco.figure:Cheer() end
 end

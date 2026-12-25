@@ -298,7 +298,7 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     eq(moved, 1, "shift+drag moves")
     eq(ns.db.anchor, "free", "unpinned")
     button._scripts.OnDragStop(button)
-    IsShiftKeyDown, button.StartMoving = function() return false end, nil
+    IsShiftKeyDown, button.StartMoving = nil, nil
 end)
 
 test("buff my target outside the group, after the group is done", function()
@@ -2487,14 +2487,12 @@ test("lights: one color on all of them starts its effect", function()
     eq(kind(), "blizzard", "a wider box keeps it")
     click(2, "RightButton")
     eq(kind(), nil, "one light off ends it") eq(d.falling, true, "flakes again") eq(d.effect.tex[1]._shown, false)
-    IsShiftKeyDown = function() return true end
-    click(2, "RightButton") click(2)
-    IsShiftKeyDown = function() return false end
-    eq(kind(), "embers", "Shift-click colors all")
+    click(2, "RightButton")
+    eq(kind(), "blizzard", "and back on")
     ns.Theme.SetLook(d, "combat")
     eq(kind(), nil, "not in combat")
     ns.Theme.SetLook(d, "set")
-    eq(kind(), "embers", "also with All set")
+    eq(kind(), "blizzard", "also with All set")
     wear("default")
     eq(kind(), nil, "gone with the theme") eq(d.effect.tex[1]._shown, false)
     ns.Theme.SetLook(d, "normal")

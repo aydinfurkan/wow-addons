@@ -816,7 +816,7 @@ function QB:Create()
     QB:SetLook("normal")
     -- Theme: a strip on top, lights under the box (or the waiting row), falling bits.
     ns.Theme.Decorate(button, { lights = true, flakes = 9, figure = 28, paint = function()
-        queue.panel:SetColors(Glass.colors.under, nil, QUEUE_ICON + 4)
+        queue.panel:SetColors(Glass.Colors(button).under, nil, QUEUE_ICON + 4)
         QB:SetLook(button.look)
     end })
 
@@ -997,7 +997,7 @@ end
 -- all, only a thin grey outline around the counts.
 function QB:SetLook(look)
     look = look or "normal"
-    local col = Glass.colors
+    local col = Glass.Colors(button)
     local set = look == "set"
     local c = set and col.clear or col[look] or col.normal
     local bh = button.h or HEIGHT

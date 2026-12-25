@@ -182,6 +182,15 @@ function M:PoseBalls(k)
     end
 end
 
+-- Tells the box when a golden ball sticks to it, and when the last one is gone.
+function M:Gild()
+    local on = false
+    for _, b in ipairs(self.balls) do on = on or b.gold and b.t >= b.fly end
+    if on == (self.golden or false) then return end
+    self.golden = on
+    if self.gild then self.gild(on) end
+end
+
 -- Takes ball i away and keeps its textures for the next throw.
 function M:Melt(i)
     local b = table.remove(self.balls, i)
@@ -215,6 +224,7 @@ local function Moving(self, elapsed)
         b.t = b.t + elapsed
         if b.t >= b.fly + b.melt then self:Melt(i) end
     end
+    self:Gild()
     self:Pose()
     if not (self.act or self.balls[1] or self.hover or self.asleep or self.scared) and self.wave == 0 and self.nap == 0 then
         self:SetScript("OnUpdate", nil)
@@ -329,6 +339,7 @@ end
 function M:Rest()
     self.act, self.t, self.dizzy, self.first = nil, 0, nil, nil
     for i = #self.balls, 1, -1 do self:Melt(i) end
+    self:Gild()
     self.hover, self.asleep, self.scared, self.fright = false, false, nil, 0
     self.wave, self.nap, self.time, self.lookX, self.lookY = 0, 0, 0, 0, 0
     self:SetScript("OnUpdate", nil)

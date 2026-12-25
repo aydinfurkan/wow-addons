@@ -18,7 +18,7 @@ local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 local TILE, CAP, EDGE, OVER = 48, 12, 6, 1.5   -- top strip's tile, end piece, box edge inside it, reach past the side
 local SWAG, SAG, WIRE_TOP = 24, 3, 1           -- one swag of the light string, how deep it hangs
 local BULB_W = 6.5
-local WHITE, GREY = { 1, 1, 1 }, { .8, .8, .85 }
+local WHITE, GREY, GOLD, GOLD_SNOW = { 1, 1, 1 }, { .8, .8, .85 }, { 1, .76, .20 }, { 1, .86, .48 }
 local max = math.max
 
 -- ---------------------------------------------------------------------------
@@ -103,7 +103,7 @@ local function PaintBulb(l, i, combat)
     local c = look.colors[max(1, pick)]
     b.off = pick == 0
     local dim = (b.off and .3) or (combat and .45) or 1
-    if b.off then c = GREY end
+    if b.off then c = GREY elseif l.deco.golden then c = GOLD end
     b.tex:SetVertexColor(c[1] * dim, c[2] * dim, c[3] * dim)
     b.glow:SetVertexColor(c[1], c[2], c[3])
     if b.off or combat then b.glow:SetAlpha(0) end
@@ -234,8 +234,21 @@ end
 -- The theme's small character, standing on the strip near the top right corner,
 -- its feet sunk a little into the snow.
 -- It moves when you touch it (Figure.lua).
+-- A golden snowball hit the box: all of it is gold until the splat melts.
+local function Gild(d, on)
+    d.golden = on
+    if d.paint then d.paint() end
+    local t = Theme.current
+    local snow = on and GOLD_SNOW or WHITE
+    for _, p in ipairs({ d.left, d.right, d.top }) do p:SetVertexColor(snow[1], snow[2], snow[3]) end
+    local c = on and GOLD or t and t.falling and t.falling.color or WHITE
+    for _, k in ipairs(d.flakes or {}) do k.tex:SetVertexColor(c[1], c[2], c[3]) end
+    ShowLook(d)
+end
+
 local function Figure(d, size)
     d.figure = ns.Figure.New(d, size)
+    d.figure.gild = function(on) Gild(d, on) end
     d.figure:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5 * d.topScale)
 end
 
@@ -282,13 +295,15 @@ local function ApplyDeco(d)
         end
         if d.lights and d.lights.worn ~= t then d.lights.worn, d.lights.picked, d.lights.before, d.lights.all = t, {}, {}, nil end
         if t.falling then
-            local c = t.falling.color or WHITE
+            local c = d.golden and GOLD or t.falling.color or WHITE
             for _, k in ipairs(d.flakes or {}) do
                 k.tex:SetTexture(MEDIA .. (k.big and t.falling.big or t.falling.small))
                 k.tex:SetVertexColor(c[1], c[2], c[3])
             end
         end
         Fit(d)
+    elseif d.figure then
+        d.figure:Rest()
     end
     ShowLook(d)
 end

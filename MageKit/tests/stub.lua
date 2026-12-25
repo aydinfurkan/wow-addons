@@ -11,6 +11,7 @@ local function new(kind)
 end
 Obj.__index = function(o, k)
     if k == "SetScript" then return function(self, n, f) self._scripts[n] = f end end
+    if k == "SetVertexColor" then return function(self, r, g, b) self._color = { r, g, b } end end
     if k == "GetScript" then return function(self, n) return self._scripts[n] end end
     if k == "EnableMouse" then return function(self, on) self._mouse = on and true or false end end
     if k == "SetAttribute" then return function(self, n, v)

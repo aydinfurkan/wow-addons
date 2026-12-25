@@ -2388,10 +2388,25 @@ test("snowman: right click throws a snowball onto the box", function()
     math.random = function(n) return n and 1 or .4 end
     man._scripts.OnClick(man, "RightButton")
     eq(man.balls[1].gold, true, "one in a hundred is golden") eq(man.act, nil)
+    local d, bulb = button.deco, button.deco.lights.bulbs[1].tex
+    local red = bulb._color[3]
+    eq(ns.Glass.Colors(button), ns.Glass.colors, "still flying")
     tick(.6)
     eq(man.act, "toss", "he cheers when it lands")
+    eq(d.golden, true) eq(ns.Glass.Colors(button), ns.Glass.gold, "the box is gold")
+    eq(bulb._color[2], .76, "the lights too") eq(d.top._color[3], .48, "and the snow")
+    QB:Refresh()
+    eq(ns.Glass.Colors(button).combat, ns.Glass.colors.combat, "but not In combat")
     tick(9)
     eq(#man.balls, 1, "stays longer than the others")
+    tick(4)
+    eq(d.golden, false, "melted: back to normal") eq(bulb._color[3], red) eq(d.top._color[3], 1)
+    man._scripts.OnClick(man, "RightButton")
+    tick(1)
+    eq(d.golden, true)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    eq(d.golden, false, "a fight ends it")
+    man._scripts.OnEvent(man, "PLAYER_REGEN_ENABLED")
     man:Rest()
     math.random = random
     local small, large, short, long, near, far = 99, 0, 99, 0, -999, 999

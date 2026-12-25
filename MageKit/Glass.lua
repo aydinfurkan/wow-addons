@@ -208,6 +208,19 @@ Glass.colors = {
     shadow = { 0, 0, 0, .45 },
     sheen = { 1, 1, 1, .14 },              -- the light along the top edge
 }
+-- A box turned to gold (a golden snowball hit it); the rest as in Glass.colors.
+local GOLD = { C(208, 150, 38, .90), C(122, 76, 14, .90) }
+Glass.gold = setmetatable({
+    normal = GOLD, clear = GOLD,
+    hover = { C(236, 186, 72, .90), C(150, 98, 24, .90) },
+    under = C(104, 64, 12, .90),
+    outlineSet = { 1, .84, .36, .95 },
+    shadow = { 1, .74, .18, .60 },
+    sheen = { 1, .97, .75, .45 },
+}, { __index = function(_, k) return Glass.colors[k] end })
+-- The colors a box has now.
+function Glass.Colors(frame) return frame.deco and frame.deco.golden and Glass.gold or Glass.colors end
+
 -- Softer text colors.
 Glass.text = {
     main = { .95, .94, .97 }, sub = { .71, .69, .77 }, queue = { .67, .64, .72 },

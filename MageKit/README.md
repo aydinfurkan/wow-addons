@@ -127,7 +127,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 A theme changes MageKit's looks: panel colors, a strip on top of the boxes, lights, falling bits, a small character and the logo. Pick one at the top of the welcome window or the main MageKit options page, or type `/magekit theme <name>`:
 
 - **Default**: MageKit's own look.
-- **Christmas**: snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner, icy panels and a Santa hat on the logo.
+- **Christmas**: snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner (hover and he waves, click and his head rolls off and jumps back on; not in combat), icy panels and a Santa hat on the logo.
 
 In combat nothing moves and the lights go out. To add a theme, see the notes at the top of `Themes.lua`.
 

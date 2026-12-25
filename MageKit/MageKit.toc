@@ -12,6 +12,7 @@
 
 Util.lua
 Glass.lua
+Figure.lua
 Theme.lua
 Themes.lua
 Buffs.lua

@@ -157,11 +157,10 @@ end
 
 -- The theme's small character, standing on the strip near the top right corner,
 -- its feet sunk a little into the snow.
+-- It moves when you touch it (Figure.lua).
 local function Figure(d, size)
-    local t = d:CreateTexture(nil, "OVERLAY", nil, 1)
-    t:SetSize(size, size)
-    t:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5 * d.topScale)
-    d.figure = t
+    d.figure = ns.Figure.New(d, size)
+    d.figure:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5 * d.topScale)
 end
 
 -- Fits the strip and the lights to the box's width.
@@ -201,9 +200,9 @@ local function ApplyDeco(d)
             if t.top then p:SetTexture(MEDIA .. (p == d.top and t.top.tile or t.top.cap), "REPEAT", "CLAMP") end
         end
         if d.lights then d.lights:SetShown(t.lights ~= nil) end
-        if d.figure then
-            d.figure:SetShown(t.figure ~= nil)
-            if t.figure then d.figure:SetTexture(MEDIA .. t.figure) end
+        if d.figure and d.figure.worn ~= t then
+            d.figure.worn = t
+            d.figure:Wear(t.figure)
         end
         if t.falling then
             local c = t.falling.color or WHITE

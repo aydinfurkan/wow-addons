@@ -9,7 +9,7 @@ WinterBulb      64x64  a bulb and its socket (white, tinted in game).
 WinterGlow      64x64  a soft round glow (also the small falling flakes).
 WinterFlake     64x64  a six-armed snowflake.
 From the SVG files next to this script (needs Node + Playwright), 128x128:
-ChristmasLogo, ChristmasSnowman.
+ChristmasLogo, Snowman* (body, scarf, hat, head and arm: Figure.lua moves them).
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
 """
 import math, os, struct, subprocess, sys, tempfile
@@ -121,15 +121,17 @@ def flake(x, y):
     return 1, 1, 1, aa(best)
 
 
-def svg(name, file):   # draws an SVG to a 128x128 texture
+def svg(name, file, part=None, box="0 0 128 128"):
+    """Draws an SVG to a 128x128 texture; with `part` only that class, `box` = which part of the picture."""
     from PIL import Image
     svg = os.path.join(HERE, file)
     png = os.path.join(tempfile.mkdtemp(), "logo.png")
     js = """const {chromium}=require('playwright'),fs=require('fs');(async()=>{const b=await chromium.launch();
       const p=await b.newPage({viewport:{width:512,height:512}});
-      await p.setContent('<style>body{margin:0}svg{width:512px;height:512px;display:block}</style>'+fs.readFileSync(process.argv[1],'utf8'));
+      await p.setContent('<style>body{margin:0}svg{width:512px;height:512px;display:block}'+process.argv[3]+'</style>'+fs.readFileSync(process.argv[1],'utf8').replace(/viewBox="[^"]*"/,`viewBox="${process.argv[4]}"`));
       await p.screenshot({path:process.argv[2],omitBackground:true});await b.close()})()"""
-    subprocess.run(["node", "-e", js, svg, png], check=True)
+    css = f".part{{display:none}}.{part}{{display:inline}}" if part else ""
+    subprocess.run(["node", "-e", js, svg, png, css, box], check=True)
     px = Image.open(png).convert("RGBA").resize((128, 128), Image.LANCZOS).load()
     tga(name, 128, 128, lambda x, y: [v / 255 for v in px[int(x), int(y)]])
 
@@ -141,5 +143,10 @@ tga("WinterBulb", 64, 64, bulb)
 tga("WinterGlow", 64, 64, glow)
 tga("WinterFlake", 64, 64, flake)
 svg("ChristmasLogo", "magekit_christmas_logo.svg")
-svg("ChristmasSnowman", "magekit_christmas_snowman.svg")
+SNOWMAN = "magekit_christmas_snowman.svg"
+for part in ("body", "scarf", "hat"):
+    svg("Snowman" + part.capitalize(), SNOWMAN, part)
+# These two turn around their middle: the head's middle and the shoulder (see Themes.lua).
+svg("SnowmanHead", SNOWMAN, "head", "36 22 56 56")
+svg("SnowmanArm", SNOWMAN, "arm", "54 40 68 68")
 print("written to", os.path.abspath(OUT))

@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -2282,6 +2282,45 @@ test("themes: a new one only needs a Register, and the picker lists it", functio
     wear("autumn")   -- switching leaves nothing behind
     eq(button.deco.lights._shown, false) eq(button.deco.figure._shown, false) eq(button.deco.top._shown, false)
     Theme.LIST[#Theme.LIST], Theme.BY_KEY.autumn = nil, nil
+    wear("default")
+end)
+
+test("snowman: waves on hover, rolls his head on click, keeps still in combat", function()
+    reset()
+    wear("christmas")
+    local man, F = button.deco.figure, ns.Figure
+    local tick = function(s) for _ = 1, s / .05 do local f = man._scripts.OnUpdate if f then f(man, .05) end end end
+    man._scripts.OnEnter(man)
+    tick(.5)
+    eq(man.wave, 1, "arm up")
+    man._scripts.OnLeave(man)
+    tick(.5)
+    eq(man.wave, 0, "arm down") eq(man._scripts.OnUpdate, nil, "and idle again")
+    man._scripts.OnClick(man)
+    tick(1)
+    local x, y = F.Trip(man.trip, man.def.head)
+    eq(x < -100, true, "head is away") eq(y, man.def.head.fall[2], "on the snow")
+    man._scripts.OnClick(man)
+    eq(man.trip > .5, true, "a second click doesn't start over")
+    wear("christmas")
+    eq(man.trip ~= nil, true, "a refresh doesn't stop it")
+    tick(3)
+    eq(man.trip, nil, "head back on") eq(man._scripts.OnUpdate, nil, "idle")
+    man._scripts.OnClick(man)
+    tick(1)
+    man._scripts.OnEvent(man, "PLAYER_REGEN_DISABLED")
+    eq(man.trip, nil, "a fight puts him back together")
+    COMBAT = true
+    man._scripts.OnClick(man)
+    eq(man.trip, nil, "no rolling in combat")
+    COMBAT = false
+    -- no jumps between the parts of the trip
+    local px, py = 0, 0
+    for i = 1, 260 do
+        local nx, ny = F.Trip(i * .01, man.def.head)
+        eq(math.abs(nx - px) < 12 and math.abs(ny - py) < 12, true, "smooth at " .. i * .01)
+        px, py = nx, ny
+    end
     wear("default")
 end)
 

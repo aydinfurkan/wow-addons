@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -298,7 +298,7 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     eq(moved, 1, "shift+drag moves")
     eq(ns.db.anchor, "free", "unpinned")
     button._scripts.OnDragStop(button)
-    IsShiftKeyDown, button.StartMoving = nil, nil
+    IsShiftKeyDown, button.StartMoving = function() return false end, nil
 end)
 
 test("buff my target outside the group, after the group is done", function()
@@ -2460,6 +2460,44 @@ test("lights: click a bulb for the next color, right click for off and on", func
     eq(click("LeftButton"), 1, "not in combat")
     COMBAT = false
     wear("default")
+end)
+
+test("lights: one color on all of them starts its effect", function()
+    local man, tick = snowman()
+    local d = button.deco
+    ns.Theme.SetLook(d, "normal")
+    man:Rest()
+    local l = d.lights
+    local kind = function() return d.effect.def and d.effect.def.kind end
+    local paint = function(c) for i = 1, l.count do l.picked[i] = c end end
+    local click = function(i, b) l.bulbs[i].hit._scripts.OnClick(l.bulbs[i].hit, b or "LeftButton") end
+    eq(kind(), nil, "mixed colors: none")
+    for c, name in ipairs({ "embers", "aurora", "stars", "blizzard" }) do
+        paint(c)
+        l.picked[1] = (c - 2) % 4 + 1
+        click(1)   -- the last one turns to color c
+        eq(kind(), name, "color " .. c)
+        eq(d.falling, name == "aurora", "own bits instead of the flakes")
+        for _ = 1, 100 do d._scripts.OnUpdate(d, .1) end
+        for i = 1, l.count do eq(ns.Effects.Bulb(d.effect, i) <= 1, true) end
+    end
+    eq(man.act, "toss", "he likes it")
+    l.count = l.count + 1
+    d._scripts.OnSizeChanged(d)
+    eq(kind(), "blizzard", "a wider box keeps it")
+    click(2, "RightButton")
+    eq(kind(), nil, "one light off ends it") eq(d.falling, true, "flakes again") eq(d.effect.tex[1]._shown, false)
+    IsShiftKeyDown = function() return true end
+    click(2, "RightButton") click(2)
+    IsShiftKeyDown = function() return false end
+    eq(kind(), "embers", "Shift-click colors all")
+    ns.Theme.SetLook(d, "combat")
+    eq(kind(), nil, "not in combat")
+    ns.Theme.SetLook(d, "set")
+    eq(kind(), "embers", "also with All set")
+    wear("default")
+    eq(kind(), nil, "gone with the theme") eq(d.effect.tex[1]._shown, false)
+    ns.Theme.SetLook(d, "normal")
 end)
 
 test("themes: a hidden (secret) width doesn't stop them", function()

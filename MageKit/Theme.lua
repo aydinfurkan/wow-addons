@@ -6,6 +6,7 @@
 local _, ns = ...
 local Glass = ns.Glass
 local Util = ns.Util
+local Effects = ns.Effects
 
 -- DEFAULT: what everyone sees who hasn't picked. Set it to "default" when the season is over.
 local Theme = { DEFAULT = "christmas", LIST = {}, BY_KEY = {} }   -- Theme.current: the theme showing, nil = the default look
@@ -52,6 +53,7 @@ for k, v in pairs(Glass.colors) do OWN[k] = v end
 -- ---------------------------------------------------------------------------
 
 local decos, logos = {}, {}
+local ShowLook   -- below
 
 -- A frame's size, or nil while the game keeps it secret.
 local function Size(f, method)
@@ -79,7 +81,7 @@ local function Lights(d)
     l:SetHeight(CAP)
     l.wire = l:CreateTexture(nil, "ARTWORK")
     l.wire:SetAllPoints()
-    l.bulbs, l.picked, l.before = {}, {}, {}
+    l.deco, l.bulbs, l.picked, l.before = d, {}, {}, {}
     -- In combat clicks go through the bulbs.
     l:SetScript("OnEvent", function(self, event)
         for _, b in ipairs(self.bulbs) do b.hit:EnableMouse(event == "PLAYER_REGEN_ENABLED") end
@@ -89,10 +91,15 @@ local function Lights(d)
     d.lights = l
 end
 
--- Colors a bulb. l.picked holds the ones you clicked: a color's number, or 0 for off.
+-- Bulb i's color: its number, or 0 for off. l.picked holds the ones you clicked;
+-- l.all is set while they all have one color, so new bulbs of a wider box join in.
+local function BulbColor(l, i)
+    return l.picked[i] or l.all or (i - 1) % #Theme.current.lights.colors + 1
+end
+
 local function PaintBulb(l, i, combat)
     local b, look = l.bulbs[i], Theme.current.lights
-    local pick = l.picked[i] or (i - 1) % #look.colors + 1
+    local pick = BulbColor(l, i)
     local c = look.colors[max(1, pick)]
     b.off = pick == 0
     local dim = (b.off and .3) or (combat and .45) or 1
@@ -102,21 +109,37 @@ local function PaintBulb(l, i, combat)
     if b.off or combat then b.glow:SetAlpha(0) end
 end
 
--- Click a bulb: the next color. Right click: off, or on again.
+-- The color all lights have, or nil.
+local function OneColor(l)
+    local first = l.count and l.count > 0 and BulbColor(l, 1)
+    for i = 2, l.count or 0 do
+        if BulbColor(l, i) ~= first then return nil end
+    end
+    return first and first > 0 and first or nil
+end
+
+-- Click a bulb: the next color, with Shift for all of them. Right click: off, or on again.
 local function ClickBulb(hit, button)
     local l, i = hit.lights, hit.i
     local look = Theme.current and Theme.current.lights
     if not look or InCombatLockdown() then return end
-    local own = (i - 1) % #look.colors + 1
-    local pick = l.picked[i] or own
+    local pick = BulbColor(l, i)
     if button == "RightButton" then
-        if pick == 0 then pick = l.before[i] or own else l.before[i] = pick pick = 0 end
+        if pick == 0 then pick = l.before[i] or (i - 1) % #look.colors + 1 else l.before[i] = pick pick = 0 end
     else
         pick = pick % #look.colors + 1
     end
-    l.picked[i] = pick
-    l.bulbs[i].glow:SetAlpha(.9)
-    PaintBulb(l, i)
+    local all = IsShiftKeyDown()
+    for n = 1, l.count do l.picked[n] = (all or n == i) and pick or BulbColor(l, n) end
+    l.all = OneColor(l)
+    for n = 1, l.count do
+        if all or n == i then
+            l.bulbs[n].glow:SetAlpha(.9)
+            PaintBulb(l, n)
+        end
+    end
+    ShowLook(l.deco)
+    if l.deco.effect and l.deco.effect.new and l.deco.figure then l.deco.figure:Cheer() end
 end
 
 local function BulbHit(l, i, tex)
@@ -136,6 +159,7 @@ local function LayBulbs(l, width, look)
     local swags = math.max(1, math.floor(width / SWAG + .5))
     l.wire:SetTexCoord(0, swags, 0, 1)
     local count, step = swags * 2 - 1, width / (swags * 2)
+    l.count = count
     for i = 1, math.max(count, #l.bulbs) do
         local b = l.bulbs[i]
         if not b and i <= count then
@@ -197,10 +221,11 @@ local function Animate(d, elapsed)
     local dt = math.min(d.wait, .2)
     d.wait, d.time = 0, d.time + dt
     if d.flakes and d.falling then MoveFlakes(d, dt) end
+    if d.effect then Effects.Move(d.effect, dt) end
     if d.figure then d.figure:Watch(dt) end
     if d.lights and Theme.current and Theme.current.lights then
         for i, b in ipairs(d.lights.bulbs) do
-            if not b.off then b.glow:SetAlpha(.55 + .35 * math.sin(d.time * 1.7 + i * 2.1)) end
+            if not b.off then b.glow:SetAlpha(d.effect and Effects.Bulb(d.effect, i) or .55 + .35 * math.sin(d.time * 1.7 + i * 2.1)) end
         end
     end
 end
@@ -224,10 +249,14 @@ local function Fit(d)
     if d.lights and t.lights then LayBulbs(d.lights, w - 2 * Glass.RADIUS, t.lights) end
 end
 
-local function ShowLook(d)
+function ShowLook(d)
     local t = Theme.current
     local combat, normal = d.look == "combat", (d.look or "normal") == "normal"
-    d.falling = (t and t.falling and normal) and true or false
+    -- All lights in one color: that color's effect, also with All set.
+    local lights = d.lights and t and t.lights
+    local effect = lights and lights.effects and not combat and d:IsShown() and lights.effects[OneColor(d.lights) or 0] or nil
+    if d.effect then d.effect.new = Effects.Set(d.effect, effect) end
+    d.falling = (t and t.falling and normal and not (effect and not Effects.KINDS[effect.kind].flakes)) and true or false
     for _, k in ipairs(d.flakes or {}) do k.tex:SetShown(d.falling) end
     if d.lights and t and t.lights then
         -- In combat the lights go out, like the rest of the box.
@@ -250,7 +279,7 @@ local function ApplyDeco(d)
             d.figure.worn = t
             d.figure:Wear(t.figure)
         end
-        if d.lights and d.lights.worn ~= t then d.lights.worn, d.lights.picked, d.lights.before = t, {}, {} end
+        if d.lights and d.lights.worn ~= t then d.lights.worn, d.lights.picked, d.lights.before, d.lights.all = t, {}, {}, nil end
         if t.falling then
             local c = t.falling.color or WHITE
             for _, k in ipairs(d.flakes or {}) do
@@ -279,6 +308,7 @@ function Theme.Decorate(frame, opts)
     if opts.lights then Lights(d) Theme.Below(d, frame) end
     if opts.figure then Figure(d, opts.figure) end
     if opts.flakes then Flakes(d, frame, opts.flakes) end
+    if opts.lights and opts.flakes then d.effect = Effects.New(d, frame, opts.flakes) end
     d:SetScript("OnSizeChanged", function(self) if Theme.current then Fit(self) ShowLook(self) end end)
     if opts.lights or opts.flakes then d:SetScript("OnUpdate", Animate) end
     decos[#decos + 1] = d

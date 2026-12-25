@@ -11,7 +11,9 @@
 --            cap (64x64, the left end, mirrored for the right). The box's edge runs
 --            6 units (32 pixels) from the texture's top
 --   lights   wire (128x64, one swag, repeats), bulb (64x64, white), glow (64x64, white)
---            and the bulbs' colors, in turn
+--            and the bulbs' colors, in turn. effects (optional): one per color, on while all
+--            lights have it: kind (Effects.lua: embers, aurora, stars, blizzard), tex, big
+--            (every fourth bit), colors in turn, add = true to glow
 --   figure   a small character (128x128, feet at the bottom) standing on the top right
 --            corner of Quick Buff and the welcome window. A texture name stands still. A
 --            table of parts moves (Figure.lua) and needs all of them: body, scarf and pile
@@ -40,7 +42,13 @@ Theme.Register({
     },
     top = { tile = "WinterSnow", cap = "WinterSnowEnd" },
     lights = { wire = "WinterWire", bulb = "WinterBulb", glow = "WinterGlow",
-               colors = { { .95, .22, .20 }, { .25, .80, .36 }, { 1, .78, .25 }, { .36, .66, 1 } } },   -- red, green, gold, blue
+               colors = { { .95, .22, .20 }, { .25, .80, .36 }, { 1, .78, .25 }, { .36, .66, 1 } },   -- red, green, gold, blue
+               effects = {
+                   { kind = "embers", tex = "WinterGlow", add = true, colors = { { 1, .45, .12 }, { 1, .25, .10 }, { 1, .70, .25 } } },
+                   { kind = "aurora", tex = "WinterAurora", add = true, colors = { { .20, 1, .50 }, { .15, .85, .75 }, { .45, 1, .35 } } },
+                   { kind = "stars", tex = "SnowmanStar", colors = { { 1, 1, 1 }, { 1, .95, .75 } } },
+                   { kind = "blizzard", tex = "WinterGlow", big = "WinterFlake", colors = { { 1, 1, 1 }, { .80, .92, 1 } } },
+               } },
     figure = {
         body = "SnowmanBody", scarf = "SnowmanScarf", pile = "SnowmanPile",
         hat = { file = "SnowmanHat", size = 72, x = 65, y = 20 },

@@ -136,7 +136,7 @@ The snowman likes attention:
 - Right-click: he throws a snowball at the box.
 - All set: he throws his hat in the air and catches it.
 - AFK: he sleeps until you are back.
-- The lights: click a bulb for another color, right-click to turn it off or on (until you log out or reload).
+- The lights: click a bulb for another color, right-click to turn it off or on, Shift-click to give all of them that color (until you log out or reload). When all lights have one color, something happens on the box: embers for red, northern lights for green, stars for gold, a blizzard for blue.
 
 In combat nothing moves, the lights go out and clicks go through him and the lights. To add a theme, see the notes at the top of `Themes.lua`.
 

@@ -8,6 +8,7 @@ WinterWire     128x64  one swag of the light string, 24 x 12 units, tiles sidewa
 WinterBulb      64x64  a bulb and its socket (white, tinted in game).
 WinterGlow      64x64  a soft round glow (also the small falling flakes).
 WinterFlake     64x64  a six-armed snowflake.
+WinterAurora   128x64  a soft curtain of light (white, tinted in game).
 From the SVG files next to this script (needs Node + Playwright), 128x128:
 ChristmasLogo, Snowman* (his parts and the bits of his tricks: Figure.lua moves them).
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
@@ -122,6 +123,15 @@ def flake(x, y):
     return 1, 1, 1, aa(best)
 
 
+def aurora(x, y):     # a curtain of light: rays, bright at the foot, gone at the sides
+    u, v = x / 128, y / 64
+    side = math.sin(math.pi * u) ** 1.5
+    foot = .80 + .08 * math.sin(u * 9)
+    high = max(0, 1 - (foot - v) / foot) ** 1.4 if v < foot else max(0, 1 - (v - foot) / (1 - foot)) ** 2
+    rays = .72 + .16 * math.sin(u * 41) + .12 * math.sin(u * 67 + 1)
+    return 1, 1, 1, side * high * rays
+
+
 def svg(name, file, part=None, box=""):
     """Draws an SVG to a 128x128 texture; with `part` only that class, `box` = which part of the picture (all of it)."""
     from PIL import Image
@@ -143,6 +153,7 @@ tga("WinterWire", 128, 64, wire)
 tga("WinterBulb", 64, 64, bulb)
 tga("WinterGlow", 64, 64, glow)
 tga("WinterFlake", 64, 64, flake)
+tga("WinterAurora", 128, 64, aurora)
 svg("ChristmasLogo", "magekit_christmas_logo.svg")
 SNOWMAN = "magekit_christmas_snowman.svg"
 HEAD, SMALL = "36 22 56 56", "30 30 68 68"

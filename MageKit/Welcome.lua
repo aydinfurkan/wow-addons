@@ -239,6 +239,7 @@ function Welcome:Create()
     local bg = Glass.Panel(f)
 
     Welcome.Title(f, 20, -18, "Mage helper for WoW Forever. Here is what it does.")
+    ns.Options.ThemePicker(f, 410, -22)
     local h, refresh = Welcome.Rows(f, 20, -78, WIDTH - 40, function(name)
         f:Hide()
         ns.Options:Open(name)

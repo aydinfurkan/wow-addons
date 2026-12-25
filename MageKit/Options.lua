@@ -202,6 +202,13 @@ end
 
 local function db() return ns.db end
 
+-- The winter theme's setting, at the top right of the main options page and the welcome window.
+function Options.ThemePicker(parent, x, y)
+    Radio(parent, "Winter theme", x, y, {
+        { value = "season", text = "Dec 1 - Jan 6" }, { value = "on", text = "Always" }, { value = "off", text = "Off" },
+    }, function() return ns.Theme.Mode() end, function(v) db().winter = v end)
+end
+
 local ICON_SIZE = 40
 
 -- Every feature, in tab order. Each tab starts with its Enable switch; the main
@@ -391,17 +398,14 @@ local function Build()
         self:SetScript("OnUpdate", Glide)
     end)
 
-    ns.Welcome.Title(c, 16, -12, "Mage helper for WoW Forever. Each feature has its own tab on the left.")
+    ns.Welcome.Title(c, 16, -12, "Each feature has its own tab on the left.")
+    Options.ThemePicker(c, 410, -14)
     -- Minimap button on / off at the top, above the feature list.
     Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
         20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
 
-    -- Winter theme, right of it.
-    Radio(c, "Winter theme", 300, -62, {
-        { value = "season", text = "Dec 1 - Jan 6" }, { value = "on", text = "Always" }, { value = "off", text = "Off" },
-    }, function() return ns.Theme.Mode() end, function(v) db().winter = v end)
 
-    local TOP = -136
+    local TOP = -128
     Header(c, "Features", 16, TOP + 26)
     local h, refresh = ns.Welcome.Rows(c, 16, TOP, 600, function(name) Options:Open(name) end)
     OnRefresh(refresh)

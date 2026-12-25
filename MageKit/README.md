@@ -124,7 +124,7 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 
 ## Winter theme
 
-From December 1 to January 6 MageKit dresses up: snow on the Quick Buff box, the range labels, the Arcane Blast bar and the welcome window, a string of twinkling lights and a few falling flakes on Quick Buff and the welcome window, icy panel colors and a Santa hat on the logo. In combat nothing moves and the lights go out. Pick **Dec 1 - Jan 6**, **Always** or **Off** on the main MageKit options page, or type `/magekit winter season`, `on` or `off`.
+From December 1 to January 6 MageKit dresses up: snow on the Quick Buff box, the range labels, the Arcane Blast bar and the welcome window, a string of twinkling lights and a few falling flakes on Quick Buff and the welcome window, icy panel colors and a Santa hat on the logo. In combat nothing moves and the lights go out. Pick **Dec 1 - Jan 6**, **Always** or **Off** at the top of the welcome window or the main MageKit options page, or type `/magekit winter season`, `on` or `off`.
 
 ## Options
 

@@ -5,6 +5,7 @@
 -- then red and blinks a few seconds before the stacks drop. A soft glow at 4
 -- stacks, a small mark on the line
 -- for your Arcane Blast cast time, and (off by default) an Arcane Wrath icon.
+-- Style "arc" draws the same as a curve beside you, like the barrier bar.
 -- Forever hides buffs in combat and may hand out secret numbers, so the bar
 -- counts your own casts and reads the real buff whenever the game lets it
 -- (out of combat) to put the count and time right.
@@ -49,6 +50,9 @@ Blast.DEFAULTS = {
     sound4 = false, soundWarn = false, soundWrath = false,
     theme = "arcane",
     custom = nil,          -- { r, g, b }: your own color (overrides the theme)
+    style = "bar",         -- "bar": straight; "arc": curved beside you, like the barrier bar
+    side = "right",        -- curved: "left" or "right" of you
+    arcPoint = { "CENTER", "UIParent", "CENTER", 175, 0 },   -- curved: just outside the barrier's spot
     width = 160,
     scale = 1,
     castBar = true,        -- sit above the game's cast bar instead of `point` (Furkan's default)
@@ -262,6 +266,36 @@ function Blast.LineColor(left, warn)
     return 1, .62 - .40 * t, .22 - .05 * t, true
 end
 
+-- Is the curved style on?
+function Blast.Curved()
+    local d = db()
+    return d ~= nil and d.style == "arc"
+end
+
+-- Each style keeps its own spot.
+local function PointKey() return Blast.Curved() and "arcPoint" or "point" end
+
+-- Puts the bar back where it starts.
+function Blast.ResetPoint()
+    local d = db()
+    if not d then return end
+    local key = PointKey()
+    d[key] = { unpack(Blast.DEFAULTS[key]) }
+    if key == "point" then d.castBar = false
+    elseif d.side == "left" then d.arcPoint[4] = -d.arcPoint[4] end
+end
+
+-- Curved bar on the other side: its spot is mirrored round the middle of the
+-- screen (you), like the barrier bar's.
+function Blast.SetSide(side)
+    local d = db()
+    side = side == "left" and "left" or "right"
+    if not d or d.side == side then return end
+    d.side = side
+    local p = d.arcPoint or Blast.DEFAULTS.arcPoint
+    d.arcPoint = { p[1], p[2], p[3], -(p[4] or 0), p[5] }
+end
+
 local function NewSeg(parent)
     local s = CreateFrame("Frame", nil, parent)
     s:SetHeight(SEG_H)
@@ -289,7 +323,10 @@ function Blast:Create()
     f:SetScript("OnDragStop", function(fr)
         fr:StopMovingOrSizing()
         local d = db()
-        if d then d.point = Blast.PointOf(fr) d.castBar = false end
+        if d then
+            d[PointKey()] = Blast.PointOf(fr)
+            if not Blast.Curved() then d.castBar = false end
+        end
         Blast:Apply()
         if ns.Options then ns.Options:Refresh() end
     end)
@@ -322,13 +359,30 @@ function Blast:Create()
     f.mark:SetSize(1.5, LINE_H + 4)
     f.mark:SetColorTexture(1, 1, 1, .8)
 
+    -- the curved style: the barrier bar's boxes and time line, on their own
+    -- frame so they shake together
+    local arc = CreateFrame("Frame", nil, f)
+    arc:SetSize(ns.Barrier.W, ns.Barrier.H + 22)
+    arc:SetPoint("CENTER")
+    arc.segs = {}
+    for i = 1, Blast.MAX do
+        arc.segs[i] = ns.Barrier.NewBox(arc)
+        arc.segs[i]:SetMinMaxValues(0, 1)
+    end
+    ns.Barrier.NewLine(arc)
+    if arc.CreateLine then
+        arc.mark = arc:CreateLine(nil, "OVERLAY")
+        arc.mark:SetThickness(1.5)
+        arc.mark:SetColorTexture(1, 1, 1, .8)
+    end
+    arc:Hide()
+    f.arc = arc
+
     local font = GameFontNormalLarge and GameFontNormalLarge.GetFont and GameFontNormalLarge:GetFont()
     f.number = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     if font then f.number:SetFont(font, 22, "OUTLINE") end
-    f.number:SetPoint("RIGHT", f.box, "LEFT", -6, 0)
     f.secs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     if font then f.secs:SetFont(font, 12, "OUTLINE") end
-    f.secs:SetPoint("LEFT", f.box, "RIGHT", 6, 0)
 
     -- Arcane Wrath: icon, cooldown swipe, soft glow when ready
     local w = CreateFrame("Frame", nil, f)
@@ -396,7 +450,7 @@ end
 
 -- Where the bar sits, as an offset from the middle of the screen.
 function Blast.PointOf(f)
-    local def = Blast.DEFAULTS.point
+    local def = Blast.DEFAULTS[PointKey()]
     local fs = f:GetEffectiveScale()
     local us = UIParent:GetEffectiveScale()
     local ux, uy = UIParent:GetCenter()
@@ -413,14 +467,29 @@ function Blast.CastBar()
     return _G.PlayerCastingBarFrame or _G.CastingBarFrame
 end
 
--- Settings changed: size, place, colors.
-function Blast:Apply()
-    local d = db()
-    local f = self.frame
-    if not (f and d) then return end
+-- The curved style's parts, on its side.
+function Blast:LayoutArc(f, d)
+    local Barrier, arc = ns.Barrier, f.arc
+    arc.side = d.side == "left" and "left" or "right"
+    f:SetSize(Barrier.W, Barrier.H + 22)
+    arc:ClearAllPoints()
+    arc:SetPoint("CENTER", f, "CENTER", 0, 0)
+    Barrier:Layout(arc, Blast.MAX)
+    Barrier.PlaceLine(arc)
+    arc.markFrac = nil
+    -- number over the top end, seconds and Arcane Wrath under the bottom end
+    local x, y = Barrier.CurvePoint(1, arc.side)
+    f.number:SetPoint("BOTTOM", f, "CENTER", x, y + Barrier.ARC_Y + 10)
+    x, y = Barrier.CurvePoint(0, arc.side)
+    f.secs:SetPoint("TOP", f, "CENTER", x, y + Barrier.ARC_Y - 11)
+    f.wrath:SetPoint("TOP", f, "CENTER", x, y + Barrier.ARC_Y - 28)
+    f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -30)
+end
+
+-- The straight style's parts.
+function Blast:LayoutBar(f, d)
     local width = math.max(80, d.width or 160)
     local boxH = SEG_H + PAD * 2
-    f:SetScale(d.scale or 1)
     f:SetSize(width, boxH + GAP + LINE_H + 2)
     f.box:ClearAllPoints()
     f.box:SetSize(width, boxH)
@@ -444,16 +513,28 @@ function Blast:Apply()
     f.time:ClearAllPoints()
     f.time:SetPoint("LEFT", f.track, "LEFT", 0, 0)
     f.lineW = width - PAD * 2
-    f.wrath:ClearAllPoints()
+    f.number:SetPoint("RIGHT", f.box, "LEFT", -6, 0)
+    f.secs:SetPoint("LEFT", f.box, "RIGHT", 6, 0)
     f.wrath:SetPoint("LEFT", f.box, "RIGHT", 36, 0)
-    f.moveHint:ClearAllPoints()
     f.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -6)
+end
+
+-- Settings changed: style, size, place, colors.
+function Blast:Apply()
+    local d = db()
+    local f = self.frame
+    if not (f and d) then return end
+    local curved = Blast.Curved()
+    f:SetScale(d.scale or 1)
+    for _, part in ipairs({ f.number, f.secs, f.wrath, f.moveHint }) do part:ClearAllPoints() end
+    if curved then self:LayoutArc(f, d) else self:LayoutBar(f, d) end
+    f.barOn = nil  -- (the style may have changed: show the right parts again)
     f:ClearAllPoints()
     local bar = Blast.CastBar()
-    if d.castBar and bar then
+    if d.castBar and bar and not curved then
         f:SetPoint("BOTTOM", bar, "TOP", 0, d.gap or 8)
     else
-        local p = d.point or Blast.DEFAULTS.point
+        local p = d[PointKey()] or Blast.DEFAULTS[PointKey()]
         f:SetPoint(p[1], UIParent, p[3], p[4], p[5])
     end
     f:EnableMouse((self.unlocked) and true or false)
@@ -495,6 +576,107 @@ function Blast.ShakeX(age)
     return SHAKE_PX * (1 - age / SHAKE) * math.sin(age / SHAKE * math.pi * 6)
 end
 
+-- The time line's color and alpha now: theme, then the blinking warning.
+local function LineLook(left, now, sample, d)
+    local r, g, b, warning = Blast.LineColor(left, d.warn)
+    if not warning then return r, g, b, 1 end
+    if not sample and not state.warned then state.warned = true Sound("warn") end
+    return r, g, b, .55 + .45 * math.abs(math.cos(now * 4))
+end
+
+-- The straight bar: segments, time line, cast time mark, shake, glow.
+function Blast:DrawBar(f, d, now, stacks, left, gaining, sample)
+    -- segments: lit up to `stacks`
+    for i, s in ipairs(f.segs) do
+        local lit = i <= stacks
+        if lit then
+            local r, g, b = Blast.StackColor(i)
+            local key = i .. tostring(d.theme) .. (type(d.custom) == "table" and table.concat(d.custom, ",") or "")
+            if s.color ~= key then
+                s.color = key
+                s.litPanel:SetColors({ math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, b * 1.15), .95 },
+                    { r * .8, g * .8, b * .8, .95 }, SEG_H)
+            end
+            -- (lit at once: a new stack shakes the bar instead)
+            local w = s.full or 20
+            if s.shownLit ~= w then s.lit:SetWidth(w) s.shownLit = w end
+            s.lit:Show()
+        else
+            s.lit:Hide()
+            s.shownLit = nil
+        end
+    end
+
+    -- time line, warning colors and blink
+    local frac = math.max(0, math.min(1, left / Blast.DURATION))
+    local lw = f.lineW or 150
+    if stacks > 0 and frac > 0 then
+        f.time:SetWidth(math.max(1, lw * frac))
+        f.time:SetVertexColor(LineLook(left, now, sample, d))
+        f.time:Show()
+    else
+        f.time:Hide()
+    end
+    local ct = Blast.CastTime()
+    f.mark:ClearAllPoints()
+    f.mark:SetPoint("CENTER", f.track, "LEFT", lw * math.min(1, ct / Blast.DURATION), 0)
+    f.mark:SetShown(d.castMark and true or false)
+
+    -- shake on a new stack
+    local dx = Blast.ShakeX(gaining)
+    if f.shakeX ~= dx then
+        f.shakeX = dx
+        local above = d.linePos == "above"
+        f.box:ClearAllPoints()
+        f.box:SetPoint(above and "BOTTOM" or "TOP", f, above and "BOTTOM" or "TOP", dx, 0)
+    end
+
+    -- glow at 4 stacks
+    if d.glow and stacks >= Blast.MAX then
+        local _, light = Blast.Colors()
+        f.halo:SetColor(light[1], light[2], light[3], .55 + .3 * math.abs(math.sin(now * 2)))
+        f.halo:Show()
+    else
+        f.halo:Hide()
+    end
+end
+
+-- The curved bar: the same on the barrier bar's boxes and line.
+function Blast:DrawArc(f, d, now, stacks, left, gaining, sample)
+    local Barrier, arc = ns.Barrier, f.arc
+    -- (glow: a soft light over the full boxes, no halo, like the barrier bar)
+    local glow = d.glow and stacks >= Blast.MAX and .08 + .17 * math.abs(math.sin(now * 2)) or 0
+    for i, s in ipairs(arc.segs) do
+        local r, g, b = Blast.StackColor(i)
+        s:SetStatusBarColor(r, g, b, .95)
+        s:SetValue(i <= stacks and 1 or 0)
+        s.flash:SetAlpha(glow)
+    end
+    Barrier.DrawLine(arc, stacks > 0 and left / Blast.DURATION or 0)
+    if stacks > 0 then
+        local r, g, b, a = LineLook(left, now, sample, d)
+        arc.time:SetVertexColor(r, g, b, a)
+        arc.tip:SetVertexColor(r, g, b, a)
+    end
+    if arc.mark then
+        local frac = math.min(1, Blast.CastTime() / Blast.DURATION)
+        if arc.markFrac ~= frac then
+            arc.markFrac = frac
+            for i, out in ipairs({ -3.5, 3.5 }) do
+                local x, y = Barrier.CurvePoint(frac, arc.side, Barrier.OUT_LINE + out)
+                arc.mark[i == 1 and "SetStartPoint" or "SetEndPoint"](arc.mark, "CENTER", arc, x, y + Barrier.ARC_Y)
+            end
+        end
+        arc.mark:SetShown(d.castMark and true or false)
+    end
+    local dx = Blast.ShakeX(gaining)
+    if f.shakeX ~= dx then
+        f.shakeX = dx
+        arc:ClearAllPoints()
+        arc:SetPoint("CENTER", f, "CENTER", dx, 0)
+    end
+end
+
 function Blast:Update()
     local f = self.frame
     local d = db()
@@ -522,64 +704,17 @@ function Blast:Update()
     -- (Arcane Wrath ready with no stacks: only its icon shows)
     if f.barOn ~= barOn then
         f.barOn = barOn
-        f.box:SetShown(barOn)
-        f.track:SetShown(barOn)
+        local curved = Blast.Curved()
+        f.arc:SetShown(barOn and curved)
+        f.box:SetShown(barOn and not curved)
+        f.track:SetShown(barOn and not curved)
+        f.time:Hide() f.mark:Hide() f.halo:Hide()
     end
     if not barOn then
-        f.time:Hide() f.mark:Hide() f.number:Hide() f.secs:Hide() f.halo:Hide()
+        f.number:Hide() f.secs:Hide()
         return
     end
-
-    -- segments: lit up to `stacks`, the newest sweeping in
-    for i, s in ipairs(f.segs) do
-        local lit = i <= stacks
-        if lit then
-            local r, g, b = Blast.StackColor(i)
-            local key = i .. tostring(d.theme) .. (type(d.custom) == "table" and table.concat(d.custom, ",") or "")
-            if s.color ~= key then
-                s.color = key
-                s.litPanel:SetColors({ math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, b * 1.15), .95 },
-                    { r * .8, g * .8, b * .8, .95 }, SEG_H)
-            end
-            -- (lit at once: a new stack shakes the bar instead)
-            local w = s.full or 20
-            if s.shownLit ~= w then s.lit:SetWidth(w) s.shownLit = w end
-            s.lit:Show()
-        else
-            s.lit:Hide()
-            s.shownLit = nil
-        end
-    end
-
-    -- time line, warning colors and blink
-    local frac = math.max(0, math.min(1, left / Blast.DURATION))
-    local lw = f.lineW or 150
-    if stacks > 0 and frac > 0 then
-        f.time:SetWidth(math.max(1, lw * frac))
-        local r, g, b, warning = Blast.LineColor(left, d.warn)
-        local a = 1
-        if warning then
-            a = .55 + .45 * math.abs(math.cos(now * 4))
-            if not sample and not state.warned then state.warned = true Sound("warn") end
-        end
-        f.time:SetVertexColor(r, g, b, a)
-        f.time:Show()
-    else
-        f.time:Hide()
-    end
-    local ct = Blast.CastTime()
-    f.mark:ClearAllPoints()
-    f.mark:SetPoint("CENTER", f.track, "LEFT", lw * math.min(1, ct / Blast.DURATION), 0)
-    f.mark:SetShown(d.castMark and true or false)
-
-    -- shake on a new stack
-    local dx = Blast.ShakeX(gaining)
-    if f.shakeX ~= dx then
-        f.shakeX = dx
-        local above = d.linePos == "above"
-        f.box:ClearAllPoints()
-        f.box:SetPoint(above and "BOTTOM" or "TOP", f, above and "BOTTOM" or "TOP", dx, 0)
-    end
+    self[Blast.Curved() and "DrawArc" or "DrawBar"](self, f, d, now, stacks, left, gaining, sample)
 
     -- texts
     if d.number and stacks > 0 then
@@ -596,15 +731,6 @@ function Blast:Update()
         f.secs:Show()
     else
         f.secs:Hide()
-    end
-
-    -- glow at 4 stacks
-    if d.glow and stacks >= Blast.MAX then
-        local _, light = Blast.Colors()
-        f.halo:SetColor(light[1], light[2], light[3], .55 + .3 * math.abs(math.sin(now * 2)))
-        f.halo:Show()
-    else
-        f.halo:Hide()
     end
 end
 
@@ -651,7 +777,7 @@ end
 function Blast:SetUnlocked(on)
     self.unlocked = on and true or false
     local d = db()
-    if self.unlocked and d and d.castBar then
+    if self.unlocked and d and d.castBar and not Blast.Curved() then
         -- dragging frees it from the cast bar
         d.point = Blast.PointOf(self.frame)
     end

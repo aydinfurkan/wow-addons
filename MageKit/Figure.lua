@@ -121,7 +121,8 @@ function M:Pose()
         p.arm = .25 + .75 * f + .10 * sin(time * 43)
     end
     p.arm = p.arm + self.wave * (.45 + .42 * sin(time * 11))
-    if self.ball then p.arm = p.arm + 1.3 * sin(Clamp(self.ball.t / .3) * pi) end
+    local last = self.balls[#self.balls]
+    if last then p.arm = p.arm + 1.3 * sin(Clamp(last.t / .3) * pi) end
 
     local function at(tex, part, x, y, turn)
         tex:SetPoint("CENTER", self, "TOPLEFT", (part.x + x) * k, -(part.y + y) * k)
@@ -156,28 +157,36 @@ function M:Pose()
         z:SetPoint("CENTER", self, "TOPLEFT", (92 + 24 * q + 3 * sin(q * 9)) * k, -(34 - 44 * q) * k)
         z:SetAlpha(self.act and 0 or self.nap * Clamp(q * 5) * Clamp((1 - q) * 3))
     end
-    self:PoseBall(k)
+    self:PoseBalls(k)
 end
 
--- The snowball: flies in an arc onto the box, splats, slides down and melts.
+-- A snowball flies in an arc onto the box, splats, slides down and melts. Every
+-- throw has its own textures, so the ones before it stay until they are gone.
 local FLY, SLIDE = .5, 1.6
-function M:PoseBall(k)
-    local b = self.ball
-    self.snowball:SetShown(b ~= nil and b.t < FLY)
-    self.splat:SetShown(b ~= nil and b.t >= FLY)
-    if not b then return end
-    if b.t < FLY then
-        local q = b.t / FLY
-        local x, y = 104 * k, 44 * k                            -- from the hand
-        self.snowball:SetPoint("CENTER", self, "TOPLEFT", x + (b.x - x) * q, -(y + (b.y - y) * q - 60 * k * sin(q * pi)))
-    else
-        local q = (b.t - FLY) / SLIDE
-        local pop = min(1, .5 + (b.t - FLY) * 6)
-        local w = b.size * pop
-        self.splat:SetSize(w, w * (1 + .25 * q))
-        self.splat:SetPoint("CENTER", self, "TOPLEFT", b.x, -(b.y + b.slide * q * q))
-        self.splat:SetAlpha(.95 * Clamp((1 - q) * 2))
+function M:PoseBalls(k)
+    for _, b in ipairs(self.balls) do
+        b.ball:SetShown(b.t < FLY)
+        b.splat:SetShown(b.t >= FLY)
+        if b.t < FLY then
+            local q = b.t / FLY
+            local x, y = 104 * k, 44 * k                        -- from the hand
+            b.ball:SetPoint("CENTER", self, "TOPLEFT", x + (b.x - x) * q, -(y + (b.y - y) * q - 60 * k * sin(q * pi)))
+        else
+            local q = (b.t - FLY) / SLIDE
+            local w = b.size * min(1, .5 + (b.t - FLY) * 6)
+            b.splat:SetSize(w, w * (1 + .25 * q))
+            b.splat:SetPoint("CENTER", self, "TOPLEFT", b.x, -(b.y + b.slide * q * q))
+            b.splat:SetAlpha(.95 * Clamp((1 - q) * 2))
+        end
     end
+end
+
+-- Takes ball i away and keeps its textures for the next throw.
+function M:Melt(i)
+    local b = table.remove(self.balls, i)
+    b.ball:Hide()
+    b.splat:Hide()
+    self.spare[#self.spare + 1] = b
 end
 
 -- ---------------------------------------------------------------------------
@@ -199,12 +208,13 @@ local function Moving(self, elapsed)
             if self.dizzy then self.dizzy = nil self:Play("crash") end
         end
     end
-    if self.ball then
-        self.ball.t = self.ball.t + elapsed
-        if self.ball.t >= FLY + SLIDE then self.ball = nil end
+    for i = #self.balls, 1, -1 do
+        local b = self.balls[i]
+        b.t = b.t + elapsed
+        if b.t >= FLY + SLIDE then self:Melt(i) end
     end
     self:Pose()
-    if not (self.act or self.ball or self.hover or self.asleep or self.scared) and self.wave == 0 and self.nap == 0 then
+    if not (self.act or self.balls[1] or self.hover or self.asleep or self.scared) and self.wave == 0 and self.nap == 0 then
         self:SetScript("OnUpdate", nil)
     end
 end
@@ -227,15 +237,19 @@ function M:Cheer()
 end
 
 function M:Throw()
-    if self.act == "crash" or (self.ball and self.ball.t < FLY) or not self:Awake() then return end
+    if self.act == "crash" or not self:Awake() then return end
     local box = self.box
     local w, h = box.w or 160, box.h or 36
     -- The figure stands on the box's top right corner; the ball lands left of the middle of the box.
     local corner = self.size * 1.05                             -- the box's right side, from the figure's left
     local size = 62 * self.size / PX
     local y = self.size + max(size * .4, h * (.25 + .15 * math.random()))
-    self.ball = { t = 0, x = corner - w * (.3 + .35 * math.random()), y = y, size = size,
-                  slide = max(0, min(self.size, self.size + h - size * .5 - y)) }
+    local b = table.remove(self.spare) or { ball = self.Bit(4, 20), splat = self.Bit(3) }
+    b.ball:SetTexture(MEDIA .. self.def.ball)
+    b.splat:SetTexture(MEDIA .. self.def.splat)
+    b.t, b.x, b.y, b.size = 0, corner - w * (.3 + .35 * math.random()), y, size
+    b.slide = max(0, min(self.size, self.size + h - size * .5 - y))
+    self.balls[#self.balls + 1] = b
     self:Start()
 end
 
@@ -297,7 +311,8 @@ end
 
 -- Everything back in its place, nothing moving.
 function M:Rest()
-    self.act, self.t, self.ball, self.dizzy, self.first = nil, 0, nil, nil, nil
+    self.act, self.t, self.dizzy, self.first = nil, 0, nil, nil
+    for i = #self.balls, 1, -1 do self:Melt(i) end
     self.hover, self.asleep, self.scared, self.fright = false, false, nil, 0
     self.wave, self.nap, self.time, self.lookX, self.lookY = 0, 0, 0, 0, 0
     self:SetScript("OnUpdate", nil)
@@ -334,12 +349,6 @@ function M:Wear(def)
         if moves then self.face:SetSize(def.head.size * k, def.head.size * k) end
         for _, s in ipairs(self.stars) do s:SetShown(moves) if moves then s:SetTexture(MEDIA .. def.star) end end
         for _, z in ipairs(self.zs) do z:SetShown(moves) if moves then z:SetTexture(MEDIA .. def.zzz) end end
-        self.snowball:Hide()
-        self.splat:Hide()
-        if moves then
-            self.snowball:SetTexture(MEDIA .. def.ball)
-            self.splat:SetTexture(MEDIA .. def.splat)
-        end
     end
     self:Rest()
     self:Touch(true)
@@ -367,7 +376,8 @@ function Figure.New(parent, size)
     f.stars, f.zs = {}, {}
     for i = 1, 4 do f.stars[i] = tex("OVERLAY", 1, 17) end
     for i = 1, 3 do f.zs[i] = tex("OVERLAY", 2) end
-    f.splat, f.snowball = tex("OVERLAY", 3), tex("OVERLAY", 4, 20)
+    f.balls, f.spare = {}, {}
+    f.Bit = function(sub, s) return tex("OVERLAY", sub, s) end
 
     f:SetScript("OnEnter", function(self) if self:Awake() then self.hover = true self:Start() end end)
     f:SetScript("OnLeave", function(self) self.hover = false end)

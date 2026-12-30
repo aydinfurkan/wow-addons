@@ -4352,12 +4352,6 @@ local function curseWorld(noAuras)
         elseif tmpl and tmpl:find("DisableUntrustedLayoutScripts") then
             o.SetPoint = function(self, ...) if tmpl:find("Secure") then safe() end self.pts[#self.pts + 1] = { ... } end
             o.ClearAllPoints = function(self) if tmpl:find("Secure") then safe() end self.pts = {} end
-            local text = o.CreateFontString
-            o.CreateFontString = function(self, ...)
-                local t = text(self, ...)
-                t.SetPoint = function(_, ...) t._SetPoint = { ... } end
-                return t
-            end
         end
         return o
     end
@@ -4433,8 +4427,8 @@ local function look(w, C, row)
     end
     local base = w.edge(row, row.strip, "LEFT")
     for _, t in pairs(row.counts) do
-        local x = base + t._SetPoint[4]
-        if x >= 0 and x < W then eq(x, 3) eq(number, nil) number = t._text end
+        local x = base + t.pts[1][4]                  -- its right edge
+        if x > 0 and x <= W then eq(x, W - 2, "at the right") eq(number, nil) number = t.text._text end
     end
     return on, number, w.edge(row, row.gate, "RIGHT") - w.edge(row, row.gate, "LEFT")
 end

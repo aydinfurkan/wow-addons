@@ -31,7 +31,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 When someone in your group is cursed **in combat**, a button as big as the target button comes out at the end of the Quick Buff box by itself, where the target button is out of combat.
 
 - It shows the curse's icon, the time left and the person's name. Click it to cast **Remove Lesser Curse** on them.
-- Several people cursed: "+2" at the bottom left means two more. Remove the first curse and the next person comes up.
+- Several people cursed: "+2" at the bottom right means two more. Remove the first curse and the next person comes up.
 - The game itself draws the curses and moves the buttons, because it hides debuffs from addons in combat. MageKit doesn't know who is cursed.
 - Someone out of range or dead is faint. In a raid or battleground it covers everyone, or only your own party if you pick that.
 - Settings: "Curse button **on**" and "Raid curses on **everyone**" on the Quick Buff tab, or `/magekit curses on|off`. `/magekit curses` prints what the game gives the button.

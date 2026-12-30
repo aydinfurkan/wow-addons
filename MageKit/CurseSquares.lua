@@ -82,6 +82,18 @@ local function Text(f, template, point, x, y)
     return t
 end
 
+-- "+n" on a dark rounded background.
+local COUNT_H = 14
+local function Count(parent, n, template)
+    local f = CreateFrame("Frame", nil, parent, template)
+    f:SetSize(n > 9 and 26 or 19, COUNT_H)
+    f:EnableMouse(false)
+    Glass.Panel(f):SetColors({ .05, .03, .08, .92 }, { .05, .03, .08, .92 }, COUNT_H)
+    f.text = Text(f, "NumberFontNormalSmall", "CENTER", 0, 0)
+    f.text:SetText("+" .. n)
+    return f
+end
+
 -- The game calls this for each aura button it makes; afterwards it is off limits.
 local function InitAura(a)
     a:SetSize(W + 2, H)             -- (starts 1 px early: this centers it)
@@ -197,22 +209,18 @@ function Curses:NewRow(name, units, raid)
     back:SetAllPoints(row)
     back:EnableMouse(false)
     Back(back)
-    -- "+n", bottom left: a window over the strip of numbers.
+    -- "+n", bottom right: a window over the strip of numbers.
     local window = CreateFrame("Frame", nil, row)
-    window:SetSize(W - 6, 14)
-    window:SetPoint("BOTTOMLEFT", 3, 2)
+    window:SetSize(W - 4, COUNT_H)
+    window:SetPoint("BOTTOM", 0, 2)
     window:SetClipsChildren(true)
     window:SetFrameLevel(level + 14)
     window:EnableMouse(false)
     row.strip = CreateFrame("Frame", nil, window, PINNED)
-    row.strip:SetSize(1, 14)
+    row.strip:SetSize(1, COUNT_H)
     row.strip:EnableMouse(false)
     row.counts = {}
-    for n = 2, #units do
-        local t = Text(row.strip, "NumberFontNormal", "LEFT", 0, 0)
-        t:SetText("+" .. n - 1)
-        row.counts[n] = t
-    end
+    for n = 2, #units do row.counts[n] = Count(row.strip, n - 1, PINNED) end
     row.people = {}
     for i, unit in ipairs(units) do
         local b = NewPerson(row, i, unit, level)
@@ -249,10 +257,10 @@ local function Chain(row, side)
     row.gate:SetPoint("TOP" .. near, row, "TOP" .. near)
     row.gate:SetPoint("TOP" .. far, last, "TOP" .. far)
     row.strip:ClearAllPoints()
-    row.strip:SetPoint("TOPLEFT", last, "TOP" .. far, 0, -(H - 16))
+    row.strip:SetPoint("TOPLEFT", last, "TOP" .. far, 0, -(H - COUNT_H - 2))
     for n, t in pairs(row.counts) do
         t:ClearAllPoints()
-        t:SetPoint("LEFT", row.strip, "LEFT", (left and (n - 1) * W or -n * W) + 3, 0)
+        t:SetPoint("RIGHT", row.strip, "LEFT", (left and n * W or -(n - 1) * W) - 2, 0)
     end
 end
 
@@ -267,7 +275,7 @@ function Curses:Create()
     s:Hide()
     Back(s)
     Icon(s):SetTexture(SAMPLE_ICON)
-    Text(s, "NumberFontNormal", "BOTTOMLEFT", 3, 2):SetText("+1")
+    Count(s, 1):SetPoint("BOTTOMRIGHT", -2, 2)
     self.sample = s
     self.native = AuraFrameReady()
     if self.native then self.party = self:NewRow("MageKitCurseParty", Curses.UNITS, false) end

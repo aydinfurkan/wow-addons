@@ -49,21 +49,13 @@ function Glass.Panel(frame, layer)
     for point, c in pairs(FLIP) do
         local t = tex()
         t:SetSize(R, R)
-        t:SetPoint(point)
         t.flip = c
         p.corners[point] = t
     end
-    p.top = tex()
-    p.top:SetPoint("TOPLEFT", R, 0)
-    p.top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -R, -R)
-    p.mid = tex()
-    p.mid:SetPoint("TOPLEFT", 0, -R)
-    p.mid:SetPoint("BOTTOMRIGHT", 0, R)
-    p.bottom = tex()
-    p.bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", R, R)
-    p.bottom:SetPoint("BOTTOMRIGHT", -R, 0)
+    p.top, p.mid, p.bottom = tex(), tex(), tex()
     for _, t in ipairs({ p.top, p.mid, p.bottom }) do t:SetTexture(WHITE) end
     setmetatable(p, { __index = Glass.PanelMethods })
+    p:Stretch(frame, frame)
     p:SetRound(true, true)
     return p
 end
@@ -71,11 +63,30 @@ end
 Glass.PanelMethods = {}
 local PM = Glass.PanelMethods
 
--- Round the top corners, the bottom corners, or both (a square corner joins
--- the panel to the box above or below it).
-function PM:SetRound(top, bottom)
+-- Runs the panel from the left edge of one box to the right edge of another (same
+-- height, side by side), so the two look like one.
+function PM:Stretch(left, right)
     for point, t in pairs(self.corners) do
-        local round = (point:find("^TOP") and top or point:find("^BOTTOM") and bottom) and true or false
+        t:ClearAllPoints()
+        t:SetPoint(point, point:find("LEFT$") and left or right, point)
+    end
+    for _, t in ipairs({ self.top, self.mid, self.bottom }) do t:ClearAllPoints() end
+    self.top:SetPoint("TOPLEFT", left, "TOPLEFT", R, 0)
+    self.top:SetPoint("BOTTOMRIGHT", right, "TOPRIGHT", -R, -R)
+    self.mid:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -R)
+    self.mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, R)
+    self.bottom:SetPoint("TOPLEFT", left, "BOTTOMLEFT", R, R)
+    self.bottom:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -R, 0)
+end
+
+-- Round the top corners, the bottom corners, or both (a square corner joins
+-- the panel to the box above or below it). keep / square: "LEFT" or "RIGHT", a
+-- side whose corners are always round / square.
+function PM:SetRound(top, bottom, keep, square)
+    for point, t in pairs(self.corners) do
+        local side = point:find("LEFT$") and "LEFT" or "RIGHT"
+        local round = side ~= square and (side == keep
+            or point:find("^TOP") and top or point:find("^BOTTOM") and bottom) and true or false
         t.round = round
         if round then
             t:SetTexture(MEDIA .. "Corner")
@@ -153,7 +164,7 @@ end
 -- A thin rounded outline around `frame` (no fill): 4 ring corners + 4 lines.
 function Glass.Outline(frame)
     local o = { pieces = {} }
-    local T = Glass.OUTLINE
+    local T, corners = Glass.OUTLINE, {}
     local function tex(file)
         local t = frame:CreateTexture(nil, "BORDER")
         t:SetTexture(file)
@@ -163,17 +174,21 @@ function Glass.Outline(frame)
     for point, c in pairs(FLIP) do
         local t = tex(MEDIA .. "Ring")
         t:SetSize(R, R)
-        t:SetPoint(point)
         t:SetTexCoord(c[1], c[2], c[3], c[4])
+        corners[point] = t
     end
-    local top = tex(WHITE)
-    top:SetPoint("TOPLEFT", R, 0) top:SetPoint("TOPRIGHT", -R, 0) top:SetHeight(T)
-    local bottom = tex(WHITE)
-    bottom:SetPoint("BOTTOMLEFT", R, 0) bottom:SetPoint("BOTTOMRIGHT", -R, 0) bottom:SetHeight(T)
-    local left = tex(WHITE)
-    left:SetPoint("TOPLEFT", 0, -R) left:SetPoint("BOTTOMLEFT", 0, R) left:SetWidth(T)
-    local right = tex(WHITE)
-    right:SetPoint("TOPRIGHT", 0, -R) right:SetPoint("BOTTOMRIGHT", 0, R) right:SetWidth(T)
+    local top, bottom, left, right = tex(WHITE), tex(WHITE), tex(WHITE), tex(WHITE)
+    top:SetHeight(T) bottom:SetHeight(T) left:SetWidth(T) right:SetWidth(T)
+    -- Like a panel's: from the left edge of one box to the right edge of another.
+    function o:Stretch(l, r)
+        for _, t in ipairs(self.pieces) do t:ClearAllPoints() end
+        for point, t in pairs(corners) do t:SetPoint(point, point:find("LEFT$") and l or r, point) end
+        top:SetPoint("TOPLEFT", l, "TOPLEFT", R, 0) top:SetPoint("TOPRIGHT", r, "TOPRIGHT", -R, 0)
+        bottom:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", R, 0) bottom:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -R, 0)
+        left:SetPoint("TOPLEFT", l, "TOPLEFT", 0, -R) left:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", 0, R)
+        right:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -R) right:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, R)
+    end
+    o:Stretch(frame, frame)
     function o:SetColor(r, g, b, a)
         for _, t in ipairs(self.pieces) do t:SetVertexColor(r, g, b, a) end
     end

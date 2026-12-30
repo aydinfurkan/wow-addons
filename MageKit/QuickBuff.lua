@@ -611,8 +611,6 @@ local function SoloSpan()
     return left, right
 end
 
-QB.SoloSpan = SoloSpan
-
 local currentAnchor, currentX
 local function Reanchor(force)
     if not button or InCombatLockdown() then return end
@@ -1157,12 +1155,26 @@ end
 function QB:FitHalo()
     if not button then return end
     local below = button.queue:IsShown() and button.queue or nil
-    button.panel:SetRound(true, not below)
+    -- The target button is a part of the box while it is out: one panel, one outline.
+    local part, side = ns.TargetBuff.Part()
+    local l, r = side == "LEFT" and part or button, side == "RIGHT" and part or button
+    if button.joinL ~= l or button.joinR ~= r then
+        button.joinL, button.joinR = l, r
+        button.panel:Stretch(l, r)
+        button.outline:Stretch(l, r)
+        button.sheen:SetPoint("TOPLEFT", l, "TOPLEFT", Glass.RADIUS, 0)
+        button.sheen:SetPoint("TOPRIGHT", r, "TOPRIGHT", -Glass.RADIUS, 0)
+        button.hover:SetRound(true, true, nil, side)
+    end
+    button.panel:SetRound(true, not below, side)
     if InCombatLockdown() then return end
+    if part then part.halo:SetShown(below ~= nil) end   -- a row under the box only: its own shadow
     button.halo:ClearAllPoints()
-    button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
-    button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
-    ns.Theme.Below(button.deco, below or button)
+    button.halo:SetPoint("TOPLEFT", below and button or l, "TOPLEFT")
+    button.halo:SetPoint("BOTTOMRIGHT", below or r, "BOTTOMRIGHT")
+    -- The curse drawer hangs under both; the lights go under the drawer.
+    ns.Curses:Place()
+    ns.Theme.Below(button.deco, ns.Curses.Bottom() or below or button)
 end
 
 -- Icon and text positions follow the button height.

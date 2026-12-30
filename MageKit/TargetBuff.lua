@@ -1,5 +1,5 @@
--- MageKit target button: select a friendly player and a small button shows up beside
--- Quick Buff, always in the same spot. A click casts Arcane Intellect on them.
+-- MageKit target button: select a friendly player and the Quick Buff box slides out a
+-- small part at its right end. A click on it casts Arcane Intellect on them.
 -- Out of combat only, like Quick Buff.
 local _, ns = ...
 local Util, Glass, QB = ns.Util, ns.Glass, ns.QuickBuff
@@ -7,7 +7,8 @@ local Util, Glass, QB = ns.Util, ns.Glass, ns.QuickBuff
 local Target = {}
 ns.TargetBuff = Target
 
-local GAP = 6          -- space between Quick Buff and the button
+local OPEN, CLOSE = .24, .16   -- seconds to slide out and back
+local POP, FLASH = .18, .45    -- the icon's pop on another target, the flash when the buff lands
 local UNIT = "target"
 local BUFF             -- Arcane Intellect, the only one for now
 for _, b in ipairs(ns.BUFFS) do if b.key == "intellect" then BUFF = b end end
@@ -57,24 +58,36 @@ local function Create()
     b:SetAttribute("macrotext2", "")
     b:RegisterForDrag("LeftButton")
 
-    b.panel = Glass.Panel(b)
+    -- No panel of its own: Quick Buff's runs on over it (QB:FitHalo).
     b.halo = Glass.Halo(b)
     b.halo:SetAllPoints(b)
+    b.halo:SetFrameLevel(math.max(0, (qb:GetFrameLevel() or 1) - 1))
     local s = Glass.colors.shadow
     b.halo:SetColor(s[1], s[2], s[3], s[4])
     b.hover = Glass.Panel(b, "HIGHLIGHT")
+    b.divider = b:CreateTexture(nil, "ARTWORK")      -- thin line where it joins the box
+    b.divider:SetWidth(1)
+    b.divider:SetColorTexture(1, 1, 1, .12)
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetPoint("TOPLEFT", 4, -4)
-    b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    b.icon:SetPoint("CENTER")
     b.icon:SetTexCoord(.08, .92, .08, .92)
     Glass.RoundIcon(b, b.icon)
+    b.flash = b:CreateTexture(nil, "OVERLAY")
+    b.flash:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    b.flash:SetBlendMode("ADD")
+    b.flash:SetPoint("CENTER")
+    b.flash:SetVertexColor(.72, .55, 1)
+    b.flash:Hide()
     b.time = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     b.time:SetPoint("BOTTOMRIGHT", -3, 3)
 
     b:SetScript("PreClick", function(_, mouse)
         if InCombatLockdown() then return end
         Target:Refresh()
-        if mouse ~= "RightButton" and Target.action then QB.NoteCast(UNIT, Target.action.tag) end
+        if mouse ~= "RightButton" and Target.action then
+            QB.NoteCast(UNIT, Target.action.tag)
+            Target.cast = { tag = Target.action.tag, at = GetTime() }
+        end
     end)
     b:SetScript("PostClick", function(_, mouse)
         if mouse == "RightButton" then ns.Options:Open("Quick Buff") return end
@@ -86,58 +99,141 @@ local function Create()
     b:SetScript("OnEnter", ShowTooltip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     Target.button = b
+    Target.p, Target.want, Target.pop, Target.flash = 0, 0, 0, 0
+    -- Runs only while something moves.
+    local anim = CreateFrame("Frame")
+    anim:Hide()
+    anim:SetScript("OnUpdate", function(_, elapsed) Target:Animate(elapsed or 0) end)
+    Target.anim = anim
     return b
 end
 
--- Right of Quick Buff; on its left only when the right side is off the screen.
+-- At the right end of the box; the left end only when the right side is off the screen.
 local function Place(b)
     local qb = QB.button
     local h = qb.h or 36
     if b.h ~= h then
         b.h = h
-        b:SetSize(h, h)
-        local c = Glass.colors
-        b.panel:SetColors(c.normal[1], c.normal[2], h)
+        b:SetHeight(h)
         b.hover:SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, h)
+        Target.drawn = nil
     end
     local right, edge = qb:GetRight(), UIParent:GetRight()
-    local left = Util.Readable(right) and Util.Readable(edge) and right + GAP + h > edge or false
-    if b.left ~= left then
-        b.left = left
+    local side = Util.Readable(right) and Util.Readable(edge) and right + h > edge and "LEFT" or "RIGHT"
+    if b.side ~= side then
+        b.side = side
+        local other = side == "LEFT" and "RIGHT" or "LEFT"
         b:ClearAllPoints()
-        if left then b:SetPoint("TOPRIGHT", qb, "TOPLEFT", -GAP, 0)
-        else b:SetPoint("TOPLEFT", qb, "TOPRIGHT", GAP, 0) end
+        b:SetPoint("TOP" .. other, qb, "TOP" .. side)
+        b.divider:ClearAllPoints()
+        b.divider:SetPoint("TOP" .. other, 0, -4)
+        b.divider:SetPoint("BOTTOM" .. other, 0, 4)
+        b.hover:SetRound(true, true, nil, other)
     end
 end
 
-function Target:Refresh()
-    -- The game locks the button in combat; SetCombat hid it at the pull.
+-- The button while any of it is out, and the end of the box it is at.
+function Target.Part()
+    local b = Target.button
+    if b and b:IsShown() then return b, b.side end
+end
+
+-- Draws where the slide, the pop and the flash are now.
+local function Draw()
+    local b, h = Target.button, Target.button.h or 36
+    local p = Target.p
+    local out = 1 - (1 - p) ^ 3                              -- quick start, soft end
+    if Target.drawn ~= p then
+        Target.drawn = p
+        b:SetWidth(math.max(1, (h + 2) * out))
+        b.divider:SetAlpha(p)
+        b.time:SetAlpha(p)
+    end
+    local size = (h - 10) * out * (1 + .22 * math.sin(math.pi * Target.pop))
+    b.icon:SetSize(math.max(1, size), math.max(1, size))
+    b.icon:SetAlpha(p * (b.dim and .55 or 1))
+    local f = Target.flash
+    b.flash:SetShown(f > 0)
+    if f > 0 then
+        local s = h * (1.5 + .5 * (1 - f))
+        b.flash:SetSize(s, s)
+        b.flash:SetAlpha(f)
+    end
+end
+
+local function Gone(b)
+    b:SetAttribute("type", nil)
+    if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    b:Hide()
+    QB:FitHalo()
+end
+
+function Target:Animate(elapsed)
+    -- (the pull ends every slide first, see HideForCombat)
+    if InCombatLockdown() then self.anim:Hide() return end
+    if self.p < self.want then self.p = math.min(1, self.p + elapsed / OPEN)
+    elseif self.p > self.want then self.p = math.max(0, self.p - elapsed / CLOSE) end
+    self.pop = math.max(0, self.pop - elapsed / POP)
+    self.flash = math.max(0, self.flash - elapsed / FLASH)
+    Draw()
+    if self.p ~= self.want or self.pop > 0 or self.flash > 0 then return end
+    self.anim:Hide()
+    if self.p == 0 then Gone(self.button) end
+end
+
+-- changed: you just selected someone else.
+function Target:Refresh(changed)
+    -- The game locks the button in combat; HideForCombat put it away at the pull.
     if not QB.button or InCombatLockdown() then return end
     local a = Target.Pick()
     self.action = a
     local b = self.button or (a and Create())
     if not b then return end
     if not a then
-        b:SetAttribute("type", nil)
-        if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
-        b:Hide()
+        b:SetAttribute("type", nil)      -- sliding back it casts nothing
+        if self.want ~= 0 then self.want = 0 self.anim:Show() end
         return
     end
     b:SetAttribute("type", "spell")
     b:SetAttribute("spell", a.castId or a.spell)
     Place(b)
     -- Bright: they need it (or it runs out soon). Grey with the time left: they have it.
-    local has = a.left and a.left >= (ns.db.expireMinutes or 0) * 60
+    b.dim = a.left and a.left >= (ns.db.expireMinutes or 0) * 60 or false
     b.icon:SetTexture(a.icon or 134400)
-    b.icon:SetDesaturated(has and true or false)
-    b.icon:SetAlpha(has and .55 or 1)
+    b.icon:SetDesaturated(b.dim)
     if a.far then b.icon:SetVertexColor(1, .4, .4) else b.icon:SetVertexColor(1, 1, 1) end
     b.time:SetText(Short(a.left))
-    b:Show()
+    if self.want ~= 1 then
+        self.want = 1
+        self.anim:Show()
+    elseif changed then
+        self.pop = 1
+        self.anim:Show()
+    end
+    Draw()
+    if not b:IsShown() then
+        b:Show()
+        QB:FitHalo()
+    end
     if GameTooltip:IsOwned(b) then ShowTooltip(b) end
 end
 
--- PLAYER_REGEN_DISABLED, the last moment the button can still be hidden.
+-- One of your spells went off: flash when it is the buff the button just cast.
+function Target:Landed(spellID)
+    local c = self.cast
+    if not c or not Util.Readable(spellID) or not spellID then return end
+    if ns.AuraTag((Util.SpellNameIcon(spellID)), spellID) ~= c.tag then return end
+    self.cast = nil
+    if GetTime() - c.at > 5 or not self.button:IsShown() or InCombatLockdown() then return end
+    self.flash = 1
+    self.anim:Show()
+end
+
+-- PLAYER_REGEN_DISABLED, the last moment the button can still be hidden: no slide.
 function Target:HideForCombat()
-    if self.button and not InCombatLockdown() then self.button:Hide() end
+    if not self.button or InCombatLockdown() then return end
+    self.p, self.want, self.pop, self.flash, self.cast = 0, 0, 0, 0, nil
+    self.anim:Hide()
+    Draw()
+    Gone(self.button)
 end

@@ -906,7 +906,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -920,7 +920,6 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Macros"] = function() return ns.db.macrosOn end,
         ["Quick Buff"] = function() return ns.db.shown end,
         ["Reminder"] = function() return ns.db.cityReminder end,
-        ["Curse Squares"] = function() return ns.db.curses.enabled end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
         ["Scrolls"] = function() return ns.db.scrolls.enabled end,
@@ -937,12 +936,12 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
             eq(pg.block._shown, true, pg.name .. " off: the rest of the tab is greyed and blocked")
             local save = ns.db.barrier.enabled
             ns.db.barrier.enabled = true
-            panels[7]._scripts.OnShow(panels[7])
-            eq(panels[7].block._shown, false, "Barrier on: nothing blocked")
+            panels[6]._scripts.OnShow(panels[6])
+            eq(panels[6].block._shown, false, "Barrier on: nothing blocked")
             ns.db.barrier.enabled = save
         end
     end
-    eq(panels[6].showRange.label._text, "Enable Range", "range switch first")
+    eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
     reset()
 end)
 
@@ -1613,7 +1612,7 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[6]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(page.markers[1].label._text, "8") eq(page.markers[3].label._text, "35")
     eq(page.markers[4]._shown, false, "no marker at the open end")
@@ -1769,7 +1768,7 @@ test("range page: Arcane, Fire and Frost presets fill the table", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[6]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(#page.presets, 3)
     page.presets[3]._scripts.OnClick()
@@ -3626,12 +3625,14 @@ test("group: Amplify with a healer, Dampen without", function()
 end)
 
 -- Target button: beside Quick Buff, Arcane Intellect on a friendly player you select
+local function slide() for _ = 1, 4 do ns.TargetBuff:Animate(.3) end end   -- lets every animation end
 local function friend(level, auras)
     reset()
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.friend = { name = "Friend", class = "WARRIOR", level = level or 60, auras = auras or {} }
     TARGET = "friend"
     f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    slide()
     return MageKitTargetBuff
 end
 
@@ -3642,12 +3643,14 @@ test("target button: shows up when you select someone, gone when you don't", fun
     eq(act().type, nil, "Quick Buff itself leaves your target alone")
     TARGET = nil
     f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
-    eq(b._shown, false) eq(b._attr.type, nil)
+    eq(b._attr.type, nil, "casts nothing while it slides back") eq(b._shown, true)
+    slide()
+    eq(b._shown, false)
     TARGET = "player"
-    ns.TargetBuff:Refresh()
+    ns.TargetBuff:Refresh() slide()
     eq(b._shown, false, "not for yourself: Quick Buff does that")
     TARGET, UNITS.friend.dead = "friend", true
-    ns.TargetBuff:Refresh()
+    ns.TargetBuff:Refresh() slide()
     eq(b._shown, false, "dead")
 end)
 
@@ -3682,13 +3685,13 @@ end)
 test("target button: on and off", function()
     local b = friend()
     slash("target off")
-    act()
+    act() slide()
     eq(ns.db.targetButton, false) eq(b._shown, false)
     slash("target on")
     act()
     eq(b._shown, true)
     KNOWN[1459], KNOWN[1460], KNOWN[1461], KNOWN[10156], KNOWN[10157] = nil, nil, nil, nil, nil
-    act()
+    act() slide()
     eq(b._shown, false, "spell not learned")
 end)
 
@@ -3708,7 +3711,7 @@ test("target button: right of Quick Buff, left only when there is no room", func
     local at
     b.SetPoint = function(_, p) at = p end
     button.GetRight, UIParent.GetRight = function() return 500 end, function() return 1000 end
-    b.left = nil
+    b.side = nil
     ns.TargetBuff:Refresh()
     eq(at, "TOPLEFT")
     button.GetRight = function() return 990 end
@@ -3719,6 +3722,37 @@ test("target button: right of Quick Buff, left only when there is no room", func
     eq(at, "TOPLEFT", "hidden by the game: the usual side")
     button.GetRight, UIParent.GetRight, b.SetPoint = nil, nil, nil
     TARGET = nil
+end)
+
+test("target button: slides out joined to the box, pops, flashes when the buff lands", function()
+    local TB, widths = ns.TargetBuff, {}
+    local b = friend()
+    TARGET = nil ns.TargetBuff:Refresh() slide()
+    eq(button.joinR, button, "the box ends at its own edge")
+    b.SetWidth = function(_, w) widths[#widths + 1] = w end
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(b._shown, true) eq(button.joinR, b, "one panel over both") eq(TB.anim._shown, true)
+    TB:Animate(.08) TB:Animate(.08) TB:Animate(.2)
+    assert(widths[1] > 1 and widths[1] < 36, "part way out")
+    assert(widths[2] > widths[1] and widths[3] > widths[2], "grows")
+    eq(widths[#widths], (button.h or 36) + 2, "full width") eq(TB.anim._shown, false, "then rests")
+    UNITS.other = { name = "Other", class = "PRIEST", level = 60, auras = {} }
+    TARGET = "other"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(TB.pop, 1, "someone else: a pop, no new slide") eq(TB.p, 1)
+    slide()
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(TB.flash, 0, "not cast from the button")
+    b._scripts.PreClick(b, "LeftButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(TB.flash, 1) slide() eq(TB.flash, 0)
+    -- a pull in the middle of the slide back: put away at once
+    TARGET = nil TB:Refresh() TB:Animate(.05)
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(b._shown, false) eq(TB.p, 0) eq(button.joinR, button) eq(TB.anim._shown, false)
+    b.SetWidth = nil
+    act()
 end)
 
 test("right-click on Quick Buff and the target button opens the Quick Buff tab", function()
@@ -3743,7 +3777,7 @@ test("options: settings fold over the table; target and healer rows", function()
     page._scripts.OnShow(page)
     -- the settings fold into buttons: one open at a time, a click elsewhere closes it
     local F = page.folds
-    eq(#F.list, 2)
+    eq(#F.list, 3)
     for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
     page.foldWho._scripts.OnClick()
     eq(page.foldWho.box._shown, true) eq(F.catcher._shown, true)
@@ -4214,24 +4248,40 @@ test("spell overlay: without the game's aura frame MageKit draws everything itse
     Overlay.native = nil
 end)
 
--- Curse Squares: a secure square per party member; the game's aura frame lights it
+-- Quick Buff's curse drawer; the game's aura frame lights it
 local function curseWorld(noAuras)
     reset()
     COMBAT = false
-    local w = { watch = {}, containers = {} }
-    RegisterUnitWatch = function(b) assert(not COMBAT, "unit watch in combat") w.watch[b.unit] = true end
-    UnregisterUnitWatch = function(b) assert(not COMBAT, "unit watch in combat") w.watch[b.unit] = nil end
-    RegisterStateDriver = function(f, _, v)
-        assert(not COMBAT, "driver in combat")
-        w[f.raid and "raidDriver" or "driver"] = v
-        f:Show()
+    local w = { watch = {}, containers = {}, drivers = {} }
+    local function safe() assert(not COMBAT, "locked in combat") end
+    RegisterUnitWatch = function(b) safe() w.watch[b.unit] = true end
+    UnregisterUnitWatch = function(b) safe() w.watch[b.unit] = nil end
+    -- what the game makes of the macro conditions
+    local function decide(f, v)
+        local inRaid, group = RAID ~= nil, RAID ~= nil or UNITS.party1 ~= nil
+        for part in v:gmatch("[^;]+") do
+            local cond, act = part:match("(%[.-%])") or "", part:match("(%a+)%s*$")
+            if cond == "" or (cond == "[group:raid]" and inRaid) or (cond == "[group]" and group) then
+                f:SetShown(act == "show")
+                break
+            end
+        end
     end
-    UnregisterStateDriver = function(f) assert(not COMBAT, "driver in combat") w[f.raid and "raidDriver" or "driver"] = nil end
+    function w.game() for f, v in pairs(w.drivers) do decide(f, v) end end   -- the group changed
+    RegisterStateDriver = function(f, _, v) safe() w.drivers[f] = v decide(f, v) end
+    UnregisterStateDriver = function(f) safe() w.drivers[f] = nil end
     local realCF, oldAddOns = CreateFrame, C_AddOns
     if not noAuras then C_AddOns = { LoadAddOn = function(n) w.loaded = n return true end } end
     CreateFrame = function(kind, name, parent, tmpl)
         local o = realCF(kind, name)
-        o._tmpl = tmpl
+        o._tmpl, o._parent = tmpl, parent
+        if tmpl and tmpl:find("Secure") then       -- the game locks these in combat
+            for _, m in ipairs({ "SetPoint", "ClearAllPoints", "SetScale", "SetSize", "SetHeight" }) do
+                o[m] = function(self, ...) safe() self["_" .. m] = { ... } end
+            end
+            o.SetShown = function(self, v) safe() self._shown = v and true or false end
+            o.SetFrameRef = function(self, k, f) self.refs = { [k] = f } end
+        end
         if kind == "AuraContainer" then
             o.AddAuraSlot = function(_, _, filter, opt)
                 o.filter, o.types = filter, opt.candidateFilters.includeDispelTypes
@@ -4249,13 +4299,23 @@ local function curseWorld(noAuras)
         return o
     end
     local C = ns.Curses
-    C.frame, C.squares, C.events, C.native, C.driver, C.err, C.dirty, C.waiting, C.preview, C.unlocked = nil
-    C.raidFrame, C.raidSquares, C.drag = nil
-    function w.done() CreateFrame, C_AddOns = realCF, oldAddOns end
+    for _, k in ipairs({ "handle", "drawer", "frame", "squares", "raidFrame", "raidSquares", "events", "native",
+        "err", "dirty", "waiting", "preview", "y", "width" }) do C[k] = nil end
+    -- a click on the handle, as the game runs it (the button's own secure script)
+    function w.click()
+        local run = assert(loadstring("local self, button = ... " .. C.handle._attr._onclick))
+        C.handle.GetFrameRef = function(self, k) return self.refs[k] end
+        run(C.handle, "LeftButton")
+        C.handle._scripts.PostClick(C.handle, "LeftButton")
+    end
+    function w.done()
+        CreateFrame, C_AddOns = realCF, oldAddOns
+        for _, k in ipairs({ "handle", "drawer", "frame", "squares", "raidFrame", "raidSquares" }) do C[k] = nil end
+    end
     return w, C
 end
 local function curseTest(name, noAuras, fn)
-    test("curse squares: " .. name, function()
+    test("curse drawer: " .. name, function()
         local w, C = curseWorld(noAuras)
         local ok, err = pcall(fn, w, C)
         COMBAT = false
@@ -4265,81 +4325,127 @@ local function curseTest(name, noAuras, fn)
 end
 
 curseTest("a secure square per person casts Remove Lesser Curse on them, lit by the game", false, function(w, C)
-    UNITS.party1 = { name = "Pal", class = "WARRIOR", level = 60 }
+    UNITS.party1 = { name = "Palador", class = "WARRIOR", level = 60 }
     C:Create()
     eq(w.loaded, "Blizzard_AuraContainer", "the game's aura frame")
     eq(C.native, true, "used")
-    eq(#w.containers, 5, "one per square")
+    eq(#w.containers, 10, "one per square, one per person on the handle")
     for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        local b, c = C.squares[i], w.containers[i]
+        local b = C.squares[i]
         eq(b._tmpl, "SecureActionButtonTemplate", "secure")
         eq(b._attr.unit, unit, "fixed unit")
         eq(b._attr.type1, "spell") eq(b._attr.spell1, "Remove Lesser Curse")
         eq(b._attr.type2, nil, "right-click doesn't cast")
-        eq(c.unit, unit, "watches the same person")
-        eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
-        eq(c.aura._mouse, false, "clicks reach the square")
-        eq(c.aura.icon ~= nil and c.aura.cd ~= nil, true, "icon and time left")
-        eq(c.on, true, "on")
+        for _, c in ipairs({ b.aura, b.light }) do
+            eq(c.unit, unit, "watches the same person")
+            eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
+            eq(c.aura._mouse, false, "clicks go through")
+            eq(c.on, true, "on")
+        end
+        eq(b.aura._parent, b) eq(b.light._parent, C.handle, "the handle lights up too, also while closed")
+        eq(b.aura.aura.icon ~= nil and b.aura.aura.cd ~= nil, true, "icon and time left")
         if i > 1 then eq(w.watch[unit], true, "the game shows and hides it, also in combat") end
     end
-    eq(w.driver, "[group:raid] hide; show", "alone too, not in a raid")
+    eq(C.squares[2].name._text, "Pala", "short name")
     eq(C.raidFrame, nil, "no raid squares until there is a raid")
-    eq(C.squares[2].name._text, "Pal")
+end)
+
+curseTest("closed until you click the handle, also in combat; stays as you left it", false, function(w, C)
+    C:Create()
+    eq(C.handle._shown, true) eq(C.drawer._shown, false, "closed")
+    COMBAT = true
+    w.click()
+    eq(C.drawer._shown, true, "opens in combat") eq(ns.db.curses.open, true, "remembered")
+    COMBAT = false
+    C:OnEvent("PLAYER_ENTERING_WORLD")
+    eq(C.drawer._shown, true, "still open")
+    w.click()
+    eq(C.drawer._shown, false) eq(ns.db.curses.open, false)
+end)
+
+curseTest("hangs under the box, below its waiting row, gone when Quick Buff is off", false, function(_, C)
+    C:Create()
+    button.queue:Hide() C:Place()
+    local p = C.handle._SetPoint
+    eq(p[2], button, "on the box itself: the waiting row must not get locked") eq(p[3], "BOTTOMRIGHT") eq(p[5], -2)
+    button.queue:Show() C:Place()
+    eq(C.handle._SetPoint[5], -24, "under the waiting row")
+    COMBAT = true
+    button.queue:Hide() C:Place()          -- (the stub errors on any locked call)
+    COMBAT = false
+    slash("hide")
+    eq(C.handle._shown, false, "part of Quick Buff: off with it")
+    slash("show")
+    eq(C.handle._shown, true)
+end)
+
+curseTest("the theme's lights hang under the lowest part", false, function(w, C)
+    C:Create()
+    eq(C.Bottom(), C.handle, "closed")
+    w.click()
+    eq(C.Bottom(), C.frame, "open")
+    ns.db.curses.enabled = false C:Apply()
+    eq(C.Bottom(), nil, "off")
 end)
 
 curseTest("combat: nothing locked is touched, changes wait for the end", false, function(w, C)
     C:Create()
     COMBAT = true
     ns.db.curses.enabled = false
-    C:Apply()                               -- (the stub errors on any locked call)
+    C:Apply()
     C:OnEvent("GROUP_ROSTER_UPDATE")
-    eq(w.driver, "[group:raid] hide; show", "still there")
-    eq(w.containers[2].updates, 1, "a new party1: the game looks again")
+    eq(C.handle._shown, true, "still there")
+    eq(C.squares[2].aura.updates, 1, "a new party1: the game looks again")
+    eq(C.squares[2].light.updates, 1, "on the handle too")
     COMBAT = false
     C:OnEvent("PLAYER_REGEN_ENABLED")
-    eq(w.driver, nil) eq(C.frame._shown, false, "off after the fight")
-    eq(w.watch.party1, nil) eq(w.containers[1].on, false, "nothing left running")
+    eq(C.handle._shown, false, "off after the fight")
+    eq(w.watch.party1, nil) eq(C.squares[1].aura.on, false, "nothing left running")
 end)
 
 curseTest("a reload in combat sets up when the fight ends", false, function(_, C)
     COMBAT = true
     C:Create()
-    eq(C.frame, nil, "not in combat")
+    eq(C.handle, nil, "not in combat")
+    C:Apply() C:Place() C:Paint()
     C.Report()
     COMBAT = false
     C:OnEvent("PLAYER_REGEN_ENABLED")
-    eq(C.frame ~= nil, true, "made")
+    eq(C.handle ~= nil, true, "made")
 end)
 
 curseTest("switches: alone, spell not learned", false, function(w, C)
     C:Create()
     ns.db.curses.alone = false C:Apply()
-    eq(w.driver, "[group:raid] hide; [group] show; hide", "only in a group")
+    eq(w.drivers[C.handle], "[group] show; hide") eq(C.handle._shown, false, "only in a group")
     KNOWN[475] = nil C:OnEvent("SPELLS_CHANGED")
-    eq(w.driver, nil) eq(C.frame._shown, false, "spell not known: hidden")
-    KNOWN[475] = true C:OnEvent("SPELLS_CHANGED")
-    eq(w.driver ~= nil, true, "learned: there")
+    eq(w.drivers[C.handle], nil) eq(C.handle._shown, false, "spell not known: hidden")
+    KNOWN[475] = true ns.db.curses.alone = true C:OnEvent("SPELLS_CHANGED")
+    eq(C.handle._shown, true, "learned: there")
 end)
 
-curseTest("options sample shows all five, never casts, and ends when a fight starts", false, function(w, C)
+curseTest("options sample: open with all five, never casts, ends when a fight starts", false, function(w, C)
     C:Create()
     C:SetPreview(true)
-    eq(C.squares[5]._shown, true) eq(C.squares[1].sample._shown, true, "a sample curse")
+    eq(C.drawer._shown, true, "open for the sample")
+    eq(C.squares[5]._shown, true) eq(C.squares[3].sample._shown, true, "a sample curse")
+    eq(C.handle.sample._shown, true, "handle lit")
+    eq(C.squares[5].name._text, "P4", "an empty seat")
     eq(C.squares[1]._attr.type1, nil, "a sample doesn't cast")
     C:OnEvent("PLAYER_REGEN_DISABLED")
     COMBAT = true
+    C:Paint()
     eq(C.squares[1]._attr.type1, "spell", "real again before the lockdown")
-    eq(C.squares[1].sample._shown, false) eq(w.watch.party4, true)
-    C:SetUnlocked(true)
-    eq(C.unlocked, false, "no moving in combat")
+    eq(C.drawer._shown, false, "closed, as you left it") eq(ns.db.curses.open, false)
+    eq(C.squares[3].sample._shown, false) eq(C.handle.sample._shown, false) eq(w.watch.party4, true)
 end)
 
-curseTest("out of range or dead is faint, unknown range is not", false, function(_, C)
+curseTest("out of range or dead is faint, unknown range is not", false, function(w, C)
     UNITS.party1 = { name = "Far", class = "ROGUE", far = true }
     UNITS.party2 = { name = "Dead", class = "ROGUE", dead = true }
     UNITS.party3 = { name = "Ok", class = "ROGUE" }
     C:Create()
+    w.click()
     local seen = {}
     for i, b in ipairs(C.squares) do b.SetAlpha = function(_, a) seen[i] = a end end
     C:Paint()
@@ -4357,93 +4463,27 @@ curseTest("no aura frame: lit from what MageKit can read", true, function(_, C)
     C:Create()
     eq(C.native, false)
     eq(C.squares[2].sample._shown, true, "cursed") eq(C.squares[3].sample._shown, false, "magic is not a curse")
+    eq(C.handle.sample._shown, true, "handle lit, drawer closed")
     C.Report()
-end)
-
--- party frames as the game has them: MemberFrame1-4, or raid-style ones
-local function partyFrames(n)
-    PartyFrame = {}
-    for i = 1, 4 do
-        local f = CreateFrame("Button")
-        f.unitToken, f._shown = "party" .. i, i <= n
-        PartyFrame["MemberFrame" .. i] = f
-    end
-end
-local function noFrames()
-    PartyFrame = nil
-    for i = 1, 5 do _G["CompactPartyFrameMember" .. i] = nil end
-end
-
-curseTest("each square sits beside its person's frame", false, function(_, C)
-    UNITS.party1 = { name = "Pal", class = "WARRIOR" }
-    partyFrames(1)
-    local ok, err = pcall(function()
-        C:Create()
-        eq(C.squares[1].beside, PlayerFrame, "you: the player frame")
-        eq(C.squares[2].beside, PartyFrame.MemberFrame1)
-        eq(C.squares[2].name._shown, false, "no name needed there")
-        eq(C.squares[3].beside, PartyFrame.MemberFrame2, "empty seat: ready for someone who joins mid-fight")
-        -- the game hides party frames in a raid
-        PartyFrame.MemberFrame1._shown = false
-        C:Apply()
-        eq(C.squares[2].beside, nil, "hidden frame: in the row")
-        eq(C.squares[2].name._shown, true, "with a name")
-        ns.db.curses.anchor = "free" C:Apply()
-        eq(C.squares[1].beside, nil, "switched off: all in the row")
-    end)
-    noFrames()
-    if not ok then error(err, 0) end
-end)
-
-curseTest("raid-style party frames: matched by person, name shown if the game reshuffles mid-fight", false, function(_, C)
-    UNITS.party1 = { name = "Pal", class = "WARRIOR" }
-    local a, b = CreateFrame("Button"), CreateFrame("Button")
-    a.unit, b.unit = "party1", "player"
-    CompactPartyFrameMember1, CompactPartyFrameMember2 = a, b
-    local ok, err = pcall(function()
-        C:Create()
-        eq(C.squares[1].beside, b) eq(C.squares[2].beside, a)
-        COMBAT = true
-        a.unit = "party2"
-        C:Place() C:Paint()
-        eq(C.squares[2].beside, a, "can't move in combat")
-        eq(C.squares[2].name._shown, true, "so it says who it is")
-    end)
-    COMBAT = false
-    noFrames()
-    if not ok then error(err, 0) end
-end)
-
-curseTest("shift+drag moves all pinned squares together, a fight ends the drag", false, function(_, C)
-    C:Create()
-    local oldShift, oldCursor = IsShiftKeyDown, GetCursorPosition
-    local b = C.squares[1]
-    b.GetEffectiveScale = function() return 2 end
-    GetCursorPosition = function() return 500, 400 end
-    IsShiftKeyDown = function() return true end
-    b._scripts.OnDragStart(b)
-    GetCursorPosition = function() return 540, 380 end
-    b._scripts.OnUpdate(b)
-    IsShiftKeyDown, GetCursorPosition = oldShift, oldCursor
-    eq(ns.db.curses.dx, 20) eq(ns.db.curses.dy, -10)
-    C:OnEvent("PLAYER_REGEN_DISABLED")
-    eq(b._scripts.OnUpdate, nil, "drag over")
 end)
 
 curseTest("raid: a square for everyone, a row per raid group", false, function(w, C)
     RAID = {}
     for i, g in ipairs({ 1, 2, 2, 1 }) do
-        UNITS["raid" .. i] = { name = "R\195\169mi" .. i, class = "PRIEST", debuffs = i == 2 and { 1714 } or nil }
+        UNITS["raid" .. i] = { name = "R\195\169mi" .. i, class = "PRIEST" }
         RAID[i] = { unit = "raid" .. i, subgroup = g }
     end
     C:Create()
-    eq(#C.raidSquares, 40) eq(#w.containers, 45)
-    eq(w.raidDriver, "[group:raid] show; hide", "only in a raid")
-    eq(w.driver:match("^%[group:raid%] hide") ~= nil, true, "party squares away meanwhile")
+    w.click()
+    eq(#C.raidSquares, 40) eq(#w.containers, 90)
+    eq(C.raidFrame._shown, true) eq(C.frame._shown, false, "party page away meanwhile")
+    eq(C.Bottom(), C.raidFrame)
     eq(C.raidSquares[2]._attr.unit, "raid2") eq(C.raidSquares[2]._attr.type1, "spell")
     eq(w.watch.raid40, true, "someone who joins mid-fight gets a square")
     eq(C.raidSquares[1].name._text, "R\195\169mi", "short name, whole letters")
-    local seats, seen = C.RaidSeats(), {}
+    local seats, rows = C.RaidSeats()
+    local seen = {}
+    eq(rows, 2, "two groups in use")
     eq(seats[4][1], 0) eq(seats[4][2], 1, "second of group 1")
     eq(seats[3][1], 1) eq(seats[3][2], 1, "second of group 2")
     for i = 1, 40 do
@@ -4455,19 +4495,37 @@ curseTest("raid: a square for everyone, a row per raid group", false, function(w
     C:OnEvent("GROUP_ROSTER_UPDATE")
     C:OnEvent("PLAYER_REGEN_ENABLED")
     COMBAT = false
-    ns.db.curses.raid = false C:Apply()
-    eq(w.raidDriver, nil) eq(C.raidFrame._shown, false, "switched off")
-    eq(w.driver, "show", "your own party instead")
     C.Report()
+    RAID = nil w.game() C:Apply()
+    eq(C.frame._shown, true, "raid over: the party page") eq(C.raidFrame._shown, false)
+    eq(w.drivers[C.raidFrame], "[group:raid] show; hide", "ready for the next raid, also mid-fight")
+    RAID = {} for i = 1, 4 do UNITS["raid" .. i] = nil end w.game() ns.db.curses.raid = false C:Apply()
+    eq(C.raidFrame._shown, false, "switched off") eq(C.frame._shown, true, "your own party instead")
 end)
 
-curseTest("/magekit curses on|off and the tab reset", false, function(w, C)
+curseTest("/magekit curses on|off and the tab reset", false, function(_, C)
     C:Create()
     slash("curses off")
-    eq(ns.db.curses.enabled, false) eq(w.driver, nil)
-    ns.db.curses.size = 50
-    ns.ResetSettings("Curse Squares")
-    eq(ns.db.curses.enabled, true) eq(ns.db.curses.size, 34)
+    eq(ns.db.curses.enabled, false) eq(C.handle._shown, false)
+    ns.db.curses.raid = false
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.curses.enabled, true) eq(ns.db.curses.raid, true)
+end)
+
+curseTest("its settings fold open on the Quick Buff tab, with a sample", false, function(_, C)
+    C:Create()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    page.foldCurses._scripts.OnClick()
+    eq(page.foldCurses.box._shown, true) eq(C.preview, true) eq(C.drawer._shown, true, "sample")
+    page.foldWho._scripts.OnClick()
+    eq(C.preview, false, "another box: sample gone") eq(C.drawer._shown, false)
+    page.foldCurses._scripts.OnClick() page._scripts.OnHide(page)
+    eq(C.preview, false, "page closed")
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

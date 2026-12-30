@@ -13,7 +13,7 @@ local DEFAULTS = {
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
     expireMinutes = 5,      -- a buff with less time than this counts as missing
     groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
-    targetButton = true,    -- a button beside Quick Buff that buffs your friendly target (TargetBuff.lua)
+    targetButton = true,    -- a part of Quick Buff that slides out to buff your friendly target (TargetBuff.lua)
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
     atMax = {},             -- where the XP-only ones (food group other, bag, tent) run at max level: key -> { place }
@@ -28,7 +28,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
-    curses = ns.Curses.DEFAULTS,   -- a square per party member to remove curses in combat (CurseSquares.lua)
+    curses = ns.Curses.DEFAULTS,   -- Quick Buff's drawer to remove curses in combat (CurseSquares.lua)
     overlay = ns.Overlay.DEFAULTS, -- proc art around you + countdown (Overlay.lua)
 }
 
@@ -62,7 +62,7 @@ end
 
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
-local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay", curses = "Curse Squares",
+local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
               bindZones = false, welcomeSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
@@ -184,8 +184,8 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         C_Timer.After(3, function() ns.Welcome:MaybeShow(ns.db) end)
         Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
-        QB:SetCombat(true)
         ns.TargetBuff:HideForCombat()
+        QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         QB:SetCombat(false)
         -- Settings changed in combat (size, pin, show) apply now.
@@ -197,9 +197,12 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         end
         RequestRefresh()
     elseif event == "PLAYER_TARGET_CHANGED" then
-        ns.TargetBuff:Refresh()   -- at once, so the button never shows the last target
+        ns.TargetBuff:Refresh(true)   -- at once, so the button never shows the last target
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if arg1 == "player" and QB.Remember(spellID) then RequestRefresh() end
+        if arg1 == "player" then
+            ns.TargetBuff:Landed(spellID)
+            if QB.Remember(spellID) then RequestRefresh() end
+        end
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
         ns.Range:SpellsChanged()
@@ -296,7 +299,7 @@ local function Help()
     print("  /magekit intellect on | off  - Arcane Intellect everywhere")
     print("  Pick per Solo / Group / Dungeon / PvE raid / PvP raid on the Quick Buff options page.")
     print("  /magekit buffs  - what the game lets Quick Buff see on your group")
-    print("  /magekit target on | off  - a button beside Quick Buff that casts Arcane Intellect on your target (now " .. OnOff(db.targetButton) .. ")")
+    print("  /magekit target on | off  - Quick Buff slides out a button that casts Arcane Intellect on your target (now " .. OnOff(db.targetButton) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
@@ -316,9 +319,8 @@ local function Help()
     print("  /magekit overlay on | off  - proc art around you with a countdown (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
-    print("  /magekit curses on | off  - a square per party member that lights up when cursed; click to remove it, also in combat (now " .. OnOff(db.curses.enabled) .. ")")
-    print("  /magekit curses move  - drag the squares on screen (right-click when done)")
-    print("  /magekit curses  - what the game gives the curse squares")
+    print("  /magekit curses on | off  - Quick Buff's drawer to remove curses in combat (now " .. OnOff(db.curses.enabled) .. ")")
+    print("  /magekit curses  - what the game gives the curse drawer")
     print("  /magekit scrolls  - list your untranslated scrolls and what the game tells MageKit")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
@@ -416,7 +418,6 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
-    elseif cmd == "curses" and arg == "move" then ns.Curses:SetUnlocked(not ns.Curses.unlocked) return
     elseif cmd == "curses" and Flag(arg) ~= nil then db.curses.enabled = Flag(arg)
     elseif cmd == "curses" then ns.Curses.Report() return
     elseif cmd == "buffs" then QB.Report() return

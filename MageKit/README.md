@@ -14,7 +14,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - **Removes curses** first: if you or someone in your party (the whole raid with "Buff the whole raid") has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
 - Keeps your **armor** up (by default Ice Armor solo, in groups and in PvP raids, Mage Armor in dungeons and PvE raids; falls back to Ice or Frost Armor if you haven't learned Mage Armor yet). Default buffs: Arcane Intellect everywhere, Arcane Brilliance in raids, Dampen Magic solo and in a group without a healer.
 - Optional: **Amplify / Dampen Magic** on the group.
-- **Buff my target**: select a friendly player and a small button shows up right beside Quick Buff, always in the same spot. Click it to cast **Arcane Intellect** on them (the rank their level can take). Grey with the time left: they already have it. Red: out of range. It is hidden in combat. Turn it off with "Button for my target" on the Quick Buff tab or `/magekit target off`.
+- **Buff my target**: select a friendly player and the Quick Buff box slides out a small part at its right end. Click it to cast **Arcane Intellect** on them (the rank their level can take). Grey with the time left: they already have it. Red: out of range. It flashes when the buff lands, and is hidden in combat. Turn it off with "Target button" on the Quick Buff tab or `/magekit target off`.
 - In battlegrounds the game hides buffs from addons, so there Quick Buff goes by memory: what it last read, what you cast with the button, and who died since. Someone it knows nothing about gets the buff once.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
@@ -26,15 +26,17 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
-## Curse Squares
+### Curse drawer
 
-One square for you and one for each party member, to remove curses **in combat**. Each sits beside its person's party frame, yours beside your player frame.
+Quick Buff has a drawer under its box, to remove curses **in combat**.
 
-- A square lights up with the curse's icon, a purple edge and the time left when that person is cursed. Click it to cast **Remove Lesser Curse** on them.
-- The game itself draws the curse, because it hides debuffs from addons in combat. So MageKit can't sort the squares, play a sound or pick the person for you.
-- Someone out of range or dead is faint. In a raid or battleground there is a grid of small squares for everyone instead, a row per raid group, with short names ("Everyone in a raid" off: only your own party). Alone you have just your own square. The squares show once you know the spell.
-- Shift+drag moves them all together (out of combat). The **Curse Squares** tab has the on/off switch, "When you're alone", "Beside party frames" (off: a row you can put anywhere), "Everyone in a raid", names in the row, sizes and position. `/magekit curses` prints what the game gives the squares.
-- Quick Buff still removes curses out of combat, as before.
+- The thin handle under the box turns purple when someone in your group is cursed. Click it to open or close the drawer, also in combat. It stays the way you left it.
+- Inside is a square per person with a short name in class color. The cursed one shows the curse's icon and the time left: click it to cast **Remove Lesser Curse** on them.
+- Alone you have just your own square, in a party five. In a raid or battleground there is a row per raid group ("Everyone in a raid" off: only your own party).
+- The game itself draws the curses, because it hides debuffs from addons in combat. So the drawer can't open by itself, and MageKit can't pick the person for you.
+- Someone out of range or dead is faint. The drawer shows once you know the spell, is as wide as the box and moves with it.
+- Settings: **Curse drawer** on the Quick Buff tab, or `/magekit curses on|off`. `/magekit curses` prints what the game gives the squares.
+- Out of combat the button itself still removes curses, as before.
 
 ## XP bonus
 
@@ -156,7 +158,7 @@ In combat nothing moves, the lights go out and clicks go through him and the lig
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -175,14 +177,14 @@ Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrol
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
-| `/magekit target on\|off` | The button beside Quick Buff that buffs your target |
+| `/magekit target on\|off` | The part of Quick Buff that buffs your target |
 | `/magekit buffs` | What the game lets Quick Buff see on your group, for when it does nothing |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit foods` | Every buff food MageKit knows, with its stats and how many you carry |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
-| `/magekit curses on\|off` | Curse squares for your party (`/magekit curses move`, `/magekit curses` report) |
+| `/magekit curses on\|off` | Quick Buff's curse drawer (`/magekit curses` report) |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |

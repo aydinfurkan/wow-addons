@@ -251,10 +251,8 @@ local ICON_SIZE = 40
 local FEATURES = {
     { name = "Macros", desc = "MK Portals, MK Health and MK Mana.",
       get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
-    { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
+    { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses, with a drawer to remove curses in combat.",
       get = function() return db().shown end, set = function(v) db().shown = v end },
-    { name = "Curse Squares", desc = "A drawer under Quick Buff to remove curses, also in combat. Its handle lights up when someone is cursed.",
-      get = function() return db().curses.enabled end, set = function(v) db().curses.enabled = v end },
     { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
       get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
     { name = "Range", desc = "How far your enemy target is, under your character.",
@@ -868,6 +866,7 @@ local function Folds(p, x, y)
             fold:SetFrameLevel(base + 110)    -- its own button still closes it
         end
         for _, f in ipairs(self.list) do f:Paint() end
+        if self.onOpen then self.onOpen(fold) end
     end
     catcher:SetScript("OnClick", function() folds:Open(nil) end)
     -- label() is the button's text; w, h the size of its box.
@@ -924,7 +923,7 @@ local function BuildQuickBuff()
     GreyWhenOff("Quick Buff", { p.pin })
     p.themes = Options.ThemePicker(p, 330, -52, true)
 
-    -- The settings that are not steps fold into three buttons over the table.
+    -- The settings that are not steps fold into four buttons over the table.
     local folds = Folds(p, 16, -84)
     p.folds = folds
     local function gold(v) return "|cffffd100" .. v .. "|r" end
@@ -987,6 +986,22 @@ local function BuildQuickBuff()
             b.text:SetText(on and "|cff66dd77On|r" or "|cff999999Off|r")
         end)
         p.targetIcons[r.key] = b
+    end
+
+    -- The drawer under the box, for curses in combat. Open with a sample while this is.
+    local curse
+    p.foldCurses, curse = folds:Add(function() return "Curse drawer " .. gold(db().curses.enabled and "on" or "off") end,
+        136, 270, 94)
+    Check(curse, "Drawer under Quick Buff", "Its handle turns purple when someone is cursed. "
+        .. "Open it and click the lit square, also in combat.", 10, -8,
+        function() return db().curses.enabled end, function(v) db().curses.enabled = v end)
+    Check(curse, "When you're alone", "Off: only in a group.", 10, -34,
+        function() return db().curses.alone end, function(v) db().curses.alone = v end)
+    Check(curse, "Everyone in a raid", "Off: only your own party.", 10, -60,
+        function() return db().curses.raid end, function(v) db().curses.raid = v end)
+    function folds.onOpen(fold)
+        local on = fold == p.foldCurses
+        if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end
     end
 
     OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
@@ -2335,22 +2350,6 @@ local function BuildOverlay()
     return p
 end
 
--- Curse Squares: the drawer under Quick Buff, to remove curses in combat.
-local function BuildCurses()
-    local p = Page("Curse Squares", "A drawer under Quick Buff. Its handle turns purple when someone is cursed: open it and click the lit square.")
-    local C = ns.Curses
-    local function cd() return db().curses end
-    Header(p, "Show", 16, -84)
-    Check(p, "When you're alone", "Keeps the handle under Quick Buff when you're not in a group.", 16, -110,
-        function() return cd().alone end, function(v) cd().alone = v end)
-    Check(p, "Everyone in a raid", "In a raid or battleground: a row of squares per raid group. "
-        .. "Off: only your own party.", 16, -134,
-        function() return cd().raid end, function(v) cd().raid = v end)
-    p:SetScript("OnShow", function() C:SetPreview(true) RefreshAll() end)
-    p:SetScript("OnHide", function() C:SetPreview(false) end)
-    return p
-end
-
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -2383,7 +2382,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildCurses(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

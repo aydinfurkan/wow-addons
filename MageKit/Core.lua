@@ -28,7 +28,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
-    curses = ns.Curses.DEFAULTS,   -- drawer under Quick Buff to remove curses in combat (CurseSquares.lua)
+    curses = ns.Curses.DEFAULTS,   -- Quick Buff's drawer to remove curses in combat (CurseSquares.lua)
     overlay = ns.Overlay.DEFAULTS, -- proc art around you + countdown (Overlay.lua)
 }
 
@@ -63,7 +63,7 @@ end
 
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
-local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay", curses = "Curse Squares",
+local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
               bindZones = false, welcomeSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
@@ -313,8 +313,8 @@ local function Help()
     print("  /magekit overlay on | off  - proc art around you with a countdown (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
-    print("  /magekit curses on | off  - a drawer under Quick Buff with a square per person, to remove curses in combat (now " .. OnOff(db.curses.enabled) .. ")")
-    print("  /magekit curses  - what the game gives the curse squares")
+    print("  /magekit curses on | off  - Quick Buff's drawer to remove curses in combat (now " .. OnOff(db.curses.enabled) .. ")")
+    print("  /magekit curses  - what the game gives the curse drawer")
     print("  /magekit scrolls  - list your untranslated scrolls and what the game tells MageKit")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")

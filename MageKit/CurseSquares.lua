@@ -1,4 +1,4 @@
--- MageKit Curse Squares: a drawer under the Quick Buff box with a square per person,
+-- MageKit curse drawer: part of Quick Buff. Hangs under its box, a square per person,
 -- to remove curses in combat. The handle under the box lights up when someone is
 -- cursed; click it to open or close the drawer, then click the lit square to cast
 -- Remove Lesser Curse on that person. In a raid the drawer has a row per raid group.
@@ -183,7 +183,7 @@ function Curses:NewHandle()
     h:SetAttribute("_onclick", TOGGLE)
     h:SetScript("PostClick", function(_, mouse)
         if mouse == "RightButton" then
-            if not InCombatLockdown() then ns.Options:Open("Curse Squares") end
+            if not InCombatLockdown() then ns.Options:Open("Quick Buff") end
             return
         end
         local d = db()
@@ -191,7 +191,7 @@ function Curses:NewHandle()
         self:Paint()
     end)
     PassDrag(h)
-    Tip(h, function() return "Curse Squares" end,
+    Tip(h, function() return "Curse drawer" end,
         function() return "Purple: someone is cursed. Click to open or close, also in combat." end)
 
     h.panel = Glass.Panel(h)
@@ -224,7 +224,7 @@ local function NewSquare(row, i, unit)
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("unit", unit)
     b:SetScript("PostClick", function(_, mouse)
-        if mouse == "RightButton" and not InCombatLockdown() then ns.Options:Open("Curse Squares") end
+        if mouse == "RightButton" and not InCombatLockdown() then ns.Options:Open("Quick Buff") end
     end)
     PassDrag(b)
     Tip(b, function() return Util.UnitLabel(unit) end,
@@ -409,15 +409,12 @@ end
 function Curses:Place(force)
     local h, box = self.handle, ns.QuickBuff.button
     if not h or not box or InCombatLockdown() then return end
-    local y
-    if not box:IsShown() then y = false          -- Quick Buff is off: take its place
-    else y = -SPACE - (box.queue:IsShown() and QUEUE_H or 0) end
+    local y = -SPACE - (box.queue:IsShown() and QUEUE_H or 0)
     if force or y ~= self.y then
         self.y = y
         h:ClearAllPoints()
-        local edge = y and "BOTTOM" or "TOP"
-        h:SetPoint("TOPLEFT", box, edge .. "LEFT", 0, y or 0)
-        h:SetPoint("TOPRIGHT", box, edge .. "RIGHT", 0, y or 0)
+        h:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, y)
+        h:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, y)
     end
     local width = math.max(90, Num(box, "GetWidth") or 130)
     if force or width ~= self.width then
@@ -455,8 +452,9 @@ function Curses:Apply()
         return
     end
     self.dirty = nil
-    local sample = self.preview and d.enabled and true or false
-    local on = d.enabled and (sample or ns.Decurse.Known()) and true or false
+    local sample = self.preview and d.enabled and ns.db.shown and true or false
+    -- part of Quick Buff: off with it
+    local on = d.enabled and ns.db.shown and (sample or ns.Decurse.Known()) and true or false
     local inRaid = IsInRaid() and true or false
 
     -- The raid page is made the first time it is needed. From then on the game
@@ -561,8 +559,8 @@ end
 -- /magekit curses: what the game gives the squares (for checking in game).
 function Curses.Report()
     local self = Curses
-    if not self.handle then Util.Print("Curse squares: waiting for combat to end.") return end
-    Util.Print(("Curse squares: %s, spell known %s, game aura frame %s."):format(
+    if not self.handle then Util.Print("Curse drawer: waiting for combat to end.") return end
+    Util.Print(("Curse drawer: %s, spell known %s, game aura frame %s."):format(
         db().enabled and "on" or "off", tostring(ns.Decurse.Known()),
         self.native and "yes (works in combat)" or "no, out of combat only" .. (self.err and ": " .. self.err or "")))
     Util.Print(("Handle %s, drawer %s."):format(self.handle:IsShown() and "shown" or "hidden",

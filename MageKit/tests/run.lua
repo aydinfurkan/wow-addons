@@ -916,7 +916,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -930,7 +930,6 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Macros"] = function() return ns.db.macrosOn end,
         ["Quick Buff"] = function() return ns.db.shown end,
         ["Reminder"] = function() return ns.db.cityReminder end,
-        ["Curse Squares"] = function() return ns.db.curses.enabled end,
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
         ["Scrolls"] = function() return ns.db.scrolls.enabled end,
@@ -947,12 +946,12 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
             eq(pg.block._shown, true, pg.name .. " off: the rest of the tab is greyed and blocked")
             local save = ns.db.barrier.enabled
             ns.db.barrier.enabled = true
-            panels[7]._scripts.OnShow(panels[7])
-            eq(panels[7].block._shown, false, "Barrier on: nothing blocked")
+            panels[6]._scripts.OnShow(panels[6])
+            eq(panels[6].block._shown, false, "Barrier on: nothing blocked")
             ns.db.barrier.enabled = save
         end
     end
-    eq(panels[6].showRange.label._text, "Enable Range", "range switch first")
+    eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
     reset()
 end)
 
@@ -1623,7 +1622,7 @@ test("range page: ruler markers step and snap; switches grey out when off", func
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[6]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(page.markers[1].label._text, "8") eq(page.markers[3].label._text, "35")
     eq(page.markers[4]._shown, false, "no marker at the open end")
@@ -1779,7 +1778,7 @@ test("range page: Arcane, Fire and Frost presets fill the table", function()
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
-    local page = panels[6]
+    local page = panels[5]
     page._scripts.OnShow(page)
     eq(#page.presets, 3)
     page.presets[3]._scripts.OnClick()
@@ -3676,7 +3675,7 @@ test("options: settings fold over the table; target and healer rows", function()
     page._scripts.OnShow(page)
     -- the settings fold into buttons: one open at a time, a click elsewhere closes it
     local F = page.folds
-    eq(#F.list, 3)
+    eq(#F.list, 4)
     for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
     page.foldWho._scripts.OnClick()
     eq(page.foldWho.box._shown, true) eq(F.catcher._shown, true)
@@ -4155,7 +4154,7 @@ test("spell overlay: without the game's aura frame MageKit draws everything itse
     Overlay.native = nil
 end)
 
--- Curse Squares: a drawer under Quick Buff; the game's aura frame lights it
+-- Quick Buff's curse drawer; the game's aura frame lights it
 local function curseWorld(noAuras)
     reset()
     COMBAT = false
@@ -4222,7 +4221,7 @@ local function curseWorld(noAuras)
     return w, C
 end
 local function curseTest(name, noAuras, fn)
-    test("curse squares: " .. name, function()
+    test("curse drawer: " .. name, function()
         local w, C = curseWorld(noAuras)
         local ok, err = pcall(fn, w, C)
         COMBAT = false
@@ -4270,7 +4269,7 @@ curseTest("closed until you click the handle, also in combat; stays as you left 
     eq(C.drawer._shown, false) eq(ns.db.curses.open, false)
 end)
 
-curseTest("hangs under the box, below its waiting row, or in its place when Quick Buff is off", false, function(_, C)
+curseTest("hangs under the box, below its waiting row, gone when Quick Buff is off", false, function(_, C)
     C:Create()
     button.queue:Hide() C:Place()
     local p = C.handle._SetPoint
@@ -4280,10 +4279,10 @@ curseTest("hangs under the box, below its waiting row, or in its place when Quic
     COMBAT = true
     button.queue:Hide() C:Place()          -- (the stub errors on any locked call)
     COMBAT = false
-    button:Hide() C:Place()
-    eq(C.handle._SetPoint[3], "TOPRIGHT", "Quick Buff off")
-    button:Show() C:Place()
-    eq(C.handle._SetPoint[3], "BOTTOMRIGHT")
+    slash("hide")
+    eq(C.handle._shown, false, "part of Quick Buff: off with it")
+    slash("show")
+    eq(C.handle._shown, true)
 end)
 
 curseTest("the theme's lights hang under the lowest part", false, function(w, C)
@@ -4415,8 +4414,24 @@ curseTest("/magekit curses on|off and the tab reset", false, function(_, C)
     slash("curses off")
     eq(ns.db.curses.enabled, false) eq(C.handle._shown, false)
     ns.db.curses.raid = false
-    ns.ResetSettings("Curse Squares")
+    ns.ResetSettings("Quick Buff")
     eq(ns.db.curses.enabled, true) eq(ns.db.curses.raid, true)
+end)
+
+curseTest("its settings fold open on the Quick Buff tab, with a sample", false, function(_, C)
+    C:Create()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    page.foldCurses._scripts.OnClick()
+    eq(page.foldCurses.box._shown, true) eq(C.preview, true) eq(C.drawer._shown, true, "sample")
+    page.foldWho._scripts.OnClick()
+    eq(C.preview, false, "another box: sample gone") eq(C.drawer._shown, false)
+    page.foldCurses._scripts.OnClick() page._scripts.OnHide(page)
+    eq(C.preview, false, "page closed")
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

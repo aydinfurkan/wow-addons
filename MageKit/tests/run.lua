@@ -3424,7 +3424,7 @@ end)
 local function battleground()
     reset()
     INSTANCE = "pvp"
-    wipe(QB.memory)
+    wipe(QB.memory) wipe(QB.refused)
     UNITS.player.auras = { "hidden" }
     UNITS.raid1 = UNITS.player
     RAID = { { unit = "raid1", subgroup = 1 } }
@@ -3453,6 +3453,33 @@ test("PvP raid: buffs are hidden, so it goes by what you cast", function()
     click(22783)
     eq(act().type, nil)
     advance(-26 * 60)
+end)
+
+test("PvP raid: 'a more powerful spell is already active' moves on to the next one", function()
+    battleground()
+    local function err(text) f._scripts.OnEvent(f, "UI_ERROR_MESSAGE", 51, text) end
+    local BOUNCED = "A more powerful spell is already active"
+    local before = ns.db.groupThreshold
+    ns.db.groupThreshold = 0                        -- one at a time
+    local first = act()
+    eq(first.spell, "Arcane Intellect")
+    local who = first.unit
+    err(BOUNCED)
+    eq(act().unit, who, "no click: not ours")
+    button._scripts.PreClick(button) err("Out of range.")
+    eq(act().unit, who, "another error")
+    button._scripts.PreClick(button) err(BOUNCED)
+    assert(act().unit ~= who, "still on " .. tostring(who))
+    -- the target button shows them as buffed
+    eq(QB.BuffLeft(who, "intellect"), math.huge)
+    advance(601)
+    eq(act().unit, who, "tries again later")
+    button._scripts.PreClick(button) err(BOUNCED)
+    UNITS[who].dead = true act() UNITS[who].dead = false
+    eq(act().unit, who, "died: the buff is gone")
+    advance(-601)
+    wipe(QB.refused)
+    ns.db.groupThreshold = before
 end)
 
 test("PvP raid: only the one who died needs it again", function()

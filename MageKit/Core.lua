@@ -114,7 +114,7 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 
-f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
+f:SetScript("OnEvent", function(self, event, arg1, arg2, spellID)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then return end
         MageKitDB = MageKitDB or {}
@@ -172,7 +172,7 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_DATA_LOAD_RESULT",
-            "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION",
+            "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "UI_ERROR_MESSAGE",
         }) do
             pcall(self.RegisterEvent, self, e)
         end
@@ -205,6 +205,8 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
             ns.TargetBuff:Landed(spellID)
             if QB.Remember(spellID) then RequestRefresh() end
         end
+    elseif event == "UI_ERROR_MESSAGE" then
+        if QB.Error(arg2) then RequestRefresh() end      -- (type, text)
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
         ns.Range:SpellsChanged()

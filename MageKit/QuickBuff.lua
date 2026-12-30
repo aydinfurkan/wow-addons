@@ -119,11 +119,21 @@ local function Learn(unit, tags)
     memory[Who(unit)] = m
 end
 
+-- "A more powerful spell is already active": they have a stronger one that MageKit can't
+-- read (another mage's, in a battleground). Leave them alone for a while, then try again.
+local refused = {}      -- [person] = { [tag] = when to try again }
+QB.refused = refused
+local REFUSED = 600
+local function Refused(unit, tag)
+    local r = refused[Who(unit)]
+    return r and r[tag] and r[tag] > GetTime() or false
+end
+
 -- Buffs end when you die.
 local function ForgetDead(units)
     for _, u in ipairs(units) do
         local dead = UnitIsDeadOrGhost(u)
-        if Util.Readable(dead) and dead then memory[Who(u)] = nil end
+        if Util.Readable(dead) and dead then memory[Who(u)], refused[Who(u)] = nil, nil end
     end
 end
 
@@ -153,6 +163,18 @@ function QB.Remember(spellID)
     return true
 end
 
+-- The game's red error text, right after a click on Quick Buff or the target button.
+-- true when it was about the buff just clicked.
+function QB.Error(text)
+    if not Util.Readable(text) or not text or not clicked or GetTime() - clicked.at > 2 then return end
+    if text ~= (SPELL_FAILED_AURA_BOUNCED or "A more powerful spell is already active") then return end
+    local who = Who(clicked.unit)
+    refused[who] = refused[who] or {}
+    refused[who][clicked.tag] = GetTime() + REFUSED
+    clicked = nil
+    return true
+end
+
 -- What a click is about to cast, and on whom (a group spell: everyone in that party).
 local function Clicked(a)
     clicked = nil
@@ -164,7 +186,7 @@ local function Clicked(a)
             if m.inRange ~= false and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
         end
     end
-    clicked = { units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
+    clicked = { unit = a.unit, units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
 end
 
 -- For the target button (TargetBuff.lua).
@@ -179,17 +201,18 @@ function QB.BuffLeft(unit, tag)
         local m = memory[Who(unit)]
         exp = m and m[tag]
     end
-    if not exp then return nil end
+    if not exp then return Refused(unit, tag) and math.huge or nil end
     if exp == 0 then return math.huge end
     local left = exp - GetTime()
     return left > 0 and left or nil
 end
 -- A click that casts a buff on one person, for QB.Remember.
 function QB.NoteCast(unit, tag)
-    clicked = { units = { unit }, tag = tag, at = GetTime() }
+    clicked = { unit = unit, units = { unit }, tag = tag, at = GetTime() }
 end
 
 local function NeedsIt(tags, tag, threshold, unit)
+    if Refused(unit, tag) then return false end
     -- "Rebuff under" can be longer than the buff lasts (Dampen Magic: 10 minutes): keep it
     -- shorter, or a fresh buff would count as running out and be cast again and again.
     threshold = math.min(threshold, (LASTS[tag:match("^[^:]+")] or 600) * 0.8)

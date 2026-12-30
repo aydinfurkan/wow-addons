@@ -30,9 +30,9 @@ local function classicWorld()
     local db = ns.db
     db.when = {}
     for _, k in ipairs({ "intellect", "brilliance", "mage" }) do
-        db.when[k] = { solo = true, group = true, dungeon = true, raid = true }
+        db.when[k] = { solo = true, group = true, dungeon = true, raid = true, pvp = true }
     end
-    for _, g in pairs(db.gemWhen) do for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do g[c] = true end end
+    for _, g in pairs(db.gemWhen) do for _, c in ipairs(ns.CONTEXTS) do g[c] = true end end
     db.keep.water, db.keep.food = 20, 20
     db.range.style, db.range.aeCount = "text", false
     db.range.novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 }
@@ -1318,31 +1318,48 @@ test("xp: the table marks the rows that stop at max level", function()
     eq(food[1].tag, nil, "spell damage food keeps working")
 end)
 
-test("food list: every food in its group, with stats, names and what you carry", function()
+test("food list: tabs, search, bags, levels and the food eaten next", function()
     leveling()
+    ns.db.foodWhen.spell.solo = true
     local L = ns.FoodList
     local n = {}
     for _, g in ipairs(ns.XP.FOOD_GROUPS) do n[#n + 1] = #L.Foods(g.key) end
     eq(table.concat(n, " "), "8 17 6 18 52", "foods per group")
-    eq(L.Foods("spell")[1].amount, 28, "best first")
-    ITEMS[6887] = 5
-    ITEM_NAMES[6887] = "Spotted Yellowtail"
+    eq(#L.Foods(), 101, "all of them") eq(L.Foods("spell")[1].amount, 28, "best first")
+    ITEMS[6887] = 5 BAGS[1] = 6887 REQ[6887] = 35 ITEM_NAMES[6887] = "Spotted Yellowtail"
     SlashCmdList.MAGEKIT("foods")
-    eq(L.frame._shown, true, "opens") eq(#L.rows, 101, "all of them")
-    L.frame._scripts.OnShow(L.frame)
-    local fish, omelet
-    for _, r in ipairs(L.rows) do
-        if r.id == 6887 then fish = r elseif r.id == 12218 then omelet = r end
-        assert(r.note._text:find("^%+%d"), "a note for " .. r.id)
-    end
-    eq(fish.name._text, "Spotted Yellowtail") eq(fish.note._text, "+22 spell damage") eq(fish.count._text, "x5")
-    eq(omelet.name._text, "...", "name not loaded yet") eq(omelet.count._text, "", "none in the bags")
-    ITEM_NAMES[12218] = "Monster Omelet"
+    eq(L.frame._shown, true, "opens")
+    local function shown() local c = 0 for _, r in ipairs(L.rows) do if r._shown then c = c + 1 end end return c end
+    local function row(id) for _, r in ipairs(L.rows) do if r._shown and r.id == id then return r end end end
+    eq(shown(), 8, "spell damage tab first")
+    local fish, omelet = row(6887), row(L.Foods("spell")[1].id)
+    eq(fish.name._text, "Spotted Yellowtail") eq(fish.note._text, "+22 spell damage")
+    eq(fish.count._text, "x5") eq(fish.level._text, "35") eq(fish.mark._shown, true, "eaten next")
+    eq(L.card.name._text, "Spotted Yellowtail") eq(L.card.head._text, "Quick Buff eats next")
+    eq(omelet.name._text, "...", "name not loaded yet") eq(omelet.count._text, "") eq(omelet.level._text, "")
+    ITEM_NAMES[omelet.id] = "Monster Omelet"
     L.frame._scripts.OnUpdate(L.frame, 0.6)
     eq(omelet.name._text, "Monster Omelet", "filled in once the game has it")
-    for _, r in ipairs(L.rows) do ITEM_NAMES[r.id] = "Food" end
+    assert(L.foot._text:find("Solo"), L.foot._text)
+    -- another tab, the search over all groups, and only what you carry
+    L.tabs.stam._scripts.OnClick()
+    eq(shown(), 18, "stamina")
+    L.frame.search:SetText(" spotted ") L.frame.search._scripts.OnTextChanged(L.frame.search)
+    eq(shown(), 1, "found in another group") eq(L.rows[1].id, 6887)
+    L.frame.search:SetText("") L.frame.search._scripts.OnTextChanged(L.frame.search)
+    L.bags.GetChecked = function() return true end
+    L.bags._scripts.OnClick(L.bags)
+    eq(shown(), 0, "no stamina food in the bags") eq(L.empty._shown, true)
+    L.bags.GetChecked = function() return false end
+    L.bags._scripts.OnClick(L.bags)
+    for id in pairs(ns.XP.FOOD_IDS) do ITEM_NAMES[id] = "Food" end
     L.frame._scripts.OnUpdate(L.frame, 0.6)
     eq(L.frame._scripts.OnUpdate, nil, "stops looking when all are there")
+    -- nothing to eat: the best one for your level
+    ITEMS[6887] = nil BAGS[1] = nil
+    L:Refresh()
+    assert(L.card.head._text:find("Best for your level"), L.card.head._text)
+    L.tabs.spell._scripts.OnClick()
     L:Toggle()
     eq(L.frame._shown, false, "closes")
 end)
@@ -3380,22 +3397,190 @@ test("spell overlay: /magekit overlay on|off|test and the report, tab reset", fu
     eq(ns.db.overlay.scale, .8, "tab reset (80% by default)")
 end)
 
+-- A battleground: raid group, five people in your party, buffs hidden by the game.
+local function battleground()
+    reset()
+    INSTANCE = "pvp"
+    wipe(QB.memory)
+    UNITS.player.auras = { "hidden" }
+    UNITS.raid1 = UNITS.player
+    RAID = { { unit = "raid1", subgroup = 1 } }
+    for i = 2, 4 do
+        UNITS["raid" .. i] = { name = "BG" .. i, class = "PRIEST", level = 60, auras = { "hidden" } }
+        UNITS["party" .. (i - 1)] = UNITS["raid" .. i]
+        RAID[i] = { unit = "raid" .. i, subgroup = 1 }
+    end
+end
+-- Clicks the button and has the game report the cast.
+local function click(spellID)
+    button._scripts.PreClick(button)
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spellID)
+end
+
+test("PvP raid: buffs are hidden, so it goes by what you cast", function()
+    battleground()
+    eq(ns.Context(), "pvp")
+    eq(act().spell, "Arcane Brilliance", "nothing known: buffs the party once")
+    click(23028)
+    eq(act().spell, "Mage Armor", "then your armor, the party is remembered")
+    click(22783)
+    eq(act().type, nil, "all done")
+    advance(26 * 60)
+    eq(act().spell, "Mage Armor", "armor is running out, Brilliance is not")
+    click(22783)
+    eq(act().type, nil)
+    advance(-26 * 60)
+end)
+
+test("PvP raid: only the one who died needs it again", function()
+    battleground()
+    act() click(23028) act() click(22783)
+    COMBAT = true UNITS.raid3.dead = true QB:Refresh() UNITS.raid3.dead = false COMBAT = false
+    local a = act()
+    eq(a.spell, "Arcane Intellect") assert(a.unit == "raid3" or a.unit == "party2", a.unit)
+    click(10157)
+    eq(act().type, nil, "done")
+end)
+
+test("PvP raid: what was read before the match counts", function()
+    battleground()
+    for i = 1, 4 do UNITS["raid" .. i].auras = { 10157, 22783 } end
+    eq(act().type, nil, "all buffed, readable")
+    for i = 1, 4 do UNITS["raid" .. i].auras = { "hidden" } end
+    eq(act().type, nil, "still remembered")
+end)
+
+test("PvP raid: a cast that failed isn't remembered, and other raids don't guess", function()
+    battleground()
+    act()
+    button._scripts.PreClick(button)
+    eq(act().spell, "Arcane Brilliance", "no cast reported: still needed")
+    INSTANCE = nil
+    eq(ns.Context(), "raid", "a raid in the open world")
+    eq(act().type, nil, "unreadable for a moment: nothing claimed")
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    eq(act().spell, "Arcane Brilliance", "the game says buffs are hidden: by memory")
+    C_Secrets = nil
+end)
+
+test("PvP raid: a game that returns no buffs at all isn't read as everyone missing them", function()
+    battleground()
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    for i = 1, 4 do UNITS["raid" .. i].auras = {} end
+    act() click(23028) act() click(22783)
+    eq(act().type, nil, "remembered although the list is empty")
+    C_Secrets = nil
+    CHAT = {}
+    SlashCmdList.MAGEKIT("buffs")
+    assert(CHAT[1]:find("PvP raid"), CHAT[1])
+end)
+
+test("PvE raid and PvP raid have their own ticks", function()
+    battleground()
+    ns.db.when.intellect.pvp, ns.db.when.brilliance.pvp, ns.db.when.mage.pvp = nil, nil, nil
+    eq(act().type, nil, "off in battlegrounds")
+    INSTANCE = "raid"
+    for i = 1, 4 do UNITS["raid" .. i].auras = {} end
+    eq(act().spell, "Arcane Brilliance", "on in raids")
+end)
+
+test("columns: old saves copy Raid to PvP raid and Group to both healer ticks, once", function()
+    local db = { when = { intellect = { raid = true }, amplify = { group = true }, dampen = { solo = true } },
+                 supplyWhen = { water = { raid = true }, food = {} }, decurseWhen = { raid = true } }
+    ns.MigrateColumns(db)
+    eq(db.when.intellect.pvp, true) eq(db.when.amplify.nohealer, true) eq(db.when.dampen.nohealer, nil)
+    eq(db.supplyWhen.water.pvp, true) eq(db.supplyWhen.food.pvp, nil) eq(db.decurseWhen.pvp, true)
+    db.when.intellect.pvp = nil
+    ns.MigrateColumns(db)
+    eq(db.when.intellect.pvp, nil, "your later choice stays")
+end)
+
+test("group: Amplify with a healer, Dampen without", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    ns.SetWhen(ns.db, "amplify", "group", true)
+    ns.SetWhen(ns.db, "dampen", "nohealer", true)
+    eq(ns.db.when.amplify.group, true, "different columns don't clear each other")
+    eq(act().spell, "Amplify Magic", "a priest can heal")
+    UnitGroupRolesAssigned = function() return "DAMAGER" end
+    eq(act().spell, "Dampen Magic", "but this one is damage")
+    UnitGroupRolesAssigned = function() return "NONE" end
+    UNITS.party1.class = "WARRIOR"
+    eq(act().spell, "Dampen Magic", "no role, no healing class")
+    UnitGroupRolesAssigned = function() return "HEALER" end
+    eq(act().spell, "Amplify Magic", "healer role")
+    UnitGroupRolesAssigned = nil
+    ns.SetWhen(ns.db, "amplify", "nohealer", true)
+    eq(ns.db.when.dampen.nohealer, nil, "one or the other")
+end)
+
+test("target: gets the buffs ticked for it, after the group", function()
+    reset()
+    ns.db.buffTarget = true
+    UNITS.friend = { name = "Friend", class = "PRIEST", level = 60, auras = {} }
+    TARGET = "friend"
+    eq(act().unit, "player", "you first")
+    UNITS.player.auras = { ARMOR, 10157 }
+    local a = act()
+    eq(a.unit, "target") eq(a.spell, "Arcane Intellect", "Arcane Intellect by default")
+    ns.SetTargetWhen(ns.db, "intellect", "solo", false)
+    eq(act().type, nil, "nothing ticked")
+    ns.SetTargetWhen(ns.db, "dampen", "solo", true)
+    ns.SetTargetWhen(ns.db, "amplify", "solo", true)
+    eq(ns.db.targetWhen.dampen.solo, nil, "one or the other")
+    eq(act().spell, "Amplify Magic", "a buff your own group doesn't use")
+    SlashCmdList.MAGEKIT("target off")
+    eq(act().type, nil, "off")
+    TARGET = nil
+end)
+
+test("target: an old save with it on starts with the group's ticks", function()
+    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true } } }
+    ns.MigrateTargetWhen(db)
+    eq(db.targetWhen.intellect.raid, true) eq(db.targetWhen.intellect.solo, nil) eq(db.targetWhen.dampen.solo, true)
+    db = { buffTarget = false, when = { dampen = { solo = true } } }
+    ns.MigrateTargetWhen(db)
+    eq(db.targetWhen.intellect.solo, true) eq(db.targetWhen.dampen.solo, nil)
+end)
+
+test("options: location holds the pin and the themes; target and healer rows", function()
+    reset()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    eq(page.location._text, "Location") eq(#page.themes, #ns.Theme.Choices(), "themes")
+    page.themes[1]._scripts.OnClick()
+    eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
+    local magic = page.boxes["buff:magic"].rows
+    eq(#magic, 4, "each with a row for a group without a healer")
+    magic[4].set("group", true)
+    eq(ns.db.when.dampen.nohealer, true) eq(magic[3].get("group"), nil) eq(magic[4].get("group"), true)
+    eq(#page.targetTable.rows, 3, "target table")
+    page.targetTable.rows[2].set("solo", true)
+    eq(ns.db.buffTarget, true, "a tick turns it on") eq(ns.db.targetWhen.amplify.solo, true)
+    ns.db.theme = nil
+end)
+
 test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", function()
     reset()
     ns.ResetSettings()
     local db = ns.db
-    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
-    eq(on(db.when.intellect), "solo,group,dungeon,raid", "Arcane Intellect everywhere")
-    eq(on(db.when.brilliance), "raid", "Arcane Brilliance in raids")
+    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid", "pvp" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
+    eq(on(db.when.intellect), "solo,group,dungeon,raid,pvp", "Arcane Intellect everywhere")
+    eq(on(db.when.brilliance), "raid,pvp", "Arcane Brilliance in raids")
     eq(on(db.when.ice), "solo,group", "Ice Armor solo and in groups")
-    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and raids")
+    eq(on(db.when.mage), "dungeon,raid,pvp", "Mage Armor in dungeons and raids")
     eq(on(db.when.dampen), "solo", "Dampen Magic solo")
     eq(on(db.when.amplify), "", "no Amplify Magic")
-    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid|solo,group,dungeon,raid", "Citrine and Ruby")
+    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid,pvp|solo,group,dungeon,raid,pvp", "Citrine and Ruby")
     eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")
     eq(db.keep.water, 10) eq(db.keep.food, 10)
     eq(on(db.xpWhen.food), "solo,group,dungeon") eq(on(db.xpWhen.bag), "solo,group") eq(on(db.xpWhen.tent), "")
-    eq(on(db.decurseWhen), "solo,group,dungeon,raid") eq(db.scanRaid, true)
+    eq(on(db.decurseWhen), "solo,group,dungeon,raid,pvp") eq(db.scanRaid, true)
     eq(db.range.style, "top") eq(db.range.aeCount, true) eq(db.range.novaPoint[4], 0) eq(db.range.novaPoint[5], -65)
     eq(db.barrier.showTimer, false)
     eq(db.barrier.sides.ice .. db.barrier.sides.mana .. db.barrier.sides.fire .. db.barrier.sides.frost, "leftrightrightright")
@@ -3403,7 +3588,7 @@ test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", fun
     -- an old saved table (before the per-place table) still moves over as it was
     local old = { enabled = { intellect = true, armor = true }, choice = { armor = "frost" } }
     ns.MigrateWhen(old)
-    eq(on(old.when.frost), "solo,group,dungeon,raid", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid")
+    eq(on(old.when.frost), "solo,group,dungeon,raid,pvp", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid,pvp")
     classicWorld()
 end)
 

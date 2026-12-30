@@ -28,6 +28,7 @@ local function Changed()
     if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
+    ns.FoodList:Refresh()
     if ns.Minimap.button then ns.Minimap:Apply() end
     ns.Theme:Apply()
 end
@@ -431,7 +432,6 @@ local function Build()
     end)
 
     ns.Welcome.Title(c, 16, -12, "Each feature has its own tab on the left.")
-    Options.ThemePicker(c, 410, -14)
     -- Minimap button on / off at the top, above the feature list.
     Switch(c, "Minimap button", "The MageKit logo on the edge of the minimap. Left-click: options. Right-click: welcome. Drag it around the edge.",
         20, -70, function() return not db().minimap.hide end, function(v) db().minimap.hide = not v end)
@@ -460,7 +460,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Quick Buff page: one table of every step. Each box is a step, in the order
 -- Quick Buff does them (drag a box or use its arrows). Inside a box: where it
--- runs (Solo / Group / Dungeon / Raid) and its setting.
+-- runs (Solo / Group / Dungeon / PvE raid / PvP raid) and its setting.
 -- ---------------------------------------------------------------------------
 
 -- A small spell (or item) icon with its name, for a row of the table.
@@ -565,7 +565,7 @@ local ROW_BACKDROP = {
 local W = 600                 -- box width
 local ROW_H, PAD, GAP = 26, 3, 4
 local NUM_X, NAME_X = 14, 42
-local COL_X, COL_W = 214, 52  -- Solo / Group / Dungeon / Raid checkboxes
+local COL_X, COL_W = 194, 46  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
 local SET_X = 424             -- the setting (threshold)
 
 local function gemSet(key, ctx, on)
@@ -613,6 +613,14 @@ local function FeatureRows(st)
                     end
                 end
                 rows[#rows + 1] = row
+                if r.buff == "magic" then
+                    -- The Group tick is for a group with a healer; this row is for one without.
+                    row.tips = { group = "In a group with a healer" }
+                    rows[#rows + 1] = { sub = "in a group without healer", only = "group",
+                        tips = { group = r.label .. " in a group without a healer" },
+                        get = function() return db().when[r.key] and db().when[r.key].nohealer end,
+                        set = function(_, on) ns.SetWhen(db(), r.key, "nohealer", on) end }
+                end
             end
         end
     elseif st.kind == "conjure" then
@@ -673,24 +681,47 @@ end
 
 local StepRows = FeatureRows
 
+-- A grey line under a row's name, for a second set of ticks.
+local function SubLabel(parent, text, x, y)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(150, 24)
+    b:SetPoint("TOPLEFT", x, y)
+    b:EnableMouse(true)
+    local fs = b:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    fs:SetPoint("LEFT", 28, 0)
+    fs:SetText(text)
+    return b
+end
+
 -- Draws rows into `parent` (a step box, or a table on a feature tab): icon and name,
--- Solo / Group / Dungeon / Raid ticks, then the row's setting.
+-- Solo / Group / Dungeon / PvE raid / PvP raid ticks, then the row's setting.
 local function DrawRows(parent, rows)
     local icons, labels = {}, {}
     for r, row in ipairs(rows) do
         local y = -PAD - (r - 1) * ROW_H - 1
         local boxes = {}
-        icons[r], labels[r] = RowLabel(parent, row, NAME_X, y)
+        if row.sub then labels[r] = SubLabel(parent, row.sub, NAME_X, y)
+        else icons[r], labels[r] = RowLabel(parent, row, NAME_X, y) end
         for i, ctx in ipairs(ns.CONTEXTS) do
-            local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-            cb:SetSize(24, 24)
-            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-            boxes[i] = cb
-            cb:SetScript("OnClick", function(self)
-                row.set(ctx, self:GetChecked() and true or false)
-                Changed()
-            end)
-            OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
+            if not row.only or row.only == ctx then
+                local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+                cb:SetSize(24, 24)
+                cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+                boxes[#boxes + 1] = cb
+                cb:SetScript("OnClick", function(self)
+                    row.set(ctx, self:GetChecked() and true or false)
+                    Changed()
+                end)
+                if row.tips and row.tips[ctx] then
+                    cb:SetScript("OnEnter", function(self)
+                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                        GameTooltip:AddLine(row.tips[ctx], 1, 1, 1, true)
+                        GameTooltip:Show()
+                    end)
+                    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                end
+                OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
+            end
         end
         if row.setting then row.setting(parent, y) end
         if row.xpOnly then
@@ -711,54 +742,61 @@ local function DrawRows(parent, rows)
     return icons, labels
 end
 
--- Solo / Group / Dungeon / Raid over a table whose rows start at y (page coords).
+-- Solo / Group / Dungeon / PvE raid / PvP raid over a table whose rows start at y (page coords).
 local function ColumnHeaders(p, y)
     local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     here:SetPoint("TOPLEFT", 16 + NAME_X, y)
     OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
     for i, ctx in ipairs(ns.CONTEXTS) do
-        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        h:SetPoint("TOP", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, y)
-        h:SetText(ns.CONTEXT_LABELS[ctx])
+        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        h:SetPoint("BOTTOM", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, y - 12)
+        h:SetText((ns.CONTEXT_LABELS[ctx]:gsub(" ", "\n")))   -- "PvE raid" on two lines
     end
 end
 
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 16, -130,
+    -- Where the button sits and how it looks, right of the buff settings.
+    p.location = Header(p, "Location", 330, -54)
+    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 326, -78,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
     GreyWhenOff("Quick Buff", { p.pin })
+    p.themes = Options.ThemePicker(p, 330, -112)
 
     -- Settings for every buff, above the table.
     p.allBuffs = Header(p, "All buffs", 16, -54)
     Slider(p, "Rebuff under", 20, -82, 0, 30, 1,
         function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
         function(v) return v == 0 and "when gone" or (v .. " min") end)
-    Check(p, "Intellect on warriors, rogues", nil, 316, -78,
+    Check(p, "Intellect on warriors, rogues", nil, 16, -122,
         function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(p, "Buff my target", "Outside your group, once the group is done.", 316, -104,
-        function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(p, "Buff the whole raid", "Off: only your own party.", 316, -130,
+    Check(p, "Buff my target", "A friendly target outside your group, once the group is done. Pick its buffs in the table under Cast order.", 16, -146,
+        function() return db().buffTarget end,
+        function(v)
+            db().buffTarget = v
+            if v then p.showTargetTable() end
+        end)
+    Check(p, "Buff the whole raid", "Off: only your own party.", 16, -170,
         function() return db().scanRaid end, function(v) db().scanRaid = v end)
 
     -- The table: its name, what it does, and Reset order on the right.
-    p.orderTitle = Header(p, "Cast order", 16, -164)
+    p.orderTitle = Header(p, "Cast order", 16, -204)
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", 16, -186)
+    sub:SetPoint("TOPLEFT", 16, -226)
     sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(110, 22)
-    reset:SetPoint("TOPRIGHT", -30, -162)
+    reset:SetPoint("TOPRIGHT", -30, -202)
     reset:SetText("Reset order")
     reset:SetScript("OnClick", function() ns.QuickBuff.ResetOrder(); Changed() end)
 
     -- Column headers stay put; the table scrolls under them.
-    ColumnHeaders(p, -208)
+    ColumnHeaders(p, -254)
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -226)
+    scroll:SetPoint("TOPLEFT", 16, -272)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -785,6 +823,11 @@ local function BuildQuickBuff()
         self:SetScript("OnUpdate", Glide)
     end)
     p.scroll = scroll
+    -- Turning "Buff my target" on glides down to its table.
+    function p.showTargetTable()
+        target = scroll:GetVerticalScrollRange() or 0
+        scroll:SetScript("OnUpdate", Glide)
+    end
 
     local QB = ns.QuickBuff
     local boxes = {}    -- [step id] = box
@@ -836,7 +879,11 @@ local function BuildQuickBuff()
             y = y + box.h + GAP
         end
         p.tableH = y
-        c:SetHeight(y + 10)
+        if p.targetTable then
+            p.targetTable:SetPoint("TOPLEFT", 0, -(y + 10))
+            y = y + p.targetTable.h
+        end
+        c:SetHeight(y + 20)
     end
 
     local function CursorY()
@@ -953,7 +1000,9 @@ local function BuildQuickBuff()
         local icons, labels = DrawRows(box, rows)
         box.rows = rows
         OnRefresh(function()
-            for r, row in ipairs(rows) do icons[r]:SetDesaturated(not RowOn(st, row)) end
+            for r, row in ipairs(rows) do
+                if icons[r] then icons[r]:SetDesaturated(not RowOn(st, row)) end
+            end
         end)
 
         box.down = Arrow(box, "Down", function()
@@ -987,6 +1036,39 @@ local function BuildQuickBuff()
     end
     p:SetScript("OnHide", StopDrag)
     p.boxes = boxes
+
+    -- Under the steps, same columns: the buffs for a target outside your group.
+    local targetRows = {}
+    for _, r in ipairs(ns.TARGET_ROWS) do
+        targetRows[#targetRows + 1] = { spell = r.spell, label = r.label,
+            get = function(ctx) return db().targetWhen[r.key] and db().targetWhen[r.key][ctx] end,
+            set = function(ctx, on)
+                ns.SetTargetWhen(db(), r.key, ctx, on)
+                if on then db().buffTarget = true end
+            end }
+    end
+    local tb = CreateFrame("Frame", nil, c)
+    p.targetTable, tb.rows = tb, targetRows
+    tb.h = 48 + #targetRows * ROW_H + PAD * 2
+    tb:SetSize(W, tb.h)
+    Header(tb, "Buff my target", 0, -4)
+    local note = tb:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", 0, -26)
+    local tbox = CreateFrame("Frame", nil, tb, BACKDROP_TEMPLATE)
+    tbox:SetPoint("TOPLEFT", 0, -44)
+    tbox:SetSize(W, #targetRows * ROW_H + PAD * 2)
+    if tbox.SetBackdrop then
+        tbox:SetBackdrop(ROW_BACKDROP)
+        tbox:SetBackdropColor(0, 0, 0, 0.35)
+        tbox:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+    end
+    DrawRows(tbox, targetRows)
+    OnRefresh(function()
+        local on = db().buffTarget
+        tbox:SetAlpha(on and 1 or 0.4)
+        note:SetText(on and "A friendly target outside your group, once the group is done."
+            or "|cffff5555Off.|r Tick a buff here, or \"Buff my target\" at the top, to turn it on.")
+    end)
 
     -- Put the boxes in your order: at once when the page opens, else they glide there.
     local snap = true

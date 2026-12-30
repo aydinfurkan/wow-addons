@@ -227,10 +227,17 @@ end
 
 X.ItemName = ItemName
 
+-- The level an item needs, or nil while the game hasn't loaded it.
+function X.ItemLevelNeeded(id)
+    if not GetItemInfo then return end
+    local name, _, _, _, req = GetItemInfo(id)
+    if name and Util.Readable(req) then return req end
+end
+
 local function ReqLevel(id)
     if not GetItemInfo then return 0 end
     local _, _, _, _, req = GetItemInfo(id)
-    return (Util.Readable(req) and req) or 0
+    return Util.Readable(req) and req or 0
 end
 
 -- Tooltip text of an item, lower case, or nil while the game hasn't loaded it.

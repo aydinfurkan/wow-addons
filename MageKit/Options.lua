@@ -467,7 +467,7 @@ end
 -- Table geometry (x inside a step box).
 local W = 600                 -- box width
 local ROW_H, PAD, GAP = 26, 3, 0
-local NUM_X, NAME_X = 14, 42
+local NUM_X, NAME_X = 29, 42   -- NUM_X: the middle of the order number
 local COL_X, COL_W = 212, 49  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
 local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
 local SET_X = 440             -- the setting (threshold)
@@ -1095,7 +1095,7 @@ local function BuildQuickBuff()
         for i, st in ipairs(list) do
             local box = boxes[st.id]
             box.index, box.goal = i, y
-            box.num:SetText(i .. ".")
+            box.num:SetText(i)
             box.up:SetEnabled(i > 1)
             box.down:SetEnabled(i < #list)
             y = y + box.h + GAP
@@ -1216,11 +1216,9 @@ local function BuildQuickBuff()
             end
         end
 
-        -- Small enough for "10.": the game shows "..." for text wider than its space.
-        box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        box.num:SetPoint("TOPLEFT", NUM_X, -PAD - 7)
-        box.num:SetWidth(26)
-        box.num:SetJustifyH("RIGHT")
+        -- In the middle of the step. No fixed width: the game shows "..." for text wider than its space.
+        box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        box.num:SetPoint("CENTER", box, "LEFT", NUM_X, 0)
 
         local icons, labels = DrawRows(box, rows)
         box.rows = rows

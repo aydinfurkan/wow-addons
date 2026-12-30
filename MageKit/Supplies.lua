@@ -138,12 +138,12 @@ function S.MigrateWhen(db)
     end
 end
 
--- Default: every gem everywhere (only the ones you know count).
-S.DEFAULT_GEMS = { ruby = true, citrine = true }
+-- Default: Mana Ruby everywhere.
+S.DEFAULT_GEMS = { ruby = true }
 function S.MigrateGems(db)
     if type(db.gemWhen) == "table" then return end
     db.gemWhen = {}
-    -- (Furkan's default: Citrine and Ruby everywhere, Jade and Agate off)
+    -- (Furkan's default: only Mana Ruby)
     for _, g in ipairs(S.CONJURE[1].gems) do
         db.gemWhen[g.key] = {}
         if S.DEFAULT_GEMS[g.key] then

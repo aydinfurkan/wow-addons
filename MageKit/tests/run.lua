@@ -3642,7 +3642,7 @@ test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", fun
     eq(on(db.when.mage), "dungeon,raid,pvp", "Mage Armor in dungeons and raids")
     eq(on(db.when.dampen), "solo", "Dampen Magic solo")
     eq(on(db.when.amplify), "", "no Amplify Magic")
-    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid,pvp|solo,group,dungeon,raid,pvp", "Citrine and Ruby")
+    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "|solo,group,dungeon,raid,pvp", "only Mana Ruby")
     eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")
     eq(db.keep.water, 10) eq(db.keep.food, 10)
     eq(on(db.xpWhen.food), "solo,group,dungeon") eq(on(db.xpWhen.bag), "solo,group") eq(on(db.xpWhen.tent), "")

@@ -20,6 +20,7 @@ local HEIGHT = 36             -- button height in a group
 local SOLO_HEIGHT = 32        -- smaller when solo, under your name/health bars
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
+QB.RENEW = 5 * 60                  -- a buff with less time left (s) counts as missing
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -118,11 +119,21 @@ local function Learn(unit, tags)
     memory[Who(unit)] = m
 end
 
+-- "A more powerful spell is already active": they have a stronger one that MageKit can't
+-- read (another mage's, in a battleground). Leave them alone for a while, then try again.
+local refused = {}      -- [person] = { [tag] = when to try again }
+QB.refused = refused
+local REFUSED = 600
+local function Refused(unit, tag)
+    local r = refused[Who(unit)]
+    return r and r[tag] and r[tag] > GetTime() or false
+end
+
 -- Buffs end when you die.
 local function ForgetDead(units)
     for _, u in ipairs(units) do
         local dead = UnitIsDeadOrGhost(u)
-        if Util.Readable(dead) and dead then memory[Who(u)] = nil end
+        if Util.Readable(dead) and dead then memory[Who(u)], refused[Who(u)] = nil, nil end
     end
 end
 
@@ -152,6 +163,18 @@ function QB.Remember(spellID)
     return true
 end
 
+-- The game's red error text, right after a click on Quick Buff or the target button.
+-- true when it was about the buff just clicked.
+function QB.Error(text)
+    if not Util.Readable(text) or not text or not clicked or GetTime() - clicked.at > 2 then return end
+    if text ~= (SPELL_FAILED_AURA_BOUNCED or "A more powerful spell is already active") then return end
+    local who = Who(clicked.unit)
+    refused[who] = refused[who] or {}
+    refused[who][clicked.tag] = GetTime() + REFUSED
+    clicked = nil
+    return true
+end
+
 -- What a click is about to cast, and on whom (a group spell: everyone in that party).
 local function Clicked(a)
     clicked = nil
@@ -160,13 +183,36 @@ local function Clicked(a)
     if a.group then
         units = {}
         for _, m in ipairs(a.entry.missing) do
-            if m.inRange ~= false and not m.outside and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
+            if m.inRange ~= false and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
         end
     end
-    clicked = { units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
+    clicked = { unit = a.unit, units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
+end
+
+-- For the target button (TargetBuff.lua).
+QB.Buffable, QB.ForgetDead = Buffable, ForgetDead
+-- Seconds a buff still lasts on someone: math.huge when the game doesn't say, nil when
+-- they don't have it. Where the game hides buffs, by memory like Quick Buff.
+function QB.BuffLeft(unit, tag)
+    local tags = BuffTags(unit)
+    Learn(unit, tags)
+    local exp = tags[tag]
+    if not exp and tags.__unknown then
+        local m = memory[Who(unit)]
+        exp = m and m[tag]
+    end
+    if not exp then return Refused(unit, tag) and math.huge or nil end
+    if exp == 0 then return math.huge end
+    local left = exp - GetTime()
+    return left > 0 and left or nil
+end
+-- A click that casts a buff on one person, for QB.Remember.
+function QB.NoteCast(unit, tag)
+    clicked = { unit = unit, units = { unit }, tag = tag, at = GetTime() }
 end
 
 local function NeedsIt(tags, tag, threshold, unit)
+    if Refused(unit, tag) then return false end
     -- "Rebuff under" can be longer than the buff lasts (Dampen Magic: 10 minutes): keep it
     -- shorter, or a fresh buff would count as running out and be cast again and again.
     threshold = math.min(threshold, (LASTS[tag:match("^[^:]+")] or 600) * 0.8)
@@ -283,17 +329,10 @@ end
 -- Returns a list of { buff, spell, icon, tag, groupSpell, missing = { {unit, inRange}... } }
 function QB:Scan()
     local db = ns.db
-    local threshold = (db.expireMinutes or 0) * 60
+    local threshold = QB.RENEW
     local units = UnitList(db)
     local active = ns.Active(db)
     self.active = active
-
-    local extraTarget
-    if db.buffTarget and UnitExists("target") and Buffable("target")
-        and not Util.SameUnit("target", "player")
-        and not UnitInParty("target") and not UnitInRaid("target") then
-        extraTarget = "target"
-    end
 
     ForgetDead(units)
     local result = {}
@@ -312,36 +351,21 @@ function QB:Scan()
     end
 
     for _, b in ipairs(ns.BUFFS) do
-        local entry
         if active.enabled[b.key] then
             local spell, icon, tag, def = ns.ResolveSpell(b, active)
             if spell then
-                entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
+                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
                                 single = active.single[b.key] ~= false, brilliance = active.brilliance }
                 entry.groupSpell, entry.groupIcon = ns.ResolveGroupSpell(b)
                 local list = (b.scope == "self") and { "player" } or units
                 for _, u in ipairs(list) do
                     local _, class = UnitClass(u)
-                    local skip = b.skippableForMelee and db.skipManaless and class and MANA_LESS[class]
+                    local skip = b.skippableForMelee and class and MANA_LESS[class]
                     if not skip and Buffable(u) and NeedsIt(tagsFor(u), tag, threshold, u) then
                         entry.missing[#entry.missing + 1] = { unit = u, inRange = Util.InRange(spell, u) }
                     end
                 end
-                entry.groupCount = #entry.missing
                 result[#result + 1] = entry
-            end
-        end
-        -- Your target, with the buffs ticked for it, only after your group is done.
-        if extraTarget and b.scope == "group" and (not entry or #entry.missing == 0) then
-            local spell, icon, tag, def = ns.ResolveTargetSpell(b, db)
-            if spell and NeedsIt(tagsFor(extraTarget), tag, threshold, extraTarget) then
-                if not entry then
-                    entry = { buff = b, groupCount = 0 }
-                    result[#result + 1] = entry
-                end
-                entry.spell, entry.icon, entry.tag, entry.def = spell, icon, tag, def
-                entry.single = true
-                entry.missing = { { unit = extraTarget, inRange = Util.InRange(spell, extraTarget), outside = true } }
             end
         end
     end
@@ -396,7 +420,7 @@ function QB:PickEntry(e, waiting)
     if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
         local groups, order = {}, {}
         for _, m in ipairs(e.missing) do
-            if not m.outside and m.inRange ~= false then
+            if m.inRange ~= false then
                 local g = SubgroupOf(m.unit)
                 local grp = groups[g]
                 if not grp then
@@ -775,6 +799,7 @@ function QB:Refresh()
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
     end
+    ns.TargetBuff:Refresh()
 
     if GameTooltip:IsOwned(button) then QB.ShowTooltip(button) end
 end
@@ -813,7 +838,6 @@ function QB.ShowTooltip(self)
             for _, m in ipairs(e.missing) do
                 local note = ""
                 if m.inRange == false then note = " |cffff5555out of range|r" end
-                if m.outside then note = note .. " |cff999999(target)|r" end
                 GameTooltip:AddLine("  " .. Util.UnitLabel(m.unit) .. note)
             end
         end
@@ -974,7 +998,7 @@ function QB:Create()
     end)
     button:SetScript("PostClick", function(_, mouseButton)
         if mouseButton == "RightButton" then
-            ns.Options:Open()
+            ns.Options:Open("Quick Buff")
             return
         end
         C_Timer.After(0.3, function() QB:Refresh() end)
@@ -1051,7 +1075,7 @@ local function NewSlot(counts)
     slot.divider:SetColorTexture(1, 1, 1, 0.07)
     -- Right-click, Shift+drag and the tooltip work like on the rest of the box.
     slot:SetScript("PostClick", function(_, mouseButton)
-        if mouseButton == "RightButton" then ns.Options:Open() return end
+        if mouseButton == "RightButton" then ns.Options:Open("Quick Buff") return end
         C_Timer.After(0.3, function() QB:Refresh() end)
     end)
     slot:SetScript("OnDragStart", function() local f = button:GetScript("OnDragStart") if f then f(button) end end)
@@ -1155,11 +1179,23 @@ end
 function QB:FitHalo()
     if not button then return end
     local below = button.queue:IsShown() and button.queue or nil
-    button.panel:SetRound(true, not below)
+    -- The target button is a part of the box while it is out: one panel, one outline.
+    local part, side = ns.TargetBuff.Part()
+    local l, r = side == "LEFT" and part or button, side == "RIGHT" and part or button
+    if button.joinL ~= l or button.joinR ~= r or button.joinB ~= below then
+        button.joinL, button.joinR, button.joinB = l, r, below
+        button.panel:Stretch(l, r)
+        button.outline:Stretch(l, r)
+        button.sheen:SetPoint("TOPLEFT", l, "TOPLEFT", Glass.RADIUS, 0)
+        button.sheen:SetPoint("TOPRIGHT", r, "TOPRIGHT", -Glass.RADIUS, 0)
+        button.hover:SetRound(true, not below, nil, side)
+    end
+    button.panel:SetRound(true, not below, side)
     if InCombatLockdown() then return end
+    if part then part.halo:SetShown(below ~= nil) end   -- it sticks out over what hangs below: its own shadow
     button.halo:ClearAllPoints()
-    button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
-    button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
+    button.halo:SetPoint("TOPLEFT", below and button or l, "TOPLEFT")
+    button.halo:SetPoint("BOTTOMRIGHT", below or r, "BOTTOMRIGHT")
     ns.Theme.Below(button.deco, below or button)
 end
 

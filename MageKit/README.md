@@ -11,19 +11,31 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
 - In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
 - Low-level players get the highest rank they can take (the game refuses a buff more than 10 levels above them), for Arcane Intellect and Amplify / Dampen Magic.
-- **Removes curses** first: if you or someone in your party (the whole raid with "Buff the whole raid") has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
+- **Removes curses** first: if you or someone in your party (the whole raid with "Who gets buffs" on Raid) has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
 - Keeps your **armor** up (by default Ice Armor solo, in groups and in PvP raids, Mage Armor in dungeons and PvE raids; falls back to Ice or Frost Armor if you haven't learned Mage Armor yet). Default buffs: Arcane Intellect everywhere, Arcane Brilliance in raids, Dampen Magic solo and in a group without a healer.
-- Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done, pick its buffs under "Buff my target" (Arcane Intellect, Amplify or Dampen Magic).
-- In battlegrounds the game hides buffs from addons, so there Quick Buff goes by memory: what it last read, what you cast with the button, and who died since. Someone it knows nothing about gets the buff once.
-- A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
-- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).
-- Right-click the button to open the options. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up and the others glide out of the way. "Reset order" puts it back. The other settings fold into three buttons above the table: Rebuff, Who gets buffs, Buff my target. Location (pin) and theme are at the top of the page. The gold column is where you are now.
+- Optional: **Amplify / Dampen Magic** on the group.
+- **Buff my target**: select a friendly player and the Quick Buff box slides out a small part at its right end. Click it to cast **Arcane Intellect** on them (the rank their level can take). Grey with a green check (and the time left): they already have it. When MageKit can't read their buffs, the game's own aura display shows the check. `/magekit target` prints what the game lets MageKit see. Red: out of range. It flashes when the buff lands, and is hidden in combat. Turn it off with "Target button" on the Quick Buff tab or `/magekit target off`.
+- In battlegrounds the game hides buffs from addons, so there Quick Buff goes by memory: what it last read, what you cast with the button, and who died since. Someone it knows nothing about gets the buff once. When the game answers "A more powerful spell is already active", it leaves that person alone for 10 minutes (or until they die) and goes on to the next one.
+- A buff with less than 5 minutes left counts as missing.
+- Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; pick "Stay **under the party frames**" on the options page to put it back).
+- Right-click the button (or the target button) to open its **Quick Buff** options tab. The **Quick Buff** tab is one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses), top to bottom in the order Quick Buff does them. Drag a step by its dots (or use its up / down arrows) to move it; the step you hold lights up and the others glide out of the way. "Reset order" puts it back. The other settings are four tiles above the table, each with a picture of what it changes: Target button, Curse button and Lock to party frames are on / off, and Who gets buffs is Raid or Party. Point at Target button or Curse button and a sample slides out of the real box. Warriors and rogues never get Arcane Intellect. Click a number in the table for its slider. The theme is at the top of the page. The gold column is where you are now.
 - Each row has **Solo**, **Group**, **Dungeon**, **PvE raid** and **PvP raid** (battleground) ticks (nothing ticked = off) and its setting in the same row: Arcane Brilliance at how many missing, how much water and food to keep. Armors and Amplify / Dampen Magic are pick one per column, so you can run Ice Armor solo and Mage Armor in dungeons. Amplify / Dampen Magic have a second Group tick for a group without a healer. Tick only Arcane Brilliance in a column to never cast single Arcane Intellect there.
 - Once everyone has their buffs, it **conjures what you're low on**: the mana gems you ticked for where you are (biggest first), then water, then food. When everything is set it shows how much water, food and gems you carry, and the tooltip lists your supplies and reagents.
 - Mana gems are ticked per gem like the buffs (only Ruby on by default). Water and food have the same ticks (on everywhere by default) and a number to keep (10 each by default, 0 turns one off). Reagents (Arcane Powder, Rune of Teleportation, Rune of Portals) are set on the Reminder tab.
 - When you enter a capital city with a reagent below its amount, MageKit reminds you once to buy it (on screen and in chat). Turn it off on the Reminder tab or with `/magekit city off`.
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
+
+### Curse button
+
+When someone in your group is cursed **in combat**, a purple button slides out at the end of the Quick Buff box by itself, where the target button is out of combat. It has the same size and the same slide as the target button.
+
+- It shows the curse's icon. Click it to cast **Remove Lesser Curse** on the person who has it.
+- Several people cursed: "+2" at the bottom right means two more. Remove the first curse and the next person comes up.
+- The game itself draws the curses and moves the buttons, because it hides debuffs from addons in combat. MageKit doesn't know who is cursed.
+- Someone out of range or dead is left out, also of the "+2", until you can help them. In a raid or battleground it covers everyone.
+- Setting: "Curse button" on the Quick Buff tab, or `/magekit curses on|off`. `/magekit curses` prints what the game gives the button.
+- Out of combat the button itself still removes curses, as before.
 
 ## XP bonus
 
@@ -164,13 +176,13 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
-| `/magekit target on\|off` | Also buff your target outside the group |
+| `/magekit target on\|off` | The part of Quick Buff that buffs your target |
 | `/magekit buffs` | What the game lets Quick Buff see on your group, for when it does nothing |
-| `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
 | `/magekit foods` | Every buff food MageKit knows, with its stats and how many you carry |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
+| `/magekit curses on\|off` | Quick Buff's curse button in combat (`/magekit curses` report) |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |

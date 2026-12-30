@@ -27,6 +27,7 @@ local function Changed()
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
+    if ns.Curses.sample then ns.Curses:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     ns.FoodList:Refresh()
     if ns.Minimap.button then ns.Minimap:Apply() end
@@ -186,6 +187,7 @@ local function Slider(parent, text, x, y, minV, maxV, step, get, set, fmt)
     s:SetScript("OnMouseWheel", function(self, delta)
         if self:IsEnabled() then self:SetValue(self:GetValue() + delta * step) end
     end)
+    holder.slider = s
     function holder:SetUsable(on)
         if on then s:Enable() else s:Disable() end
         label:SetFontObject(on and "GameFontHighlight" or "GameFontDisable")
@@ -250,7 +252,7 @@ local ICON_SIZE = 40
 local FEATURES = {
     { name = "Macros", desc = "MK Portals, MK Health and MK Mana.",
       get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
-    { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
+    { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses, also for curses in combat.",
       get = function() return db().shown end, set = function(v) db().shown = v end },
     { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
       get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
@@ -535,60 +537,36 @@ local function RowLabel(parent, row, x, y)
     return tex, b
 end
 
--- "<  20  >": a small number picker that fits in a table row.
-local PAGE = "Interface\\Buttons\\UI-SpellbookIcon-%sPage-%s"
+-- A number in the table: click it for a slider. tip(v) returns the title and the text
+-- shown on hover.
+local Menus                                  -- the page's sliders (Sliders)
 local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
-    local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(SET_W, 24)
-    holder:SetPoint("TOPLEFT", x, y)
-    local value = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    value:SetPoint("CENTER", 0, 0)
-    value:SetWidth(SET_W - 44)
-    -- Hover the number or its arrows: what it does. tip(v) returns the title and the text.
-    local function Explain(f)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(SET_W, 24)
+    b:SetPoint("TOPLEFT", x, y)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, .10)
+    b.value = b:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    b.value:SetPoint("CENTER", -6, 0)
+    local arrow = b:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    arrow:SetSize(12, 12)
+    arrow:SetPoint("LEFT", b.value, "RIGHT", 4, 0)
+    if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
+    Menus:Number(b, tip and function(v) return (tip(v)) end or fmt, minV, maxV, step, get, set)
+    b:SetScript("OnClick", function(self) GameTooltip:Hide() Menus:Open(Menus.open ~= self and self or nil) end)
+    b:SetScript("OnEnter", function(self)
         if not tip then return end
-        f:SetScript("OnEnter", function(self)
-            local title, text = tip(get())
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(title)
-            GameTooltip:AddLine(text, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
-    holder:EnableMouse(true)
-    Explain(holder)
-    local function button(dir, delta)
-        local b = CreateFrame("Button", nil, holder)
-        b:SetSize(22, 22)
-        b:SetNormalTexture(PAGE:format(dir, "Up"))
-        b:SetPushedTexture(PAGE:format(dir, "Down"))
-        b:SetDisabledTexture(PAGE:format(dir, "Disabled"))
-        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        b:SetScript("OnClick", function()
-            local v = math.max(minV, math.min(maxV, get() + delta * step))
-            if v ~= get() then
-                set(v)
-                Changed()
-                local show = b:GetScript("OnEnter")
-                if show and GameTooltip:IsOwned(b) then show(b) end   -- the tooltip has the number too
-            end
-        end)
-        Explain(b)
-        return b
-    end
-    holder.minus = button("Prev", -1)
-    holder.minus:SetPoint("LEFT", 0, 0)
-    holder.plus = button("Next", 1)
-    holder.plus:SetPoint("RIGHT", 0, 0)
-    OnRefresh(function()
-        local v = get()
-        value:SetText(fmt and fmt(v) or tostring(v))
-        holder.minus:SetEnabled(v > minV)
-        holder.plus:SetEnabled(v < maxV)
+        local title, text = tip(get())
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
+        GameTooltip:Show()
     end)
-    holder.value = value
-    return holder
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    OnRefresh(function() b.value:SetText(fmt and fmt(get()) or tostring(get())) end)
+    return b
 end
 
 local ARROW = "Interface\\Buttons\\UI-ScrollBar-Scroll%sButton-%s"
@@ -845,152 +823,273 @@ local function TableBar(parent, text)
     return bar
 end
 
--- Buttons in a row that each open a small box of settings under them, one at a time.
--- A click anywhere else on the page closes it.
-local FOLD_H = 24
-local function Folds(p, x, y)
-    local folds = { list = {} }
+-- The table's numbers: each opens a slider under it. A click anywhere else on the page
+-- closes it.
+local function Sliders(p)
+    local all = { menus = {} }
     local catcher = CreateFrame("Button", nil, p)
     catcher:SetAllPoints(p)
     catcher:Hide()
-    folds.catcher = catcher
-    function folds:Open(fold)
-        self.open = fold
-        for _, f in ipairs(self.list) do f.box:SetShown(f == fold) end
-        catcher:SetShown(fold ~= nil)
-        if fold then
+    all.catcher = catcher
+    function all:Open(b)
+        self.open = b
+        for _, o in ipairs(self.menus) do o.menu:SetShown(o == b) end
+        catcher:SetShown(b ~= nil)
+        if b then
             local base = p:GetFrameLevel() or 0
             catcher:SetFrameLevel(base + 100)
-            fold.box:SetFrameLevel(base + 110)
-            fold:SetFrameLevel(base + 110)    -- its own button still closes it
+            b.menu:SetFrameLevel(base + 110)
         end
-        for _, f in ipairs(self.list) do f:Paint() end
     end
-    catcher:SetScript("OnClick", function() folds:Open(nil) end)
-    -- label() is the button's text; w, h the size of its box.
-    function folds:Add(label, bw, w, h)
-        local b = CreateFrame("Button", nil, p)
-        b:SetSize(bw, FOLD_H)
-        b:SetPoint("TOPLEFT", x, y)
+    function all:Number(b, fmt, minV, maxV, step, get, set)
+        local menu = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
+        menu:SetSize(260, 54)
+        menu:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
+        if menu.SetBackdrop then
+            menu:SetBackdrop(ROW_BACKDROP)
+            menu:SetBackdropColor(.10, .09, .13, .99)
+            menu:SetBackdropBorderColor(.72, .56, .26, 1)
+        end
+        menu:EnableMouse(true)
+        menu:Hide()
+        menu.slider = Slider(menu, "", 10, -8, minV, maxV, step, get, set, fmt)
+        b.menu = menu
+        self.menus[#self.menus + 1] = b
+    end
+    catcher:SetScript("OnClick", function() all:Open(nil) end)
+    return all
+end
+
+-- ---------------------------------------------------------------------------
+-- Quick Buff's settings: a tile each, with a picture of what it changes and a switch.
+-- ---------------------------------------------------------------------------
+local TILE_W, TILE_H, PIC_H = (W - 8) / 2, 48, 36
+local ICONS = "Interface\\Icons\\"
+local INTELLECT, ARMOR = ICONS .. "Spell_Holy_MagicalSentry", ICONS .. "Spell_Frost_FrostArmor02"
+
+local function PicIcon(pic, file, size, x, y)
+    local t = pic:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(file)
+    t:SetSize(size, size)
+    t:SetPoint("LEFT", x, y or 0)
+    t:SetTexCoord(.08, .92, .08, .92)
+    return t
+end
+
+local function PicBar(pic, x, y, w, h, r, g, b)
+    local t = pic:CreateTexture(nil, "ARTWORK")
+    t:SetPoint("TOPLEFT", x, y)
+    t:SetSize(w, h)
+    t:SetColorTexture(r, g, b, 1)
+    return t
+end
+
+-- The whole Quick Buff box, with a part joined to its right end. fight: as it looks in
+-- combat (grey, locked).
+local function PicBox(pic, fight, icon, top, bottom, more)
+    local TXT, colors = ns.Glass.text, ns.Glass.colors
+    local box, part = CreateFrame("Frame", nil, pic), CreateFrame("Frame", nil, pic)
+    box:SetSize(116, PIC_H)
+    box:SetPoint("LEFT")
+    part:SetSize(38, PIC_H)
+    part:SetPoint("LEFT", box, "RIGHT")
+    local l, r = ns.Glass.Panel(box), ns.Glass.Panel(part)
+    l:SetRound(true, true, nil, "RIGHT")
+    r:SetRound(true, true, nil, "LEFT")
+    local c = fight and colors.combat or colors.normal
+    l:SetColors(c[1], c[2], PIC_H)
+    r:SetColors(top, bottom, PIC_H)
+    local own = PicIcon(box, ARMOR, 28, 4)
+    own:SetDesaturated(fight)
+    local who = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    who:SetPoint("TOPLEFT", own, "TOPRIGHT", 6, -2)
+    who:SetPoint("RIGHT", fight and -20 or -4, 0)
+    who:SetJustifyH("LEFT")
+    who:SetWordWrap(false)
+    who:SetText(UnitName("player") or "You")
+    local sub = box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("BOTTOMLEFT", own, "BOTTOMRIGHT", 6, 2)
+    sub:SetText(fight and "In combat" or "Ice Armor")
+    local t = fight and TXT.combat or TXT.sub
+    sub:SetTextColor(t[1], t[2], t[3])
+    if fight then
+        local lock = box:CreateTexture(nil, "ARTWORK")
+        lock:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon")
+        lock:SetSize(14, 14)
+        lock:SetPoint("RIGHT", -5, 0)
+    end
+    PicIcon(part, icon, 28, 5)
+    if more then
+        local n = CreateFrame("Frame", nil, part)
+        n:SetSize(19, 14)
+        n:SetPoint("BOTTOMRIGHT", -1, 1)
+        ns.Glass.Panel(n):SetColors({ .05, .03, .08, .92 }, nil, 14)
+        local fs = n:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        fs:SetPoint("CENTER")
+        fs:SetText(more)
+    end
+end
+
+local PICTURE = {
+    party = { 54, function(pic)              -- party frames, the box under them
+        for i = 0, 1 do
+            PicBar(pic, 6, -3 - i * 9, 7, 7, .55, .52, .62)
+            PicBar(pic, 15, -3 - i * 9, 33, 3, .30, .72, .42)
+            PicBar(pic, 15, -7 - i * 9, 33, 3, .25, .50, .90)
+        end
+        PicBar(pic, 6, -22, 42, 11, 1, .82, 0)
+        PicBar(pic, 7, -23, 40, 9, .20, .18, .25)
+        PicIcon(pic, INTELLECT, 7, 9, -9.5)
+    end },
+    raid = { 54, function(pic)               -- the raid's groups; only yours lit for "Party"
+        local others = {}
+        for col = 0, 3 do
+            for row = 0, 3 do
+                local bar = PicBar(pic, 2 + col * 13, -3 - row * 8, 11, 6, .30, .72, .42)
+                if col > 0 then others[#others + 1] = bar end
+            end
+        end
+        function pic:Lit(raid) for _, bar in ipairs(others) do bar:SetAlpha(raid and 1 or .2) end end
+    end },
+    target = { 154, function(pic)
+        PicBox(pic, false, INTELLECT, { .30, .46, .72, 1 }, { .18, .28, .48, 1 })
+    end },
+    curse = { 154, function(pic)
+        PicBox(pic, true, ICONS .. "Spell_Shadow_CurseOfTounges", { .52, .26, .76, 1 }, { .32, .14, .50, 1 }, "+1")
+    end },
+}
+
+-- Two words side by side, the one in use lit: get() true = the first.
+local PAIR_W = 50
+local function Pair(tile, def)
+    local pair = {}
+    for i, word in ipairs(def.pair) do
+        local b = CreateFrame("Button", nil, tile)
+        b:SetSize(PAIR_W, 22)
+        b:SetPoint("RIGHT", -8 - (2 - i) * PAIR_W, 0)
         b.panel = ns.Glass.Panel(b)
-        ns.Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, FOLD_H)
+        b.panel:SetRound(true, true, nil, i == 1 and "RIGHT" or "LEFT")
         b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        b.text:SetPoint("LEFT", 10, 0)
-        local arrow = b:CreateTexture(nil, "ARTWORK")
-        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-        arrow:SetSize(12, 12)
-        arrow:SetPoint("RIGHT", -7, 0)
-        if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
-        local box = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-        box:SetSize(w, h)
-        -- under its button, but never past the right edge of the table
-        box:SetPoint("TOPLEFT", math.min(x, 16 + W - w), y - FOLD_H - 4)
-        if box.SetBackdrop then
-            box:SetBackdrop(ROW_BACKDROP)
-            box:SetBackdropColor(.10, .09, .13, .99)
-            box:SetBackdropBorderColor(.72, .56, .26, 1)
-        end
-        box:EnableMouse(true)
-        box:Hide()
-        b.box = box
-        function b:Paint()
-            local on = folds.open == self
-            self.panel:SetColors(on and { .40, .34, .58, .95 } or { .20, .19, .24, .9 },
-                on and { .30, .25, .45, .95 } or { .14, .13, .17, .9 }, FOLD_H)
-        end
-        b:SetScript("OnClick", function()
-            local open = folds.open ~= b
-            folds:Open(open and b or nil)
-            if open then RefreshAll() end
-        end)
-        OnRefresh(function() b.text:SetText(label()) b:Paint() end)
-        self.list[#self.list + 1] = b
-        x = x + bw + 8
-        return b, box
+        b.text:SetPoint("CENTER")
+        b.text:SetText(word)
+        b:SetScript("OnClick", function() def.set(i == 1) Changed() end)
+        pair[i] = b
     end
-    return folds
+    function pair:Paint()
+        local first = def.get()
+        for i, b in ipairs(self) do
+            b.on = (i == 1) == first
+            if b.on then b.panel:SetColors({ .30, .72, .42, 1 }, { .22, .56, .32, 1 }, 22)
+            else b.panel:SetColors({ .28, .28, .32, 1 }, { .22, .22, .26, 1 }, 22) end
+            b.text:SetTextColor(b.on and 1 or .72, b.on and 1 or .70, b.on and 1 or .76)
+        end
+        tile.pic:Lit(first)
+    end
+    return pair
+end
+
+-- def: picture, text, tip, get, set, over(on) (optional), pair = two words (optional: a
+-- choice of two; else an on / off switch, and the whole tile is the switch).
+local function Tile(p, def, x, y)
+    local tile = CreateFrame("Frame", nil, p)
+    tile:SetSize(TILE_W, TILE_H)
+    tile:SetPoint("TOPLEFT", x, y)
+    tile.panel = ns.Glass.Panel(tile)
+    local pic = CreateFrame("Frame", nil, tile)
+    pic:SetSize(PICTURE[def.picture][1], PIC_H)
+    pic:SetPoint("LEFT", 8, 0)
+    PICTURE[def.picture][2](pic)
+    tile.pic = pic
+    local fs = tile:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", pic, "RIGHT", 7, 0)
+    fs:SetPoint("RIGHT", def.pair and -12 - 2 * PAIR_W or -44, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(def.text)
+    tile.text = fs
+    local sw
+    if def.pair then tile.pair = Pair(tile, def)
+    else
+        sw = Switch(tile, "", nil, TILE_W - 8 - 32, -(TILE_H - 16) / 2, def.get, def.set, nil, 32, 16)
+        sw:SetHitRectInsets(-(TILE_W - 8 - 32), -8, -(TILE_H - 16) / 2, -(TILE_H - 16) / 2)
+        tile.switch = sw
+    end
+    local buttons = tile.pair or { sw }
+    local function Paint()
+        local on, over = not sw or sw.on, tile.over
+        local up = over and .06 or 0
+        if on then tile.panel:SetColors({ .24 + up, .22 + up, .31 + up, .95 }, { .16 + up, .15 + up, .21 + up, .95 }, TILE_H)
+        else tile.panel:SetColors({ .14 + up, .13 + up, .17 + up, .8 }, { .10 + up, .09 + up, .12 + up, .8 }, TILE_H) end
+        pic:SetAlpha(on and 1 or .35)
+        fs:SetTextColor(on and 1 or .62, on and 1 or .60, on and 1 or .66)
+    end
+    function tile:Over(on)
+        if self.over == on then return end
+        self.over = on
+        Paint()
+        if def.over then def.over(on) end
+    end
+    for _, b in ipairs(buttons) do
+        b:SetScript("OnEnter", function(self)
+            tile:Over(true)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(def.text)
+            GameTooltip:AddLine(def.tip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() tile:Over(false) GameTooltip:Hide() end)
+    end
+    function tile:SetUsable(on) for _, b in ipairs(buttons) do b:SetEnabled(on) end end
+    OnRefresh(function()
+        if tile.pair then tile.pair:Paint() end
+        Paint()
+    end)
+    return tile
 end
 
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    -- On top: where the button sits and how it looks.
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 14, -50,
-        function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free" end)
-    GreyWhenOff("Quick Buff", { p.pin })
-    p.themes = Options.ThemePicker(p, 330, -52, true)
+    local sliders = Sliders(p)
+    p.sliders, Menus = sliders, sliders
+    p.themes = Options.ThemePicker(p, 290, -17, true)      -- on the title's line
 
-    -- The settings that are not steps fold into three buttons over the table.
-    local folds = Folds(p, 16, -84)
-    p.folds = folds
-    local function gold(v) return "|cffffd100" .. v .. "|r" end
-
-    local rebuff
-    p.foldRebuff, rebuff = folds:Add(function()
-        local v = db().expireMinutes
-        return "Rebuff " .. gold(v == 0 and "when gone" or ("under " .. v .. " min"))
-    end, 156, 270, 62)
-    Slider(rebuff, "Rebuff under", 14, -12, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "when gone" or (v .. " min") end)
-
-    local who
-    p.foldWho, who = folds:Add(function() return "Who gets buffs" end, 126, 270, 68)
-    Check(who, "Buff the whole raid", "Off: only your own party.", 10, -8,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-    Check(who, "Intellect on warriors, rogues", nil, 10, -34,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-
-    -- Your target: an icon per buff, click to turn it on or off.
-    local tgt
-    p.foldTarget, tgt = folds:Add(function() return "Buff my target " .. gold(db().buffTarget and "on" or "off") end,
-        150, 270, 104)
-    local about = tgt:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    about:SetPoint("TOPLEFT", 14, -10)
-    about:SetText("For a friendly target outside your group.")
-    p.targetIcons = {}
-    for i, r in ipairs(ns.TARGET_ROWS) do
-        local b = CreateFrame("Button", nil, tgt, BACKDROP_TEMPLATE)
-        b:SetSize(40, 40)
-        b:SetPoint("TOP", tgt, "TOPLEFT", 48 + (i - 1) * 87, -30)
-        if b.SetBackdrop then b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 }) end
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetPoint("TOPLEFT", 3, -3)
-        b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        local name, icon = Util.SpellNameIcon(r.spell)
-        b.icon:SetTexture(icon or 134400)
-        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        b.text:SetPoint("TOP", b, "BOTTOM", 0, -4)
-        b:SetScript("OnClick", function()
-            ns.SetTargetBuff(db(), r.key, not ns.TargetBuffOn(db(), r.key))
-            Changed()
-        end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(r.spell) else GameTooltip:AddLine(name or r.label) end
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        OnRefresh(function()
-            local on = ns.TargetBuffOn(db(), r.key)
-            b.icon:SetDesaturated(not on)
-            b.icon:SetAlpha(on and 1 or .5)
-            if b.SetBackdropBorderColor then
-                if on then b:SetBackdropBorderColor(1, .82, 0, 1) else b:SetBackdropBorderColor(.3, .3, .36, 1) end
-            end
-            b.text:SetText(on and "|cff66dd77On|r" or "|cff999999Off|r")
-        end)
-        p.targetIcons[r.key] = b
+    -- The settings that are not steps: two tiles in a row, over the table.
+    local tiles = {
+        { id = "target", picture = "target", text = "Target button", 
+          get = function() return db().targetButton and true or false end,
+          set = function(v) db().targetButton = v end,
+          tip = "Select a friend: a button slides out that casts Arcane Intellect on them.",
+          over = function(on) if on ~= (ns.TargetBuff.preview or false) then ns.TargetBuff:SetPreview(on) end end },
+        { id = "curse", picture = "curse", text = "Curse button",
+          tip = "Someone cursed in combat: a button comes out that removes it.",
+          get = function() return db().curses.enabled end,
+          set = function(v)
+              local c = db().curses
+              c.enabled = v
+              if v then c.alone, c.raid = true, true end
+          end,
+          -- A sample slides out of the real box while the mouse is here.
+          over = function(on) if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end end },
+        { id = "party", picture = "party", text = "Lock to party frames",
+          tip = "Always under your party frames. Off: Shift+drag it anywhere.",
+          get = function() return db().anchor == "party" end,
+          set = function(v) db().anchor = v and "party" or "free" end },
+        { id = "raid", picture = "raid", text = "Who gets buffs", pair = { "Raid", "Party" },
+          tip = "In a raid: everyone, or only your own party.",
+          get = function() return db().scanRaid and true or false end,
+          set = function(v) db().scanRaid = v end },
+    }
+    p.tiles = {}
+    local list = {}
+    for i, def in ipairs(tiles) do
+        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+        local tile = Tile(p, def, 16 + col * (TILE_W + 8), -49 - row * (TILE_H + 6))
+        p.tiles[def.id], list[i] = tile, tile
     end
-
-    OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
-
+    GreyWhenOff("Quick Buff", list)
     -- The table: a bar with the column names, the steps scrolling under it.
     local frame = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-    frame:SetPoint("TOPLEFT", 15, -117)
+    frame:SetPoint("TOPLEFT", 15, -161)
     frame:SetPoint("BOTTOMLEFT", 15, 27)
     frame:SetWidth(W + 2)
     if frame.SetBackdrop then
@@ -999,7 +1098,7 @@ local function BuildQuickBuff()
         frame:SetBackdropBorderColor(.30, .28, .35, 1)
     end
     local holder = CreateFrame("Frame", nil, p)
-    holder:SetPoint("TOPLEFT", 16, -118)
+    holder:SetPoint("TOPLEFT", 16, -162)
     holder:SetSize(W, 26)
     local bar = TableBar(holder, "Cast order")
     p.orderTitle = bar.title
@@ -1020,7 +1119,7 @@ local function BuildQuickBuff()
     hint:SetText("Top goes first: drag a step by its dots. The gold column is where you are now.")
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -144)
+    scroll:SetPoint("TOPLEFT", 16, -188)
     scroll:SetPoint("BOTTOMRIGHT", -30, 28)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -1264,7 +1363,11 @@ local function BuildQuickBuff()
         end
         boxes[st.id] = box
     end
-    p:SetScript("OnHide", function() StopDrag() folds:Open(nil) end)
+    p:SetScript("OnHide", function() 
+        StopDrag()
+        sliders:Open(nil)
+        for _, tile in ipairs(list) do tile:Over(false) end
+    end)
     p.boxes = boxes
 
     -- Put the boxes in your order: at once when the page opens, else they glide there.

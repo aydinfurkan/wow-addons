@@ -11,11 +11,9 @@ local DEFAULTS = {
     width = 130,            -- button width when no party or player frame can be found
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
-    expireMinutes = 5,      -- a buff with less time than this counts as missing
     groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
-    buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
+    targetButton = true,    -- a part of Quick Buff that slides out to buff your friendly target (TargetBuff.lua)
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
-    skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
     atMax = {},             -- where the XP-only ones (food group other, bag, tent) run at max level: key -> { place }
     -- when = { row = { solo, group, dungeon, raid, pvp } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
@@ -28,6 +26,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
+    curses = ns.Curses.DEFAULTS,   -- Quick Buff's buttons to remove curses in combat (CurseSquares.lua)
     overlay = ns.Overlay.DEFAULTS, -- proc art around you + countdown (Overlay.lua)
 }
 
@@ -51,7 +50,6 @@ local function Fresh()
     local fresh = {}
     ApplyDefaults(fresh, DEFAULTS)
     ns.MigrateWhen(fresh)
-    ns.MigrateTarget(fresh)
     ns.Supplies.MigrateGems(fresh)
     ns.Supplies.MigrateWhen(fresh)
     ns.XP.Migrate(fresh)
@@ -116,7 +114,7 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 
-f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
+f:SetScript("OnEvent", function(self, event, arg1, arg2, spellID)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then return end
         MageKitDB = MageKitDB or {}
@@ -134,7 +132,12 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff table of where each one runs
         ns.Supplies.MigrateGems(MageKitDB)
-        ns.MigrateTarget(MageKitDB)  -- 1.8.1: which buffs your target gets
+        -- 2.0.0: "Buff my target" is its own button, no longer a step of Quick Buff
+        MageKitDB.buffTarget, MageKitDB.targetBuffs, MageKitDB.targetWhen = nil, nil, nil
+        -- 2.0.0: fixed: buffs renew at 5 minutes, no Intellect for warriors and rogues
+        MageKitDB.expireMinutes, MageKitDB.skipManaless = nil, nil
+        -- 2.0.0: the curse button is on or off, nothing in between
+        MageKitDB.curses.alone, MageKitDB.curses.raid = true, true
         ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
@@ -162,13 +165,14 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         ns.Blast:Create()
         ns.Scrolls:Create()
         ns.Overlay:Create()
+        ns.Curses:Create()
         ns.Minimap:Create()
         ns.Theme:Apply()
         for _, e in ipairs({
             "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED",
             "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_CONNECTION", "UNIT_FLAGS",
             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELL_DATA_LOAD_RESULT",
-            "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION",
+            "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "UI_ERROR_MESSAGE",
         }) do
             pcall(self.RegisterEvent, self, e)
         end
@@ -182,6 +186,7 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         C_Timer.After(3, function() ns.Welcome:MaybeShow(ns.db) end)
         Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
+        ns.TargetBuff:HideForCombat()
         QB:SetCombat(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         QB:SetCombat(false)
@@ -193,8 +198,15 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
             fn()
         end
         RequestRefresh()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        ns.TargetBuff:Refresh(true)   -- at once, so the button never shows the last target
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if arg1 == "player" and QB.Remember(spellID) then RequestRefresh() end
+        if arg1 == "player" then
+            ns.TargetBuff:Landed(spellID)
+            if QB.Remember(spellID) then RequestRefresh() end
+        end
+    elseif event == "UI_ERROR_MESSAGE" then
+        if QB.Error(arg2) then RequestRefresh() end      -- (type, text)
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
         ns.Range:SpellsChanged()
@@ -284,16 +296,15 @@ local function Help()
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
-    print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
     print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic everywhere")
     print("  /magekit intellect on | off  - Arcane Intellect everywhere")
     print("  Pick per Solo / Group / Dungeon / PvE raid / PvP raid on the Quick Buff options page.")
     print("  /magekit buffs  - what the game lets Quick Buff see on your group")
-    print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
+    print("  /magekit target on | off  - Quick Buff slides out a button that casts Arcane Intellect on your target (now " .. OnOff(db.targetButton) .. ")")
+    print("  /magekit target  - what the game lets MageKit see on your target")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
-    print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit foods  - every buff food MageKit knows")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
@@ -311,6 +322,8 @@ local function Help()
     print("  /magekit overlay on | off  - proc art around you with a countdown (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
+    print("  /magekit curses on | off  - Quick Buff's button for cursed people in combat (now " .. OnOff(db.curses.enabled) .. ")")
+    print("  /magekit curses  - what the game gives the curse buttons")
     print("  /magekit scrolls  - list your untranslated scrolls and what the game tells MageKit")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
     print("  /magekit portals  - open the teleport and portal ring (what MK Portals does)")
@@ -370,7 +383,6 @@ SlashCmdList.MAGEKIT = function(msg)
         if arg == "free" then Util.Print("Button unpinned. Shift+drag it to move.") end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
-    elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
     elseif cmd == "brilliance" and tonumber(arg) then
         local n = math.floor(tonumber(arg))
         ns.SetWhenAll(db, "brilliance", n > 0)
@@ -386,9 +398,9 @@ SlashCmdList.MAGEKIT = function(msg)
         elseif arg == "amplify" or arg == "dampen" then ns.SetWhenAll(db, arg, true)
         else Help() return end
     elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
-    elseif cmd == "target" and Flag(arg) ~= nil then ns.SetTargetOn(db, Flag(arg))
+    elseif cmd == "target" and Flag(arg) ~= nil then db.targetButton = Flag(arg)
+    elseif cmd == "target" then ns.TargetBuff.Report() return
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
-    elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
     elseif cmd == "range" and arg == "move" then ns.Range:SetUnlocked(not ns.Range.unlocked) return
     elseif cmd == "range" and Flag(arg) ~= nil then db.range.enabled = Flag(arg)
@@ -408,6 +420,8 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
+    elseif cmd == "curses" and Flag(arg) ~= nil then db.curses.enabled = Flag(arg)
+    elseif cmd == "curses" then ns.Curses.Report() return
     elseif cmd == "buffs" then QB.Report() return
     elseif cmd == "foods" then ns.FoodList:Toggle()
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
@@ -433,6 +447,7 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Blast:Apply()
     ns.Scrolls:Apply()
     ns.Overlay:Apply()
+    ns.Curses:Apply()
     ns.Theme:Apply()
     ns.Options:Refresh()
     ns.FoodList:Refresh()

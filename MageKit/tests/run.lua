@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -72,6 +72,7 @@ f._scripts.OnEvent(f, "PLAYER_LOGIN")
 local QB = ns.QuickBuff
 local button = MageKitQuickBuff
 assert(button and QB.button == button, "button created")
+local slash = SlashCmdList.MAGEKIT   -- (a later test loads a second copy, which takes the command over)
 
 local function act()
     QB:Refresh()
@@ -229,9 +230,8 @@ test("unreadable auras: not counted as missing", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("warriors skipped when melee is off", function()
+test("warriors get no Arcane Intellect", function()
     reset()
-    ns.db.skipManaless = true
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "W", class = "WARRIOR", level = 60 }
     eq(act().type, nil, "nothing to cast")
@@ -299,16 +299,6 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     eq(ns.db.anchor, "free", "unpinned")
     button._scripts.OnDragStop(button)
     IsShiftKeyDown, button.StartMoving = nil, nil
-end)
-
-test("buff my target outside the group, after the group is done", function()
-    reset()
-    ns.SetTargetOn(ns.db, true)
-    UNITS.player.auras = { ARMOR, 10157 }
-    UNITS.stranger = { name = "S", class = "PRIEST", level = 60 }
-    TARGET = "stranger"
-    local attr = act()
-    eq(attr.unit, "target", "unit")
 end)
 
 test("slash: brilliance threshold and armor choice", function()
@@ -1181,8 +1171,8 @@ test("combat: settings still change, layout and new macros wait for combat to en
     reset()
     COMBAT = true
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
-    SlashCmdList.MAGEKIT("expire 9")
-    eq(ns.db.expireMinutes, 9, "setting saved in combat")
+    SlashCmdList.MAGEKIT("target off")
+    eq(ns.db.targetButton, false, "setting saved in combat")
     local made = 0
     local real = ns.CreateMacros
     ns.CreateMacros = function() made = made + 1 end
@@ -2413,15 +2403,15 @@ end)
 
 test("reset on a tab: only that tab's settings go back", function()
     ns.ResetSettings()
-    ns.db.range.scale = 2 ns.db.barrier.scale = 2 ns.db.expireMinutes = 9
+    ns.db.range.scale = 2 ns.db.barrier.scale = 2 ns.db.scanRaid = false
     ns.db.keep.powder = 40 ns.db.keep.water = 3 ns.db.cityReminder = false ns.db.macrosOn = false
     ns.db.bindZones.x = "y"
     ns.ResetSettings("Range")
-    eq(ns.db.range.scale, 1, "Range back") eq(ns.db.barrier.scale, 2, "Barrier kept") eq(ns.db.expireMinutes, 9)
+    eq(ns.db.range.scale, 1, "Range back") eq(ns.db.barrier.scale, 2, "Barrier kept") eq(ns.db.scanRaid, false)
     ns.ResetSettings("Reminder")
     eq(ns.db.cityReminder, true) eq(ns.db.keep.powder ~= 40, true, "powder back") eq(ns.db.keep.water, 3, "water kept")
     ns.ResetSettings("Quick Buff")
-    eq(ns.db.expireMinutes, 5) eq(ns.db.keep.water ~= 3, true, "water back") eq(ns.db.macrosOn, false, "macros kept")
+    eq(ns.db.scanRaid, true) eq(ns.db.keep.water ~= 3, true, "water back") eq(ns.db.macrosOn, false, "macros kept")
     eq(ns.db.barrier.scale, 2) eq(ns.db.bindZones.x, "y", "learned places kept")
     ns.ResetSettings("Macros") eq(ns.db.macrosOn, true)
     ns.ResetSettings("Barrier") eq(ns.db.barrier.scale ~= 2, true)
@@ -3434,7 +3424,7 @@ end)
 local function battleground()
     reset()
     INSTANCE = "pvp"
-    wipe(QB.memory)
+    wipe(QB.memory) wipe(QB.refused)
     UNITS.player.auras = { "hidden" }
     UNITS.raid1 = UNITS.player
     RAID = { { unit = "raid1", subgroup = 1 } }
@@ -3463,6 +3453,33 @@ test("PvP raid: buffs are hidden, so it goes by what you cast", function()
     click(22783)
     eq(act().type, nil)
     advance(-26 * 60)
+end)
+
+test("PvP raid: 'a more powerful spell is already active' moves on to the next one", function()
+    battleground()
+    local function err(text) f._scripts.OnEvent(f, "UI_ERROR_MESSAGE", 51, text) end
+    local BOUNCED = "A more powerful spell is already active"
+    local before = ns.db.groupThreshold
+    ns.db.groupThreshold = 0                        -- one at a time
+    local first = act()
+    eq(first.spell, "Arcane Intellect")
+    local who = first.unit
+    err(BOUNCED)
+    eq(act().unit, who, "no click: not ours")
+    button._scripts.PreClick(button) err("Out of range.")
+    eq(act().unit, who, "another error")
+    button._scripts.PreClick(button) err(BOUNCED)
+    assert(act().unit ~= who, "still on " .. tostring(who))
+    -- the target button shows them as buffed
+    eq(QB.BuffLeft(who, "intellect"), math.huge)
+    advance(601)
+    eq(act().unit, who, "tries again later")
+    button._scripts.PreClick(button) err(BOUNCED)
+    UNITS[who].dead = true act() UNITS[who].dead = false
+    eq(act().unit, who, "died: the buff is gone")
+    advance(-601)
+    wipe(QB.refused)
+    ns.db.groupThreshold = before
 end)
 
 test("PvP raid: only the one who died needs it again", function()
@@ -3540,10 +3557,12 @@ end)
 
 test("rebuff time longer than the buff doesn't cast it in a loop", function()
     battleground()
-    ns.db.expireMinutes = 30
+    local renew = ns.QuickBuff.RENEW
+    ns.QuickBuff.RENEW = 1800
     ns.db.when.intellect, ns.db.when.brilliance = {}, {}
     ns.db.when.dampen = { pvp = true }
     for _ = 1, 5 do local s = act().spell if s then click(s:find("Dampen") and 10174 or 22783) end end
+    ns.QuickBuff.RENEW = renew
     eq(act().type, nil, "all fresh")
 end)
 
@@ -3633,38 +3652,152 @@ test("group: Amplify with a healer, Dampen without", function()
     eq(ns.db.when.dampen.nohealer, nil, "one or the other")
 end)
 
-test("target: gets the buffs ticked for it, after the group", function()
+-- Target button: beside Quick Buff, Arcane Intellect on a friendly player you select
+local function slide() for _ = 1, 4 do ns.TargetBuff:Animate(.3) end end   -- lets every animation end
+local function friend(level, auras)
     reset()
-    SlashCmdList.MAGEKIT("target on")
-    UNITS.friend = { name = "Friend", class = "PRIEST", level = 60, auras = {} }
-    TARGET = "friend"
-    eq(act().unit, "player", "you first")
     UNITS.player.auras = { ARMOR, 10157 }
-    local a = act()
-    eq(a.unit, "target") eq(a.spell, "Arcane Intellect", "Arcane Intellect by default")
-    ns.SetTargetBuff(ns.db, "dampen", true)
-    ns.SetTargetBuff(ns.db, "intellect", false)
-    ns.SetTargetBuff(ns.db, "amplify", true)
-    eq(ns.db.targetBuffs.dampen, nil, "one or the other")
-    eq(act().spell, "Amplify Magic", "a buff your own group doesn't use")
-    SlashCmdList.MAGEKIT("target off")
-    eq(act().type, nil, "off")
+    UNITS.friend = { name = "Friend", class = "WARRIOR", level = level or 60, auras = auras or {} }
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    slide()
+    return MageKitTargetBuff
+end
+
+test("target button: shows up when you select someone, gone when you don't", function()
+    local b = friend()
+    eq(b._shown, true) eq(b._attr.type, "spell") eq(b._attr.spell, "Arcane Intellect") eq(b._attr.unit, "target")
+    eq(b.icon._desat, false, "bright: they need it")
+    eq(act().type, nil, "Quick Buff itself leaves your target alone")
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(b._attr.type, nil, "casts nothing while it slides back") eq(b._shown, true)
+    slide()
+    eq(b._shown, false)
+    TARGET = "player"
+    ns.TargetBuff:Refresh() slide()
+    eq(b._shown, false, "not for yourself: Quick Buff does that")
+    TARGET, UNITS.friend.dead = "friend", true
+    ns.TargetBuff:Refresh() slide()
+    eq(b._shown, false, "dead")
+end)
+
+test("target button: grey with the time left when they have it, the right rank, range", function()
+    local b = friend(60, { 23028 })
+    eq(b._shown, true) eq(b.icon._desat, true) eq(b.time._text, "30m")
+    local renew = ns.QuickBuff.RENEW
+    ns.QuickBuff.RENEW = 31 * 60
+    ns.TargetBuff:Refresh()
+    ns.QuickBuff.RENEW = renew
+    eq(b.icon._desat, false, "runs out soon: bright again")
+    b = friend(20)
+    eq(b._attr.spell, 1461, "level 20: rank 3") eq(b.time._text, "")
+    UNITS.friend.far = true
+    ns.TargetBuff:Refresh()
+    eq(b.icon._color[2], .4, "out of range: red")
+    b._scripts.OnEnter(b)
+    assert(table.concat(GameTooltip.lines, "|"):find("Out of range"))
+end)
+
+test("target button: hidden at the pull, untouched in combat, back after", function()
+    local b = friend()
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(b._shown, false)
+    COMBAT = true
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    b._scripts.PreClick(b, "LeftButton")
+    eq(b._shown, false)
+    COMBAT = false
+    act()
+    eq(b._shown, true)
+end)
+
+test("target button: on and off", function()
+    local b = friend()
+    slash("target off")
+    act() slide()
+    eq(ns.db.targetButton, false) eq(b._shown, false)
+    slash("target on")
+    act()
+    eq(b._shown, true)
+    KNOWN[1459], KNOWN[1460], KNOWN[1461], KNOWN[10156], KNOWN[10157] = nil, nil, nil, nil, nil
+    act() slide()
+    eq(b._shown, false, "spell not learned")
+end)
+
+test("target button: where the game hides buffs it remembers your cast", function()
+    local b = friend(60, { "hidden" })
+    eq(b.icon._desat, false, "nothing known")
+    b._scripts.PreClick(b, "LeftButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    ns.TargetBuff:Refresh()
+    eq(b.icon._desat, true) eq(b.time._text, "30m")
+    wipe(QB.memory)
     TARGET = nil
 end)
 
-test("target: an old save with it on keeps the buffs ticked anywhere", function()
-    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true }, amplify = {} } }
-    ns.MigrateTarget(db)
-    eq(db.targetBuffs.intellect, true) eq(db.targetBuffs.dampen, true) eq(db.targetBuffs.amplify, nil)
-    db = { buffTarget = true, when = {}, targetWhen = { amplify = { solo = true }, intellect = {} } }
-    ns.MigrateTarget(db)
-    eq(db.targetBuffs.amplify, true) eq(db.targetBuffs.intellect, nil) eq(db.targetWhen, nil, "test build's ticks")
-    db = { buffTarget = false, when = { dampen = { solo = true } } }
-    ns.MigrateTarget(db)
-    eq(next(db.targetBuffs), nil) eq(db.buffTarget, false, "stays off")
+test("target button: right of Quick Buff, left only when there is no room", function()
+    local b = friend()
+    local at
+    b.SetPoint = function(_, p) at = p end
+    button.GetRight, UIParent.GetRight = function() return 500 end, function() return 1000 end
+    b.side = nil
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPLEFT")
+    button.GetRight = function() return 990 end
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPRIGHT")
+    button.GetRight = function() return SECRET end
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPLEFT", "hidden by the game: the usual side")
+    button.GetRight, UIParent.GetRight, b.SetPoint = nil, nil, nil
+    TARGET = nil
 end)
 
-test("options: settings fold over the table; target and healer rows", function()
+test("target button: slides out joined to the box, pops, flashes when the buff lands", function()
+    local TB, widths = ns.TargetBuff, {}
+    local b = friend()
+    TARGET = nil ns.TargetBuff:Refresh() slide()
+    eq(button.joinR, button, "the box ends at its own edge")
+    b.SetWidth = function(_, w) widths[#widths + 1] = w end
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(b._shown, true) eq(button.joinR, b, "one panel over both") eq(TB.anim._shown, true)
+    TB:Animate(.08) TB:Animate(.08) TB:Animate(.2)
+    assert(widths[1] > 1 and widths[1] < 36, "part way out")
+    assert(widths[2] > widths[1] and widths[3] > widths[2], "grows")
+    eq(widths[#widths], (button.h or 36) + 2, "full width") eq(TB.anim._shown, false, "then rests")
+    UNITS.other = { name = "Other", class = "PRIEST", level = 60, auras = {} }
+    TARGET = "other"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(TB.pop, 1, "someone else: a pop, no new slide") eq(TB.p, 1)
+    slide()
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(TB.flash, 0, "not cast from the button")
+    b._scripts.PreClick(b, "LeftButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(TB.flash, 1) slide() eq(TB.flash, 0)
+    -- a pull in the middle of the slide back: put away at once
+    TARGET = nil TB:Refresh() TB:Animate(.05)
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(b._shown, false) eq(TB.p, 0) eq(button.joinR, button) eq(TB.anim._shown, false)
+    b.SetWidth = nil
+    act()
+end)
+
+test("right-click on Quick Buff and the target button opens the Quick Buff tab", function()
+    local b = friend()
+    local real, tab = ns.Options.Open, nil
+    ns.Options.Open = function(_, t) tab = t end
+    button._scripts.PostClick(button, "RightButton")
+    eq(tab, "Quick Buff") tab = nil
+    b._scripts.PostClick(b, "RightButton")
+    eq(tab, "Quick Buff")
+    ns.Options.Open = real
+    TARGET = nil
+end)
+
+test("options: settings are picture switches over the table; healer rows", function()
     reset()
     local panels, old = {}, InterfaceOptions_AddCategory
     InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
@@ -3672,22 +3805,24 @@ test("options: settings fold over the table; target and healer rows", function()
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    -- the settings fold into buttons: one open at a time, a click elsewhere closes it
-    local F = page.folds
-    eq(#F.list, 3)
-    for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
-    page.foldWho._scripts.OnClick()
-    eq(page.foldWho.box._shown, true) eq(F.catcher._shown, true)
-    page.foldTarget._scripts.OnClick()
-    eq(page.foldWho.box._shown, false, "only one") eq(page.foldTarget.box._shown, true)
-    F.catcher._scripts.OnClick()
-    eq(page.foldTarget.box._shown, false) eq(F.catcher._shown, false)
-    page.foldRebuff._scripts.OnClick() page.foldRebuff._scripts.OnClick()
-    eq(page.foldRebuff.box._shown, false, "its own button closes it too")
-    eq(page.foldRebuff.text._text, "Rebuff |cffffd100under 5 min|r")
-    eq(page.foldTarget.text._text, "Buff my target |cffffd100off|r")
-    page.foldTarget._scripts.OnClick() page._scripts.OnHide(page)
-    eq(page.foldTarget.box._shown, false, "leaving the page closes it")
+    -- the settings are tiles: a picture and an on / off switch, nothing else
+    local T = page.tiles
+    local function flip(id) T[id].switch._scripts.OnClick(T[id].switch) return T[id].switch.on end
+    local n = 0
+    for _ in pairs(T) do n = n + 1 end
+    eq(n, 4)
+    local raid, party = T.raid.pair[1], T.raid.pair[2]
+    eq(raid.on, true) eq(party.on, false)
+    party._scripts.OnClick(party) eq(ns.db.scanRaid, false) eq(raid.on, false) eq(party.on, true)
+    party._scripts.OnClick(party) eq(ns.db.scanRaid, false, "a second click changes nothing")
+    raid._scripts.OnClick(raid) eq(ns.db.scanRaid, true)
+    raid._scripts.OnEnter(raid) eq(GameTooltip.lines[1], "Who gets buffs") raid._scripts.OnLeave(raid)
+    eq(flip("party"), false) eq(ns.db.anchor, "free") flip("party") eq(ns.db.anchor, "party")
+    eq(flip("target"), false) eq(ns.db.targetButton, false) flip("target") eq(ns.db.targetButton, true)
+    ns.db.curses.alone, ns.db.curses.raid = false, false
+    eq(flip("curse"), false) eq(ns.db.curses.enabled, false)
+    eq(flip("curse"), true) eq(ns.db.curses.enabled, true)
+    eq(ns.db.curses.alone, true, "on is on everywhere") eq(ns.db.curses.raid, true)
     eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
@@ -3701,16 +3836,14 @@ test("options: settings fold over the table; target and healer rows", function()
     eq(keep.value._text, "20") eq(brill.value._text, "3")
     keep._scripts.OnEnter(keep)
     eq(GameTooltip.lines[1], "Keep 20 water") assert(GameTooltip.lines[2]:find("fewer than 20"))
-    brill.plus._scripts.OnEnter(brill.plus)
-    brill.plus._scripts.OnClick(brill.plus)
-    eq(brill.value._text, "4") eq(GameTooltip.lines[1], "4 missing", "the tooltip follows")
-    local T = page.targetIcons
-    T.amplify._scripts.OnClick()
-    eq(ns.db.buffTarget, true, "a buff turns it on") eq(T.amplify.text._text, "|cff66dd77On|r") eq(T.amplify.icon._desat, false)
-    T.dampen._scripts.OnClick()
-    eq(ns.db.targetBuffs.amplify, nil, "one or the other") eq(T.amplify.icon._desat, true)
-    T.dampen._scripts.OnClick()
-    eq(ns.db.buffTarget, false, "none left: off")
+    brill._scripts.OnClick(brill)
+    eq(brill.menu._shown, true, "a click opens a slider")
+    local bs = brill.menu.slider.slider
+    bs._scripts.OnValueChanged(bs, 4)
+    eq(brill.value._text, "4") eq(brill.menu._shown, true, "stays open while you drag")
+    page.sliders.catcher._scripts.OnClick() eq(brill.menu._shown, false, "a click elsewhere closes it")
+    brill._scripts.OnClick(brill) page._scripts.OnHide(page)
+    eq(brill.menu._shown, false, "leaving the page closes it")
     ns.db.theme = nil
 end)
 
@@ -4151,6 +4284,448 @@ test("spell overlay: without the game's aura frame MageKit draws everything itse
     eq(Overlay:InitNative(), nil, "no C_Secrets: none")
     eq(Overlay:Native(Overlay.BY_KEY.fingers), false, "MageKit draws Fingers of Frost")
     Overlay.native = nil
+end)
+
+-- Quick Buff's curse drawer; the game's aura frame lights it
+local function curseWorld(noAuras)
+    reset()
+    COMBAT = false
+    local w = { watch = {}, containers = {}, drivers = {} }
+    local function safe() assert(not COMBAT, "locked in combat") end
+    RegisterUnitWatch = function(b) safe() w.watch[b.unit] = true end
+    UnregisterUnitWatch = function(b) safe() w.watch[b.unit] = nil end
+    -- what the game makes of the macro conditions
+    local function decide(f, v)
+        local inRaid, group = RAID ~= nil, RAID ~= nil or UNITS.party1 ~= nil
+        for part in v:gmatch("[^;]+") do
+            local cond, act = part:match("(%[.-%])") or "", part:match("(%a+)%s*$")
+            local yes = true
+            for c in cond:gmatch("[%w:]+") do
+                if c == "combat" then yes = yes and (w.fight or COMBAT)
+                elseif c == "group" then yes = yes and group
+                elseif c == "group:raid" then yes = yes and inRaid
+                elseif c == "nogroup:raid" then yes = yes and not inRaid
+                else error("condition " .. c) end
+            end
+            if yes then
+                f:SetShown(act == "show")
+                break
+            end
+        end
+    end
+    -- a fight starts: the game shows the buttons, then locks them
+    function w.pull() w.fight = true w.game() COMBAT = true end
+    function w.peace() w.fight, COMBAT = nil, false w.game() end
+    function w.game() for f, v in pairs(w.drivers) do decide(f, v) end end   -- the group changed
+    RegisterStateDriver = function(f, _, v) safe() w.drivers[f] = v decide(f, v) end
+    UnregisterStateDriver = function(f) safe() w.drivers[f] = nil end
+    local realCF, oldAddOns = CreateFrame, C_AddOns
+    if not noAuras then C_AddOns = { LoadAddOn = function(n) w.loaded = n return true end } end
+    CreateFrame = function(kind, name, parent, tmpl)
+        local o = realCF(kind, name)
+        o._tmpl, o._parent, o.pts = tmpl, parent, {}
+        if tmpl and tmpl:find("Secure") then       -- the game locks these in combat
+            for _, m in ipairs({ "SetPoint", "ClearAllPoints", "SetScale", "SetSize", "SetHeight" }) do
+                o[m] = function(self, ...)
+                    safe()
+                    self["_" .. m] = { ... }
+                    if m == "ClearAllPoints" then self.pts = {} elseif m == "SetPoint" then self.pts[#self.pts + 1] = { ... } end
+                end
+            end
+            o.SetShown = function(self, v) safe() self._shown = v and true or false end
+            o.SetFrameRef = function(self, k, f) self.refs = { [k] = f } end
+        end
+        if kind == "AuraContainer" then
+            for _, m in ipairs({ "SetPoint", "ClearAllPoints" }) do   -- a secure button hangs on it: locked too
+                o[m] = function(self, ...)
+                    safe()
+                    if m == "ClearAllPoints" then self.pts = {} else self.pts[#self.pts + 1] = { ... } end
+                end
+            end
+            o.AddAuraGroup = function(_, _, filter, opt)
+                assert(opt.maxFrameCount == 1)
+                o.filter, o.types, o.wide = filter, opt.candidateFilters.includeDispelTypes, opt.layout.elementWidth
+                o.ids = opt.candidateFilters.includeSpellIDs
+                for _ = 1, 10 do                       -- the game makes them ten at a time
+                    local a = realCF("AuraButton")
+                    a.SetIcon = function(_, t) a.icon = t end
+                    a.CreateAnimationGroup = function()
+                        local g = {}
+                        g.CreateAnimation = function()
+                            local s = setmetatable({}, { __index = function() return function() end end })
+                            s.SetOrigin = function(_, ...) s.from = { ... } end
+                            g[#g + 1] = s
+                            return s
+                        end
+                        return g
+                    end
+                    a.AddAuraShownAnimation = function(_, g) a.slide = g end
+                    opt.initializeFrame(a)
+                    o.aura = a
+                end
+            end
+            o.SetFlowLayoutAnchorPoint = function(_, p) o.from = p end
+            o.SetFlowLayoutGrowthDirection = function(_, h) o.grow = h end
+            o.SetUnit = function(_, u) o.unit = u end
+            o.SetEnabled = function(_, v) o.on = v end
+            o.UpdateAllAuras = function() o.updates = (o.updates or 0) + 1 end
+            w.containers[#w.containers + 1] = o
+        elseif tmpl and tmpl:find("DisableUntrustedLayoutScripts") then
+            o.SetPoint = function(self, ...) if tmpl:find("Secure") then safe() end self.pts[#self.pts + 1] = { ... } end
+            o.ClearAllPoints = function(self) if tmpl:find("Secure") then safe() end self.pts = {} end
+        end
+        return o
+    end
+    AnchorUtil = { FlowDirection = { Left = -1, Right = 1, Down = -1, Up = 1 } }
+    -- Where the game puts the left or right edge of f, from the left edge of the row;
+    -- w.cursed = { party1 = true }: a container is one button wide with a curse, else 1 px.
+    w.cursed = {}
+    function w.edge(row, f, edge)
+        if f == row then return edge == "LEFT" and 0 or ns.Curses.W end
+        local at = {}
+        for _, p in ipairs(f.pts) do
+            local e = p[1]:match("LEFT") or p[1]:match("RIGHT")
+            local other = type(p[2]) == "table" and p[2] or row
+            at[e] = w.edge(row, other, (p[3] or p[1]):match("LEFT") or "RIGHT") + (p[4] or 0)
+        end
+        if f.unit and f.wide then
+            local wide = w.cursed[f.unit] and f.on and f.wide or 1
+            at.LEFT = at.LEFT or at.RIGHT - wide
+            at.RIGHT = at.RIGHT or at.LEFT + wide
+        end
+        return at[edge]
+    end
+    local C = ns.Curses
+    for _, k in ipairs({ "sample", "party", "raid", "set", "sets", "events", "native",
+        "err", "dirty", "waiting", "preview", "side", "high" }) do C[k] = nil end
+    function w.done()
+        CreateFrame, C_AddOns = realCF, oldAddOns
+        for _, k in ipairs({ "sample", "party", "raid", "set", "sets" }) do C[k] = nil end
+        AnchorUtil = nil
+    end
+    return w, C
+end
+local function curseTest(name, noAuras, fn)
+    test("curse button: " .. name, function()
+        local w, C = curseWorld(noAuras)
+        local ok, err = pcall(fn, w, C)
+        COMBAT = false
+        w.done()
+        if not ok then error(err, 0) end
+    end)
+end
+
+curseTest("a secure button per person casts Remove Lesser Curse on them, lit by the game", false, function(w, C)
+    UNITS.party1 = { name = "Palador", class = "WARRIOR", level = 60 }
+    C:Create()
+    eq(w.loaded, "Blizzard_AuraContainer", "the game's aura frame")
+    eq(C.native, true, "used")
+    eq(#w.containers, 5, "one per person")
+    for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        local b, c = C.party.people[i], C.party.people[i].aura
+        eq(b._tmpl:find("SecureActionButtonTemplate") ~= nil, true, "secure")
+        eq(b._tmpl:find("DisableUntrustedLayoutScriptsTemplate") ~= nil, true, "may hang on a container")
+        eq(b._attr.unit, unit, "fixed unit")
+        eq(b._attr["*type1"], "spell") eq(b._attr["*spell1"], "Remove Lesser Curse")
+        eq(b._attr["*type2"], nil, "right-click doesn't cast")
+        eq(c.unit, unit, "watches the same person")
+        eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
+        eq(c.aura._mouse, false, "clicks go through") eq(c.on, true, "on")
+        eq(c.aura.icon ~= nil, true, "the curse's icon")
+        eq(#c.aura.slide, 2, "the game plays the slide: the part and its icon") eq(c.aura.slide[1].from[1], "LEFT")
+    end
+    eq(C.raid, nil, "no raid set until there is a raid")
+end)
+
+-- What you see in the one place in view: whose button, and the number.
+local function look(w, C, row)
+    local W, on, number = C.W, nil, nil
+    for _, b in ipairs(row.people) do
+        local l, r = w.edge(row, b, "LEFT"), w.edge(row, b, "RIGHT")
+        eq(r - l, w.cursed[b.unit] and b.aura.on and W or 0, b.unit .. ": one button wide, or nothing")
+        if r > l and l == 0 then eq(on, nil, "one at a time") on = b.unit end
+    end
+    local base = w.edge(row, row.strip, "LEFT")
+    for _, t in pairs(row.counts) do
+        local x = base + t.pts[1][4]                  -- its right edge
+        if x > 0 and x <= W then eq(x, W - 2, "at the right") eq(number, nil) number = t.text._text end
+    end
+    return on, number, w.edge(row, row.gate, "RIGHT") - w.edge(row, row.gate, "LEFT")
+end
+
+curseTest("one big button: the first cursed person, and +n for the others", false, function(w, C)
+    C:Create()
+    for _, side in ipairs({ "RIGHT", "LEFT" }) do
+        local r, ur = button.GetRight, UIParent.GetRight
+        if side == "LEFT" then
+            button.GetRight = function() return 1000 end UIParent.GetRight = function() return 1010 end
+        end
+        C:Place(true)
+        button.GetRight, UIParent.GetRight = r, ur
+        eq(C.side, side)
+        eq(C.party._SetPoint[3], "TOP" .. side, "at that end of the box") eq(C.party._SetPoint[2], button)
+        for _, case in ipairs({
+            { {}, nil, nil, 0 },
+            { { "player" }, "player", nil, 1 },
+            { { "party3" }, "party3", nil, 1 },
+            { { "party1", "party4" }, "party1", "+1", 2 },
+            { { "player", "party1", "party2", "party3", "party4" }, "player", "+4", 5 },
+        }) do
+            w.cursed = {}
+            for _, u in ipairs(case[1]) do w.cursed[u] = true end
+            local on, number, gate = look(w, C, C.party)
+            eq(on, case[2], "whose button") eq(number, case[3], "the number")
+            eq(gate, case[4] * C.W + 1, "the purple button shows only with a curse")
+        end
+    end
+end)
+
+curseTest("only in combat, as high as the box; gone when Quick Buff is off", false, function(w, C)
+    C:Create()
+    eq(C.party._shown, false, "out of combat the target button has this place")
+    eq(C.party._parent, button, "part of the box")
+    eq(C.W, (button.h or 36) + 2, "as wide as the target button")
+    local old, was = C.party, button.h
+    button.h = 40 C:Place()
+    eq(C.party ~= old, true, "its own set for another height, not a scaled one") eq(C.W, 42)
+    eq(w.drivers[old], nil, "the other one is away") eq(C.party.people[1].aura.wide, 43)
+    button.h = was C:Place()
+    eq(C.party, old, "and back")
+    w.pull()
+    eq(C.party._shown, true, "the game shows it")
+    C:Place() C:Paint()                     -- (the stub errors on any locked call)
+    w.peace()
+    eq(C.party._shown, false)
+    slash("hide") w.fight = true w.game()
+    eq(C.party._shown, false, "off with Quick Buff")
+    w.fight = nil slash("show")
+end)
+
+curseTest("combat: nothing locked is touched, changes wait for the end", false, function(w, C)
+    C:Create()
+    w.pull()
+    ns.db.curses.enabled = false
+    C:Apply()
+    C:OnEvent("GROUP_ROSTER_UPDATE")
+    eq(C.party._shown, true, "still there")
+    eq(C.party.people[2].aura.updates, 1, "a new party1: the game looks again")
+    w.peace()
+    C:OnEvent("PLAYER_REGEN_ENABLED")
+    eq(w.drivers[C.party], nil, "off after the fight") eq(C.party._shown, false)
+    eq(C.party.people[1].aura.on, false, "nothing left running")
+end)
+
+curseTest("a reload in combat sets up when the fight ends", false, function(_, C)
+    COMBAT = true
+    C:Create()
+    eq(C.party, nil, "not in combat")
+    C:Apply() C:Place() C:Paint()
+    C.Report()
+    COMBAT = false
+    C:OnEvent("PLAYER_REGEN_ENABLED")
+    eq(C.party ~= nil, true, "made")
+end)
+
+curseTest("switches: alone, spell not learned", false, function(w, C)
+    C:Create()
+    eq(w.drivers[C.party], "[combat] show; hide")
+    ns.db.curses.alone = false C:Apply()
+    eq(w.drivers[C.party], "[combat,group] show; hide")
+    w.pull() eq(C.party._shown, false, "alone: not there") w.peace()
+    KNOWN[475] = nil C:OnEvent("SPELLS_CHANGED")
+    eq(w.drivers[C.party], nil, "spell not known: never") eq(C.party._shown, false)
+    KNOWN[475] = true ns.db.curses.alone = true C:OnEvent("SPELLS_CHANGED")
+    eq(w.drivers[C.party], "[combat] show; hide", "learned: there")
+end)
+
+curseTest("the target button makes room for the sample; both gone when a fight starts", false, function(_, C)
+    local b = friend()
+    C:Create()
+    eq(C.sample._shown, false)
+    eq(ns.TargetBuff.Pick() ~= nil, true)
+    C:SetPreview(true)
+    eq(C.sample._shown, true)
+    eq(ns.TargetBuff.Pick(), nil) eq(ns.TargetBuff.Part(), nil)
+    C:Animate(.12) eq(C.sample.p, .5, "slides like the target button")
+    local wide
+    C.sample.view.SetWidth = function(_, v) wide = v end
+    C:Animate(1) eq(wide, C.W, "all out")
+    C:SetPreview(false)
+    eq(C.sample._shown, true, "slides back") eq(ns.TargetBuff.Pick(), nil, "its place is still taken")
+    C:Animate(1)
+    eq(C.sample._shown, false)
+    eq(ns.TargetBuff.Pick() ~= nil, true, "back")
+    C:SetPreview(true)
+    C:OnEvent("PLAYER_REGEN_DISABLED")
+    eq(C.sample._shown, false)
+    eq(b._shown, false, "not left there, locked")
+    TARGET = nil
+end)
+
+curseTest("pointing at the target button's setting shows a sample that casts nothing", false, function(_, C)
+    local T = ns.TargetBuff
+    local b = friend()
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b._shown, false, "nobody selected")
+    C:Create()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    local target, curse = page.tiles.target.switch, page.tiles.curse.switch
+    target._scripts.OnEnter(target) slide()
+    eq(b._shown, true, "sample") eq(b:GetAttribute("type"), nil, "casts nothing")
+    b._scripts.PreClick(b, "LeftButton") b._scripts.OnEnter(b) eq(T.cast, nil)
+    -- over to the curse button's setting and back
+    target._scripts.OnLeave(target) curse._scripts.OnEnter(curse)
+    eq(b._shown, false, "makes room") eq(C.sample._shown, true)
+    curse._scripts.OnLeave(curse) target._scripts.OnEnter(target)
+    eq(b._shown, false, "waits for its place")
+    C:Animate(1) slide()
+    eq(C.sample._shown, false) eq(b._shown, true, "then slides out")
+    -- a real target takes over, and stays when the mouse leaves
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b:GetAttribute("type"), "spell")
+    target._scripts.OnLeave(target) slide()
+    eq(b._shown, true, "for your target")
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b._shown, false)
+    target._scripts.OnEnter(target) slide()
+    T:HideForCombat()
+    eq(b._shown, false, "a fight starts") eq(T.preview, false)
+    target._scripts.OnLeave(target)
+    ns.db.targetButton = false
+    target._scripts.OnEnter(target) slide() eq(b._shown, false, "switched off: no sample")
+    ns.db.targetButton = true
+    page._scripts.OnHide(page) slide()
+    eq(T.preview, false, "page closed") eq(b._shown, false)
+end)
+
+curseTest("the sample's icon is in front of its panel, the count in front of the icon", false, function(_, C)
+    C:Create()
+    local panel = {}
+    local real = ns.Glass.Panel
+    ns.Glass.Panel = function(f, ...) panel[f] = true return real(f, ...) end
+    local iconOn
+    local round = ns.Glass.RoundIcon
+    ns.Glass.RoundIcon = function(f, icon) iconOn = f return round(f, icon) end
+    local s = C:NewSample()
+    ns.Glass.Panel, ns.Glass.RoundIcon = real, round
+    eq(panel[s.part], true)
+    eq(iconOn._parent, s.part, "a child is drawn over its parent")
+    eq(s.count._parent, iconOn)
+end)
+
+curseTest("out of range or dead: not watched, not counted; unknown range is", false, function(w, C)
+    UNITS.party1 = { name = "Far", class = "ROGUE", far = true }
+    UNITS.party2 = { name = "Dead", class = "ROGUE", dead = true }
+    UNITS.party3 = { name = "Ok", class = "ROGUE" }
+    C:Create()
+    w.pull()
+    local function on(i) return C.party.people[i].aura.on end
+    C:Paint()
+    eq(on(1), true, "you") eq(on(2), false, "far") eq(on(3), false, "dead") eq(on(4), true, "in range")
+    w.cursed = { party1 = true, party2 = true, party3 = true }
+    local who, number = look(w, C, C.party)
+    eq(who, "party3", "the one you can help, not the far one") eq(number, nil, "and nobody else counts")
+    UNITS.party1.far = nil
+    C:Paint()
+    who, number = look(w, C, C.party)
+    eq(who, "party1", "back in range, in the fight") eq(number, "+1")
+    local old = IsSpellInRange
+    UNITS.party1.far = true
+    IsSpellInRange = function() return SECRET end
+    C:Paint()
+    IsSpellInRange = old
+    eq(on(2), true, "game won't say: watched")
+end)
+
+curseTest("no aura frame: no button, no error, the report says so", true, function(w, C)
+    C:Create()
+    eq(C.native, false) eq(C.party, nil)
+    w.pull() C:Paint() C.Report() w.peace()
+    C:SetPreview(true) eq(C.sample._shown, true) C:SetPreview(false)
+end)
+
+curseTest("raid: everyone counts, the first cursed one shows", false, function(w, C)
+    RAID = {}
+    for i = 1, 4 do
+        UNITS["raid" .. i] = { name = "R\195\169mi" .. i, class = "PRIEST" }
+        RAID[i] = { unit = "raid" .. i, subgroup = 1 }
+    end
+    C:Create()
+    eq(#C.raid.people, 40) eq(#w.containers, 45)
+    w.cursed = { raid3 = true, raid17 = true, raid40 = true }
+    local on, number = look(w, C, C.raid)
+    eq(on, "raid3") eq(number, "+2")
+    for i = 1, 40 do w.cursed["raid" .. i] = true end
+    on, number = look(w, C, C.raid)
+    eq(on, "raid1") eq(number, "+39")
+    w.pull()
+    eq(C.raid._shown, true) eq(C.party._shown, false, "party button away meanwhile")
+    C:Paint()
+    C:OnEvent("GROUP_ROSTER_UPDATE")
+    w.peace()
+    C:OnEvent("PLAYER_REGEN_ENABLED")
+    C.Report()
+    RAID = nil C:Apply()
+    w.pull()
+    eq(C.party._shown, true, "raid over: the party button") eq(C.raid._shown, false)
+    w.peace()
+    eq(w.drivers[C.raid], "[combat,group:raid] show; hide", "ready for the next raid, also mid-fight")
+    RAID = {} for i = 1, 4 do UNITS["raid" .. i] = nil end ns.db.curses.raid = false C:Apply()
+    w.pull()
+    eq(C.raid._shown, false, "switched off") eq(C.party._shown, true, "your own party instead")
+    w.peace()
+end)
+
+curseTest("/magekit curses on|off and the tab reset", false, function(w, C)
+    C:Create()
+    slash("curses off")
+    eq(ns.db.curses.enabled, false) eq(w.drivers[C.party], nil)
+    ns.db.curses.raid = false
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.curses.enabled, true) eq(ns.db.curses.raid, true)
+end)
+
+curseTest("pointing at its settings on the Quick Buff tab shows a sample", false, function(_, C)
+    C:Create()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    local say = page.tiles.curse.switch
+    say._scripts.OnEnter(say)
+    eq(C.preview, true) eq(C.sample._shown, true, "sample")
+    say._scripts.OnLeave(say)
+    C:Animate(1)
+    eq(C.preview, false, "mouse away: sample gone") eq(C.sample._shown, false)
+    say._scripts.OnEnter(say) page._scripts.OnHide(page)
+    eq(C.preview, false, "page closed")
+end)
+
+curseTest("target button: the game shows who has Intellect when MageKit can't read it", false, function(w)
+    ns.TargetBuff.button = nil
+    local b = friend(60, { "hidden" })
+    local c = b.game
+    eq(c.filter, "HELPFUL") eq(c.unit, "target") eq(c.ids[23028], true, "Brilliance too") eq(c.ids[10157], true)
+    eq(c.on, true, "can't read them: the game looks") eq(b.check._shown, false)
+    eq(c.updates > 0, true, "at the new target")
+    UNITS.friend.auras = { 10157 }
+    ns.TargetBuff:Refresh()
+    eq(c.on, false, "MageKit sees it itself") eq(b.check._shown, true, "a check: already has it")
+    UNITS.friend.auras = {}
+    ns.TargetBuff:Refresh()
+    eq(c.on, true) eq(b.check._shown, false)
+    slash("target")
+    TARGET = nil ns.TargetBuff.button = nil
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

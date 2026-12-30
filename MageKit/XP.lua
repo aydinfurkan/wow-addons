@@ -50,7 +50,7 @@ X.FOOD_WORTH = { spell = 1, int = 0.5, spirit = 0.3, stam = 0.2, both = 0.5 }   
 -- The food groups you can tick on the Quick Buff options page.
 X.FOOD_GROUPS = {
     { key = "spell",  label = "Spell damage food", item = 6887,
-      desc = "Picked first. Also used at max level." },
+      desc = "The best food for a mage. Also used at max level." },
     { key = "int",    label = "Intellect food",    item = 12210,
       desc = "Also used at max level." },
     { key = "spirit", label = "Spirit food",       item = 249876,

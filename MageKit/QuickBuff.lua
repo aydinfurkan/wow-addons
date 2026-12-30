@@ -53,10 +53,12 @@ end
 -- Raid subgroup (1-8) of a unit; 0 outside a raid (everyone is "my party").
 local function SubgroupOf(unit)
     if not IsInRaid() then return 0 end
-    for i = 1, GetNumGroupMembers() do
-        if Util.SameUnit(unit, "raid" .. i) then
+    -- "raid7" is place 7 on the list: no need to ask who it is, which the game may hide.
+    local place = tonumber(unit:match("^raid(%d+)$"))
+    for i = place or 1, place or GetNumGroupMembers() do
+        if place or Util.SameUnit(unit, "raid" .. i) then
             local _, _, subgroup = GetRaidRosterInfo(i)
-            return subgroup or 0
+            return Util.Readable(subgroup) and subgroup or 0
         end
     end
     return 0
@@ -128,7 +130,7 @@ end
 local clicked   -- { unit, group, tag, at }: the last click on Quick Buff
 function QB.Remember(spellID)
     if not Util.Readable(spellID) or not spellID then return end
-    local tag = ns.AuraTag(nil, spellID)
+    local tag = ns.AuraTag((Util.SpellNameIcon(spellID)), spellID)
     if not tag then return end
     local base = tag:match("^[^:]+")
     local units
@@ -137,7 +139,8 @@ function QB.Remember(spellID)
         units = clicked.units
     end
     if not units then return end
-    local lasts = LASTS[clicked and clicked.group and base == "intellect" and "brilliance" or base] or 600
+    local lasts = LASTS[base == "intellect" and clicked.group and "brilliance" or base] or 600
+    if base ~= "armor" then clicked = nil end   -- one click, one cast
     for _, u in ipairs(units) do
         local m = memory[Who(u)] or {}
         memory[Who(u)] = m
@@ -164,6 +167,9 @@ local function Clicked(a)
 end
 
 local function NeedsIt(tags, tag, threshold, unit)
+    -- "Rebuff under" can be longer than the buff lasts (Dampen Magic: 10 minutes): keep it
+    -- shorter, or a fresh buff would count as running out and be cast again and again.
+    threshold = math.min(threshold, (LASTS[tag:match("^[^:]+")] or 600) * 0.8)
     local exp = tags[tag]
     if not exp and tags.__unknown then
         -- Could not read all of this unit's buffs. For a moment that happens anywhere:
@@ -961,9 +967,10 @@ function QB:Create()
         ns.db.point = { p, "UIParent", rp, x, y }
     end)
     -- Re-check right before the cast so the click always goes to the current best target.
-    button:SetScript("PreClick", function()
+    button:SetScript("PreClick", function(_, mouseButton)
         if not InCombatLockdown() then QB:Refresh() end
-        Clicked(lastAction)
+        -- In combat the button does nothing, and right-click opens the options.
+        Clicked(mouseButton ~= "RightButton" and not InCombatLockdown() and lastAction or nil)
     end)
     button:SetScript("PostClick", function(_, mouseButton)
         if mouseButton == "RightButton" then

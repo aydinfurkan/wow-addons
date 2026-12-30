@@ -61,12 +61,12 @@ end
 
 -- "Quick Buff eats this group in: Solo, Group"
 function List.GroupLine(group)
-    if group == "other" and X.Maxed() and not X.FoodWanted("other") then
-        return ("|cffff5555Off at level %d:|r these only help while you level."):format(X.MaxLevel())
-    end
     local on = {}
     for _, ctx in ipairs(ns.CONTEXTS) do
         if X.FoodWanted(group, ctx) then on[#on + 1] = ns.CONTEXT_LABELS[ctx] end
+    end
+    if #on == 0 and group == "other" and X.Maxed() then
+        return ("|cffff5555Off at level %d:|r these only help while you level."):format(X.MaxLevel())
     end
     if #on == 0 then return "|cffff5555Quick Buff skips this group.|r Tick it in the Quick Buff options." end
     return "Quick Buff eats this group in: " .. table.concat(on, ", ")

@@ -1069,8 +1069,8 @@ local function BuildQuickBuff()
           end,
           -- A sample slides out of the real box while the mouse is here.
           over = function(on) if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end end },
-        { id = "party", picture = "party", text = "Under party frames",
-          tip = "Off: the box stays where you drag it (Shift+drag).",
+        { id = "party", picture = "party", text = "Lock to party frames",
+          tip = "Always under your party frames. Off: Shift+drag it anywhere.",
           get = function() return db().anchor == "party" end,
           set = function(v) db().anchor = v and "party" or "free" end },
         { id = "raid", picture = "raid", text = "Who gets buffs", pair = { "Raid", "Party" },

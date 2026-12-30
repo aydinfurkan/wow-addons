@@ -1,18 +1,14 @@
--- MageKit curse drawer: part of Quick Buff, glued under its box, a small square per
--- person, to remove curses in combat. The thin handle at the bottom of the box turns
--- purple when someone is cursed; click it to slide the drawer open or closed. Only cursed
--- people show (everyone else's button is there, but draws nothing):
--- click the lit square to cast Remove Lesser Curse on that person. In a raid the
--- drawer has two raid groups in a row.
+-- MageKit curse button: part of Quick Buff. In a fight, a cursed person's button slides
+-- out at the end of the box by itself, where the target button is out of combat (that
+-- one is away in combat). Click it to cast Remove Lesser Curse on that person.
 -- Works in combat:
---   * each square is a secure button with a fixed unit (player, party1-4, raid1-40),
---     so the click needs no change mid-fight, and the handle is a secure button too;
---   * the game's own aura frame (Blizzard_AuraContainer) draws the curse, because
+--   * each person has a secure button with a fixed unit (player, party1-4, raid1-40) at
+--     a fixed place, so a click needs no change mid-fight;
+--   * the game's own aura frame (Blizzard_AuraContainer) draws the curse on it, because
 --     in combat Forever hides debuffs from addons. MageKit never knows who is cursed,
---     so the drawer can't open by itself when a curse lands;
---   * what slides is only paint (the skin): the squares themselves never move, they
---     fade in as the skin passes them.
--- The Quick Buff step (Decurse.lua) stays as it is, out of combat only.
+--     so it can't move the cursed ones together: two (raid: three) sit above each
+--     other, which keeps them close to the box.
+-- Out of combat the box itself removes curses (Decurse.lua).
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
 local Readable = Util.Readable
@@ -22,20 +18,17 @@ ns.Curses = Curses
 
 Curses.DEFAULTS = {
     enabled = true,
-    alone = true,     -- also there when you're not in a group
-    raid = true,      -- in a raid: squares for everyone (off: only your own party)
-    open = false,     -- the drawer, as you left it
+    alone = true,     -- also when you're not in a group
+    raid = true,      -- in a raid: everyone (off: only your own party)
 }
 Curses.UNITS = { "player", "party1", "party2", "party3", "party4" }
 Curses.RAID_UNITS = {}
 for i = 1, 40 do Curses.RAID_UNITS[i] = "raid" .. i end
 Curses.COLOR = { .72, .30, 1 }           -- the game's purple for curses
 Curses.FAR = .35                         -- how faint an out-of-range or dead member is
-local BASE, RAID = 16, 13                -- a square's size, and at most in a raid
-local PAD, EDGE, GAP, SPLIT = 5, 3, 2, 4 -- sides, top and bottom, between squares, between two raid groups
-local HANDLE_H = 9                       -- the handle
-local SPEED = 16                         -- how fast the drawer slides
-local QUEUE_H = 22                       -- Quick Buff's waiting row
+local BASE = 18                          -- a button's size before scaling
+local ROWS, RAID_ROWS = 2, 3             -- how many above each other, as high as the box
+local SLIDE = .24                        -- seconds, like the target button
 local SAMPLE_ICON = "Interface\\Icons\\Spell_Shadow_CurseOfTounges"
 
 local function db() return ns.db and ns.db.curses end
@@ -54,8 +47,10 @@ end
 -- button and on MageKit's own sample. Returns the icon texture.
 local function Dress(f)
     local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    local back = Glass.Panel(f)              -- a piece of the box, purple
+    back:SetColors({ .30, .14, .44, .85 }, { .16, .07, .26, .85 }, BASE)
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
     icon:SetTexCoord(.08, .92, .08, .92)
     local c = Curses.COLOR
     local edge = Glass.Outline(f)
@@ -65,7 +60,7 @@ local function Dress(f)
     glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
     glow:SetBlendMode("ADD")
     glow:SetPoint("CENTER")
-    glow:SetSize(BASE * 1.85, BASE * 1.85)
+    glow:SetSize(BASE * 1.7, BASE * 1.7)
     glow:SetVertexColor(c[1], c[2], c[3])
     return icon
 end
@@ -85,6 +80,35 @@ local function Letter(f)
     return t
 end
 
+-- Slides f out from the box each time it shows. Only a nicety: where the game doesn't
+-- run it, f is simply there.
+local function SlideOut(f)
+    local g = f:CreateAnimationGroup()
+    local function Move(order, seconds)
+        local m = g:CreateAnimation("Translation")
+        m:SetOrder(order)
+        m:SetDuration(seconds)
+        return m
+    end
+    local back, out = Move(1, 0), Move(2, SLIDE)
+    out:SetSmoothing("OUT")
+    local fade = g:CreateAnimation("Alpha")
+    fade:SetOrder(2)
+    fade:SetDuration(SLIDE)
+    fade:SetFromAlpha(0)
+    fade:SetToAlpha(1)
+    local watch = CreateFrame("Frame", nil, f)
+    watch:EnableMouse(false)
+    watch:SetScript("OnShow", function()
+        local dx = Curses.side == "LEFT" and BASE or -BASE
+        back:SetOffset(dx, 0)
+        out:SetOffset(-dx, 0)
+        g:Stop()
+        g:Play()
+    end)
+    return watch
+end
+
 -- The game calls this once, when it makes the aura button of a square.
 local function InitAura(a, container)
     a:EnableMouse(false)            -- clicks go to the secure square under it
@@ -94,8 +118,8 @@ local function InitAura(a, container)
     -- Time left, as the usual cooldown sweep. Nice to have: the square works without.
     pcall(function()
         local cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
-        cd:SetPoint("TOPLEFT", 1, -1)
-        cd:SetPoint("BOTTOMRIGHT", -1, 1)
+        cd:SetPoint("TOPLEFT", 2, -2)
+        cd:SetPoint("BOTTOMRIGHT", -2, 2)
         cd:EnableMouse(false)
         cd:SetReverse(true)
         cd:SetDrawEdge(false)
@@ -104,6 +128,7 @@ local function InitAura(a, container)
         a:SetDurationCooldown(cd)
     end)
     pcall(function() container.letter = Letter(a) end)
+    pcall(SlideOut, a)
 end
 
 -- Can this client draw auras for us?
@@ -114,21 +139,9 @@ local function AuraFrameReady()
     return ok and (loaded or why == "ALREADY_LOADED") and true or false
 end
 
--- The handle's lit look: all purple.
-local function DressHandle(f)
-    Glass.Skirt(f):SetColor(.62, .26, .95, 1)
-end
-
-local function InitLight(a, container)
-    a:EnableMouse(false)            -- clicks go to the handle under it
-    a:ClearAllPoints()
-    a:SetAllPoints(container)
-    DressHandle(a)
-end
-
--- The game's aura frame on `parent` (a square or the handle): shows something while
--- `unit` has a curse, nothing else. init draws it.
-local function NewAura(parent, unit, init)
+-- The game's aura frame on `parent` (someone's button): shows something while
+-- `unit` has a curse, nothing else.
+local function NewAura(parent, unit)
     local failed
     local c
     local ok, err = pcall(function()
@@ -138,7 +151,7 @@ local function NewAura(parent, unit, init)
             candidateFilters = { includeDispelTypes = { Curse = true } },
             -- (the game swallows errors in here, so note them)
             initializeFrame = function(a)
-                local fine, e = pcall(init, a, c)
+                local fine, e = pcall(InitAura, a, c)
                 if not fine then failed = e end
             end,
         })
@@ -151,10 +164,10 @@ local function NewAura(parent, unit, init)
 end
 
 -- ---------------------------------------------------------------------------
--- The handle, the drawer and the squares
+-- The buttons
 -- ---------------------------------------------------------------------------
 
--- Shift+drag moves the Quick Buff box, and the drawer with it.
+-- Shift+drag moves the Quick Buff box, and the buttons with it.
 local function PassDrag(f)
     f:RegisterForDrag("LeftButton")
     for _, name in ipairs({ "OnDragStart", "OnDragStop" }) do
@@ -164,92 +177,6 @@ local function PassDrag(f)
             if fn then fn(box) end
         end)
     end
-end
-
-local function Tip(f, title, text)
-    f:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(title())
-        GameTooltip:AddLine(text(), 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-end
-
--- The game runs this itself on a click, so it also works in combat.
-local TOGGLE = [[
-    if button ~= "LeftButton" then return end
-    local drawer = self:GetFrameRef("drawer")
-    if drawer:IsShown() then drawer:Hide() else drawer:Show() end
-]]
-
-function Curses:NewHandle()
-    local h = CreateFrame("Button", "MageKitCurseHandle", UIParent, "SecureHandlerClickTemplate")
-    h:SetFrameStrata("MEDIUM")
-    -- above the box, so the skin (one level lower) lies over the shadow around both
-    local box = ns.QuickBuff.button
-    h:SetFrameLevel((box and box:GetFrameLevel() or 1) + 2)
-    h:SetHeight(HANDLE_H)
-    h:RegisterForClicks("AnyUp")
-    h:Hide()
-    local drawer = CreateFrame("Frame", "MageKitCurseDrawer", h, "SecureFrameTemplate")
-    drawer:SetPoint("TOPLEFT", h, "BOTTOMLEFT")
-    drawer:SetPoint("TOPRIGHT", h, "BOTTOMRIGHT")
-    drawer:SetHeight(1)
-    drawer:Hide()
-    h:SetFrameRef("drawer", drawer)
-    h:SetAttribute("_onclick", TOGGLE)
-    h:SetScript("PostClick", function(_, mouse)
-        if mouse == "RightButton" then
-            if not InCombatLockdown() then ns.Options:Open("Quick Buff") end
-            return
-        end
-        local d = db()
-        if d and not self.preview then d.open = drawer:IsShown() and true or false end
-        self:Paint()
-    end)
-    PassDrag(h)
-    Tip(h, function() return "Curse drawer" end,
-        function() return "Purple: someone is cursed. Click to open or close, also in combat." end)
-
-    -- The skin: one piece behind the handle and the drawer, the same glass as the
-    -- box. It is not locked in combat, so it can slide then too.
-    local skin = CreateFrame("Frame", nil, h)
-    skin:SetPoint("TOPLEFT")
-    skin:SetPoint("TOPRIGHT")
-    skin:SetHeight(HANDLE_H)
-    skin:SetFrameLevel((h:GetFrameLevel() or 3) - 1)
-    skin:EnableMouse(false)
-    skin.glass = Glass.Skirt(skin)
-    skin.outline = Glass.Outline(skin)      -- All set: the box has no fill, only this line
-    skin.outline:Stretch(skin, skin, { TOPLEFT = true, TOPRIGHT = true })
-    skin.line = skin:CreateTexture(nil, "BORDER")
-    skin.line:SetPoint("TOPLEFT")
-    skin.line:SetPoint("TOPRIGHT")
-    skin.line:SetHeight(1)
-    skin.line:SetColorTexture(1, 1, 1, .08)
-    self.skin, self.slid = skin, 0
-    skin.anim = CreateFrame("Frame", nil, skin)
-    skin.anim:Hide()
-    skin.anim:SetScript("OnUpdate", function(_, elapsed) self:Slide(elapsed or 0) end)
-
-    Glass.Skirt(h, "HIGHLIGHT"):SetColor(1, 1, 1, .12)
-    -- the arrow stays readable over the purple
-    local top = CreateFrame("Frame", nil, h)
-    top:SetAllPoints(h)
-    top:SetFrameLevel((h:GetFrameLevel() or 1) + 20)
-    top:EnableMouse(false)
-    h.arrow = top:CreateTexture(nil, "OVERLAY")
-    h.arrow:SetSize(9, 9)
-    h.arrow:SetPoint("CENTER")
-    -- MageKit's own lit look: the options sample, and the fallback without the game's aura frame
-    h.sample = CreateFrame("Frame", nil, h)
-    h.sample:SetAllPoints(h)
-    h.sample:EnableMouse(false)
-    DressHandle(h.sample)
-    h.sample:Hide()
-    h.lights = {}
-    return h, drawer
 end
 
 local function NewSquare(row, i, unit)
@@ -263,50 +190,45 @@ local function NewSquare(row, i, unit)
         if mouse == "RightButton" and not InCombatLockdown() then ns.Options:Open("Quick Buff") end
     end)
     PassDrag(b)
-    Tip(b, function() return Util.UnitLabel(unit) end,
-        function() return "Lights up when cursed. Click: " .. ns.Decurse.Spell() .. "." end)
-
     -- Not cursed: nothing to see. The button itself stays: in combat the game doesn't
-    -- let an addon show, hide or move it, or know who is cursed.
+    -- let an addon show, hide or move it, or know who is cursed. So no tooltip either:
+    -- it would pop up over nothing.
 
-    -- MageKit's own copy of the cursed look, as on the handle.
+    -- MageKit's own copy of the cursed look: the options sample, and the fallback.
     b.sample = CreateFrame("Frame", nil, b)
     b.sample:SetAllPoints(b)
     b.sample:EnableMouse(false)
     Dress(b.sample):SetTexture(SAMPLE_ICON)
     b.sample.letter = Letter(b.sample)
     b.sample:Hide()
+    pcall(SlideOut, b.sample)
     return b
 end
 
--- One page of the drawer: the squares of your party, or of the raid.
+-- One set of buttons: for your party, or for the raid.
 function Curses:NewRow(name, units, raid)
-    local row = CreateFrame("Frame", name, self.drawer, "SecureFrameTemplate")
+    local row = CreateFrame("Frame", name, ns.QuickBuff.button, "SecureFrameTemplate")
     row.raid = raid
-    row:SetPoint("TOPLEFT")
-    row:SetPoint("TOPRIGHT")
-    row:SetHeight(BASE)
+    row:SetSize(BASE, BASE)
     row:Hide()
-    local squares, lights = {}, self.handle.lights
+    local squares = {}
     for i, unit in ipairs(units) do
         local b = NewSquare(row, i, unit)
         squares[i] = b
         if self.native then
-            b.aura = NewAura(b, unit, InitAura)
-            b.light = b.aura and NewAura(self.handle, unit, InitLight)
-            if not b.light then self.native = false else lights[#lights + 1] = b.light end
+            b.aura = NewAura(b, unit)
+            if not b.aura then self.native = false end
         end
     end
     return row, squares
 end
 
 function Curses:Create()
-    if self.handle then return end
+    if self.frame or not ns.QuickBuff.button then return end
     -- Secure buttons can't be set up mid-fight (a /reload in combat): wait.
     if InCombatLockdown() then self.waiting = true return self:Listen() end
     self.waiting = nil
     self.native = AuraFrameReady()
-    self.handle, self.drawer = self:NewHandle()
     self.frame, self.squares = self:NewRow("MageKitCurseSquares", Curses.UNITS, false)
     self:Listen()
     self:Apply()
@@ -342,7 +264,7 @@ function Curses:OnEvent(event)
     end
     if event == "PLAYER_REGEN_DISABLED" then
         -- (fires just before the lockdown) samples end; real squares are back
-        if self.preview then self:SetPreview(false) end
+        if self.preview then self:SetPreview(false) ns.TargetBuff:HideForCombat() end
         return
     end
     if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
@@ -350,7 +272,6 @@ function Curses:OnEvent(event)
         for _, squares in self:Pages() do
             for _, b in ipairs(squares) do
                 if b.aura then pcall(b.aura.UpdateAllAuras, b.aura) end
-                if b.light then pcall(b.light.UpdateAllAuras, b.light) end
             end
         end
     end
@@ -358,35 +279,18 @@ function Curses:OnEvent(event)
     if event == "UNIT_NAME_UPDATE" then self:Paint() else self:Apply() end
 end
 
--- Every raid square's spot in the grid: a row per raid group, five across. Seats
--- nobody has yet go to the raid units without a person, so someone who joins
--- mid-fight has a place too. Returns unit index -> row, column
--- (from 0), and how many rows are in use.
+-- Every raid button's place in the grid, 0 is nearest to the box: people first, then
+-- the seats nobody has yet, so someone who joins mid-fight has a place too.
 function Curses.RaidSeats()
-    local groups, seats, taken, rows = {}, {}, {}, 1
-    for i = 1, #Curses.RAID_UNITS do
-        local g
-        if IsInRaid() and UnitExists(Curses.RAID_UNITS[i]) then
-            local _, _, sub = GetRaidRosterInfo(i)
-            g = Readable(sub) and tonumber(sub) or nil
-        end
-        if g and g >= 1 and g <= 8 and (groups[g] or 0) < 5 then
-            local col = groups[g] or 0
-            groups[g] = col + 1
-            rows = math.max(rows, g)
-            seats[i] = { g - 1, col }
-            taken[(g - 1) * 5 + col] = true
+    local seats, n = {}, 0
+    for _, there in ipairs({ true, false }) do
+        for i, unit in ipairs(Curses.RAID_UNITS) do
+            if (IsInRaid() and UnitExists(unit) and true or false) == there then
+                seats[i], n = n, n + 1
+            end
         end
     end
-    local free = 0
-    for i = 1, #Curses.RAID_UNITS do
-        if not seats[i] then
-            while taken[free] do free = free + 1 end
-            taken[free] = true
-            seats[i] = { math.floor(free / 5), free % 5 }
-        end
-    end
-    return seats, rows
+    return seats
 end
 
 -- Shows or hides a row through the game, so it also changes mid-fight.
@@ -405,7 +309,7 @@ local function SetUp(squares, on, sample)
     for _, b in ipairs(squares) do
         b:SetAttribute("type1", not sample and "spell" or nil)
         b:SetAttribute("spell1", not sample and spell or nil)
-        for _, aura in pairs({ b.aura, b.light }) do pcall(aura.SetEnabled, aura, on and not sample) end
+        if b.aura then pcall(b.aura.SetEnabled, b.aura, on and not sample) end
         if b.unit ~= "player" then
             local watch = on and not sample
             if watch ~= b.watched then
@@ -417,108 +321,44 @@ local function SetUp(squares, on, sample)
     end
 end
 
--- One page's squares, centered: your party in a row, a raid ten in a row (two groups).
-local function LayPage(row, squares, width, seats, rows)
-    local s = BASE
-    if seats then
-        s = math.min(RAID, (width - 2 * PAD - 8 * GAP - SPLIT) / 10)
-        rows = math.ceil(rows / 2)
-    end
+-- One set of buttons, from the box outward, `rows` above each other.
+local function LayPage(row, squares, side, high, rows, seats)
+    local other = side == "LEFT" and "RIGHT" or "LEFT"
+    local out = side == "LEFT" and -1 or 1
+    row:ClearAllPoints()
+    row:SetPoint("TOP" .. other, ns.QuickBuff.button, "TOP" .. side)
+    local s = high / rows
     local scale = s / BASE
-    local wide = seats and 10 * s + 8 * GAP + SPLIT or #squares * (s + GAP) - GAP
-    local from = math.max(PAD, (width - wide) / 2)
     for i, b in ipairs(squares) do
-        local line, col, x = 0, i - 1, 0
-        if seats then
-            line, col = seats[i][1], seats[i][2]
-            if line % 2 == 1 then col, x = col + 5, SPLIT - GAP end
-            line = math.floor(line / 2)
-        end
-        b.top = EDGE + line * (s + GAP)
-        b.size = s
+        local seat = seats and seats[i] or i - 1
         b:SetScale(scale)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", row, "TOPLEFT", (from + x + col * (s + GAP)) / scale, -b.top / scale)
+        b:SetPoint("TOP" .. other, row, "TOP" .. other, out * math.floor(seat / rows) * BASE, -(seat % rows) * BASE)
     end
-    row.h = 2 * EDGE + rows * (s + GAP) - GAP
-    row:SetHeight(row.h)
 end
 
--- Hangs the handle under the Quick Buff box (and its waiting row), as wide as the
--- box. Anchored to the box itself, never to the waiting row: whatever a secure
--- frame hangs on gets locked in combat too.
+-- At the right end of the box; the left end only when they would leave the screen.
 function Curses:Place(force)
-    local h, box = self.handle, ns.QuickBuff.button
-    if not h or not box or InCombatLockdown() then return end
-    local y = box.queue:IsShown() and -QUEUE_H or 0
-    if force or y ~= self.y then
-        self.y = y
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, y)
-        h:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, y)
-    end
-    local width = math.max(90, Num(box, "GetWidth") or 130)
-    if force or width ~= self.width then
-        self.width = width
-        LayPage(self.frame, self.squares, width, nil, 1)
-        if self.raidFrame then
-            local seats, rows = Curses.RaidSeats()
-            LayPage(self.raidFrame, self.raidSquares, width, seats, self.preview and 8 or rows)
-        end
-    end
+    local box = ns.QuickBuff.button
+    if not self.frame or not box or InCombatLockdown() then return end
+    local high = box.h or 36
+    local people = self.raidFrame and IsInRaid() and GetNumGroupMembers() or #Curses.UNITS
+    local rows = self.raidFrame and IsInRaid() and RAID_ROWS or ROWS
+    local right, edge = Num(box, "GetRight"), Num(UIParent, "GetRight")
+    local side = right and edge and right + math.ceil(people / rows) * high / rows > edge and "LEFT" or "RIGHT"
+    if not force and side == self.side and high == self.high then return end
+    self.side, self.high = side, high
+    LayPage(self.frame, self.squares, side, high, ROWS)
+    if self.raidFrame then LayPage(self.raidFrame, self.raidSquares, side, high, RAID_ROWS, Curses.RaidSeats()) end
 end
 
--- The piece that hangs under the box, for its corners, its shadow and the theme's
--- lights; nil when there is no handle.
-function Curses.Bottom()
-    local h = Curses.handle
-    return h and h:IsShown() and Curses.skin or nil
-end
-
--- The skin looks like the box: glass, or with All set only an outline.
-function Curses:Look(look, colors)
-    local skin = self.skin
-    if not (skin and self.handle) then return end
-    local set, u, o = look == "set", colors.under, colors.outlineSet
-    skin.glass:SetColor(u[1], u[2], u[3], set and 0 or u[4])
-    skin.outline:SetColor(o[1], o[2], o[3], o[4])
-    skin.outline:SetShown(set)
-    skin.line:SetShown(not set)
-end
-
--- How far the drawer should be out: the page the game shows now.
-local function Goal(self)
-    if not self.drawer:IsShown() then return 0 end
-    local raid = self.raidFrame
-    return (raid and raid:IsShown() and raid.h) or (self.frame:IsShown() and self.frame.h) or 0
-end
-
--- One step of the slide: quick at first, then softer. Paint only, so also in combat.
-function Curses:Slide(elapsed)
-    local goal = Goal(self)
-    self.slid = self.slid + (goal - self.slid) * math.min(1, elapsed * SPEED)
-    if math.abs(goal - self.slid) < .4 then self.slid = goal self.skin.anim:Hide() end
-    self.skin:SetHeight(HANDLE_H + self.slid)
-    for _, squares in self:Pages() do
-        if squares[1].row:IsShown() then
-            for _, b in ipairs(squares) do self:Fade(b) end
-        end
-    end
-end
-
--- A square shows as the skin passes it.
-function Curses:Fade(b)
-    local seen = math.max(0, math.min(1, (self.slid - (b.top or 0)) / (b.size or BASE)))
-    b:SetAlpha((b.faint and Curses.FAR or 1) * seen)
-end
-
--- Settings, group and spell -> the drawer. Out of combat only: the game locks
+-- Settings, group and spell -> the buttons. Out of combat only: the game locks
 -- secure frames in combat, so changes made then wait for the end of the fight.
--- People who join or leave mid-fight still get or lose their square: the game's
+-- People who join or leave mid-fight still get or lose their button: the game's
 -- unit watch does that.
 function Curses:Apply()
     local d = db()
-    if not self.handle or not d then return end
+    if not self.frame or not d then return end
     if InCombatLockdown() then
         self.dirty = true
         self:Paint()
@@ -530,22 +370,21 @@ function Curses:Apply()
     local on = d.enabled and ns.db.shown and (sample or ns.Decurse.Known()) and true or false
     local inRaid = IsInRaid() and true or false
 
-    -- The raid page is made the first time it is needed. From then on the game
-    -- itself switches between the two pages, so that also works mid-fight.
+    -- The raid set is made the first time it is needed. From then on the game itself
+    -- picks the set, so that also works mid-fight. The buttons are there in combat
+    -- only: before it, the box removes curses and the target button has this place.
     if on and d.raid and inRaid and not self.raidFrame then
         self.raidFrame, self.raidSquares = self:NewRow("MageKitCurseRaid", Curses.RAID_UNITS, true)
     end
     local raid = on and d.raid and self.raidFrame and true or false
-    local both = raid and not sample
 
     SetUp(self.squares, on, sample)
-    Drive(self.frame, both and "[group:raid] hide; show" or nil, on and not (raid and inRaid))
+    Drive(self.frame, on and not sample and "[combat" .. (d.alone and "" or ",group") .. (raid and ",nogroup:raid" or "")
+        .. "] show; hide" or nil, sample)
     if self.raidFrame then
-        SetUp(self.raidSquares, raid, sample)
-        Drive(self.raidFrame, both and "[group:raid] show; hide" or nil, raid and inRaid)
+        SetUp(self.raidSquares, raid, false)
+        Drive(self.raidFrame, raid and not sample and "[combat,group:raid] show; hide" or nil, false)
     end
-    Drive(self.handle, on and not sample and not d.alone and "[group] show; hide" or nil, on)
-    self.drawer:SetShown(sample or d.open and true or false)
     self:Place(true)
     self:Paint()
 end
@@ -576,33 +415,18 @@ local function PaintName(b, there, sample)
     end
 end
 
--- Names, the arrow and how far everyone is. Touches nothing the game locks in combat.
+-- Names and how far everyone is. Touches nothing the game locks in combat.
 function Curses:Paint()
-    local h = self.handle
-    local glued = h and h:IsShown() and true or false
-    if glued ~= self.glued then             -- the box's corners and shadow follow
-        self.glued = glued
-        ns.QuickBuff:FitHalo()
-    end
-    if not glued then return end
-    if self.slid ~= Goal(self) then self.skin.anim:Show() end
-    local open = self.drawer:IsShown() and true or false
-    if open ~= h.open then
-        h.open = open
-        h.arrow:SetTexture(open and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up")
-    end
+    if not self.frame then return end
     local sample = self.preview and not InCombatLockdown() and true or false
     local spell = ns.Decurse.Spell()
-    local any = false
     for _, squares in self:Pages() do
         if squares[1].row:IsShown() then
-            for i, b in ipairs(squares) do any = self:PaintSquare(b, i, sample, spell) or any end
+            for i, b in ipairs(squares) do self:PaintSquare(b, i, sample, spell) end
         end
     end
-    h.sample:SetShown(any)
 end
 
--- Returns true when MageKit itself shows this one as cursed (sample or fallback).
 function Curses:PaintSquare(b, i, sample, spell)
     local unit = b.unit
     local there = UnitExists(unit)
@@ -612,35 +436,32 @@ function Curses:PaintSquare(b, i, sample, spell)
         local dead = UnitIsDeadOrGhost(unit)
         faint = (Readable(dead) and dead) or Util.InRange(spell, unit) == false
     end
-    b.faint = faint
-    self:Fade(b)
-    -- sample: the third square; no aura frame: what MageKit can read itself
+    b:SetAlpha(faint and Curses.FAR or 1)
+    -- sample: the first one; no aura frame: what MageKit can read itself
     local cursed = false
-    if sample then cursed = i == 3
+    if sample then cursed = i == 1
     elseif not self.native and there then cursed = ns.Decurse.CurseOn(unit) ~= nil end
     b.sample:SetShown(cursed)
-    return cursed
 end
 
 -- ---------------------------------------------------------------------------
 -- Preview, report
 -- ---------------------------------------------------------------------------
 
--- While the options tab is open: the drawer open, with samples, one of them "cursed".
+-- The options: you as a sample, "cursed". The target button makes room.
 function Curses:SetPreview(on)
     self.preview = on and not InCombatLockdown() and true or false
+    if self.preview then ns.TargetBuff:HideForCombat() else ns.TargetBuff:Refresh() end
     self:Apply()
 end
 
 -- /magekit curses: what the game gives the squares (for checking in game).
 function Curses.Report()
     local self = Curses
-    if not self.handle then Util.Print("Curse drawer: waiting for combat to end.") return end
-    Util.Print(("Curse drawer: %s, spell known %s, game aura frame %s."):format(
+    if not self.frame then Util.Print("Curse button: waiting for combat to end.") return end
+    Util.Print(("Curse button: %s, spell known %s, game aura frame %s."):format(
         db().enabled and "on" or "off", tostring(ns.Decurse.Known()),
         self.native and "yes (works in combat)" or "no, out of combat only" .. (self.err and ": " .. self.err or "")))
-    Util.Print(("Handle %s, drawer %s."):format(self.handle:IsShown() and "shown" or "hidden",
-        self.drawer:IsShown() and "open" or "closed"))
     local inRaid = self.raidFrame and self.raidFrame:IsShown()
     for _, b in ipairs(inRaid and self.raidSquares or self.squares) do
         if UnitExists(b.unit) then

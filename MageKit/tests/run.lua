@@ -740,7 +740,7 @@ test("glass: the look follows the state, and the box joins the row under it", fu
     UNITS.player.auras = { ARMOR, 10157 }
     act()
     eq(button.look, "set", "All set: grey outline")
-    eq(button.panel.corners.BOTTOMLEFT.round, not ns.Curses.Bottom(), "counts sit inside the box: round unless the drawer hangs there")
+    eq(button.panel.corners.BOTTOMLEFT.round, true, "counts sit inside the box: round all round")
     reset()
     UNITS.player.auras = { ARMOR }
     UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
@@ -3775,45 +3775,46 @@ test("options: settings are sentences over the table; healer rows", function()
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    -- the settings are sentences: a click swaps the gold words, or opens a list of them
+    -- the settings are short sentences: every one opens a list, or a slider for a number
     local S = page.says
     local function said(b) return (b.text._text:gsub("|cffffd100", "["):gsub("|r", "]")) end
     local function click(b) b._scripts.OnClick(b) end
+    local function pick(b, i)
+        click(b)
+        eq(b.menu._shown, true, "opens") eq(S.catcher._shown, true)
+        click(b.menu.rows[i])
+        eq(b.menu._shown, false, "closes")
+    end
     eq(#S.list, 7)
     eq(said(page.sayRaid), "Buff [the whole raid]")
-    click(page.sayRaid)
-    eq(ns.db.scanRaid, false) eq(said(page.sayRaid), "Buff [my party only]")
-    click(page.sayRaid) eq(ns.db.scanRaid, true)
-    click(page.sayMana)
-    eq(ns.db.skipManaless, true) eq(said(page.sayMana), "Give Arcane Intellect to [mana users only]")
+    click(page.sayRaid) eq(ns.db.scanRaid, true, "a click only opens the list")
+    click(page.sayRaid) eq(page.sayRaid.menu._shown, false, "its own button closes it")
+    pick(page.sayRaid, 2) eq(ns.db.scanRaid, false) eq(said(page.sayRaid), "Buff [my party]")
+    pick(page.sayRaid, 1) eq(ns.db.scanRaid, true)
+    pick(page.sayMana, 2) eq(ns.db.skipManaless, true) eq(said(page.sayMana), "Intellect for [mana users]")
     page.sayMana._scripts.OnEnter(page.sayMana)
-    eq(GameTooltip.lines[1], "Skips warriors and rogues.") assert(GameTooltip.lines[2]:find("everyone"))
-    page.sayMana._scripts.OnLeave(page.sayMana) click(page.sayMana)
-    click(page.sayPlace) eq(ns.db.anchor, "free") eq(said(page.sayPlace), "Keep Quick Buff [where I drag it]")
-    click(page.sayPlace) eq(ns.db.anchor, "party")
-    click(page.sayTarget) eq(ns.db.targetButton, false) eq(said(page.sayTarget), "When I select a friend, [don't show] a buff button")
-    click(page.sayTarget) eq(ns.db.targetButton, true)
+    eq(GameTooltip.lines[1], "Skips warriors and rogues.")
+    page.sayMana._scripts.OnLeave(page.sayMana) pick(page.sayMana, 1)
+    pick(page.sayPlace, 2) eq(ns.db.anchor, "free") eq(said(page.sayPlace), "Stay [where I drag it]")
+    pick(page.sayPlace, 1) eq(ns.db.anchor, "party")
+    pick(page.sayTarget, 2) eq(ns.db.targetButton, false) eq(said(page.sayTarget), "Target button [off]")
+    pick(page.sayTarget, 1) eq(ns.db.targetButton, true)
     local R = page.sayRebuff
-    eq(said(R), "Renew a buff [with under 5 min left]") eq(R.menu._shown, false)
-    click(R) eq(R.menu._shown, true, "more than two: a list") eq(S.catcher._shown, true) eq(ns.db.expireMinutes, 5)
-    click(R) eq(R.menu._shown, false, "its own button closes it")
-    click(R) S.catcher._scripts.OnClick() eq(R.menu._shown, false, "a click elsewhere too")
-    click(R) R.menu.rows[1]._scripts.OnClick()
-    eq(ns.db.expireMinutes, 0) eq(said(R), "Renew a buff [when it is gone]") eq(R.menu._shown, false)
-    ns.db.expireMinutes = 7 ns.Options.RefreshAll()
-    eq(said(R), "Renew a buff [with under 7 min left]", "set with the slash command")
+    eq(said(R), "Renew [under 5 min]")
+    click(R) eq(R.menu._shown, true) eq(ns.db.expireMinutes, 5)
+    S.catcher._scripts.OnClick() eq(R.menu._shown, false, "a click elsewhere closes it")
+    local slide = R.menu.slider.slider._scripts.OnValueChanged
+    slide(R.menu.slider.slider, 0) eq(ns.db.expireMinutes, 0) eq(said(R), "Renew [when gone]")
+    slide(R.menu.slider.slider, 7) eq(said(R), "Renew [under 7 min]", "follows the slider")
     ns.db.expireMinutes = 5
-    local D = page.sayDrawer
-    eq(said(D), "Show the curse drawer [always]")
-    click(D) D.menu.rows[2]._scripts.OnClick()
-    eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, false) eq(said(D), "Show the curse drawer [only in a group]")
-    click(D) D.menu.rows[3]._scripts.OnClick()
-    eq(ns.db.curses.enabled, false) eq(said(D), "Show the curse drawer [never]")
-    click(D) D.menu.rows[1]._scripts.OnClick()
-    eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, true)
-    click(page.sayDrawerRaid) eq(ns.db.curses.raid, false) click(page.sayDrawerRaid)
+    local D = page.sayCurse
+    eq(said(D), "Curse button [on]")
+    pick(D, 2) eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, false) eq(said(D), "Curse button [in groups]")
+    pick(D, 3) eq(ns.db.curses.enabled, false) eq(said(D), "Curse button [off]")
+    pick(D, 1) eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, true)
+    pick(page.sayCurseRaid, 2) eq(ns.db.curses.raid, false) pick(page.sayCurseRaid, 1)
     click(R) page._scripts.OnHide(page)
-    eq(R.menu._shown, false, "leaving the page closes the list")
+    eq(R.menu._shown, false, "leaving the page closes it")
     eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
@@ -3827,9 +3828,12 @@ test("options: settings are sentences over the table; healer rows", function()
     eq(keep.value._text, "20") eq(brill.value._text, "3")
     keep._scripts.OnEnter(keep)
     eq(GameTooltip.lines[1], "Keep 20 water") assert(GameTooltip.lines[2]:find("fewer than 20"))
-    brill.plus._scripts.OnEnter(brill.plus)
-    brill.plus._scripts.OnClick(brill.plus)
-    eq(brill.value._text, "4") eq(GameTooltip.lines[1], "4 missing", "the tooltip follows")
+    brill._scripts.OnClick(brill)
+    eq(brill.menu._shown, true, "a click opens a slider")
+    local bs = brill.menu.slider.slider
+    bs._scripts.OnValueChanged(bs, 4)
+    eq(brill.value._text, "4") eq(brill.menu._shown, true, "stays open while you drag")
+    page.says:Open(nil)
     ns.db.theme = nil
 end)
 
@@ -4285,12 +4289,23 @@ local function curseWorld(noAuras)
         local inRaid, group = RAID ~= nil, RAID ~= nil or UNITS.party1 ~= nil
         for part in v:gmatch("[^;]+") do
             local cond, act = part:match("(%[.-%])") or "", part:match("(%a+)%s*$")
-            if cond == "" or (cond == "[group:raid]" and inRaid) or (cond == "[group]" and group) then
+            local yes = true
+            for c in cond:gmatch("[%w:]+") do
+                if c == "combat" then yes = yes and (w.fight or COMBAT)
+                elseif c == "group" then yes = yes and group
+                elseif c == "group:raid" then yes = yes and inRaid
+                elseif c == "nogroup:raid" then yes = yes and not inRaid
+                else error("condition " .. c) end
+            end
+            if yes then
                 f:SetShown(act == "show")
                 break
             end
         end
     end
+    -- a fight starts: the game shows the buttons, then locks them
+    function w.pull() w.fight = true w.game() COMBAT = true end
+    function w.peace() w.fight, COMBAT = nil, false w.game() end
     function w.game() for f, v in pairs(w.drivers) do decide(f, v) end end   -- the group changed
     RegisterStateDriver = function(f, _, v) safe() w.drivers[f] = v decide(f, v) end
     UnregisterStateDriver = function(f) safe() w.drivers[f] = nil end
@@ -4323,31 +4338,16 @@ local function curseWorld(noAuras)
         return o
     end
     local C = ns.Curses
-    for _, k in ipairs({ "handle", "drawer", "frame", "squares", "raidFrame", "raidSquares", "events", "native",
-        "err", "dirty", "waiting", "preview", "y", "width", "skin", "slid", "glued" }) do C[k] = nil end
-    -- a click on the handle, as the game runs it (the button's own secure script)
-    function w.click()
-        local run = assert(loadstring("local self, button = ... " .. C.handle._attr._onclick))
-        C.handle.GetFrameRef = function(self, k) return self.refs[k] end
-        run(C.handle, "LeftButton")
-        C.handle._scripts.PostClick(C.handle, "LeftButton")
-    end
-    -- lets the drawer finish sliding
-    function w.slide()
-        for _ = 1, 60 do
-            if not C.skin.anim._shown then return end
-            C.skin.anim._scripts.OnUpdate(C.skin.anim, .02)
-        end
-        error("the slide never ends")
-    end
+    for _, k in ipairs({ "frame", "squares", "raidFrame", "raidSquares", "events", "native",
+        "err", "dirty", "waiting", "preview", "side", "high" }) do C[k] = nil end
     function w.done()
         CreateFrame, C_AddOns = realCF, oldAddOns
-        for _, k in ipairs({ "handle", "drawer", "frame", "squares", "raidFrame", "raidSquares", "skin", "glued" }) do C[k] = nil end
+        for _, k in ipairs({ "frame", "squares", "raidFrame", "raidSquares" }) do C[k] = nil end
     end
     return w, C
 end
 local function curseTest(name, noAuras, fn)
-    test("curse drawer: " .. name, function()
+    test("curse button: " .. name, function()
         local w, C = curseWorld(noAuras)
         local ok, err = pcall(fn, w, C)
         COMBAT = false
@@ -4356,149 +4356,125 @@ local function curseTest(name, noAuras, fn)
     end)
 end
 
-curseTest("a secure square per person casts Remove Lesser Curse on them, lit by the game", false, function(w, C)
+curseTest("a secure button per person casts Remove Lesser Curse on them, lit by the game", false, function(w, C)
     UNITS.party1 = { name = "Palador", class = "WARRIOR", level = 60 }
     C:Create()
     eq(w.loaded, "Blizzard_AuraContainer", "the game's aura frame")
     eq(C.native, true, "used")
-    eq(#w.containers, 10, "one per square, one per person on the handle")
+    eq(#w.containers, 5, "one per person")
     for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        local b = C.squares[i]
+        local b, c = C.squares[i], C.squares[i].aura
         eq(b._tmpl, "SecureActionButtonTemplate", "secure")
         eq(b._attr.unit, unit, "fixed unit")
         eq(b._attr.type1, "spell") eq(b._attr.spell1, "Remove Lesser Curse")
         eq(b._attr.type2, nil, "right-click doesn't cast")
-        for _, c in ipairs({ b.aura, b.light }) do
-            eq(c.unit, unit, "watches the same person")
-            eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
-            eq(c.aura._mouse, false, "clicks go through")
-            eq(c.on, true, "on")
-        end
-        eq(b.aura._parent, b) eq(b.light._parent, C.handle, "the handle lights up too, also while closed")
-        eq(b.aura.aura.icon ~= nil and b.aura.aura.cd ~= nil, true, "icon and time left")
+        eq(c._parent, b) eq(c.unit, unit, "watches the same person")
+        eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
+        eq(c.aura._mouse, false, "clicks go through") eq(c.on, true, "on")
+        eq(c.aura.icon ~= nil and c.aura.cd ~= nil, true, "icon and time left")
         if i > 1 then eq(w.watch[unit], true, "the game shows and hides it, also in combat") end
     end
-    eq(C.squares[2].aura.letter._text, "P", "first letter on the curse, the whole name on hover")
-    eq(C.squares[2].panel, nil, "not cursed: nothing drawn")
-    eq(C.squares[2].sample._shown, false)
-    eq(C.raidFrame, nil, "no raid squares until there is a raid")
+    C.frame:Show() C:Paint()
+    eq(C.squares[2].aura.letter._text, "P", "first letter on the curse")
+    eq(C.squares[2].sample._shown, false, "not cursed: nothing drawn")
+    eq(C.raidFrame, nil, "no raid buttons until there is a raid")
 end)
 
-curseTest("closed until you click the handle, also in combat; stays as you left it", false, function(w, C)
+curseTest("only in combat, at the end of the box; gone when Quick Buff is off", false, function(w, C)
     C:Create()
-    eq(C.handle._shown, true) eq(C.drawer._shown, false, "closed")
-    COMBAT = true
-    w.click()
-    eq(C.drawer._shown, true, "opens in combat") eq(ns.db.curses.open, true, "remembered")
-    COMBAT = false
-    C:OnEvent("PLAYER_ENTERING_WORLD")
-    eq(C.drawer._shown, true, "still open")
-    w.click()
-    eq(C.drawer._shown, false) eq(ns.db.curses.open, false)
+    eq(C.frame._shown, false, "out of combat the target button has this place")
+    eq(C.frame._parent, button, "part of the box")
+    local p = C.frame._SetPoint
+    eq(p[1], "TOPLEFT") eq(p[2], button) eq(p[3], "TOPRIGHT")
+    w.pull()
+    eq(C.frame._shown, true, "the game shows them")
+    C:Place() C:Paint()                     -- (the stub errors on any locked call)
+    w.peace()
+    eq(C.frame._shown, false)
+    slash("hide") w.fight = true w.game()
+    eq(C.frame._shown, false, "off with Quick Buff")
+    w.fight = nil slash("show")
 end)
 
-curseTest("hangs under the box, below its waiting row, gone when Quick Buff is off", false, function(_, C)
+curseTest("two above each other, nearest the box first; on the left when there is no room", false, function(_, C)
     C:Create()
-    button.queue:Hide() C:Place()
-    local p = C.handle._SetPoint
-    eq(p[2], button, "on the box itself: the waiting row must not get locked") eq(p[3], "BOTTOMRIGHT") eq(p[5], 0, "glued: no gap")
-    button.queue:Show() C:Place()
-    eq(C.handle._SetPoint[5], -22, "under the waiting row")
-    COMBAT = true
-    button.queue:Hide() C:Place()          -- (the stub errors on any locked call)
-    COMBAT = false
-    slash("hide")
-    eq(C.handle._shown, false, "part of Quick Buff: off with it")
-    slash("show")
-    eq(C.handle._shown, true)
-end)
-
-curseTest("the theme's lights hang under the lowest part", false, function(w, C)
-    C:Create()
-    eq(C.Bottom(), C.skin, "the skin covers handle and drawer")
-    ns.db.curses.enabled = false C:Apply()
-    eq(C.Bottom(), nil, "off")
-end)
-
-curseTest("one piece with the box: square where they meet, round again without it", false, function(_, C)
-    button.queue:Hide()
-    C:Create()
-    eq(button.panel.corners.BOTTOMLEFT.round, false, "joined")
-    eq(button.joinB, C.skin, "one shadow around both")
-    button.queue:Show() QB:FitHalo()
-    eq(button.queue.panel.corners.BOTTOMLEFT.round, false, "the waiting row joins it too")
-    button.queue:Hide()
-    ns.db.curses.enabled = false C:Apply()
-    eq(button.panel.corners.BOTTOMLEFT.round, true, "round again")
-    eq(button.joinB, nil)
-end)
-
-curseTest("slides open and closed, also in combat, small squares fade in", false, function(w, C)
-    C:Create()
-    local seen
-    C.squares[1].SetAlpha = function(_, a) seen = a end
-    COMBAT = true                           -- (the stub errors on any locked call)
-    w.click()
-    C.skin.anim._scripts.OnUpdate(C.skin.anim, .02)
-    eq(C.slid > 0 and C.slid < C.frame.h, true, "part way")
-    eq(seen < 1, true, "not all there yet")
-    w.slide()
-    eq(C.slid, C.frame.h, "all the way") eq(seen, 1)
-    eq(C.frame.h <= 22, true, "one low row")
-    w.click() w.slide()
-    eq(C.slid, 0, "closed again")
+    local function at(i) local p = C.squares[i]._SetPoint return p[1], p[4], p[5] end
+    local size = -select(3, at(2))
+    eq(size > 0, true)
+    for i, want in ipairs({ { 0, 0 }, { 0, -1 }, { 1, 0 }, { 1, -1 }, { 2, 0 } }) do
+        local _, x, y = at(i)
+        eq(x, want[1] * size) eq(y, want[2] * size)
+    end
+    local r, ur = button.GetRight, UIParent.GetRight
+    button.GetRight = function() return 1000 end UIParent.GetRight = function() return 1010 end
+    C:Place()
+    button.GetRight, UIParent.GetRight = r, ur
+    local point, x = at(3)
+    eq(C.side, "LEFT") eq(point, "TOPRIGHT") eq(x, -size)
 end)
 
 curseTest("combat: nothing locked is touched, changes wait for the end", false, function(w, C)
     C:Create()
-    COMBAT = true
+    w.pull()
     ns.db.curses.enabled = false
     C:Apply()
     C:OnEvent("GROUP_ROSTER_UPDATE")
-    eq(C.handle._shown, true, "still there")
+    eq(C.frame._shown, true, "still there")
     eq(C.squares[2].aura.updates, 1, "a new party1: the game looks again")
-    eq(C.squares[2].light.updates, 1, "on the handle too")
-    COMBAT = false
+    w.peace()
     C:OnEvent("PLAYER_REGEN_ENABLED")
-    eq(C.handle._shown, false, "off after the fight")
+    eq(w.drivers[C.frame], nil, "off after the fight") eq(C.frame._shown, false)
     eq(w.watch.party1, nil) eq(C.squares[1].aura.on, false, "nothing left running")
 end)
 
 curseTest("a reload in combat sets up when the fight ends", false, function(_, C)
     COMBAT = true
     C:Create()
-    eq(C.handle, nil, "not in combat")
+    eq(C.frame, nil, "not in combat")
     C:Apply() C:Place() C:Paint()
     C.Report()
     COMBAT = false
     C:OnEvent("PLAYER_REGEN_ENABLED")
-    eq(C.handle ~= nil, true, "made")
+    eq(C.frame ~= nil, true, "made")
 end)
 
 curseTest("switches: alone, spell not learned", false, function(w, C)
     C:Create()
+    eq(w.drivers[C.frame], "[combat] show; hide")
     ns.db.curses.alone = false C:Apply()
-    eq(w.drivers[C.handle], "[group] show; hide") eq(C.handle._shown, false, "only in a group")
+    eq(w.drivers[C.frame], "[combat,group] show; hide")
+    w.pull() eq(C.frame._shown, false, "alone: not there") w.peace()
     KNOWN[475] = nil C:OnEvent("SPELLS_CHANGED")
-    eq(w.drivers[C.handle], nil) eq(C.handle._shown, false, "spell not known: hidden")
+    eq(w.drivers[C.frame], nil, "spell not known: never") eq(C.frame._shown, false)
     KNOWN[475] = true ns.db.curses.alone = true C:OnEvent("SPELLS_CHANGED")
-    eq(C.handle._shown, true, "learned: there")
+    eq(w.drivers[C.frame], "[combat] show; hide", "learned: there")
 end)
 
-curseTest("options sample: open with all five, never casts, ends when a fight starts", false, function(w, C)
+curseTest("options sample: one cursed, never casts, ends when a fight starts", false, function(w, C)
     C:Create()
     C:SetPreview(true)
-    eq(C.drawer._shown, true, "open for the sample")
-    eq(C.squares[5]._shown, true) eq(C.squares[3].sample._shown, true, "a sample curse")
-    eq(C.handle.sample._shown, true, "handle lit")
-    eq(C.squares[5].sample.letter._text, "4", "an empty seat")
+    eq(C.frame._shown, true)
+    eq(C.squares[1].sample._shown, true, "a sample curse") eq(C.squares[2].sample._shown, false)
     eq(C.squares[1]._attr.type1, nil, "a sample doesn't cast")
     C:OnEvent("PLAYER_REGEN_DISABLED")
-    COMBAT = true
+    w.pull()
     C:Paint()
     eq(C.squares[1]._attr.type1, "spell", "real again before the lockdown")
-    eq(C.drawer._shown, false, "closed, as you left it") eq(ns.db.curses.open, false)
-    eq(C.squares[3].sample._shown, false) eq(C.handle.sample._shown, false) eq(w.watch.party4, true)
+    eq(C.squares[1].sample._shown, false) eq(w.watch.party4, true)
+end)
+
+curseTest("the target button makes room for the sample", false, function(_, C)
+    local b = friend()
+    C:Create()
+    eq(ns.TargetBuff.Pick() ~= nil, true)
+    C:SetPreview(true)
+    eq(ns.TargetBuff.Pick(), nil) eq(ns.TargetBuff.Part(), nil)
+    C:SetPreview(false)
+    eq(ns.TargetBuff.Pick() ~= nil, true, "back")
+    C:SetPreview(true)
+    C:OnEvent("PLAYER_REGEN_DISABLED")
+    eq(b._shown, false, "a fight starts meanwhile: not left there, locked")
+    TARGET = nil
 end)
 
 curseTest("out of range or dead is faint, unknown range is not", false, function(w, C)
@@ -4506,7 +4482,7 @@ curseTest("out of range or dead is faint, unknown range is not", false, function
     UNITS.party2 = { name = "Dead", class = "ROGUE", dead = true }
     UNITS.party3 = { name = "Ok", class = "ROGUE" }
     C:Create()
-    w.click() w.slide()
+    w.pull()
     local seen = {}
     for i, b in ipairs(C.squares) do b.SetAlpha = function(_, a) seen[i] = a end end
     C:Paint()
@@ -4518,63 +4494,61 @@ curseTest("out of range or dead is faint, unknown range is not", false, function
     eq(seen[2], 1, "game won't say: full")
 end)
 
-curseTest("no aura frame: lit from what MageKit can read", true, function(_, C)
+curseTest("no aura frame: lit from what MageKit can read", true, function(w, C)
     UNITS.party1 = { name = "Pal", class = "WARRIOR", debuffs = { 1714 } }
     UNITS.party2 = { name = "Two", class = "WARRIOR", debuffs = { 8122 } }
     C:Create()
     eq(C.native, false)
+    C.frame:Show() C:Paint()
     eq(C.squares[2].sample._shown, true, "cursed") eq(C.squares[3].sample._shown, false, "magic is not a curse")
-    eq(C.handle.sample._shown, true, "handle lit, drawer closed")
     C.Report()
 end)
 
-curseTest("raid: a square for everyone, two groups in a row", false, function(w, C)
+curseTest("raid: a button for everyone, people nearest the box", false, function(w, C)
     RAID = {}
     for i, g in ipairs({ 1, 2, 2, 1 }) do
         UNITS["raid" .. i] = { name = "R\195\169mi" .. i, class = "PRIEST" }
         RAID[i] = { unit = "raid" .. i, subgroup = g }
     end
     C:Create()
-    w.click()
-    eq(#C.raidSquares, 40) eq(#w.containers, 90)
-    eq(C.raidFrame._shown, true) eq(C.frame._shown, false, "party page away meanwhile")
-    w.slide()
-    eq(C.slid, C.raidFrame.h, "out as far as the raid page")
+    eq(#C.raidSquares, 40) eq(#w.containers, 45)
+    w.pull()
+    eq(C.raidFrame._shown, true) eq(C.frame._shown, false, "party buttons away meanwhile")
+    C:Paint()
     eq(C.raidSquares[2]._attr.unit, "raid2") eq(C.raidSquares[2]._attr.type1, "spell")
-    eq(w.watch.raid40, true, "someone who joins mid-fight gets a square")
+    eq(w.watch.raid40, true, "someone who joins mid-fight gets a button")
     eq(C.raidSquares[1].aura.letter._text, "R", "first letter")
-    local seats, rows = C.RaidSeats()
-    local seen = {}
-    eq(rows, 2, "two groups in use")
-    eq(seats[4][1], 0) eq(seats[4][2], 1, "second of group 1")
-    eq(seats[3][1], 1) eq(seats[3][2], 1, "second of group 2")
+    local seats, seen = C.RaidSeats(), {}
     for i = 1, 40 do
-        local k = seats[i][1] * 5 + seats[i][2]
-        eq(seen[k], nil, "a seat of its own") eq(k < 40, true)
-        seen[k] = true
+        eq(seen[seats[i]], nil, "a seat of its own") eq(seats[i] < 40, true)
+        eq(seats[i] < 4, i <= 4, "people first")
+        seen[seats[i]] = true
     end
-    COMBAT = true
     C:OnEvent("GROUP_ROSTER_UPDATE")
+    w.peace()
     C:OnEvent("PLAYER_REGEN_ENABLED")
-    COMBAT = false
     C.Report()
-    RAID = nil w.game() C:Apply()
-    eq(C.frame._shown, true, "raid over: the party page") eq(C.raidFrame._shown, false)
-    eq(w.drivers[C.raidFrame], "[group:raid] show; hide", "ready for the next raid, also mid-fight")
-    RAID = {} for i = 1, 4 do UNITS["raid" .. i] = nil end w.game() ns.db.curses.raid = false C:Apply()
+    RAID = nil C:Apply()
+    w.pull()
+    eq(C.frame._shown, true, "raid over: the party buttons") eq(C.raidFrame._shown, false)
+    w.peace()
+    eq(w.drivers[C.raidFrame], "[combat,group:raid] show; hide", "ready for the next raid, also mid-fight")
+    RAID = {} for i = 1, 4 do UNITS["raid" .. i] = nil end ns.db.curses.raid = false C:Apply()
+    w.pull()
     eq(C.raidFrame._shown, false, "switched off") eq(C.frame._shown, true, "your own party instead")
+    w.peace()
 end)
 
-curseTest("/magekit curses on|off and the tab reset", false, function(_, C)
+curseTest("/magekit curses on|off and the tab reset", false, function(w, C)
     C:Create()
     slash("curses off")
-    eq(ns.db.curses.enabled, false) eq(C.handle._shown, false)
+    eq(ns.db.curses.enabled, false) eq(w.drivers[C.frame], nil)
     ns.db.curses.raid = false
     ns.ResetSettings("Quick Buff")
     eq(ns.db.curses.enabled, true) eq(ns.db.curses.raid, true)
 end)
 
-curseTest("pointing at its sentences on the Quick Buff tab shows a sample", false, function(_, C)
+curseTest("pointing at its settings on the Quick Buff tab shows a sample", false, function(_, C)
     C:Create()
     local panels, old = {}, InterfaceOptions_AddCategory
     InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
@@ -4582,11 +4556,11 @@ curseTest("pointing at its sentences on the Quick Buff tab shows a sample", fals
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    local say = page.sayDrawer
+    local say = page.sayCurse
     say._scripts.OnEnter(say)
-    eq(C.preview, true) eq(C.drawer._shown, true, "sample")
+    eq(C.preview, true) eq(C.frame._shown, true, "sample")
     say._scripts.OnLeave(say)
-    eq(C.preview, false, "mouse away: sample gone") eq(C.drawer._shown, false)
+    eq(C.preview, false, "mouse away: sample gone") eq(C.frame._shown, false)
     say._scripts.OnEnter(say) page._scripts.OnHide(page)
     eq(C.preview, false, "page closed")
 end)

@@ -16,7 +16,7 @@ for _, b in ipairs(ns.BUFFS) do if b.key == "intellect" then BUFF = b end end
 -- What the button would do now, or nil when there is nobody to buff:
 --   { spell, castId, icon, left = seconds the buff still lasts (nil: doesn't have it), far }
 function Target.Pick()
-    if not (ns.db.shown and ns.db.targetButton) then return end
+    if not (ns.db.shown and ns.db.targetButton) or ns.Curses.preview then return end
     QB.ForgetDead({ UNIT })
     if not QB.Buffable(UNIT) or Util.SameUnit(UNIT, "player") then return end
     local spell, icon, tag, def = ns.ResolveSpell(BUFF, ns.db)

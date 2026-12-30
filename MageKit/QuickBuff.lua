@@ -1154,24 +1154,19 @@ end
 -- square corners where they meet, and the shadow / glow goes round both.
 function QB:FitHalo()
     if not button then return end
-    local row = button.queue:IsShown() and button.queue or nil
-    ns.Curses:Place()                          -- the curse drawer, glued under both
-    local drawer = ns.Curses.Bottom()
-    local below = drawer or row
+    local below = button.queue:IsShown() and button.queue or nil
     -- The target button is a part of the box while it is out: one panel, one outline.
     local part, side = ns.TargetBuff.Part()
     local l, r = side == "LEFT" and part or button, side == "RIGHT" and part or button
     if button.joinL ~= l or button.joinR ~= r or button.joinB ~= below then
         button.joinL, button.joinR, button.joinB = l, r, below
         button.panel:Stretch(l, r)
-        button.outline:Stretch(l, r, { BOTTOMLEFT = below and side ~= "LEFT" or nil, BOTTOMRIGHT = below and side ~= "RIGHT" or nil })
+        button.outline:Stretch(l, r)
         button.sheen:SetPoint("TOPLEFT", l, "TOPLEFT", Glass.RADIUS, 0)
         button.sheen:SetPoint("TOPRIGHT", r, "TOPRIGHT", -Glass.RADIUS, 0)
         button.hover:SetRound(true, not below, nil, side)
     end
     button.panel:SetRound(true, not below, side)
-    button.queue.panel:SetRound(false, not drawer)
-    ns.Curses:Look(button.look, Glass.Colors(button))
     if InCombatLockdown() then return end
     if part then part.halo:SetShown(below ~= nil) end   -- it sticks out over what hangs below: its own shadow
     button.halo:ClearAllPoints()

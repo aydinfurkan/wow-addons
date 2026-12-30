@@ -180,24 +180,13 @@ function Glass.Outline(frame)
     local top, bottom, left, right = tex(WHITE), tex(WHITE), tex(WHITE), tex(WHITE)
     top:SetHeight(T) bottom:SetHeight(T) left:SetWidth(T) right:SetWidth(T)
     -- Like a panel's: from the left edge of one box to the right edge of another.
-    -- square: { BOTTOMLEFT = true, ... }, corners that join what hangs there.
-    function o:Stretch(l, r, square)
-        square = square or {}
-        self.square = square
+    function o:Stretch(l, r)
         for _, t in ipairs(self.pieces) do t:ClearAllPoints() end
-        for point, t in pairs(corners) do
-            t:SetPoint(point, point:find("LEFT$") and l or r, point)
-            t:SetShown(self.shown and not square[point] or false)
-        end
-        local function In(point) return square[point] and 0 or R end
-        top:SetPoint("TOPLEFT", l, "TOPLEFT", In("TOPLEFT"), 0)
-        top:SetPoint("TOPRIGHT", r, "TOPRIGHT", -In("TOPRIGHT"), 0)
-        bottom:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", In("BOTTOMLEFT"), 0)
-        bottom:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -In("BOTTOMRIGHT"), 0)
-        left:SetPoint("TOPLEFT", l, "TOPLEFT", 0, -In("TOPLEFT"))
-        left:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", 0, In("BOTTOMLEFT"))
-        right:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -In("TOPRIGHT"))
-        right:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, In("BOTTOMRIGHT"))
+        for point, t in pairs(corners) do t:SetPoint(point, point:find("LEFT$") and l or r, point) end
+        top:SetPoint("TOPLEFT", l, "TOPLEFT", R, 0) top:SetPoint("TOPRIGHT", r, "TOPRIGHT", -R, 0)
+        bottom:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", R, 0) bottom:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -R, 0)
+        left:SetPoint("TOPLEFT", l, "TOPLEFT", 0, -R) left:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", 0, R)
+        right:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -R) right:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, R)
     end
     o:Stretch(frame, frame)
     function o:SetColor(r, g, b, a)
@@ -205,38 +194,10 @@ function Glass.Outline(frame)
     end
     function o:SetShown(v)
         self.shown = v and true or false
-        for _, t in ipairs(self.pieces) do t:SetShown(self.shown) end
-        for point in pairs(self.square) do corners[point]:Hide() end
+        for _, t in ipairs(self.pieces) do t:SetShown(v) end
     end
     o:SetShown(false)
     return o
-end
-
--- What hangs glued under a box: square on top, round at the bottom, one color. Works
--- from Glass.RADIUS high; follows the frame's height by itself.
-function Glass.Skirt(frame, layer)
-    local s = { pieces = {} }
-    local function tex(file)
-        local t = frame:CreateTexture(nil, layer or "BACKGROUND")
-        t:SetTexture(file)
-        s.pieces[#s.pieces + 1] = t
-        return t
-    end
-    local body, foot = tex(WHITE), tex(WHITE)
-    body:SetPoint("TOPLEFT")
-    body:SetPoint("BOTTOMRIGHT", 0, R)
-    foot:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", R, R)
-    foot:SetPoint("BOTTOMRIGHT", -R, 0)
-    for _, point in ipairs({ "BOTTOMLEFT", "BOTTOMRIGHT" }) do
-        local t, c = tex(MEDIA .. "Corner"), FLIP[point]
-        t:SetSize(R, R)
-        t:SetPoint(point)
-        t:SetTexCoord(c[1], c[2], c[3], c[4])
-    end
-    function s:SetColor(r, g, b, a)
-        for _, t in ipairs(self.pieces) do t:SetVertexColor(r, g, b, a) end
-    end
-    return s
 end
 
 -- Rounds a square icon texture (needs a client with mask textures).

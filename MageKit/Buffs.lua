@@ -233,14 +233,15 @@ end
 
 -- Builds db.when the first time, from the old on/off settings (so upgrades keep your picks).
 -- A fresh install's table (Furkan's set-up): Arcane Intellect everywhere,
--- Arcane Brilliance in raids, Ice Armor solo and in groups, Mage Armor in
--- dungeons and raids, Dampen Magic solo.
+-- Arcane Brilliance in raids, Ice Armor solo, in groups and in PvP raids, Mage Armor in
+-- dungeons and PvE raids, Dampen Magic solo and in a group without a healer.
+-- A missing pvp is a copy of raid (MigrateColumns), so off there is an explicit false.
 ns.DEFAULT_WHEN = {
     intellect = { solo = true, group = true, dungeon = true, raid = true },
     brilliance = { raid = true },
-    ice = { solo = true, group = true },
-    mage = { dungeon = true, raid = true },
-    dampen = { solo = true },
+    ice = { solo = true, group = true, pvp = true },
+    mage = { dungeon = true, raid = true, pvp = false },
+    dampen = { solo = true, nohealer = true },
 }
 
 function ns.MigrateWhen(db)

@@ -3636,9 +3636,10 @@ test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", fun
     local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid", "pvp" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
     eq(on(db.when.intellect), "solo,group,dungeon,raid,pvp", "Arcane Intellect everywhere")
     eq(on(db.when.brilliance), "raid,pvp", "Arcane Brilliance in raids")
-    eq(on(db.when.ice), "solo,group", "Ice Armor solo and in groups")
-    eq(on(db.when.mage), "dungeon,raid,pvp", "Mage Armor in dungeons and raids")
+    eq(on(db.when.ice), "solo,group,pvp", "Ice Armor solo, in groups and in PvP raids")
+    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and PvE raids")
     eq(on(db.when.dampen), "solo", "Dampen Magic solo")
+    eq(db.when.dampen.nohealer, true, "and in a group without a healer") eq(db.when.amplify and db.when.amplify.nohealer, nil)
     eq(on(db.when.amplify), "", "no Amplify Magic")
     eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "|solo,group,dungeon,raid,pvp", "only Mana Ruby")
     eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")

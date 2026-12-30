@@ -1035,17 +1035,6 @@ test("decurse: ticks per place, unlearned spell, order", function()
     UNITS.player.debuffs = nil
 end)
 
--- The Quick Buff page lays boxes out top to bottom; give each a screen span.
-local function placeBoxes(page)
-    local top = 600
-    for _, st in ipairs(QB.Order()) do
-        local box, t = page.boxes[st.id], top
-        box.GetTop = function() return t end
-        box.GetBottom = function() return t - box.h end
-        top = top - box.h - 4
-    end
-end
-
 test("quick buff page: one box per step, laid out in your order", function()
     reset()
     local panels = {}
@@ -1090,37 +1079,83 @@ test("quick buff page: the wheel glides instead of jumping", function()
     eq(pos, 300, "stops at the bottom")
 end)
 
-test("quick buff page: drag a step to a new place", function()
+local function dragPage()
     reset()
+    QB.ResetOrder()
     local panels = {}
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
     local page = panels[3]
+    page._shown = true
     page._scripts.OnShow(page)
     page.GetEffectiveScale = function() return 1 end
+    -- the table's top edge is at 1000 on the screen, scrolled by `at`
+    local at = 0
+    page.scroll.GetVerticalScroll = function() return at end
+    page.scroll.SetVerticalScroll = function(_, v) at = v end
+    page.scroll.GetVerticalScrollRange = function() return 200 end
+    page.scroll.GetTop = function() return 1000 end
+    page.scroll.GetBottom = function() return 400 end
+    page.content.GetTop = function() return 1000 + at end
     IsMouseButtonDown = function() return true end
-    local box = page.boxes["buff:intellect"]
-    box._scripts.OnMouseDown(box, "LeftButton")
-    -- drag down over the gem box (4 rows tall): moves one place per update
-    local cy = 600
-    GetCursorPosition = function() return 500, cy end
-    for _ = 1, 10 do
-        placeBoxes(page)
-        local gem = page.boxes["conjure:gem"]
-        cy = gem:GetBottom() + 5
-        page._scripts.OnUpdate(page)
+    return page, function() return at end
+end
+local function settle(page)
+    for _ = 1, 300 do
+        if not page._scripts.OnUpdate then return end
+        page._scripts.OnUpdate(page, 0.016)
     end
+    error("never settles")
+end
+
+test("quick buff page: drag a step to a new place", function()
+    local page = dragPage()
+    local box, gem = page.boxes["buff:intellect"], page.boxes["conjure:gem"]
+    local cy = 1000 - box.y - 10          -- hold it 10 below its top edge
+    GetCursorPosition = function() return 500, cy end
+    box._scripts.OnMouseDown(box, "LeftButton")
+    local start, gemAt = box.y, gem.y
+    cy = cy - 7
+    page._scripts.OnUpdate(page, 0.016)
+    eq(box.y, start + 7, "follows the cursor exactly")
+    eq(QB.Order()[2].id, "buff:intellect", "a small move changes nothing")
+    cy = 1000 - (gem.goal + gem.h) + box.h - 10 -- past the middle of the tall gem box
+    page._scripts.OnUpdate(page, 0.016)
     eq(QB.Order()[5].id, "buff:intellect", "below the gem")
+    eq(gem.y < gemAt and gem.y > gem.goal, true, "the gem box glides up, it doesn't jump")
     -- holding still doesn't flip it back and forth
-    placeBoxes(page)
-    local before = QB.Order()[5].id
-    cy = box:GetTop() - 5
-    page._scripts.OnUpdate(page)
-    page._scripts.OnUpdate(page)
-    eq(QB.Order()[5].id, before, "stays put")
+    for _ = 1, 60 do page._scripts.OnUpdate(page, 0.016) eq(QB.Order()[5].id, "buff:intellect", "stays put") end
+    eq(gem.y, gem.goal, "the gem box arrived")
     box._scripts.OnMouseUp(box)
-    eq(page._scripts.OnUpdate, nil, "drag ended")
+    settle(page)
+    eq(box.y, box.goal, "the dropped box glides into its place")
+    IsMouseButtonDown = nil
+    QB.ResetOrder()
+end)
+
+test("quick buff page: arrows glide, and dragging at the edge scrolls the table", function()
+    local page, at = dragPage()
+    local box = page.boxes["buff:intellect"]
+    local y = box.y
+    box.down._scripts.OnClick()
+    eq(box.y, y, "not there at once")
+    settle(page)
+    eq(box.y, box.goal, "then in its place") eq(box.y > y, true, "further down")
+    local cy = 1000 - box.y - 10
+    GetCursorPosition = function() return 500, cy end
+    box._scripts.OnMouseDown(box, "LeftButton")
+    page._scripts.OnUpdate(page, 0.1)
+    eq(at(), 0, "no scrolling in the middle")
+    cy = 405
+    for _ = 1, 100 do page._scripts.OnUpdate(page, 0.1) end
+    eq(at(), 200, "scrolls down to the end")
+    cy = 999
+    for _ = 1, 100 do page._scripts.OnUpdate(page, 0.1) end
+    eq(at(), 0, "and back up") eq(QB.Order()[1].id, "buff:intellect", "first place")
+    IsMouseButtonDown = function() return false end
+    settle(page)
+    eq(box.y, 0, "released: at the top")
     IsMouseButtonDown = nil
     QB.ResetOrder()
 end)

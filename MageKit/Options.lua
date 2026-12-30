@@ -719,18 +719,40 @@ local function ColumnHeaders(p, y)
 end
 
 local function BuildQuickBuff()
-    local p = Page("Quick Buff", "Top goes first. Drag a step by its dots to move it. Tick where it runs.")
+    local p = Page("Quick Buff")
     p.parent = "MageKit"
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 16, -64,
+    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo.", 16, -130,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
     GreyWhenOff("Quick Buff", { p.pin })
 
+    -- Settings for every buff, above the table.
+    p.allBuffs = Header(p, "All buffs", 16, -54)
+    Slider(p, "Rebuff under", 20, -82, 0, 30, 1,
+        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
+        function(v) return v == 0 and "when gone" or (v .. " min") end)
+    Check(p, "Intellect on warriors, rogues", nil, 316, -78,
+        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
+    Check(p, "Buff my target", "Outside your group, once the group is done.", 316, -104,
+        function() return db().buffTarget end, function(v) db().buffTarget = v end)
+    Check(p, "Buff the whole raid", "Off: only your own party.", 316, -130,
+        function() return db().scanRaid end, function(v) db().scanRaid = v end)
+
+    -- The table: what it does, and Reset order on the right.
+    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sub:SetPoint("TOPLEFT", 16, -166)
+    sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
+    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    reset:SetSize(110, 22)
+    reset:SetPoint("TOPRIGHT", -30, -160)
+    reset:SetText("Reset order")
+    reset:SetScript("OnClick", function() ns.QuickBuff.ResetOrder(); Changed() end)
+
     -- Column headers stay put; the table scrolls under them.
-    ColumnHeaders(p, -96)
+    ColumnHeaders(p, -186)
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -114)
+    scroll:SetPoint("TOPLEFT", 16, -204)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -769,7 +791,7 @@ local function BuildQuickBuff()
         local hover = box:IsMouseOver() and not dragging
         if held then
             -- The step you are dragging lights up, and the rest dim a little.
-            box:SetBackdropColor(0.55, 0.36, 1, 0.55)
+            box:SetBackdropColor(0.30, 0.20, 0.55, 0.95)
             box:SetBackdropBorderColor(0.85, 0.72, 1, 1)
         elseif hover then
             box:SetBackdropColor(1, 1, 1, 0.07)
@@ -789,32 +811,100 @@ local function BuildQuickBuff()
         end
     end
 
-    -- While dragging: move one place up when the cursor is above the middle of
-    -- the step above, one down when below the middle of the step below. (Using
-    -- the middle keeps a short step from flipping back and forth over a tall one.)
-    local function DragStep()
-        local _, y = GetCursorPosition()
-        y = y / (p:GetEffectiveScale() or 1)
-        local list = QB.Order()
-        local at
-        for i, st in ipairs(list) do if st.id == dragging then at = i end end
-        if not at then return false end
-        local function mid(b)
-            local t, bo = b:GetTop(), b:GetBottom()
-            return t and bo and (t + bo) / 2
+    -- Every box has a place it belongs (goal) and where it is drawn now (y), both
+    -- measured down from the top of the table. Boxes glide to their goal; the one you
+    -- drag follows the cursor.
+    local grab = 0      -- how far below its top edge you hold the dragged box
+    local function Place(box, y)
+        box.y = y
+        box:SetPoint("TOPLEFT", 0, -y)
+    end
+    local function Layout()
+        local y, list = 0, QB.Order()
+        for i, st in ipairs(list) do
+            local box = boxes[st.id]
+            box.index, box.goal = i, y
+            box.num:SetText(i .. ".")
+            box.up:SetEnabled(i > 1)
+            box.down:SetEnabled(i < #list)
+            y = y + box.h + GAP
         end
-        local above, below = list[at - 1], list[at + 1]
-        local m = above and mid(boxes[above.id])
-        if m and y > m then return QB.MoveStep(dragging, -1) end
-        m = below and mid(boxes[below.id])
-        if m and y < m then return QB.MoveStep(dragging, 1) end
-        return false
+        p.tableH = y
+        c:SetHeight(y + 10)
     end
 
-    local function StopDrag()
+    local function CursorY()
+        local _, y = GetCursorPosition()
+        return y / (p:GetEffectiveScale() or 1)
+    end
+
+    -- Near the top or bottom edge of the table, dragging scrolls it.
+    local EDGE, SPEED = 36, 500
+    local function EdgeScroll(cy, elapsed)
+        local top, bottom = scroll:GetTop(), scroll:GetBottom()
+        if not top or not bottom then return end
+        local push = 0
+        if cy > top - EDGE then push = -math.min(1, (cy - (top - EDGE)) / EDGE)
+        elseif cy < bottom + EDGE then push = math.min(1, ((bottom + EDGE) - cy) / EDGE) end
+        if push == 0 then return end
+        target = nil
+        scroll:SetScript("OnUpdate", nil)
+        local at, max = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0
+        scroll:SetVerticalScroll(math.max(0, math.min(max, at + push * SPEED * elapsed)))
+    end
+
+    -- The dragged box follows the cursor. It takes the place of a neighbour once its own
+    -- edge passes that neighbour's middle, so a short step can't flip over a tall one.
+    local function Follow(elapsed)
+        local cy = CursorY()
+        EdgeScroll(cy, elapsed)
+        local top = c:GetTop()
+        if not top then return end
+        local box = boxes[dragging]
+        Place(box, math.max(0, math.min(p.tableH - GAP - box.h, top - cy - grab)))
+        for _ = 1, #QB.Steps() do
+            local list = QB.Order()
+            local above, below = list[box.index - 1], list[box.index + 1]
+            above, below = above and boxes[above.id], below and boxes[below.id]
+            local delta
+            if above and box.y < above.goal + above.h / 2 then delta = -1
+            elseif below and box.y + box.h > below.goal + below.h / 2 then delta = 1 end
+            if not delta or not QB.MoveStep(dragging, delta) then break end
+            Layout()
+        end
+    end
+
+    local StopDrag
+    local function Animate(_, elapsed)
+        elapsed = elapsed or 0.016
+        if dragging then
+            if IsMouseButtonDown and IsMouseButtonDown("LeftButton") then Follow(elapsed) else StopDrag() end
+        end
+        local moving = dragging ~= nil
+        local k = 1 - math.exp(-elapsed * 16)
+        for id, box in pairs(boxes) do
+            if id ~= dragging and box.y ~= box.goal then
+                local d = box.goal - box.y
+                if math.abs(d) < 0.5 then Place(box, box.goal)
+                else
+                    Place(box, box.y + d * k)
+                    moving = true
+                end
+            end
+        end
+        if not moving then p:SetScript("OnUpdate", nil) end
+    end
+
+    -- The box you hold is drawn over the others.
+    local function Raise(box, on)
+        local base = c:GetFrameLevel()
+        if base then box:SetFrameLevel(base + (on and 30 or 1)) end
+    end
+
+    function StopDrag()
         if not dragging then return end
+        Raise(boxes[dragging], false)
         dragging = nil
-        p:SetScript("OnUpdate", nil)
         Changed()
     end
 
@@ -872,12 +962,12 @@ local function BuildQuickBuff()
         box:SetScript("OnLeave", function() Paint(box) end)
         function box._down(btn)
             if btn ~= "LeftButton" then return end
+            local top = c:GetTop()
+            grab = top and (top - CursorY() - (box.y or 0)) or 0
             dragging = st.id
-            RefreshAll()
-            p:SetScript("OnUpdate", function()
-                if not IsMouseButtonDown or not IsMouseButtonDown("LeftButton") then return StopDrag() end
-                if DragStep() then RefreshAll() end
-            end)
+            Raise(box, true)
+            for _, b in pairs(boxes) do Paint(b) end
+            p:SetScript("OnUpdate", Animate)
         end
         box:SetScript("OnMouseDown", function(_, btn) box._down(btn) end)
         box:SetScript("OnMouseUp", StopDrag)
@@ -891,45 +981,26 @@ local function BuildQuickBuff()
     p:SetScript("OnHide", StopDrag)
     p.boxes = boxes
 
-    -- Below the table: settings for every buff.
-    local more = CreateFrame("Frame", nil, c)
-    more:SetSize(W, 150)
-    Header(more, "All buffs", 0, -4)
-    Slider(more, "Rebuff under", 4, -32, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "when gone" or (v .. " min") end)
-    local reset = CreateFrame("Button", nil, more, "UIPanelButtonTemplate")
-    reset:SetSize(120, 22)
-    reset:SetPoint("TOPLEFT", 4, -84)
-    reset:SetText("Reset order")
-    reset:SetScript("OnClick", function() QB.ResetOrder(); Changed() end)
-    Check(more, "Intellect on warriors, rogues", nil, 300, -28,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(more, "Buff my target", "Outside your group, once the group is done.", 300, -54,
-        function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    Check(more, "Buff the whole raid", "Off: only your own party.", 300, -80,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-
-    -- Lay the boxes out in your order.
+    -- Put the boxes in your order: at once when the page opens, else they glide there.
+    local snap = true
     OnRefresh(function()
-        local y = 0
-        for i, st in ipairs(QB.Order()) do
-            local box = boxes[st.id]
-            box:ClearAllPoints()
-            box:SetPoint("TOPLEFT", 0, -y)
-            box.index = i
-            box.num:SetText(i .. ".")
-            box.up:SetEnabled(i > 1)
-            box.down:SetEnabled(i < #QB.Steps())
+        Layout()
+        local moved
+        for id, box in pairs(boxes) do
+            if id ~= dragging then
+                if snap or not box.y or not p:IsShown() then Place(box, box.goal)
+                elseif box.y ~= box.goal then moved = true end
+            end
             Paint(box)
-            y = y + box.h + GAP
         end
-        more:ClearAllPoints()
-        more:SetPoint("TOPLEFT", 0, -(y + 10))
-        c:SetHeight(y + 10 + 120)
+        if moved then p:SetScript("OnUpdate", Animate) end
     end)
 
-    p:SetScript("OnShow", RefreshAll)
+    p:SetScript("OnShow", function()
+        snap = true
+        RefreshAll()
+        snap = false
+    end)
     return p
 end
 

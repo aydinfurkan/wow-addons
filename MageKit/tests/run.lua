@@ -4318,6 +4318,7 @@ local function curseWorld(noAuras)
             o.AddAuraGroup = function(_, _, filter, opt)
                 assert(opt.maxFrameCount == 1)
                 o.filter, o.types, o.wide = filter, opt.candidateFilters.includeDispelTypes, opt.layout.elementWidth
+                o.ids = opt.candidateFilters.includeSpellIDs
                 for _ = 1, 10 do                       -- the game makes them ten at a time
                     local a = realCF("AuraButton")
                     a.SetIcon = function(_, t) a.icon = t end
@@ -4609,6 +4610,23 @@ curseTest("pointing at its settings on the Quick Buff tab shows a sample", false
     eq(C.preview, false, "mouse away: sample gone") eq(C.sample._shown, false)
     say._scripts.OnEnter(say) page._scripts.OnHide(page)
     eq(C.preview, false, "page closed")
+end)
+
+curseTest("target button: the game shows who has Intellect when MageKit can't read it", false, function(w)
+    ns.TargetBuff.button = nil
+    local b = friend(60, { "hidden" })
+    local c = b.game
+    eq(c.filter, "HELPFUL") eq(c.unit, "target") eq(c.ids[23028], true, "Brilliance too") eq(c.ids[10157], true)
+    eq(c.on, true, "can't read them: the game looks") eq(b.check._shown, false)
+    eq(c.updates > 0, true, "at the new target")
+    UNITS.friend.auras = { 10157 }
+    ns.TargetBuff:Refresh()
+    eq(c.on, false, "MageKit sees it itself") eq(b.check._shown, true, "a check: already has it")
+    UNITS.friend.auras = {}
+    ns.TargetBuff:Refresh()
+    eq(c.on, true) eq(b.check._shown, false)
+    slash("target")
+    TARGET = nil ns.TargetBuff.button = nil
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

@@ -49,6 +49,63 @@ local function ShowTooltip(self)
     GameTooltip:Show()
 end
 
+-- They have it: a grey icon with a green check.
+local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local GREY = .5
+local H, ICON = 36, 26                 -- the box in a group; the game's icon is scaled to it
+
+-- MageKit can't always read a stranger's buffs. The game's own aura frame can, so it lies
+-- over the icon and shows "has it" whenever MageKit itself sees no Arcane Intellect.
+local function NewGameIcon(b)
+    if not Util.AuraFrameReady() then return end
+    local ids, failed, c = {}, nil, nil
+    for _, id in ipairs(BUFF.family) do ids[id] = true end
+    local _, picture = Util.SpellNameIcon(BUFF.ranks[1])
+    local ok, err = pcall(function()
+        c = CreateFrame("AuraContainer", nil, b, "CustomAuraContainerTemplate")
+        c:AddAuraGroup("has", "HELPFUL", {
+            maxFrameCount = 1,
+            layout = { elementWidth = ICON, elementHeight = ICON },
+            candidateFilters = { includeSpellIDs = ids },
+            initializeFrame = function(a)
+                local fine, e = pcall(function()
+                    a:SetSize(ICON, ICON)
+                    a:EnableMouse(false)           -- clicks go to the button under it
+                    local icon = a:CreateTexture(nil, "ARTWORK")
+                    icon:SetAllPoints()
+                    icon:SetTexture(picture or 134400)
+                    icon:SetTexCoord(.08, .92, .08, .92)
+                    icon:SetDesaturated(true)
+                    icon:SetVertexColor(GREY, GREY, GREY)
+                    Glass.RoundIcon(a, icon)
+                    local check = a:CreateTexture(nil, "OVERLAY")
+                    check:SetTexture(CHECK)
+                    check:SetSize(16, 16)
+                    check:SetPoint("CENTER")
+                end)
+                if not fine then failed = e end
+            end,
+        })
+        c:SetFlowLayoutAnchorPoint("TOPLEFT")
+        c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
+        c:SetFrameLevel((b:GetFrameLevel() or 1) + 2)
+        c:SetPoint("TOPLEFT", b, "TOPLEFT", (H + 2 - ICON) / 2, -(H - ICON) / 2)
+        c:SetUnit(UNIT)
+        c:SetEnabled(false)
+    end)
+    if ok and not failed then return c end
+    Target.err = tostring(failed or err)
+    if c then pcall(c.SetEnabled, c, false) pcall(c.Hide, c) end
+end
+
+-- on: MageKit sees no buff, so let the game look. changed: a new target.
+local function GameLooks(b, on, changed)
+    local c = b.game
+    if not c then return end
+    if b.gameOn ~= on then b.gameOn = on pcall(c.SetEnabled, c, on) changed = on end
+    if on and changed then pcall(c.UpdateAllAuras, c) end
+end
+
 local function Create()
     local qb = QB.button
     local b = CreateFrame("Button", "MageKitTargetBuff", qb, "SecureActionButtonTemplate")
@@ -82,6 +139,11 @@ local function Create()
     b.flash:Hide()
     b.time = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     b.time:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.check = b:CreateTexture(nil, "OVERLAY")
+    b.check:SetTexture(CHECK)
+    b.check:SetPoint("CENTER")
+    b.check:Hide()
+    b.game = NewGameIcon(b)
 
     b:SetScript("PreClick", function(_, mouse)
         if InCombatLockdown() then return end
@@ -117,6 +179,8 @@ local function Place(b)
     if b.h ~= h then
         b.h = h
         b:SetHeight(h)
+        b.check:SetSize(16 * h / H, 16 * h / H)
+        if b.game then b.game:SetScale(h / H) end
         b.hover:SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, h)
         Target.drawn = nil
     end
@@ -150,6 +214,8 @@ local function Draw()
         b:SetWidth(math.max(1, (h + 2) * out))
         b.divider:SetAlpha(p)
         b.time:SetAlpha(p)
+        b.check:SetAlpha(p)
+        if b.game then b.game:SetAlpha(p) end
     end
     local size = (h - 10) * out * (1 + .22 * math.sin(math.pi * Target.pop))
     b.icon:SetSize(math.max(1, size), math.max(1, size))
@@ -203,6 +269,8 @@ function Target:Refresh(changed)
     b.dim = a.left and a.left >= ns.QuickBuff.RENEW or false
     b.icon:SetTexture(a.icon or 134400)
     b.icon:SetDesaturated(b.dim)
+    b.check:SetShown(b.dim)
+    GameLooks(b, a.left == nil, changed)
     if a.far then b.icon:SetVertexColor(1, .4, .4) else b.icon:SetVertexColor(1, 1, 1) end
     b.time:SetText(Short(a.left))
     if self.want ~= 1 then
@@ -229,6 +297,21 @@ function Target:Landed(spellID)
     if GetTime() - c.at > 5 or not self.button:IsShown() or InCombatLockdown() then return end
     self.flash = 1
     self.anim:Show()
+end
+
+-- /magekit target: what the game lets MageKit see on your target.
+function Target.Report()
+    if not UnitExists(UNIT) then Util.Print("Select someone first.") return end
+    local seen, named = 0, {}
+    local complete = Util.ForEachBuff(UNIT, function(name, id)
+        seen = seen + 1
+        if ns.AuraTag(name, id) then named[#named + 1] = ("%s (%s)"):format(tostring(name), tostring(id)) end
+    end)
+    local b = Target.button
+    Util.Print(("Target %s: %d buffs read%s, mage buffs: %s."):format(Util.UnitLabel(UNIT), seen,
+        complete and "" or ", some are hidden", #named > 0 and table.concat(named, ", ") or "none"))
+    Util.Print(("Buffs hidden here: %s. Game aura frame: %s."):format(QB.Restricted() and "yes" or "no",
+        b and b.game and (b.gameOn and "looking" or "ready") or "none" .. (Target.err and ": " .. Target.err or "")))
 end
 
 -- PLAYER_REGEN_DISABLED, the last moment the button can still be hidden: no slide.

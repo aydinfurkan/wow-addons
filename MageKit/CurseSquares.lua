@@ -144,14 +144,6 @@ local function InitAura(a)
     if not ok then Curses.slideErr = tostring(err) end
 end
 
--- Can this client draw auras for us?
-local function AuraFrameReady()
-    local load = C_AddOns and C_AddOns.LoadAddOn or _G.LoadAddOn
-    if not load then return false end
-    local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
-    return ok and (loaded or why == "ALREADY_LOADED") and true or false
-end
-
 -- The game's aura container for one person: one curse, or nothing.
 -- An empty one is still 1 px wide, so each one starts 1 px back (Chain) and its button
 -- is 1 px wider.
@@ -351,7 +343,7 @@ function Curses:Create()
     self.waiting = nil
     self.sample = self:NewSample()
     self:Place(true)                                             -- (the slide needs the side)
-    self.native = AuraFrameReady()
+    self.native = Util.AuraFrameReady()
     if self.native then self.party = self:NewRow("MageKitCurseParty", Curses.UNITS, false) end
     if not self.native then self.party = nil end
     self:Listen()

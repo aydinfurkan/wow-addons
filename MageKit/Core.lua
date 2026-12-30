@@ -299,6 +299,7 @@ local function Help()
     print("  Pick per Solo / Group / Dungeon / PvE raid / PvP raid on the Quick Buff options page.")
     print("  /magekit buffs  - what the game lets Quick Buff see on your group")
     print("  /magekit target on | off  - Quick Buff slides out a button that casts Arcane Intellect on your target (now " .. OnOff(db.targetButton) .. ")")
+    print("  /magekit target  - what the game lets MageKit see on your target")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit foods  - every buff food MageKit knows")
@@ -394,6 +395,7 @@ SlashCmdList.MAGEKIT = function(msg)
         else Help() return end
     elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
     elseif cmd == "target" and Flag(arg) ~= nil then db.targetButton = Flag(arg)
+    elseif cmd == "target" then ns.TargetBuff.Report() return
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
     elseif cmd == "range" and arg == "move" then ns.Range:SetUnlocked(not ns.Range.unlocked) return

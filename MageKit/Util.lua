@@ -105,6 +105,15 @@ function Util.ForEachAura(unit, filter, fn)
     return ok and complete
 end
 
+-- Can this client draw auras for us (Blizzard_AuraContainer)? It shows buffs and debuffs
+-- the game hides from addons.
+function Util.AuraFrameReady()
+    local load = C_AddOns and C_AddOns.LoadAddOn or _G.LoadAddOn
+    if not load then return false end
+    local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
+    return ok and (loaded or why == "ALREADY_LOADED") and true or false
+end
+
 -- true / false / nil (unknown) like the game's range check.
 -- true / false, or nil when the game won't say. The spell check comes first; when
 -- it can't tell (it gives nothing for some spells and units on Forever), fall back

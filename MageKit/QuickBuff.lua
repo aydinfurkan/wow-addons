@@ -327,7 +327,7 @@ function QB:Scan()
         end
         -- Your target, with the buffs ticked for it, only after your group is done.
         if extraTarget and b.scope == "group" and (not entry or #entry.missing == 0) then
-            local spell, icon, tag, def = ns.ResolveTargetSpell(b, db, active.context)
+            local spell, icon, tag, def = ns.ResolveTargetSpell(b, db)
             if spell and NeedsIt(tagsFor(extraTarget), tag, threshold, extraTarget) then
                 if not entry then
                     entry = { buff = b, groupCount = 0 }

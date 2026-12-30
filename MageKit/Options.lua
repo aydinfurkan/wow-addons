@@ -756,18 +756,17 @@ local function ColumnHeaders(bar)
 end
 
 -- A faint gold strip down the column of where you are now.
-local function NowColumn(parent, h)
+local function NowColumn(parent)
     local t = parent:CreateTexture(nil, "BORDER")
     t:SetColorTexture(1, .82, 0, .08)
     t:SetWidth(COL_W)
-    if h then t:SetHeight(h) end
     OnRefresh(function()
         for i, ctx in ipairs(ns.CONTEXTS) do
             if ns.Context() == ctx then
                 local x = COL_X + (i - 1) * COL_W + 12 - COL_W / 2
                 t:ClearAllPoints()
                 t:SetPoint("TOPLEFT", x, 0)
-                if not h then t:SetPoint("BOTTOMLEFT", x, 0) end
+                t:SetPoint("BOTTOMLEFT", x, 0)
             end
         end
     end)
@@ -880,33 +879,49 @@ local function BuildQuickBuff()
     Check(who, "Intellect on warriors, rogues", nil, 10, -34,
         function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
 
-    -- Your target: on / off, and the buffs for it in the same columns as the table.
-    local targetRows = {}
-    for _, r in ipairs(ns.TARGET_ROWS) do
-        targetRows[#targetRows + 1] = { spell = r.spell, label = r.label,
-            get = function(ctx) return db().targetWhen[r.key] and db().targetWhen[r.key][ctx] end,
-            set = function(ctx, on)
-                ns.SetTargetWhen(db(), r.key, ctx, on)
-                if on then db().buffTarget = true end
-            end }
-    end
-    local rowsH, TW = #targetRows * ROW_H + PAD * 2, COL_X + #ns.CONTEXTS * COL_W + 10
+    -- Your target: an icon per buff, click to turn it on or off.
     local tgt
     p.foldTarget, tgt = folds:Add(function() return "My target " .. gold(db().buffTarget and "on" or "off") end,
-        112, TW, 40 + 26 + rowsH + 8)
-    Check(tgt, "Buff my target", "A friendly target outside your group, once the group is done.", 10, -8,
-        function() return db().buffTarget end, function(v) db().buffTarget = v end)
-    local tt = CreateFrame("Frame", nil, tgt)
-    tt:SetPoint("TOPLEFT", 1, -40)
-    tt:SetSize(TW - 2, 26 + rowsH)
-    TableBar(tt, "Buffs"):SetWidth(TW - 2)
-    local tbody = CreateFrame("Frame", nil, tt)
-    tbody:SetPoint("TOPLEFT", 0, -26)
-    tbody:SetSize(TW - 2, rowsH)
-    NowColumn(tbody, rowsH)
-    DrawRows(tbody, targetRows)
-    p.targetTable, tt.rows = tt, targetRows
-    OnRefresh(function() tbody:SetAlpha(db().buffTarget and 1 or 0.4) end)
+        112, 270, 104)
+    local about = tgt:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    about:SetPoint("TOPLEFT", 14, -10)
+    about:SetText("For a friendly target outside your group.")
+    p.targetIcons = {}
+    for i, r in ipairs(ns.TARGET_ROWS) do
+        local b = CreateFrame("Button", nil, tgt, BACKDROP_TEMPLATE)
+        b:SetSize(40, 40)
+        b:SetPoint("TOP", tgt, "TOPLEFT", 48 + (i - 1) * 87, -30)
+        if b.SetBackdrop then b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 }) end
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 3, -3)
+        b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local name, icon = Util.SpellNameIcon(r.spell)
+        b.icon:SetTexture(icon or 134400)
+        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        b.text:SetPoint("TOP", b, "BOTTOM", 0, -4)
+        b:SetScript("OnClick", function()
+            ns.SetTargetBuff(db(), r.key, not ns.TargetBuffOn(db(), r.key))
+            Changed()
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(r.spell) else GameTooltip:AddLine(name or r.label) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        OnRefresh(function()
+            local on = ns.TargetBuffOn(db(), r.key)
+            b.icon:SetDesaturated(not on)
+            b.icon:SetAlpha(on and 1 or .5)
+            if b.SetBackdropBorderColor then
+                if on then b:SetBackdropBorderColor(1, .82, 0, 1) else b:SetBackdropBorderColor(.3, .3, .36, 1) end
+            end
+            b.text:SetText(on and "|cff66dd77On|r" or "|cff999999Off|r")
+        end)
+        p.targetIcons[r.key] = b
+    end
 
     -- Where the button sits and how it looks.
     local loc

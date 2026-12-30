@@ -303,7 +303,7 @@ end)
 
 test("buff my target outside the group, after the group is done", function()
     reset()
-    ns.db.buffTarget = true
+    ns.SetTargetOn(ns.db, true)
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.stranger = { name = "S", class = "PRIEST", level = 60 }
     TARGET = "stranger"
@@ -3517,31 +3517,33 @@ end)
 
 test("target: gets the buffs ticked for it, after the group", function()
     reset()
-    ns.db.buffTarget = true
+    SlashCmdList.MAGEKIT("target on")
     UNITS.friend = { name = "Friend", class = "PRIEST", level = 60, auras = {} }
     TARGET = "friend"
     eq(act().unit, "player", "you first")
     UNITS.player.auras = { ARMOR, 10157 }
     local a = act()
     eq(a.unit, "target") eq(a.spell, "Arcane Intellect", "Arcane Intellect by default")
-    ns.SetTargetWhen(ns.db, "intellect", "solo", false)
-    eq(act().type, nil, "nothing ticked")
-    ns.SetTargetWhen(ns.db, "dampen", "solo", true)
-    ns.SetTargetWhen(ns.db, "amplify", "solo", true)
-    eq(ns.db.targetWhen.dampen.solo, nil, "one or the other")
+    ns.SetTargetBuff(ns.db, "dampen", true)
+    ns.SetTargetBuff(ns.db, "intellect", false)
+    ns.SetTargetBuff(ns.db, "amplify", true)
+    eq(ns.db.targetBuffs.dampen, nil, "one or the other")
     eq(act().spell, "Amplify Magic", "a buff your own group doesn't use")
     SlashCmdList.MAGEKIT("target off")
     eq(act().type, nil, "off")
     TARGET = nil
 end)
 
-test("target: an old save with it on starts with the group's ticks", function()
-    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true } } }
-    ns.MigrateTargetWhen(db)
-    eq(db.targetWhen.intellect.raid, true) eq(db.targetWhen.intellect.solo, nil) eq(db.targetWhen.dampen.solo, true)
+test("target: an old save with it on keeps the buffs ticked anywhere", function()
+    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true }, amplify = {} } }
+    ns.MigrateTarget(db)
+    eq(db.targetBuffs.intellect, true) eq(db.targetBuffs.dampen, true) eq(db.targetBuffs.amplify, nil)
+    db = { buffTarget = true, when = {}, targetWhen = { amplify = { solo = true }, intellect = {} } }
+    ns.MigrateTarget(db)
+    eq(db.targetBuffs.amplify, true) eq(db.targetBuffs.intellect, nil) eq(db.targetWhen, nil, "test build's ticks")
     db = { buffTarget = false, when = { dampen = { solo = true } } }
-    ns.MigrateTargetWhen(db)
-    eq(db.targetWhen.intellect.solo, true) eq(db.targetWhen.dampen.solo, nil)
+    ns.MigrateTarget(db)
+    eq(next(db.targetBuffs), nil) eq(db.buffTarget, false, "stays off")
 end)
 
 test("options: settings fold over the table; target and healer rows", function()
@@ -3575,9 +3577,13 @@ test("options: settings fold over the table; target and healer rows", function()
     eq(#magic, 4, "each with a row for a group without a healer")
     magic[4].set("group", true)
     eq(ns.db.when.dampen.nohealer, true) eq(magic[3].get("group"), nil) eq(magic[4].get("group"), true)
-    eq(#page.targetTable.rows, 3, "target table")
-    page.targetTable.rows[2].set("solo", true)
-    eq(ns.db.buffTarget, true, "a tick turns it on") eq(ns.db.targetWhen.amplify.solo, true)
+    local T = page.targetIcons
+    T.amplify._scripts.OnClick()
+    eq(ns.db.buffTarget, true, "a buff turns it on") eq(T.amplify.text._text, "|cff66dd77On|r") eq(T.amplify.icon._desat, false)
+    T.dampen._scripts.OnClick()
+    eq(ns.db.targetBuffs.amplify, nil, "one or the other") eq(T.amplify.icon._desat, true)
+    T.dampen._scripts.OnClick()
+    eq(ns.db.buffTarget, false, "none left: off")
     ns.db.theme = nil
 end)
 

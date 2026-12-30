@@ -50,7 +50,7 @@ local function Fresh()
     local fresh = {}
     ApplyDefaults(fresh, DEFAULTS)
     ns.MigrateWhen(fresh)
-    ns.MigrateTargetWhen(fresh)
+    ns.MigrateTarget(fresh)
     ns.Supplies.MigrateGems(fresh)
     ns.Supplies.MigrateWhen(fresh)
     ns.XP.Migrate(fresh)
@@ -122,7 +122,7 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff table of where each one runs
         ns.Supplies.MigrateGems(MageKitDB)
-        ns.MigrateTargetWhen(MageKitDB)  -- 1.8.1: which buffs your target gets
+        ns.MigrateTarget(MageKitDB)  -- 1.8.1: which buffs your target gets
         ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
@@ -374,7 +374,7 @@ SlashCmdList.MAGEKIT = function(msg)
         elseif arg == "amplify" or arg == "dampen" then ns.SetWhenAll(db, arg, true)
         else Help() return end
     elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
-    elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
+    elseif cmd == "target" and Flag(arg) ~= nil then ns.SetTargetOn(db, Flag(arg))
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)

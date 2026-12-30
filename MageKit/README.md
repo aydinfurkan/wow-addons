@@ -13,7 +13,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Low-level players get the highest rank they can take (the game refuses a buff more than 10 levels above them), for Arcane Intellect and Amplify / Dampen Magic.
 - **Removes curses** first: if you or someone in your party (the whole raid with "Buff the whole raid") has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
 - Keeps your **armor** up (by default Ice Armor solo and in groups, Mage Armor in dungeons and raids; falls back to Ice or Frost Armor if you haven't learned Mage Armor yet). Default buffs: Arcane Intellect everywhere, Arcane Brilliance in raids, Dampen Magic solo.
-- Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done, with its own table of buffs under "My target".
+- Optional: **Amplify / Dampen Magic** on the group, and buffing your friendly target outside the group once your group is done, pick its buffs under "My target" (Arcane Intellect, Amplify or Dampen Magic).
 - In battlegrounds the game hides buffs from addons, so there Quick Buff goes by memory: what it last read, what you cast with the button, and who died since. Someone it knows nothing about gets the buff once.
 - A buff with less than 5 minutes left counts as missing (change with `/magekit expire`).
 - Sits under your bottom party frame (under your player frame when solo) and moves as people join or leave. Shift+drag moves it anywhere (that unpins it; tick "Pin under party frames" to put it back).

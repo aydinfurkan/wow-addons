@@ -199,7 +199,7 @@ end
 function ns.MigrateColumns(db)
     if db.columnsVersion then return end
     db.columnsVersion = 1
-    for _, name in ipairs({ "when", "targetWhen", "gemWhen", "supplyWhen", "foodWhen", "xpWhen" }) do
+    for _, name in ipairs({ "when", "gemWhen", "supplyWhen", "foodWhen", "xpWhen" }) do
         for _, cols in pairs(type(db[name]) == "table" and db[name] or {}) do
             if type(cols) == "table" and cols.pvp == nil then cols.pvp = cols.raid end
         end
@@ -262,8 +262,8 @@ function ns.MigrateWhen(db)
     if en.magic then ns.SetWhenAll(db, choice.magic or "amplify", true) end
 end
 
--- "Buff my target": the same kind of table for a friendly target outside your group,
--- db.targetWhen[row][context]. Only buffs you can cast on others.
+-- "Buff my target": which buffs a friendly target outside your group gets, the same
+-- everywhere: db.targetBuffs[row] = true. db.buffTarget is the whole thing on / off.
 ns.TARGET_ROWS = {}
 for _, r in ipairs(ns.ROWS) do
     if r.key == "intellect" or r.key == "amplify" or r.key == "dampen" then
@@ -271,36 +271,45 @@ for _, r in ipairs(ns.ROWS) do
     end
 end
 
-function ns.SetTargetWhen(db, key, ctx, on)
-    local w = db.targetWhen
-    w[key] = w[key] or {}
-    if on and key ~= "intellect" then
-        local other = key == "amplify" and "dampen" or "amplify"   -- one or the other
-        if w[other] then w[other][ctx] = nil end
-    end
-    w[key][ctx] = on or nil
+function ns.TargetBuffOn(db, key)
+    return db.buffTarget and db.targetBuffs[key] or false
+end
+
+-- The first buff on turns it on, the last one off turns it off.
+function ns.SetTargetBuff(db, key, on)
+    if not db.buffTarget then db.targetBuffs = {} end
+    local t = db.targetBuffs
+    if on and key ~= "intellect" then t.amplify, t.dampen = nil, nil end   -- one or the other
+    t[key] = on or nil
+    db.buffTarget = next(t) ~= nil
+end
+
+-- /magekit target on | off: on without a buff picked starts with Arcane Intellect.
+function ns.SetTargetOn(db, on)
+    db.buffTarget = on
+    if on and not next(db.targetBuffs) then db.targetBuffs.intellect = true end
 end
 
 -- 1.8.1: your target used to get the same buffs as your group. If that was on it
--- starts with those ticks; otherwise with Arcane Intellect everywhere.
-function ns.MigrateTargetWhen(db)
-    if type(db.targetWhen) == "table" then return end
-    db.targetWhen = {}
+-- keeps the ones you had ticked anywhere.
+function ns.MigrateTarget(db)
+    if type(db.targetBuffs) == "table" then return end
+    local from = type(db.targetWhen) == "table" and db.targetWhen or db.when or {}
+    db.targetWhen = nil                      -- (1.8.1 test builds had ticks per place)
+    db.targetBuffs = {}
+    if not db.buffTarget then return end
     for _, r in ipairs(ns.TARGET_ROWS) do
-        db.targetWhen[r.key] = {}
-        for _, ctx in ipairs(ns.CONTEXTS) do
-            local on
-            if db.buffTarget then on = db.when[r.key] and db.when[r.key][ctx]
-            else on = r.key == "intellect" end
-            db.targetWhen[r.key][ctx] = on and true or nil
+        if from[r.key] and next(from[r.key]) and not (r.key == "dampen" and db.targetBuffs.amplify) then
+            db.targetBuffs[r.key] = true
         end
     end
+    ns.SetTargetOn(db, true)
 end
 
--- The spell your target should get for a buff here: like ns.ResolveSpell, or nil.
-function ns.ResolveTargetSpell(b, db, ctx)
+-- The spell your target should get for a buff: like ns.ResolveSpell, or nil.
+function ns.ResolveTargetSpell(b, db)
     for _, r in ipairs(ns.TARGET_ROWS) do
-        if r.buff == b.key and db.targetWhen[r.key] and db.targetWhen[r.key][ctx] then
+        if r.buff == b.key and db.targetBuffs[r.key] then
             return ns.ResolveSpell(b, { choice = { [b.key] = r.choice } })
         end
     end

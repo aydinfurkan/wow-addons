@@ -4535,6 +4535,50 @@ curseTest("the target button makes room for the sample; both gone when a fight s
     TARGET = nil
 end)
 
+curseTest("pointing at the target button's setting shows a sample that casts nothing", false, function(_, C)
+    local T = ns.TargetBuff
+    local b = friend()
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b._shown, false, "nobody selected")
+    C:Create()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    local target, curse = page.tiles.target.switch, page.tiles.curse.switch
+    target._scripts.OnEnter(target) slide()
+    eq(b._shown, true, "sample") eq(b:GetAttribute("type"), nil, "casts nothing")
+    b._scripts.PreClick(b, "LeftButton") b._scripts.OnEnter(b) eq(T.cast, nil)
+    -- over to the curse button's setting and back
+    target._scripts.OnLeave(target) curse._scripts.OnEnter(curse)
+    eq(b._shown, false, "makes room") eq(C.sample._shown, true)
+    curse._scripts.OnLeave(curse) target._scripts.OnEnter(target)
+    eq(b._shown, false, "waits for its place")
+    C:Animate(1) slide()
+    eq(C.sample._shown, false) eq(b._shown, true, "then slides out")
+    -- a real target takes over, and stays when the mouse leaves
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b:GetAttribute("type"), "spell")
+    target._scripts.OnLeave(target) slide()
+    eq(b._shown, true, "for your target")
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED") slide()
+    eq(b._shown, false)
+    target._scripts.OnEnter(target) slide()
+    T:HideForCombat()
+    eq(b._shown, false, "a fight starts") eq(T.preview, false)
+    target._scripts.OnLeave(target)
+    ns.db.targetButton = false
+    target._scripts.OnEnter(target) slide() eq(b._shown, false, "switched off: no sample")
+    ns.db.targetButton = true
+    page._scripts.OnHide(page) slide()
+    eq(T.preview, false, "page closed") eq(b._shown, false)
+end)
+
 curseTest("the sample's icon is in front of its panel, the count in front of the icon", false, function(_, C)
     C:Create()
     local panel = {}

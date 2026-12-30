@@ -15,7 +15,7 @@ for _, b in ipairs(ns.BUFFS) do if b.key == "intellect" then BUFF = b end end
 
 -- What the button would do now, or nil when there is nobody to buff:
 --   { spell, castId, icon, left = seconds the buff still lasts (nil: doesn't have it), far }
-function Target.Pick()
+local function Pick()
     if not (ns.db.shown and ns.db.targetButton) then return end
     local sample = ns.Curses.sample                 -- the curse button's sample has this place
     if ns.Curses.preview or sample and sample:IsShown() then return end
@@ -28,6 +28,21 @@ function Target.Pick()
              far = Util.InRange(spell, UNIT) == false }
 end
 
+-- The options show a sample when nobody is selected. It casts nothing.
+function Target.Pick()
+    local a = Pick()
+    if a or not Target.preview or not (ns.db.shown and ns.db.targetButton) then return a end
+    local curse = ns.Curses.sample                  -- still sliding back
+    if ns.Curses.preview or curse and curse:IsShown() then return end
+    local _, icon = Util.SpellNameIcon(BUFF.ranks[1])
+    return { sample = true, icon = icon }
+end
+
+function Target:SetPreview(on)
+    self.preview = on and not InCombatLockdown() and true or false
+    self:Refresh(self.preview)                      -- (already out for your target: it pops)
+end
+
 -- "28m", "45s", or nothing when the game doesn't say how long.
 local function Short(left)
     if not left or left == math.huge then return "" end
@@ -36,7 +51,7 @@ end
 
 local function ShowTooltip(self)
     local a = Target.action
-    if not a then return end
+    if not a or a.sample then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("Buff my target")
     GameTooltip:AddLine("Click: " .. a.spell .. " on " .. Util.UnitLabel(UNIT), 1, 1, 1)
@@ -149,7 +164,7 @@ local function Create()
     b:SetScript("PreClick", function(_, mouse)
         if InCombatLockdown() then return end
         Target:Refresh()
-        if mouse ~= "RightButton" and Target.action then
+        if mouse ~= "RightButton" and Target.action and not Target.action.sample then
             QB.NoteCast(UNIT, Target.action.tag)
             Target.cast = { tag = Target.action.tag, at = GetTime() }
         end
@@ -265,7 +280,7 @@ function Target:Refresh(changed)
         if self.want ~= 0 then self.want = 0 self.anim:Show() end
         return
     end
-    b:SetAttribute("type", "spell")
+    b:SetAttribute("type", not a.sample and "spell" or nil)
     b:SetAttribute("spell", a.castId or a.spell)
     Place(b)
     -- Bright: they need it (or it runs out soon). Grey with the time left: they have it.
@@ -273,7 +288,7 @@ function Target:Refresh(changed)
     b.icon:SetTexture(a.icon or 134400)
     b.icon:SetDesaturated(b.dim)
     b.check:SetShown(b.dim)
-    GameLooks(b, a.left == nil, changed)
+    GameLooks(b, a.left == nil and not a.sample, changed)
     if a.far then b.icon:SetVertexColor(1, .4, .4) else b.icon:SetVertexColor(1, 1, 1) end
     b.time:SetText(Short(a.left))
     if self.want ~= 1 then
@@ -319,6 +334,7 @@ end
 
 -- PLAYER_REGEN_DISABLED, the last moment the button can still be hidden: no slide.
 function Target:HideForCombat()
+    self.preview = false
     if not self.button or InCombatLockdown() then return end
     self.p, self.want, self.pop, self.flash, self.cast = 0, 0, 0, 0, nil
     self.anim:Hide()

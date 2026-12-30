@@ -108,7 +108,7 @@ local function Switch(parent, text, desc, x, y, get, set, font, w, h)
     if desc then
         sw:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if text ~= "" then GameTooltip:AddLine(text) end
+            GameTooltip:AddLine(text)
             GameTooltip:AddLine(desc, 1, 1, 1, true)
             GameTooltip:Show()
         end)
@@ -472,6 +472,16 @@ local COL_X, COL_W = 212, 49  -- Solo / Group / Dungeon / PvE raid / PvP raid ch
 local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
 local SET_X = 440             -- the setting (threshold)
 
+-- A row that only helps XP, switched back on at max level: a red warning on hover.
+local function XPWarns(row)
+    return row.xpOnly and ns.XP.Maxed() and not ns.XP.OffAtMax(row.xpOnly)
+end
+local function AddXPWarning(row)
+    if XPWarns(row) then
+        GameTooltip:AddLine(("This only helps XP. You are level %d, so you don't need it."):format(ns.XP.MaxLevel()), 1, .2, .2, true)
+    end
+end
+
 -- Makes a name fit its column: the small font when it is too wide, "..." only if even
 -- that doesn't fit (the tooltip has the full name).
 local function FitName(fs)
@@ -513,6 +523,7 @@ local function RowLabel(parent, row, x, y)
         elseif row.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.item)
         elseif not row.item and row.spell and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(row.spell)
         else GameTooltip:AddLine(name or row.label) end
+        AddXPWarning(row)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -725,10 +736,13 @@ local function DrawRows(parent, rows)
                     row.set(ctx, self:GetChecked() and true or false)
                     Changed()
                 end)
-                if row.tips and row.tips[ctx] then
+                if row.xpOnly or (row.tips and row.tips[ctx]) then
                     cb:SetScript("OnEnter", function(self)
+                        local tip = row.tips and row.tips[ctx]
+                        if not tip and not XPWarns(row) then return end
                         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                        GameTooltip:AddLine(row.tips[ctx], 1, 1, 1, true)
+                        if tip then GameTooltip:AddLine(tip, 1, 1, 1, true) end
+                        AddXPWarning(row)
                         GameTooltip:Show()
                     end)
                     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -742,10 +756,17 @@ local function DrawRows(parent, rows)
             -- switch to turn it back on.
             local tag = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             tag:SetPoint("TOPLEFT", SET_X, y - 6)
-            local sw = Switch(parent, "", "It only helps XP, so it is off at max level. Turn it on to use it anyway.", SET_X, y - 3,
+            local sw = Switch(parent, "", nil, SET_X, y - 3,
                 function() return not ns.XP.OffAtMax(row.xpOnly) end,
                 function(on) ns.XP.SetAtMax(row.xpOnly, on) end)
             sw:SetHitRectInsets(0, -74, -2, -2)
+            sw:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                if XPWarns(row) then AddXPWarning(row)
+                else GameTooltip:AddLine("It only helps XP, so it is off at max level. Turn it on to use it anyway.", 1, 1, 1, true) end
+                GameTooltip:Show()
+            end)
+            sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
             row.tag, row.boxes, row.switch = tag, boxes, sw
             OnRefresh(function()
                 local maxed, off, max = ns.XP.Maxed(), ns.XP.OffAtMax(row.xpOnly), ns.XP.MaxLevel()
@@ -755,7 +776,7 @@ local function DrawRows(parent, rows)
                 sw.label:SetText(off and ("|cffff5555Off at %d|r"):format(max) or ("|cff66dd77On at %d|r"):format(max))
                 local a = off and 0.35 or 1
                 labels[r]:SetAlpha(a)
-                for _, cb in ipairs(boxes) do cb:SetAlpha(a) end
+                for _, cb in ipairs(boxes) do cb:SetShown(not off) end   -- no ticks while it is off
             end)
         end
     end

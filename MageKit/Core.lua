@@ -16,6 +16,7 @@ local DEFAULTS = {
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
+    atMax = {},             -- XP bonuses (food group other, bag, tent) you switched back on at max level
     -- when = { row = { solo, group, dungeon, raid, pvp } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
     keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies

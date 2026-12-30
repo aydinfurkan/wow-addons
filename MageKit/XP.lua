@@ -290,15 +290,26 @@ function X.IsWellFedFood(id)
     return false
 end
 
+-- What only helps XP (food group "other", the bag, the tent) is off at max level,
+-- unless you switched it back on: db.atMax[key].
+function X.OffAtMax(key)
+    return X.Maxed() and not (ns.db.atMax and ns.db.atMax[key]) or false
+end
+function X.SetAtMax(key, on)
+    ns.db.atMax = ns.db.atMax or {}
+    ns.db.atMax[key] = on or nil
+end
+
 -- The cooked food to eat, of the groups you ticked for where you are and what your level allows: the best stats for a mage first, then
 -- the highest level. While you level any Well Fed food will do, for the XP; at max level
 -- only food whose stats help you.
 function X.BestFood(ctx)
-    local level, leveling = UnitLevel("player") or 0, X.Leveling()
+    local level = UnitLevel("player") or 0
+    local any = X.Leveling() or (X.Maxed() and not X.OffAtMax("other"))
     local best, bestWorth, bestReq
     for _, id in ipairs(X.BagItems()) do
         local worth = X.FoodWorth(id)
-        if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or (leveling and X.IsWellFedFood(id))) then
+        if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or (any and X.IsWellFedFood(id))) then
             local req = ReqLevel(id)
             if req <= level and (not best or worth > bestWorth or (worth == bestWorth and req > bestReq)) then
                 best, bestWorth, bestReq = id, worth, req
@@ -366,14 +377,14 @@ function X.Status()
     local ctx = ns.Context and ns.Context() or "solo"
     local s = X.PlayerState()
     for _, row in ipairs(X.ROWS) do
-        if X.Wanted(row.key, ctx) and (leveling or row.key == "food") then
+        if X.Wanted(row.key, ctx) and (row.key == "food" or not X.OffAtMax(row.key)) then
             local r = { key = row.key, label = row.label }
             if row.key == "food" then
                 r.have = s.wellFed or s.unknown
                 if not r.have and not s.eating then
                     r.item = X.BestFood(ctx)
                     if not r.item then
-                        r.why = "no " .. (leveling and "cooked" or "caster") .. " food in your bags"
+                        r.why = "no " .. ((leveling or not X.OffAtMax("other")) and "cooked" or "caster") .. " food in your bags"
                         for _, g in ipairs(X.FOOD_GROUPS) do
                             if not X.FoodWanted(g.key, ctx) then r.why = "no food you ticked in your bags" end
                         end
@@ -383,7 +394,7 @@ function X.Status()
                 end
                 r.verb, r.note = "Eat", "XP bonus: +5% kill XP"
                 if maxed then
-                    r.note = r.item and "Well Fed: " .. X.FoodNote(r.item) or "Well Fed"
+                    r.note = "Well Fed" .. (r.item and X.FoodNote(r.item) and ": " .. X.FoodNote(r.item) or "")
                 end
             elseif row.key == "bag" then
                 local id = FindItem(X.BAG_ITEM, X.BAG_NAME)
@@ -396,7 +407,7 @@ function X.Status()
                 r.verb, r.note = "Use", "XP bonus: XP buff"
             elseif row.key == "tent" then
                 local id = FindItem(X.TENT_ITEM, X.TENT_NAME)
-                r.have = s.boostedRest or not RestedLow()
+                r.have = s.boostedRest or not (maxed or RestedLow())
                 if not id then
                     r.skip = true
                 elseif not r.have then
@@ -430,7 +441,7 @@ function X.AddTooltip(tt)
     local list = X.Status()
     if #list == 0 then return end
     tt:AddLine(" ")
-    tt:AddLine(X.Leveling() and "XP bonus:" or "Food:", 1, 0.82, 0)
+    tt:AddLine(X.Leveling() and "XP bonus:" or "Food and camp:", 1, 0.82, 0)
     for _, r in ipairs(list) do
         if r.have then
             tt:AddLine("  " .. r.label .. ": |cff66ff66up|r")

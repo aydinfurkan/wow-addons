@@ -108,7 +108,7 @@ local function Switch(parent, text, desc, x, y, get, set, font, w, h)
     if desc then
         sw:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(text)
+            if text ~= "" then GameTooltip:AddLine(text) end
             GameTooltip:AddLine(desc, 1, 1, 1, true)
             GameTooltip:Show()
         end)
@@ -660,7 +660,7 @@ local function FeatureRows(st)
             set = function(ctx, on) ns.Decurse.Set(db(), ctx, on) end }
     elseif st.kind == "xp" and st.key == "food" then
         for _, g in ipairs(ns.XP.FOOD_GROUPS) do
-            rows[#rows + 1] = { item = g.item, label = g.label, desc = g.desc, xpOnly = g.key == "other",
+            rows[#rows + 1] = { item = g.item, label = g.label, desc = g.desc, xpOnly = g.key == "other" and "other" or nil,
                 get = function(ctx) return ns.XP.FoodWanted(g.key, ctx) end,
                 set = function(ctx, on) foodSet(g.key, ctx, on) end }
         end
@@ -675,7 +675,7 @@ local function FeatureRows(st)
     elseif st.kind == "xp" then
         for _, r in ipairs(ns.XP.ROWS) do
             if r.key == st.key then
-                rows[1] = { icon = r.icon, label = r.label, desc = r.desc, xpOnly = true,
+                rows[1] = { icon = r.icon, label = r.label, desc = r.desc, xpOnly = r.key,
                     get = function(ctx) return ns.XP.Wanted(r.key, ctx) end,
                     set = function(ctx, on) xpSet(r.key, ctx, on) end }
             end
@@ -738,14 +738,21 @@ local function DrawRows(parent, rows)
         end
         if row.setting then row.setting(parent, y) end
         if row.xpOnly then
-            -- Only good for XP: says so while you level, and the row goes dark at max level.
+            -- Only good for XP: says so while you level. At max level it is off, with a
+            -- switch to turn it back on.
             local tag = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             tag:SetPoint("TOPLEFT", SET_X, y - 6)
-            row.tag, row.boxes = tag, boxes
+            local sw = Switch(parent, "", "It only helps XP, so it is off at max level. Turn it on to use it anyway.", SET_X, y - 3,
+                function() return not ns.XP.OffAtMax(row.xpOnly) end,
+                function(on) ns.XP.SetAtMax(row.xpOnly, on) end)
+            sw:SetHitRectInsets(0, -74, -2, -2)
+            row.tag, row.boxes, row.switch = tag, boxes, sw
             OnRefresh(function()
-                local off, max = ns.XP.Maxed(), ns.XP.MaxLevel()
-                tag:SetText(off and ("|cffff5555Off at level %d|r"):format(max)
-                    or ("|cffffd100Below %d only|r"):format(max))
+                local maxed, off, max = ns.XP.Maxed(), ns.XP.OffAtMax(row.xpOnly), ns.XP.MaxLevel()
+                tag:SetShown(not maxed)
+                tag:SetText(("|cffffd100Below %d only|r"):format(max))
+                sw:SetShown(maxed)
+                sw.label:SetText(off and ("|cffff5555Off at %d|r"):format(max) or ("|cff66dd77On at %d|r"):format(max))
                 local a = off and 0.35 or 1
                 labels[r]:SetAlpha(a)
                 for _, cb in ipairs(boxes) do cb:SetAlpha(a) end

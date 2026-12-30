@@ -1313,8 +1313,14 @@ test("xp: the table marks the rows that stop at max level", function()
     eq(bag[1].tag._text, "|cffffd100Below 60 only|r", "bag, leveling")
     UNITS.player.level = 60
     ns.Options.RefreshAll()
-    eq(bag[1].tag._text, "|cffff5555Off at level 60|r", "bag at 60")
-    eq(food[5].tag._text, "|cffff5555Off at level 60|r", "other food at 60")
+    eq(bag[1].tag._shown, false) eq(bag[1].switch._shown, true)
+    eq(bag[1].switch.label._text, "|cffff5555Off at 60|r", "bag at 60")
+    eq(food[5].switch.label._text, "|cffff5555Off at 60|r", "other food at 60")
+    bag[1].switch._scripts.OnClick()
+    eq(bag[1].switch.label._text, "|cff66dd77On at 60|r", "switched back on") eq(ns.db.atMax.bag, true)
+    eq(food[5].switch.label._text, "|cffff5555Off at 60|r", "each on its own")
+    bag[1].switch._scripts.OnClick()
+    eq(ns.db.atMax.bag, nil, "and off again")
     eq(food[1].tag, nil, "spell damage food keeps working")
 end)
 
@@ -1375,6 +1381,27 @@ test("xp: at max level only caster food, and no sleeping bag", function()
     eq(button.more._text, "Well Fed: +22 spell damage", "text")
     UNITS.player.auras = { ARMOR, 10157, 1243969 }
     eq(act().type, nil, "well fed")
+end)
+
+test("xp: at max level the XP-only ones work once switched back on", function()
+    leveling()
+    UNITS.player.level = 60
+    ns.db.xpWhen.tent = { solo = true }
+    ITEMS[250071] = 5 BAGS[3] = 250071 REQ[250071] = 45
+    eq(act().type, nil, "all off")
+    ns.XP.SetAtMax("other", true)
+    eq(act().item, "item:250071", "Strength food")
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    ITEMS[BAG] = 1 BAGS[2] = BAG
+    eq(act().type, nil, "the bag has its own switch")
+    ns.XP.SetAtMax("bag", true)
+    eq(act().item, "item:" .. BAG, "sleeping bag")
+    ITEMS[BAG] = nil BAGS[2] = nil
+    ITEMS[TENT] = 1 BAGS[2] = TENT
+    UNITS.player.auras = { ARMOR, 10157, 1243969, ns.XP.COZY_FIRE }
+    eq(act().type, nil)
+    ns.XP.SetAtMax("tent", true)
+    eq(act().item, "item:" .. TENT, "tent at a campfire")
 end)
 
 test("xp: items that are not buff food are read less and less often", function()

@@ -1386,8 +1386,9 @@ end)
 test("xp: at max level the XP-only ones work once switched back on", function()
     leveling()
     UNITS.player.level = 60
+    wipe(BAGS)
     ns.db.xpWhen.tent = { solo = true }
-    ITEMS[250071] = 5 BAGS[3] = 250071 REQ[250071] = 45
+    ITEMS[250071] = 5 BAGS[1] = 250071 REQ[250071] = 45
     eq(act().type, nil, "all off")
     ns.XP.SetAtMax("other", true)
     eq(act().item, "item:250071", "Strength food")
@@ -1396,7 +1397,7 @@ test("xp: at max level the XP-only ones work once switched back on", function()
     eq(act().type, nil, "the bag has its own switch")
     ns.XP.SetAtMax("bag", true)
     eq(act().item, "item:" .. BAG, "sleeping bag")
-    ITEMS[BAG] = nil BAGS[2] = nil
+    ITEMS[BAG] = nil
     ITEMS[TENT] = 1 BAGS[2] = TENT
     UNITS.player.auras = { ARMOR, 10157, 1243969, ns.XP.COZY_FIRE }
     eq(act().type, nil)

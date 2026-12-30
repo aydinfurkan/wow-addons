@@ -468,9 +468,9 @@ end
 local W = 600                 -- box width
 local ROW_H, PAD, GAP = 26, 3, 0
 local NUM_X, NAME_X = 29, 42   -- NUM_X: the middle of the order number
-local COL_X, COL_W = 212, 56  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
-local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
-local SET_X = 466             -- the setting (threshold)
+local COL_X, COL_W = 236, 52  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
+local NAME_W = 138            -- room for a name after its icon; then a gap before Solo
+local SET_X, SET_W = 474, 76   -- the setting (threshold); the move arrows start at 552
 
 -- A row that only helps XP, ticked anyway at max level: a red warning on hover.
 local function XPWarns(row)
@@ -539,11 +539,11 @@ end
 local PAGE = "Interface\\Buttons\\UI-SpellbookIcon-%sPage-%s"
 local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
     local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(84, 24)
+    holder:SetSize(SET_W, 24)
     holder:SetPoint("TOPLEFT", x, y)
     local value = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     value:SetPoint("CENTER", 0, 0)
-    value:SetWidth(40)
+    value:SetWidth(SET_W - 44)
     -- Hover the number or its arrows: what it does. tip(v) returns the title and the text.
     local function Explain(f)
         if not tip then return end
@@ -704,7 +704,7 @@ local function FeatureRows(st)
         end
         rows[1].setting = function(box, y)
             local b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-            b:SetSize(84, 22)
+            b:SetSize(SET_W, 22)
             b:SetPoint("TOPLEFT", SET_X, y - 1)
             b:SetText("Food list")
             b:SetScript("OnClick", function() ns.FoodList:Toggle() end)

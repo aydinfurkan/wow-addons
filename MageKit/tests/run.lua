@@ -1337,8 +1337,8 @@ test("food list: tabs, search, bags, levels and the food eaten next", function()
     local L = ns.FoodList
     local n = {}
     for _, g in ipairs(ns.XP.FOOD_GROUPS) do n[#n + 1] = #L.Foods(g.key) end
-    eq(table.concat(n, " "), "8 17 6 18 52", "foods per group")
-    eq(#L.Foods(), 101, "all of them") eq(L.Foods("spell")[1].amount, 28, "best first")
+    eq(table.concat(n, " "), "8 17 9 24 52", "foods per group")
+    eq(#L.Foods(), 110, "all of them") eq(L.Foods("spell")[1].amount, 28, "best first")
     ITEMS[6887] = 5 BAGS[1] = 6887 REQ[6887] = 35 ITEM_NAMES[6887] = "Spotted Yellowtail"
     SlashCmdList.MAGEKIT("foods")
     eq(L.frame._shown, true, "opens")
@@ -1356,7 +1356,7 @@ test("food list: tabs, search, bags, levels and the food eaten next", function()
     assert(L.foot._text:find("Solo"), L.foot._text)
     -- another tab, the search over all groups, and only what you carry
     L.tabs.stam._scripts.OnClick()
-    eq(shown(), 18, "stamina")
+    eq(shown(), 24, "stamina")
     L.frame.search:SetText(" spotted ") L.frame.search._scripts.OnTextChanged(L.frame.search)
     eq(shown(), 1, "found in another group") eq(L.rows[1].id, 6887)
     L.frame.search:SetText("") L.frame.search._scripts.OnTextChanged(L.frame.search)
@@ -3517,6 +3517,21 @@ test("PvE raid and PvP raid have their own ticks", function()
     INSTANCE = "raid"
     for i = 1, 4 do UNITS["raid" .. i].auras = {} end
     eq(act().spell, "Arcane Brilliance", "on in raids")
+end)
+
+test("food: clam dishes, Spirit and Stamina food, and food without the XP bonus", function()
+    reset()
+    local X = ns.XP
+    eq(X.FoodGroup(16971), "spirit") eq(X.FoodNote(16971), "+12 Spirit and Stamina") eq(X.FoodGroup(16766), "stam")
+    for _, g in ipairs(X.FOOD_GROUPS) do ns.db.foodWhen[g.key] = { solo = true } end
+    BAGS[1], BAGS[2] = 21023, 2681            -- Chimaerok Chops, Roasted Boar Meat
+    UNITS.player.level = 50
+    eq(X.BestFood("solo"), 2681, "leveling: the XP first")
+    BAGS[2] = nil
+    eq(X.BestFood("solo"), 21023, "nothing else: still Well Fed")
+    BAGS[2] = 250068                          -- Savory Turtle Stew, +20
+    UNITS.player.level = 60
+    eq(X.BestFood("solo"), 21023, "at 60: the best stats")
 end)
 
 test("columns: old saves copy Raid to PvP raid and Group to both healer ticks, once", function()

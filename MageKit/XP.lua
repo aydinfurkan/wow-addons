@@ -46,7 +46,7 @@ X.TENT_SHARE = 0.05                                 -- the tent tops rested XP u
 -- in every language. Anything not listed is still found by its tooltip (X.IsWellFedFood).
 -- The stats a mage uses come with their amount; X.FOOD_WORTH is roughly what one point is
 -- worth next to one spell damage, to pick the best food. The rest counts as 0.
-X.FOOD_WORTH = { spell = 1, int = 0.5, spirit = 0.3, stam = 0.2 }
+X.FOOD_WORTH = { spell = 1, int = 0.5, spirit = 0.3, stam = 0.2, both = 0.5 }   -- both: Spirit and Stamina
 -- The food groups you can tick on the Quick Buff options page.
 X.FOOD_GROUPS = {
     { key = "spell",  label = "Spell damage food", item = 6887,
@@ -61,6 +61,7 @@ X.FOOD_GROUPS = {
       desc = "Any other Well Fed food, for +5% kill XP. Not used at max level." },
 }
 X.FOOD_NOTE = { spell = "+%d spell damage", int = "+%d Intellect", spirit = "+%d Spirit", stam = "+%d Stamina",
+                both = "+%d Spirit and Stamina",
                 strength = "+%d Strength", agility = "+%d Agility", healing = "+%d healing",
                 attack = "+%d attack power", crit = "+%d%% critical strike", armor = "+%d armor",
                 fishing = "+%d Fishing", speed = "+%d%% speed in Westfall" }
@@ -72,9 +73,10 @@ for stat, amounts in pairs({
             [10] = { 4457, 250073, 12216 }, [15] = { 250076, 18254 }, [20] = { 250067, 250075, 250066 } },
     spirit = { [1] = { 249871 }, [3] = { 249872 }, [5] = { 249873 }, [10] = { 249874 }, [15] = { 249875 },
                [20] = { 249876 } },
-    stam = { [1] = { 6888, 5472, 5474, 3663, 263509 }, [3] = { 250080, 5479, 12213 },
-             [5] = { 3666, 3665, 12214, 3729 }, [10] = { 250078, 6038, 12215 }, [15] = { 17222, 12218 },
-             [20] = { 250068 } },
+    stam = { [1] = { 6888, 5472, 5474, 3663, 263509, 5525 }, [3] = { 250080, 5479, 12213, 5526 },
+             [5] = { 3666, 3665, 12214, 3729, 5527 }, [10] = { 250078, 6038, 12215 },
+             [15] = { 17222, 12218, 16766 }, [20] = { 250068, 250081 }, [25] = { 21023 } },
+    both = { [2] = { 17197, 17198 }, [12] = { 16971 } },
     -- The rest is no use to a mage: only the XP counts ("other").
     strength = { [1] = { 2681, 2888, 6890 }, [3] = { 724, 3220, 2687, 3726 }, [5] = { 2685, 5480 },
                  [10] = { 250074, 274976 }, [15] = { 250065 }, [20] = { 20452, 250070, 250071 } },
@@ -94,9 +96,14 @@ for stat, amounts in pairs({
     end
 end
 
+-- Well Fed from these gives the stats but not the +5% kill XP (their tooltip leaves it out):
+-- Chimaerok Chops, Clamlette Surprise, Gingerbread Cookie, Egg Nog.
+X.FOOD_NO_XP = { [21023] = true, [16971] = true, [17197] = true, [17198] = true }
+
 -- The group a food is in; food MageKit only knows by its tooltip is "other".
 function X.FoodGroup(id)
     local f = X.FOOD_IDS[id]
+    if f and f.stat == "both" then return "spirit" end
     return f and X.FOOD_WORTH[f.stat] and f.stat or "other"
 end
 
@@ -310,14 +317,16 @@ function X.IsWellFedFood(id)
 end
 
 -- The cooked food to eat, of the groups you ticked for where you are and what your level allows: the best stats for a mage first, then
--- the highest level. While you level any Well Fed food will do, for the XP; at max level
--- only food whose stats help you.
+-- the highest level. While you level any Well Fed food will do, for the XP, and food without
+-- the XP bonus comes last; at max level only food whose stats help you.
 function X.BestFood(ctx)
     local level = UnitLevel("player") or 0
+    local maxed = X.Maxed()
     local best, bestWorth, bestReq
     for _, id in ipairs(X.BagItems()) do
         local worth = X.FoodWorth(id)
         if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or X.IsWellFedFood(id)) then
+            if X.FOOD_NO_XP[id] and not maxed then worth = worth - 1000 end
             local req = ReqLevel(id)
             if req <= level and (not best or worth > bestWorth or (worth == bestWorth and req > bestReq)) then
                 best, bestWorth, bestReq = id, worth, req
@@ -401,7 +410,7 @@ function X.Status()
                     r.why = "eating"
                 end
                 r.verb, r.note = "Eat", "XP bonus: +5% kill XP"
-                if maxed then
+                if maxed or X.FOOD_NO_XP[r.item or 0] then
                     r.note = "Well Fed" .. (r.item and X.FoodNote(r.item) and ": " .. X.FoodNote(r.item) or "")
                 end
             elseif row.key == "bag" then

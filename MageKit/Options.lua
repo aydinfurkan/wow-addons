@@ -208,11 +208,12 @@ local function db() return ns.db end
 -- The theme picker, at the top right of the main options page and the welcome
 -- window: a button per theme, three to a row, the current one lit.
 local PICK_W, PICK_H, PICK_GAP, PICK_ROW = 68, 20, 4, 3
-function Options.ThemePicker(parent, x, y)
+function Options.ThemePicker(parent, x, y, inline)   -- inline: the word "Theme" left of the buttons, not above
     local Glass = ns.Glass
     local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    label:SetPoint("TOPLEFT", x, y)
+    label:SetPoint("TOPLEFT", x, y - (inline and 4 or 0))
     label:SetText("Theme")
+    if inline then x, y = x + 52, y + 17 end
     local buttons = {}
     for i, c in ipairs(ns.Theme.Choices()) do
         local b = CreateFrame("Button", nil, parent)
@@ -858,8 +859,15 @@ end
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    -- The settings that are not steps fold into four buttons over the table.
-    local folds = Folds(p, 16, -52)
+    -- On top: where the button sits and how it looks.
+    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 14, -50,
+        function() return db().anchor == "party" end,
+        function(v) db().anchor = v and "party" or "free" end)
+    GreyWhenOff("Quick Buff", { p.pin })
+    p.themes = Options.ThemePicker(p, 330, -52, true)
+
+    -- The settings that are not steps fold into three buttons over the table.
+    local folds = Folds(p, 16, -84)
     p.folds = folds
     local function gold(v) return "|cffffd100" .. v .. "|r" end
 
@@ -881,8 +889,8 @@ local function BuildQuickBuff()
 
     -- Your target: an icon per buff, click to turn it on or off.
     local tgt
-    p.foldTarget, tgt = folds:Add(function() return "My target " .. gold(db().buffTarget and "on" or "off") end,
-        112, 270, 104)
+    p.foldTarget, tgt = folds:Add(function() return "Buff my target " .. gold(db().buffTarget and "on" or "off") end,
+        150, 270, 104)
     local about = tgt:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     about:SetPoint("TOPLEFT", 14, -10)
     about:SetText("For a friendly target outside your group.")
@@ -923,19 +931,11 @@ local function BuildQuickBuff()
         p.targetIcons[r.key] = b
     end
 
-    -- Where the button sits and how it looks.
-    local loc
-    p.foldLocation, loc = folds:Add(function() return "Location and theme" end, 154, 270, 92)
-    p.pin = Check(loc, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 10, -8,
-        function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free" end)
-    GreyWhenOff("Quick Buff", { p.pin })
-    p.themes = Options.ThemePicker(loc, 14, -42)
     OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
 
     -- The table: a bar with the column names, the steps scrolling under it.
     local frame = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-    frame:SetPoint("TOPLEFT", 15, -85)
+    frame:SetPoint("TOPLEFT", 15, -117)
     frame:SetPoint("BOTTOMLEFT", 15, 27)
     frame:SetWidth(W + 2)
     if frame.SetBackdrop then
@@ -944,7 +944,7 @@ local function BuildQuickBuff()
         frame:SetBackdropBorderColor(.30, .28, .35, 1)
     end
     local holder = CreateFrame("Frame", nil, p)
-    holder:SetPoint("TOPLEFT", 16, -86)
+    holder:SetPoint("TOPLEFT", 16, -118)
     holder:SetSize(W, 26)
     local bar = TableBar(holder, "Cast order")
     p.orderTitle = bar.title
@@ -965,7 +965,7 @@ local function BuildQuickBuff()
     hint:SetText("Top goes first: drag a step by its dots. The gold column is where you are now.")
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -112)
+    scroll:SetPoint("TOPLEFT", 16, -144)
     scroll:SetPoint("BOTTOMRIGHT", -30, 28)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)

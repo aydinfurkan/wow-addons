@@ -1181,15 +1181,30 @@ end)
 -- Right after login the game can hand out a tooltip without its "Use:" text.
 test("xp: food whose tooltip loaded late is still found", function()
     leveling()
-    local YELLOWTAIL = 6887
+    local STEW = 990002
     UNITS.player.level = 51
     ITEMS[PIE] = nil
-    ITEMS[YELLOWTAIL] = 5 BAGS[1] = YELLOWTAIL REQ[YELLOWTAIL] = 35 ITEM_NAMES[YELLOWTAIL] = "Spotted Yellowtail"
-    TOOLTIPS[YELLOWTAIL] = "Requires Level 35"
+    ITEMS[STEW] = 5 BAGS[1] = STEW REQ[STEW] = 35 ITEM_NAMES[STEW] = "New Stew"
+    TOOLTIPS[STEW] = "Requires Level 35"
     eq(act().type, nil, "no Use: text yet")
-    TOOLTIPS[YELLOWTAIL] = "Use: Restores 290 health over 30 sec. If you spend at least 10 sec eating, you will become well fed and gain 22 Spell Damage for 15 min."
+    TOOLTIPS[STEW] = "Use: If you spend at least 10 sec eating, you will become well fed and gain 22 Spell Damage for 15 min."
     advance(1)
-    eq(act().item, "item:" .. YELLOWTAIL, "found once the text is there")
+    eq(act().item, "item:" .. STEW, "found once the text is there")
+end)
+
+test("xp: food on the list needs no tooltip, in any language", function()
+    leveling()
+    UNITS.player.level = 51
+    ITEMS[PIE] = nil
+    ITEMS[6887] = 5 BAGS[1] = 6887 REQ[6887] = 35 ITEM_NAMES[6887] = "Gefleckter Gelbschwanz"
+    eq(act().item, "item:6887", "no tooltip at all")
+    -- the buffs in the game's language stop it from eating again
+    NAMES_EXTRA[1249520], NAMES_EXTRA[1129] = "Satt", "Essen"
+    UNITS.player.auras = { ARMOR, 10157, 1129 }
+    eq(act().type, nil, "eating")
+    UNITS.player.auras = { ARMOR, 10157, 1249520 }
+    eq(act().type, nil, "well fed")
+    NAMES_EXTRA[1249520], NAMES_EXTRA[1129] = nil, nil
 end)
 
 test("xp: items that are not buff food are read less and less often", function()

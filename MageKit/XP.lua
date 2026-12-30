@@ -1,7 +1,8 @@
 -- MageKit XP bonus: while you level, Quick Buff reminds you of the XP buffs WoW Forever
 -- hands out, once your buffs and supplies are done, and one click uses the item:
 --   food  Well Fed from cooked food: +5% XP from kills for 15 minutes. Eats your best
---         food whose tooltip says it makes you well fed (conjured food doesn't).
+--         food: one on the list below, or one whose tooltip says it makes you well fed
+--         (conjured food doesn't).
 --   bag   Cozy Sleeping Bag: a small XP buff for a couple of hours, once its cooldown is up.
 --   tent  Camp Tent (Leatherworking, off by default): tops your rested XP up to 5% of a level. Only at a
 --         campfire, when your rested XP is below that and Boosted Rest isn't on you.
@@ -30,6 +31,8 @@ X.DEFAULT_WHEN = {
 X.WELL_FED_XP = 1243969              -- Well Fed XP Boost
 X.WELL_FED_NAMES = { ["Well Fed"] = true, ["Well Fed XP Boost"] = true }
 X.EATING_NAMES = { ["Food"] = true, ["Food & Drink"] = true, ["Refreshment"] = true }
+-- Spells whose names are "Well Fed" and "Food" in the game's own language.
+X.WELL_FED_SPELL, X.FOOD_SPELL = 1249520, 1129
 X.BAG_ITEM, X.BAG_NAME = 211527, "Cozy Sleeping Bag"
 X.BAG_BUFF_NAMES = { ["Cozy Sleeping Bag"] = true, ["Well-Rested"] = true, ["Well Rested"] = true,
                      ["Sleeping Bag"] = true }
@@ -37,6 +40,34 @@ X.TENT_ITEM, X.TENT_NAME = 279978, "Camp Tent"
 X.BOOSTED_REST, X.BOOSTED_REST_NAME = 1229451, "Boosted Rest"
 X.COZY_FIRE, X.COZY_FIRE_NAME = 7353, "Cozy Fire"   -- the aura you get standing at a campfire
 X.TENT_SHARE = 0.05                                 -- the tent tops rested XP up to 5% of a level
+
+-- Cooked food known to give Well Fed on Forever, by item id: no tooltip needed, so it works
+-- in every language. Anything not listed is still found by its tooltip (X.IsWellFedFood).
+X.FOOD_IDS = {}
+for _, id in ipairs({
+    -- Strength
+    2681, 2888, 6890, 724, 3220, 2687, 3726, 2685, 5480, 250074, 274976, 250065, 20452, 250070, 250071,
+    -- Agility
+    2680, 2684, 3662, 1017, 3664, 12209, 3727, 20074, 3728, 13851, 12212, 18045, 250072, 250069,
+    -- Stamina
+    6888, 5472, 5474, 3663, 250080, 5479, 12213, 263509, 3666, 3665, 12214, 3729, 250078, 6038, 12215,
+    17222, 12218, 250068,
+    -- Intellect
+    12224, 250079, 5477, 2682, 2683, 250077, 1082, 263512, 12210, 4457, 250073, 12216, 250076, 18254,
+    250067, 250075, 250066,
+    -- Spirit (smoothies)
+    249871, 249872, 249873, 249874, 249875, 249876,
+    -- Healing power (teas)
+    249865, 249866, 249867, 249868, 249869, 249870,
+    -- Spell damage
+    21072, 5095, 274971, 21217, 6887, 13931, 13935, 13933,
+    -- Attack power
+    787, 6290, 4592, 8364, 13932, 13927, 13934,
+    -- Critical strike, armor, fishing
+    13928, 13929, 286152, 5476, 6316, 4593, 4594, 13930, 8957,
+    -- Movement speed in Westfall
+    733,
+}) do X.FOOD_IDS[id] = true end
 
 function X.Wanted(key, ctx)
     local w = ns.db.xpWhen and ns.db.xpWhen[key]
@@ -162,7 +193,7 @@ local RETRY_MAX = 60
 local wellFedFood = {}   -- itemId -> true
 local notFood = {}       -- itemId -> { at = when to read it again, wait = seconds }
 function X.IsWellFedFood(id)
-    if wellFedFood[id] then return true end
+    if X.FOOD_IDS[id] or wellFedFood[id] then return true end
     local now, no = GetTime(), notFood[id]
     if no and now < no.at then return false end
     local text = TooltipText(id)
@@ -203,9 +234,12 @@ end
 -- { wellFed, eating, bagBuff, campfire, boostedRest, unknown }
 function X.PlayerState()
     local s = {}
+    local wellFedName, foodName = Util.SpellNameIcon(X.WELL_FED_SPELL), Util.SpellNameIcon(X.FOOD_SPELL)
     local complete = Util.ForEachBuff("player", function(name, spellId)
-        if spellId == X.WELL_FED_XP or (name and X.WELL_FED_NAMES[name]) then s.wellFed = true end
-        if name and X.EATING_NAMES[name] then s.eating = true end
+        if spellId == X.WELL_FED_XP or (name and (X.WELL_FED_NAMES[name] or name == wellFedName)) then
+            s.wellFed = true
+        end
+        if name and (X.EATING_NAMES[name] or name == foodName) then s.eating = true end
         if name and X.BAG_BUFF_NAMES[name] then s.bagBuff = true end
         if spellId == X.COZY_FIRE or name == X.COZY_FIRE_NAME then s.campfire = true end
     end)

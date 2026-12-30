@@ -611,6 +611,8 @@ local function SoloSpan()
     return left, right
 end
 
+QB.SoloSpan = SoloSpan
+
 local currentAnchor, currentX
 local function Reanchor(force)
     if not button or InCombatLockdown() then return end

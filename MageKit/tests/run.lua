@@ -4162,8 +4162,12 @@ local function curseWorld(noAuras)
     local w = { watch = {}, containers = {} }
     RegisterUnitWatch = function(b) assert(not COMBAT, "unit watch in combat") w.watch[b.unit] = true end
     UnregisterUnitWatch = function(b) assert(not COMBAT, "unit watch in combat") w.watch[b.unit] = nil end
-    RegisterStateDriver = function(f, _, v) assert(not COMBAT, "driver in combat") w.driver = v f:Show() end
-    UnregisterStateDriver = function() assert(not COMBAT, "driver in combat") w.driver = nil end
+    RegisterStateDriver = function(f, _, v)
+        assert(not COMBAT, "driver in combat")
+        w[f.raid and "raidDriver" or "driver"] = v
+        f:Show()
+    end
+    UnregisterStateDriver = function(f) assert(not COMBAT, "driver in combat") w[f.raid and "raidDriver" or "driver"] = nil end
     local realCF, oldAddOns = CreateFrame, C_AddOns
     if not noAuras then C_AddOns = { LoadAddOn = function(n) w.loaded = n return true end } end
     CreateFrame = function(kind, name, parent, tmpl)
@@ -4187,6 +4191,7 @@ local function curseWorld(noAuras)
     end
     local C = ns.Curses
     C.frame, C.squares, C.events, C.native, C.driver, C.err, C.dirty, C.waiting, C.preview, C.unlocked = nil
+    C.raidFrame, C.raidSquares, C.drag = nil
     function w.done() CreateFrame, C_AddOns = realCF, oldAddOns end
     return w, C
 end
@@ -4219,7 +4224,8 @@ curseTest("a secure square per person casts Remove Lesser Curse on them, lit by 
         eq(c.on, true, "on")
         if i > 1 then eq(w.watch[unit], true, "the game shows and hides it, also in combat") end
     end
-    eq(w.driver, "show", "alone too")
+    eq(w.driver, "[group:raid] hide; show", "alone too, not in a raid")
+    eq(C.raidFrame, nil, "no raid squares until there is a raid")
     eq(C.squares[2].name._text, "Pal")
 end)
 
@@ -4229,7 +4235,7 @@ curseTest("combat: nothing locked is touched, changes wait for the end", false, 
     ns.db.curses.enabled = false
     C:Apply()                               -- (the stub errors on any locked call)
     C:OnEvent("GROUP_ROSTER_UPDATE")
-    eq(w.driver, "show", "still there")
+    eq(w.driver, "[group:raid] hide; show", "still there")
     eq(w.containers[2].updates, 1, "a new party1: the game looks again")
     COMBAT = false
     C:OnEvent("PLAYER_REGEN_ENABLED")
@@ -4250,7 +4256,7 @@ end)
 curseTest("switches: alone, spell not learned", false, function(w, C)
     C:Create()
     ns.db.curses.alone = false C:Apply()
-    eq(w.driver, "[group] show; hide", "only in a group")
+    eq(w.driver, "[group:raid] hide; [group] show; hide", "only in a group")
     KNOWN[475] = nil C:OnEvent("SPELLS_CHANGED")
     eq(w.driver, nil) eq(C.frame._shown, false, "spell not known: hidden")
     KNOWN[475] = true C:OnEvent("SPELLS_CHANGED")
@@ -4292,6 +4298,107 @@ curseTest("no aura frame: lit from what MageKit can read", true, function(_, C)
     C:Create()
     eq(C.native, false)
     eq(C.squares[2].sample._shown, true, "cursed") eq(C.squares[3].sample._shown, false, "magic is not a curse")
+    C.Report()
+end)
+
+-- party frames as the game has them: MemberFrame1-4, or raid-style ones
+local function partyFrames(n)
+    PartyFrame = {}
+    for i = 1, 4 do
+        local f = CreateFrame("Button")
+        f.unitToken, f._shown = "party" .. i, i <= n
+        PartyFrame["MemberFrame" .. i] = f
+    end
+end
+local function noFrames()
+    PartyFrame = nil
+    for i = 1, 5 do _G["CompactPartyFrameMember" .. i] = nil end
+end
+
+curseTest("each square sits beside its person's frame", false, function(_, C)
+    UNITS.party1 = { name = "Pal", class = "WARRIOR" }
+    partyFrames(1)
+    local ok, err = pcall(function()
+        C:Create()
+        eq(C.squares[1].beside, PlayerFrame, "you: the player frame")
+        eq(C.squares[2].beside, PartyFrame.MemberFrame1)
+        eq(C.squares[2].name._shown, false, "no name needed there")
+        eq(C.squares[3].beside, PartyFrame.MemberFrame2, "empty seat: ready for someone who joins mid-fight")
+        -- the game hides party frames in a raid
+        PartyFrame.MemberFrame1._shown = false
+        C:Apply()
+        eq(C.squares[2].beside, nil, "hidden frame: in the row")
+        eq(C.squares[2].name._shown, true, "with a name")
+        ns.db.curses.anchor = "free" C:Apply()
+        eq(C.squares[1].beside, nil, "switched off: all in the row")
+    end)
+    noFrames()
+    if not ok then error(err, 0) end
+end)
+
+curseTest("raid-style party frames: matched by person, name shown if the game reshuffles mid-fight", false, function(_, C)
+    UNITS.party1 = { name = "Pal", class = "WARRIOR" }
+    local a, b = CreateFrame("Button"), CreateFrame("Button")
+    a.unit, b.unit = "party1", "player"
+    CompactPartyFrameMember1, CompactPartyFrameMember2 = a, b
+    local ok, err = pcall(function()
+        C:Create()
+        eq(C.squares[1].beside, b) eq(C.squares[2].beside, a)
+        COMBAT = true
+        a.unit = "party2"
+        C:Place() C:Paint()
+        eq(C.squares[2].beside, a, "can't move in combat")
+        eq(C.squares[2].name._shown, true, "so it says who it is")
+    end)
+    COMBAT = false
+    noFrames()
+    if not ok then error(err, 0) end
+end)
+
+curseTest("shift+drag moves all pinned squares together, a fight ends the drag", false, function(_, C)
+    C:Create()
+    local oldShift, oldCursor = IsShiftKeyDown, GetCursorPosition
+    local b = C.squares[1]
+    b.GetEffectiveScale = function() return 2 end
+    GetCursorPosition = function() return 500, 400 end
+    IsShiftKeyDown = function() return true end
+    b._scripts.OnDragStart(b)
+    GetCursorPosition = function() return 540, 380 end
+    b._scripts.OnUpdate(b)
+    IsShiftKeyDown, GetCursorPosition = oldShift, oldCursor
+    eq(ns.db.curses.dx, 20) eq(ns.db.curses.dy, -10)
+    C:OnEvent("PLAYER_REGEN_DISABLED")
+    eq(b._scripts.OnUpdate, nil, "drag over")
+end)
+
+curseTest("raid: a square for everyone, a row per raid group", false, function(w, C)
+    RAID = {}
+    for i, g in ipairs({ 1, 2, 2, 1 }) do
+        UNITS["raid" .. i] = { name = "R\195\169mi" .. i, class = "PRIEST", debuffs = i == 2 and { 1714 } or nil }
+        RAID[i] = { unit = "raid" .. i, subgroup = g }
+    end
+    C:Create()
+    eq(#C.raidSquares, 40) eq(#w.containers, 45)
+    eq(w.raidDriver, "[group:raid] show; hide", "only in a raid")
+    eq(w.driver:match("^%[group:raid%] hide") ~= nil, true, "party squares away meanwhile")
+    eq(C.raidSquares[2]._attr.unit, "raid2") eq(C.raidSquares[2]._attr.type1, "spell")
+    eq(w.watch.raid40, true, "someone who joins mid-fight gets a square")
+    eq(C.raidSquares[1].name._text, "R\195\169mi", "short name, whole letters")
+    local seats, seen = C.RaidSeats(), {}
+    eq(seats[4][1], 0) eq(seats[4][2], 1, "second of group 1")
+    eq(seats[3][1], 1) eq(seats[3][2], 1, "second of group 2")
+    for i = 1, 40 do
+        local k = seats[i][1] * 5 + seats[i][2]
+        eq(seen[k], nil, "a seat of its own") eq(k < 40, true)
+        seen[k] = true
+    end
+    COMBAT = true
+    C:OnEvent("GROUP_ROSTER_UPDATE")
+    C:OnEvent("PLAYER_REGEN_ENABLED")
+    COMBAT = false
+    ns.db.curses.raid = false C:Apply()
+    eq(w.raidDriver, nil) eq(C.raidFrame._shown, false, "switched off")
+    eq(w.driver, "show", "your own party instead")
     C.Report()
 end)
 

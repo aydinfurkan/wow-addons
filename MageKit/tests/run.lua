@@ -4321,7 +4321,17 @@ local function curseWorld(noAuras)
                 for _ = 1, 10 do                       -- the game makes them ten at a time
                     local a = realCF("AuraButton")
                     a.SetIcon = function(_, t) a.icon = t end
-                    a.SetDurationCooldown = function(_, cd) a.cd = cd end
+                    a.CreateAnimationGroup = function()
+                        local g = {}
+                        g.CreateAnimation = function()
+                            local s = setmetatable({}, { __index = function() return function() end end })
+                            s.SetOrigin = function(_, ...) s.from = { ... } end
+                            g[#g + 1] = s
+                            return s
+                        end
+                        return g
+                    end
+                    a.AddAuraShownAnimation = function(_, g) a.slide = g end
                     opt.initializeFrame(a)
                     o.aura = a
                 end
@@ -4393,9 +4403,9 @@ curseTest("a secure button per person casts Remove Lesser Curse on them, lit by 
         eq(c.unit, unit, "watches the same person")
         eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
         eq(c.aura._mouse, false, "clicks go through") eq(c.on, true, "on")
-        eq(c.aura.icon ~= nil and c.aura.cd ~= nil, true, "icon and time left")
+        eq(c.aura.icon ~= nil, true, "the curse's icon")
+        eq(#c.aura.slide, 2, "the game plays the slide: the part and its icon") eq(c.aura.slide[1].from[1], "LEFT")
     end
-    eq(C.party.people[2].name._text, "Palador")
     eq(C.raid, nil, "no raid set until there is a raid")
 end)
 
@@ -4405,7 +4415,6 @@ local function look(w, C, row)
     for _, b in ipairs(row.people) do
         local l, r = w.edge(row, b, "LEFT"), w.edge(row, b, "RIGHT")
         eq(r - l, w.cursed[b.unit] and W or 0, b.unit .. ": one button wide, or nothing")
-        eq(w.edge(row, b.tag, "RIGHT") - w.edge(row, b.tag, "LEFT"), r - l, "the name too")
         if r > l and l == 0 then eq(on, nil, "one at a time") on = b.unit end
     end
     local base = w.edge(row, row.strip, "LEFT")
@@ -4503,7 +4512,13 @@ curseTest("the target button makes room for the sample; both gone when a fight s
     C:SetPreview(true)
     eq(C.sample._shown, true)
     eq(ns.TargetBuff.Pick(), nil) eq(ns.TargetBuff.Part(), nil)
+    C:Animate(.12) eq(C.sample.p, .5, "slides like the target button")
+    local wide
+    C.sample.view.SetWidth = function(_, v) wide = v end
+    C:Animate(1) eq(wide, C.W, "all out")
     C:SetPreview(false)
+    eq(C.sample._shown, true, "slides back") eq(ns.TargetBuff.Pick(), nil, "its place is still taken")
+    C:Animate(1)
     eq(C.sample._shown, false)
     eq(ns.TargetBuff.Pick() ~= nil, true, "back")
     C:SetPreview(true)
@@ -4590,6 +4605,7 @@ curseTest("pointing at its settings on the Quick Buff tab shows a sample", false
     say._scripts.OnEnter(say)
     eq(C.preview, true) eq(C.sample._shown, true, "sample")
     say._scripts.OnLeave(say)
+    C:Animate(1)
     eq(C.preview, false, "mouse away: sample gone") eq(C.sample._shown, false)
     say._scripts.OnEnter(say) page._scripts.OnHide(page)
     eq(C.preview, false, "page closed")

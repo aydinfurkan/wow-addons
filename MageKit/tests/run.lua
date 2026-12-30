@@ -4163,10 +4163,8 @@ local function curseWorld(noAuras)
     local function safe() assert(not COMBAT, "locked in combat") end
     RegisterUnitWatch = function(b) safe() w.watch[b.unit] = true end
     UnregisterUnitWatch = function(b) safe() w.watch[b.unit] = nil end
-    RegisterStateDriver = function(f, _, v)
-        safe()
-        w.drivers[f] = v
-        -- what the game makes of the macro conditions
+    -- what the game makes of the macro conditions
+    local function decide(f, v)
         local inRaid, group = RAID ~= nil, RAID ~= nil or UNITS.party1 ~= nil
         for part in v:gmatch("[^;]+") do
             local cond, act = part:match("(%[.-%])") or "", part:match("(%a+)%s*$")
@@ -4176,6 +4174,8 @@ local function curseWorld(noAuras)
             end
         end
     end
+    function w.game() for f, v in pairs(w.drivers) do decide(f, v) end end   -- the group changed
+    RegisterStateDriver = function(f, _, v) safe() w.drivers[f] = v decide(f, v) end
     UnregisterStateDriver = function(f) safe() w.drivers[f] = nil end
     local realCF, oldAddOns = CreateFrame, C_AddOns
     if not noAuras then C_AddOns = { LoadAddOn = function(n) w.loaded = n return true end } end
@@ -4403,10 +4403,10 @@ curseTest("raid: a square for everyone, a row per raid group", false, function(w
     C:OnEvent("PLAYER_REGEN_ENABLED")
     COMBAT = false
     C.Report()
-    RAID = nil C:Apply()
+    RAID = nil w.game() C:Apply()
     eq(C.frame._shown, true, "raid over: the party page") eq(C.raidFrame._shown, false)
     eq(w.drivers[C.raidFrame], "[group:raid] show; hide", "ready for the next raid, also mid-fight")
-    RAID = {} ns.db.curses.raid = false C:Apply()
+    RAID = {} for i = 1, 4 do UNITS["raid" .. i] = nil end w.game() ns.db.curses.raid = false C:Apply()
     eq(C.raidFrame._shown, false, "switched off") eq(C.frame._shown, true, "your own party instead")
 end)
 

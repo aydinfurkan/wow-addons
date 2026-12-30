@@ -230,9 +230,8 @@ test("unreadable auras: not counted as missing", function()
     eq(act().type, nil, "nothing to cast")
 end)
 
-test("warriors skipped when melee is off", function()
+test("warriors get no Arcane Intellect", function()
     reset()
-    ns.db.skipManaless = true
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.party1 = { name = "W", class = "WARRIOR", level = 60 }
     eq(act().type, nil, "nothing to cast")
@@ -1172,8 +1171,8 @@ test("combat: settings still change, layout and new macros wait for combat to en
     reset()
     COMBAT = true
     f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
-    SlashCmdList.MAGEKIT("expire 9")
-    eq(ns.db.expireMinutes, 9, "setting saved in combat")
+    SlashCmdList.MAGEKIT("target off")
+    eq(ns.db.targetButton, false, "setting saved in combat")
     local made = 0
     local real = ns.CreateMacros
     ns.CreateMacros = function() made = made + 1 end
@@ -2404,15 +2403,15 @@ end)
 
 test("reset on a tab: only that tab's settings go back", function()
     ns.ResetSettings()
-    ns.db.range.scale = 2 ns.db.barrier.scale = 2 ns.db.expireMinutes = 9
+    ns.db.range.scale = 2 ns.db.barrier.scale = 2 ns.db.scanRaid = false
     ns.db.keep.powder = 40 ns.db.keep.water = 3 ns.db.cityReminder = false ns.db.macrosOn = false
     ns.db.bindZones.x = "y"
     ns.ResetSettings("Range")
-    eq(ns.db.range.scale, 1, "Range back") eq(ns.db.barrier.scale, 2, "Barrier kept") eq(ns.db.expireMinutes, 9)
+    eq(ns.db.range.scale, 1, "Range back") eq(ns.db.barrier.scale, 2, "Barrier kept") eq(ns.db.scanRaid, false)
     ns.ResetSettings("Reminder")
     eq(ns.db.cityReminder, true) eq(ns.db.keep.powder ~= 40, true, "powder back") eq(ns.db.keep.water, 3, "water kept")
     ns.ResetSettings("Quick Buff")
-    eq(ns.db.expireMinutes, 5) eq(ns.db.keep.water ~= 3, true, "water back") eq(ns.db.macrosOn, false, "macros kept")
+    eq(ns.db.scanRaid, true) eq(ns.db.keep.water ~= 3, true, "water back") eq(ns.db.macrosOn, false, "macros kept")
     eq(ns.db.barrier.scale, 2) eq(ns.db.bindZones.x, "y", "learned places kept")
     ns.ResetSettings("Macros") eq(ns.db.macrosOn, true)
     ns.ResetSettings("Barrier") eq(ns.db.barrier.scale ~= 2, true)
@@ -3531,10 +3530,12 @@ end)
 
 test("rebuff time longer than the buff doesn't cast it in a loop", function()
     battleground()
-    ns.db.expireMinutes = 30
+    local renew = ns.QuickBuff.RENEW
+    ns.QuickBuff.RENEW = 1800
     ns.db.when.intellect, ns.db.when.brilliance = {}, {}
     ns.db.when.dampen = { pvp = true }
     for _ = 1, 5 do local s = act().spell if s then click(s:find("Dampen") and 10174 or 22783) end end
+    ns.QuickBuff.RENEW = renew
     eq(act().type, nil, "all fresh")
 end)
 
@@ -3657,8 +3658,10 @@ end)
 test("target button: grey with the time left when they have it, the right rank, range", function()
     local b = friend(60, { 23028 })
     eq(b._shown, true) eq(b.icon._desat, true) eq(b.time._text, "30m")
-    ns.db.expireMinutes = 31
+    local renew = ns.QuickBuff.RENEW
+    ns.QuickBuff.RENEW = 31 * 60
     ns.TargetBuff:Refresh()
+    ns.QuickBuff.RENEW = renew
     eq(b.icon._desat, false, "runs out soon: bright again")
     b = friend(20)
     eq(b._attr.spell, 1461, "level 20: rank 3") eq(b.time._text, "")
@@ -3780,23 +3783,19 @@ test("options: settings are picture switches over the table; healer rows", funct
     local function flip(id) T[id].switch._scripts.OnClick(T[id].switch) return T[id].switch.on end
     local n = 0
     for _ in pairs(T) do n = n + 1 end
-    eq(n, 6)
-    eq(flip("raid"), false) eq(ns.db.scanRaid, false) eq(flip("raid"), true) eq(ns.db.scanRaid, true)
-    eq(flip("mana"), true) eq(ns.db.skipManaless, true) flip("mana") eq(ns.db.skipManaless, false)
+    eq(n, 4)
+    local raid, party = T.raid.pair[1], T.raid.pair[2]
+    eq(raid.on, true) eq(party.on, false)
+    party._scripts.OnClick(party) eq(ns.db.scanRaid, false) eq(raid.on, false) eq(party.on, true)
+    party._scripts.OnClick(party) eq(ns.db.scanRaid, false, "a second click changes nothing")
+    raid._scripts.OnClick(raid) eq(ns.db.scanRaid, true)
+    raid._scripts.OnEnter(raid) eq(GameTooltip.lines[1], "Who gets buffs") raid._scripts.OnLeave(raid)
     eq(flip("party"), false) eq(ns.db.anchor, "free") flip("party") eq(ns.db.anchor, "party")
     eq(flip("target"), false) eq(ns.db.targetButton, false) flip("target") eq(ns.db.targetButton, true)
-    eq(flip("early"), false) eq(ns.db.expireMinutes, 0) flip("early") eq(ns.db.expireMinutes, 5)
     ns.db.curses.alone, ns.db.curses.raid = false, false
     eq(flip("curse"), false) eq(ns.db.curses.enabled, false)
     eq(flip("curse"), true) eq(ns.db.curses.enabled, true)
     eq(ns.db.curses.alone, true, "on is on everywhere") eq(ns.db.curses.raid, true)
-    ns.db.expireMinutes = 8
-    ns.Options.RefreshAll()
-    eq(T.early.pic.time._text, "8m", "a time set by command stays")
-    T.early.switch._scripts.OnEnter(T.early.switch)
-    eq(GameTooltip.lines[1], "Renew early") assert(GameTooltip.lines[2]:find("less than 8 minutes"))
-    T.early.switch._scripts.OnLeave(T.early.switch)
-    ns.db.expireMinutes = 5
     eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")

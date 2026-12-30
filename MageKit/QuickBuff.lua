@@ -20,6 +20,7 @@ local HEIGHT = 36             -- button height in a group
 local SOLO_HEIGHT = 32        -- smaller when solo, under your name/health bars
 local OFFSET_X, OFFSET_Y = 0, -6   -- gap under the party frame
 local QUEUE_ICON = 18              -- icon size in the box under the button
+QB.RENEW = 5 * 60                  -- a buff with less time left (s) counts as missing
 local MANA_LESS = { WARRIOR = true, ROGUE = true }
 
 -- ---------------------------------------------------------------------------
@@ -305,7 +306,7 @@ end
 -- Returns a list of { buff, spell, icon, tag, groupSpell, missing = { {unit, inRange}... } }
 function QB:Scan()
     local db = ns.db
-    local threshold = (db.expireMinutes or 0) * 60
+    local threshold = QB.RENEW
     local units = UnitList(db)
     local active = ns.Active(db)
     self.active = active
@@ -336,7 +337,7 @@ function QB:Scan()
                 local list = (b.scope == "self") and { "player" } or units
                 for _, u in ipairs(list) do
                     local _, class = UnitClass(u)
-                    local skip = b.skippableForMelee and db.skipManaless and class and MANA_LESS[class]
+                    local skip = b.skippableForMelee and class and MANA_LESS[class]
                     if not skip and Buffable(u) and NeedsIt(tagsFor(u), tag, threshold, u) then
                         entry.missing[#entry.missing + 1] = { unit = u, inRange = Util.InRange(spell, u) }
                     end

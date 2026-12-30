@@ -198,7 +198,7 @@ function Target:Refresh(changed)
     b:SetAttribute("spell", a.castId or a.spell)
     Place(b)
     -- Bright: they need it (or it runs out soon). Grey with the time left: they have it.
-    b.dim = a.left and a.left >= (ns.db.expireMinutes or 0) * 60 or false
+    b.dim = a.left and a.left >= ns.QuickBuff.RENEW or false
     b.icon:SetTexture(a.icon or 134400)
     b.icon:SetDesaturated(b.dim)
     if a.far then b.icon:SetVertexColor(1, .4, .4) else b.icon:SetVertexColor(1, 1, 1) end

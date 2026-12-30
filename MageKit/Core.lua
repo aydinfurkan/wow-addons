@@ -11,11 +11,9 @@ local DEFAULTS = {
     width = 130,            -- button width when no party or player frame can be found
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
-    expireMinutes = 5,      -- a buff with less time than this counts as missing
     groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
     targetButton = true,    -- a part of Quick Buff that slides out to buff your friendly target (TargetBuff.lua)
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
-    skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
     atMax = {},             -- where the XP-only ones (food group other, bag, tent) run at max level: key -> { place }
     -- when = { row = { solo, group, dungeon, raid, pvp } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
@@ -136,6 +134,8 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         ns.Supplies.MigrateGems(MageKitDB)
         -- 2.0.0: "Buff my target" is its own button, no longer a step of Quick Buff
         MageKitDB.buffTarget, MageKitDB.targetBuffs, MageKitDB.targetWhen = nil, nil, nil
+        -- 2.0.0: fixed: buffs renew at 5 minutes, no Intellect for warriors and rogues
+        MageKitDB.expireMinutes, MageKitDB.skipManaless = nil, nil
         ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
@@ -292,7 +292,6 @@ local function Help()
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
-    print("  /magekit expire <minutes>  - count buffs with less than this left as missing (now " .. db.expireMinutes .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
     print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic everywhere")
@@ -301,7 +300,6 @@ local function Help()
     print("  /magekit buffs  - what the game lets Quick Buff see on your group")
     print("  /magekit target on | off  - Quick Buff slides out a button that casts Arcane Intellect on your target (now " .. OnOff(db.targetButton) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
-    print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
     print("  /magekit foods  - every buff food MageKit knows")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
@@ -380,7 +378,6 @@ SlashCmdList.MAGEKIT = function(msg)
         if arg == "free" then Util.Print("Button unpinned. Shift+drag it to move.") end
     elseif cmd == "show" then db.shown = true
     elseif cmd == "hide" then db.shown = false
-    elseif cmd == "expire" and tonumber(arg) then db.expireMinutes = math.max(0, tonumber(arg))
     elseif cmd == "brilliance" and tonumber(arg) then
         local n = math.floor(tonumber(arg))
         ns.SetWhenAll(db, "brilliance", n > 0)
@@ -398,7 +395,6 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
     elseif cmd == "target" and Flag(arg) ~= nil then db.targetButton = Flag(arg)
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
-    elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
     elseif cmd == "range" and arg == "move" then ns.Range:SetUnlocked(not ns.Range.unlocked) return
     elseif cmd == "range" and Flag(arg) ~= nil then db.range.enabled = Flag(arg)

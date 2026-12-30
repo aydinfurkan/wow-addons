@@ -1249,6 +1249,23 @@ test("xp: an old save's one food row becomes the ticks of every group", function
     eq(next(db.foodWhen.other), nil, "food was off: stays off")
 end)
 
+test("xp: the table marks the rows that stop at max level", function()
+    leveling()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    local food, bag = page.boxes["xp:food"].rows, page.boxes["xp:bag"].rows
+    ns.Options.RefreshAll()
+    eq(bag[1].tag._text, "|cffffd100Below 60 only|r", "bag, leveling")
+    UNITS.player.level = 60
+    ns.Options.RefreshAll()
+    eq(bag[1].tag._text, "|cffff5555Off at level 60|r", "bag at 60")
+    eq(food[5].tag._text, "|cffff5555Off at level 60|r", "other food at 60")
+    eq(food[1].tag, nil, "spell damage food keeps working")
+end)
+
 test("xp: at max level only caster food, and no sleeping bag", function()
     leveling()
     UNITS.player.level = 60

@@ -163,6 +163,13 @@ local function MaxLevel()
     end
     return 60
 end
+X.MaxLevel = MaxLevel
+
+-- At max level only caster food is left: the rest is just XP.
+function X.Maxed()
+    local level = UnitLevel("player")
+    return (Util.Readable(level) and level and level >= MaxLevel()) or false
+end
 
 function X.Leveling()
     local level = UnitLevel("player")
@@ -335,9 +342,7 @@ function X.Status()
     local out = {}
     if not ns.db then return out end
     local leveling = X.Leveling()
-    local level = UnitLevel("player")
-    -- At max level only the food is left, for its stats.
-    local maxed = Util.Readable(level) and level and level >= MaxLevel()
+    local maxed = X.Maxed()
     if not leveling and not maxed then return out end
     local ctx = ns.Context and ns.Context() or "solo"
     local s = X.PlayerState()

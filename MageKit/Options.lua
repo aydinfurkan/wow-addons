@@ -634,14 +634,14 @@ local function FeatureRows(st)
             set = function(ctx, on) ns.Decurse.Set(db(), ctx, on) end }
     elseif st.kind == "xp" and st.key == "food" then
         for _, g in ipairs(ns.XP.FOOD_GROUPS) do
-            rows[#rows + 1] = { item = g.item, label = g.label, desc = g.desc,
+            rows[#rows + 1] = { item = g.item, label = g.label, desc = g.desc, xpOnly = g.key == "other",
                 get = function(ctx) return ns.XP.FoodWanted(g.key, ctx) end,
                 set = function(ctx, on) foodSet(g.key, ctx, on) end }
         end
     elseif st.kind == "xp" then
         for _, r in ipairs(ns.XP.ROWS) do
             if r.key == st.key then
-                rows[1] = { icon = r.icon, label = r.label, desc = r.desc,
+                rows[1] = { icon = r.icon, label = r.label, desc = r.desc, xpOnly = true,
                     get = function(ctx) return ns.XP.Wanted(r.key, ctx) end,
                     set = function(ctx, on) xpSet(r.key, ctx, on) end }
             end
@@ -667,12 +667,14 @@ local function DrawRows(parent, rows)
     local icons, labels = {}, {}
     for r, row in ipairs(rows) do
         local y = -PAD - (r - 1) * ROW_H - 1
+        local boxes = {}
         icons[r], labels[r] = RowLabel(parent, row, NAME_X, y)
         if row.get then
             for i, ctx in ipairs(ns.CONTEXTS) do
                 local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
                 cb:SetSize(24, 24)
                 cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+                boxes[i] = cb
                 cb:SetScript("OnClick", function(self)
                     row.set(ctx, self:GetChecked() and true or false)
                     Changed()
@@ -686,6 +688,20 @@ local function DrawRows(parent, rows)
             any:SetText("everywhere")
         end
         if row.setting then row.setting(parent, y) end
+        if row.xpOnly then
+            -- Only good for XP: says so while you level, and the row goes dark at max level.
+            local tag = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+            tag:SetPoint("TOPLEFT", SET_X, y - 6)
+            row.tag, row.boxes = tag, boxes
+            OnRefresh(function()
+                local off, max = ns.XP.Maxed(), ns.XP.MaxLevel()
+                tag:SetText(off and ("|cffff5555Off at level %d|r"):format(max)
+                    or ("|cffffd100Below %d only|r"):format(max))
+                local a = off and 0.35 or 1
+                labels[r]:SetAlpha(a)
+                for _, cb in ipairs(boxes) do cb:SetAlpha(a) end
+            end)
+        end
     end
     return icons, labels
 end
@@ -838,6 +854,7 @@ local function BuildQuickBuff()
         box.num:SetJustifyH("RIGHT")
 
         local icons, labels = DrawRows(box, rows)
+        box.rows = rows
         OnRefresh(function()
             for r, row in ipairs(rows) do icons[r]:SetDesaturated(not RowOn(st, row)) end
         end)

@@ -27,7 +27,7 @@ local function Changed()
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
-    if ns.Curses.frame then ns.Curses:Apply() end
+    if ns.Curses.sample then ns.Curses:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     ns.FoodList:Refresh()
     if ns.Minimap.button then ns.Minimap:Apply() end
@@ -1011,7 +1011,7 @@ local function BuildQuickBuff()
         get = function() return db().targetButton and true or false end,
         set = function(v) db().targetButton = v end }, A, -110, THIRD)
     p.sayCurse = says:Add({ before = "Curse button ", sample = true,
-        choices = { { "always", "on", "Someone cursed in combat: a button slides out that removes it." },
+        choices = { { "always", "on", "Someone cursed in combat: a button comes out that removes it." },
                     { "group", "in groups" }, { "never", "off" } },
         get = function()
             local c = db().curses

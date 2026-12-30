@@ -6,7 +6,8 @@
 --   bag   Cozy Sleeping Bag: a small XP buff for a couple of hours, once its cooldown is up.
 --   tent  Camp Tent (Leatherworking, off by default): tops your rested XP up to 5% of a level. Only at a
 --         campfire, when your rested XP is below that and Boosted Rest isn't on you.
--- Which ones are on is a table like the buffs one: db.xpWhen[key][context].
+-- Which ones are on is a table like the buffs one: db.xpWhen[key][context], and for
+-- food one row per food group: db.foodWhen[group][context].
 local _, ns = ...
 local Util = ns.Util
 
@@ -46,6 +47,19 @@ X.TENT_SHARE = 0.05                                 -- the tent tops rested XP u
 -- The stats a mage uses come with their amount; X.FOOD_WORTH is roughly what one point is
 -- worth next to one spell damage, to pick the best food. The rest counts as 0.
 X.FOOD_WORTH = { spell = 1, int = 0.5, spirit = 0.3, stam = 0.2 }
+-- The food groups you can tick on the Quick Buff options page.
+X.FOOD_GROUPS = {
+    { key = "spell",  label = "Spell damage food", item = 6887,
+      desc = "Picked first. Also used at max level." },
+    { key = "int",    label = "Intellect food",    item = 12210,
+      desc = "Also used at max level." },
+    { key = "spirit", label = "Spirit food",       item = 249876,
+      desc = "Also used at max level." },
+    { key = "stam",   label = "Stamina food",      item = 12218,
+      desc = "Also used at max level." },
+    { key = "other",  label = "Other food (XP only)", item = 2681,
+      desc = "Any other Well Fed food, for +5% kill XP. Not used at max level." },
+}
 X.FOOD_NOTE = { spell = "spell damage", int = "Intellect", spirit = "Spirit", stam = "Stamina" }
 X.FOOD_IDS = {}   -- itemId -> { stat, amount }
 for stat, amounts in pairs({
@@ -76,18 +90,47 @@ for stat, amounts in pairs({
     end
 end
 
+-- The group a food is in; food MageKit only knows by its tooltip is "other".
+function X.FoodGroup(id)
+    local f = X.FOOD_IDS[id]
+    return f and f.stat or "other"
+end
+
 -- How good a food's stats are for a mage, 0 when they don't help or aren't known.
 function X.FoodWorth(id)
     local f = X.FOOD_IDS[id]
     return f and f.amount * (X.FOOD_WORTH[f.stat] or 0) or 0
 end
 
+function X.FoodWanted(group, ctx)
+    local w = ns.db.foodWhen and ns.db.foodWhen[group]
+    return w and w[ctx or (ns.Context and ns.Context()) or "solo"] or false
+end
+
+-- Is a bonus on here? Food is, when any of its groups is.
 function X.Wanted(key, ctx)
+    if key == "food" then
+        for _, g in ipairs(X.FOOD_GROUPS) do if X.FoodWanted(g.key, ctx) then return true end end
+        return false
+    end
     local w = ns.db.xpWhen and ns.db.xpWhen[key]
     return w and w[ctx or (ns.Context and ns.Context()) or "solo"] or false
 end
 
+-- Ticks every food group like `cols` ({ [context] = true }).
+local function SetFood(db, cols)
+    db.foodWhen = {}
+    for _, g in ipairs(X.FOOD_GROUPS) do
+        db.foodWhen[g.key] = {}
+        for ctx, on in pairs(cols or {}) do db.foodWhen[g.key][ctx] = on end
+    end
+end
+
 function X.Migrate(db)
+    -- 1.8.1: food became groups; each starts with the ticks your one food row had.
+    if type(db.foodWhen) ~= "table" then
+        SetFood(db, type(db.xpWhen) == "table" and (db.xpWhen.food or {}) or X.DEFAULT_WHEN.food)
+    end
     if type(db.xpWhen) == "table" then
         -- 0.9.0 test builds had the Camp Tent on: turn it off once, like the new default.
         if not db.xpTentOff then
@@ -105,6 +148,7 @@ function X.Migrate(db)
 end
 
 function X.SetAll(db, on)
+    SetFood(db, on and X.DEFAULT_WHEN.food)
     db.xpWhen = {}
     for key, cols in pairs(X.DEFAULT_WHEN) do
         db.xpWhen[key] = {}
@@ -220,15 +264,15 @@ function X.IsWellFedFood(id)
     return false
 end
 
--- The cooked food to eat, of what your level allows: the best stats for a mage first, then
+-- The cooked food to eat, of the groups you ticked for where you are and what your level allows: the best stats for a mage first, then
 -- the highest level. While you level any Well Fed food will do, for the XP; at max level
 -- only food whose stats help you.
-function X.BestFood()
+function X.BestFood(ctx)
     local level, leveling = UnitLevel("player") or 0, X.Leveling()
     local best, bestWorth, bestReq
     for _, id in ipairs(X.BagItems()) do
         local worth = X.FoodWorth(id)
-        if worth > 0 or (leveling and X.IsWellFedFood(id)) then
+        if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or (leveling and X.IsWellFedFood(id))) then
             local req = ReqLevel(id)
             if req <= level and (not best or worth > bestWorth or (worth == bestWorth and req > bestReq)) then
                 best, bestWorth, bestReq = id, worth, req
@@ -303,8 +347,13 @@ function X.Status()
             if row.key == "food" then
                 r.have = s.wellFed or s.unknown
                 if not r.have and not s.eating then
-                    r.item = X.BestFood()
-                    if not r.item then r.why = leveling and "no cooked food in your bags" or "no caster food in your bags" end
+                    r.item = X.BestFood(ctx)
+                    if not r.item then
+                        r.why = "no " .. (leveling and "cooked" or "caster") .. " food in your bags"
+                        for _, g in ipairs(X.FOOD_GROUPS) do
+                            if not X.FoodWanted(g.key, ctx) then r.why = "no food you ticked in your bags" end
+                        end
+                    end
                 elseif s.eating then
                     r.why = "eating"
                 end

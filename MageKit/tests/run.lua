@@ -1220,6 +1220,35 @@ test("xp: spell damage food first, then the other caster stats, then the highest
     carry(13935, 60) eq(act().item, "item:6887", "not one above your level")
 end)
 
+test("xp: each food group has its own ticks", function()
+    leveling()
+    ITEMS[6887] = 5 BAGS[2] = 6887 REQ[6887] = 35
+    ns.db.foodWhen.spell.solo = nil
+    eq(act().item, "item:" .. PIE, "spell damage food off: the pie, an unlisted food, is in Other")
+    ns.db.foodWhen.other.solo = nil
+    eq(act().type, nil, "both off")
+    QB.ShowTooltip(button)
+    assert(table.concat(GameTooltip.lines, "\n"):find("no food you ticked in your bags"), "says why")
+    ns.db.foodWhen.spell.solo = true
+    eq(act().item, "item:6887", "spell damage back on")
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do ns.db.foodWhen[g.key].solo = nil end
+    eq(ns.XP.Wanted("food", "solo"), false, "no group: food is off")
+end)
+
+test("xp: an old save's one food row becomes the ticks of every group", function()
+    local db = { xpTentOff = true, xpWhen = { food = { raid = true } } }
+    ns.XP.Migrate(db)
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do
+        eq(db.foodWhen[g.key].raid, true, g.key) eq(db.foodWhen[g.key].solo, nil, g.key)
+    end
+    db.foodWhen.spell.raid = nil
+    ns.XP.Migrate(db)
+    eq(db.foodWhen.spell.raid, nil, "your later choice stays")
+    db = { xpTentOff = true, xpWhen = {} }
+    ns.XP.Migrate(db)
+    eq(next(db.foodWhen.other), nil, "food was off: stays off")
+end)
+
 test("xp: at max level only caster food, and no sleeping bag", function()
     leveling()
     UNITS.player.level = 60

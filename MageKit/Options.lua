@@ -572,6 +572,10 @@ local function gemSet(key, ctx, on)
     db().gemWhen[key] = db().gemWhen[key] or {}
     db().gemWhen[key][ctx] = on or nil
 end
+local function foodSet(key, ctx, on)
+    db().foodWhen[key] = db().foodWhen[key] or {}
+    db().foodWhen[key][ctx] = on or nil
+end
 local function xpSet(key, ctx, on)
     db().xpWhen[key] = db().xpWhen[key] or {}
     db().xpWhen[key][ctx] = on or nil
@@ -628,11 +632,16 @@ local function FeatureRows(st)
         rows[1] = { spell = ns.Decurse.SPELL, label = ns.Decurse.LABEL,
             get = function(ctx) return ns.Decurse.Wanted(ctx) end,
             set = function(ctx, on) ns.Decurse.Set(db(), ctx, on) end }
+    elseif st.kind == "xp" and st.key == "food" then
+        for _, g in ipairs(ns.XP.FOOD_GROUPS) do
+            rows[#rows + 1] = { item = g.item, label = g.label, desc = g.desc,
+                get = function(ctx) return ns.XP.FoodWanted(g.key, ctx) end,
+                set = function(ctx, on) foodSet(g.key, ctx, on) end }
+        end
     elseif st.kind == "xp" then
         for _, r in ipairs(ns.XP.ROWS) do
             if r.key == st.key then
                 rows[1] = { icon = r.icon, label = r.label, desc = r.desc,
-                    short = r.key == "food" and "Well Fed food" or nil,
                     get = function(ctx) return ns.XP.Wanted(r.key, ctx) end,
                     set = function(ctx, on) xpSet(r.key, ctx, on) end }
             end

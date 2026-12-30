@@ -464,10 +464,28 @@ end
 -- runs (Solo / Group / Dungeon / PvE raid / PvP raid) and its setting.
 -- ---------------------------------------------------------------------------
 
+-- Table geometry (x inside a step box).
+local W = 600                 -- box width
+local ROW_H, PAD, GAP = 26, 3, 0
+local NUM_X, NAME_X = 14, 42
+local COL_X, COL_W = 212, 49  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
+local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
+local SET_X = 440             -- the setting (threshold)
+
+-- Makes a name fit its column: the small font when it is too wide, "..." only if even
+-- that doesn't fit (the tooltip has the full name).
+local function FitName(fs)
+    fs:SetWordWrap(false)
+    fs:SetJustifyH("LEFT")
+    local w = fs:GetStringWidth()
+    if Util.Readable(w) and w and w > NAME_W then fs:SetFontObject("GameFontHighlightSmall") end
+    fs:SetWidth(NAME_W)
+end
+
 -- A small spell (or item) icon with its name, for a row of the table.
 local function RowLabel(parent, row, x, y)
     local b = CreateFrame("Frame", nil, parent)
-    b:SetSize(150, 24)
+    b:SetSize(NAME_W + 28, 24)
     b:SetPoint("TOPLEFT", x, y)
     b:EnableMouse(true)
     local name, icon
@@ -486,6 +504,7 @@ local function RowLabel(parent, row, x, y)
     local fs = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     fs:SetPoint("LEFT", tex, "RIGHT", 6, 0)
     fs:SetText(row.short or name or row.label)
+    FitName(fs)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if row.desc then
@@ -547,7 +566,7 @@ end
 local ARROW = "Interface\\Buttons\\UI-ScrollBar-Scroll%sButton-%s"
 local function Arrow(parent, dir, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(28, 28)
+    b:SetSize(24, 24)
     b:SetNormalTexture(ARROW:format(dir, "Up"))
     b:SetPushedTexture(ARROW:format(dir, "Down"))
     b:SetDisabledTexture(ARROW:format(dir, "Disabled"))
@@ -561,13 +580,6 @@ local ROW_BACKDROP = {
     edgeFile = "Interface\\Buttons\\WHITE8X8",
     edgeSize = 1,
 }
-
--- Table geometry (x inside a step box).
-local W = 600                 -- box width
-local ROW_H, PAD, GAP = 26, 3, 0
-local NUM_X, NAME_X = 14, 42
-local COL_X, COL_W = 192, 50  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
-local SET_X = 430             -- the setting (threshold)
 
 local function gemSet(key, ctx, on)
     db().gemWhen[key] = db().gemWhen[key] or {}
@@ -617,7 +629,7 @@ local function FeatureRows(st)
                 if r.buff == "magic" then
                     -- The Group tick is for a group with a healer; this row is for one without.
                     row.tips = { group = "In a group with a healer" }
-                    rows[#rows + 1] = { sub = "in a group without healer", only = "group",
+                    rows[#rows + 1] = { sub = "Group without healer", only = "group",
                         tips = { group = r.label .. " in a group without a healer" },
                         get = function() return db().when[r.key] and db().when[r.key].nohealer end,
                         set = function(_, on) ns.SetWhen(db(), r.key, "nohealer", on) end }
@@ -685,7 +697,7 @@ local StepRows = FeatureRows
 -- A grey line under a row's name, for a second set of ticks.
 local function SubLabel(parent, text, x, y)
     local b = CreateFrame("Frame", nil, parent)
-    b:SetSize(150, 24)
+    b:SetSize(NAME_W + 28, 24)
     b:SetPoint("TOPLEFT", x, y)
     b:EnableMouse(true)
     local fs = b:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")

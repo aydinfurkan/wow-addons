@@ -4362,7 +4362,7 @@ local function curseWorld(noAuras)
             at[e] = w.edge(row, other, (p[3] or p[1]):match("LEFT") or "RIGHT") + (p[4] or 0)
         end
         if f.unit and f.wide then
-            local wide = w.cursed[f.unit] and f.wide or 1
+            local wide = w.cursed[f.unit] and f.on and f.wide or 1
             at.LEFT = at.LEFT or at.RIGHT - wide
             at.RIGHT = at.RIGHT or at.LEFT + wide
         end
@@ -4399,8 +4399,8 @@ curseTest("a secure button per person casts Remove Lesser Curse on them, lit by 
         eq(b._tmpl:find("SecureActionButtonTemplate") ~= nil, true, "secure")
         eq(b._tmpl:find("DisableUntrustedLayoutScriptsTemplate") ~= nil, true, "may hang on a container")
         eq(b._attr.unit, unit, "fixed unit")
-        eq(b._attr.type1, "spell") eq(b._attr.spell1, "Remove Lesser Curse")
-        eq(b._attr.type2, nil, "right-click doesn't cast")
+        eq(b._attr["*type1"], "spell") eq(b._attr["*spell1"], "Remove Lesser Curse")
+        eq(b._attr["*type2"], nil, "right-click doesn't cast")
         eq(c.unit, unit, "watches the same person")
         eq(c.filter, "HARMFUL") eq(c.types.Curse, true, "curses") eq(c.types.Magic, nil, "only curses")
         eq(c.aura._mouse, false, "clicks go through") eq(c.on, true, "on")
@@ -4415,7 +4415,7 @@ local function look(w, C, row)
     local W, on, number = C.W, nil, nil
     for _, b in ipairs(row.people) do
         local l, r = w.edge(row, b, "LEFT"), w.edge(row, b, "RIGHT")
-        eq(r - l, w.cursed[b.unit] and W or 0, b.unit .. ": one button wide, or nothing")
+        eq(r - l, w.cursed[b.unit] and b.aura.on and W or 0, b.unit .. ": one button wide, or nothing")
         if r > l and l == 0 then eq(on, nil, "one at a time") on = b.unit end
     end
     local base = w.edge(row, row.strip, "LEFT")
@@ -4448,7 +4448,7 @@ curseTest("one big button: the first cursed person, and +n for the others", fals
             for _, u in ipairs(case[1]) do w.cursed[u] = true end
             local on, number, gate = look(w, C, C.party)
             eq(on, case[2], "whose button") eq(number, case[3], "the number")
-            eq(gate, case[4] * C.W, "the purple button shows only with a curse")
+            eq(gate, case[4] * C.W + 1, "the purple button shows only with a curse")
         end
     end
 end)
@@ -4535,21 +4535,28 @@ curseTest("the target button makes room for the sample; both gone when a fight s
     TARGET = nil
 end)
 
-curseTest("out of range or dead is faint, unknown range is not", false, function(w, C)
+curseTest("out of range or dead: not watched, not counted; unknown range is", false, function(w, C)
     UNITS.party1 = { name = "Far", class = "ROGUE", far = true }
     UNITS.party2 = { name = "Dead", class = "ROGUE", dead = true }
     UNITS.party3 = { name = "Ok", class = "ROGUE" }
     C:Create()
     w.pull()
-    local seen = {}
-    for i, b in ipairs(C.party.people) do b.faint = nil b.aura.SetAlpha = function(_, a) seen[i] = a end end
+    local function on(i) return C.party.people[i].aura.on end
     C:Paint()
-    eq(seen[2], C.FAR, "far") eq(seen[3], C.FAR, "dead") eq(seen[4], 1, "in range")
+    eq(on(1), true, "you") eq(on(2), false, "far") eq(on(3), false, "dead") eq(on(4), true, "in range")
+    w.cursed = { party1 = true, party2 = true, party3 = true }
+    local who, number = look(w, C, C.party)
+    eq(who, "party3", "the one you can help, not the far one") eq(number, nil, "and nobody else counts")
+    UNITS.party1.far = nil
+    C:Paint()
+    who, number = look(w, C, C.party)
+    eq(who, "party1", "back in range, in the fight") eq(number, "+1")
     local old = IsSpellInRange
+    UNITS.party1.far = true
     IsSpellInRange = function() return SECRET end
     C:Paint()
     IsSpellInRange = old
-    eq(seen[2], 1, "game won't say: full")
+    eq(on(2), true, "game won't say: watched")
 end)
 
 curseTest("no aura frame: no button, no error, the report says so", true, function(w, C)

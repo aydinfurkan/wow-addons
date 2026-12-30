@@ -31,7 +31,6 @@ Curses.DEFAULTS = {
 Curses.UNITS = { "player", "party1", "party2", "party3", "party4" }
 Curses.RAID_UNITS = {}
 for i = 1, 40 do Curses.RAID_UNITS[i] = "raid" .. i end
-Curses.FAR = .35                         -- how faint an out-of-range or dead person is
 -- Like the target button: as high as the box, 2 wider. Set by Curses:Fit; never scaled,
 -- that would blur it.
 local H, W = 36, 38
@@ -169,7 +168,7 @@ local function NewContainer(row, unit)
             end,
         })
         c:SetUnit(unit)
-        c:SetEnabled(true)
+        c:SetEnabled(false)              -- Paint turns it on
     end)
     if ok and not failed then return c end
     Curses.err = tostring(failed or err)
@@ -239,7 +238,7 @@ local function Chain(row, side)
     end
     -- The end of the last one is n buttons from the box.
     row.gate:ClearAllPoints()
-    row.gate:SetPoint("TOP" .. near, row, "TOP" .. near, -out * R, 0)
+    row.gate:SetPoint("TOP" .. near, row, "TOP" .. near, -out * (R + 1), 0)   -- (+1: never 0 wide)
     row.gate:SetPoint("TOP" .. far, last, "TOP" .. far, -out * R, 0)
     row.joint:ClearAllPoints()
     row.joint:SetPoint("TOP" .. far, row, "TOP" .. near)
@@ -435,9 +434,10 @@ end
 local function SetUp(row, on)
     local spell = ns.Decurse.Spell()
     for _, b in ipairs(row.people) do
-        b:SetAttribute("type1", on and "spell" or nil)
-        b:SetAttribute("spell1", on and spell or nil)
-        pcall(b.aura.SetEnabled, b.aura, on)
+        b:SetAttribute("*type1", on and "spell" or nil)      -- (*: also with Shift, Ctrl or Alt held)
+        b:SetAttribute("*spell1", on and spell or nil)
+        b.on = on
+        if not on then b.watched = false pcall(b.aura.SetEnabled, b.aura, false) end
     end
 end
 
@@ -519,18 +519,21 @@ function Curses:Apply()
     self:Paint()
 end
 
--- How far everyone is. Touches nothing the game locks in combat.
+-- Someone too far away or dead can't be cured: the game stops watching them, so the next
+-- person comes up and "+n" counts only who you can help. This also works in combat (their
+-- container just closes up). Unknown range counts as near.
 function Curses:Paint()
     local spell = ns.Decurse.Spell()
     for _, row in self:Rows() do
         for _, b in ipairs(row.people) do
-            if UnitExists(b.unit) then
+            local on = b.on or false
+            if on and UnitExists(b.unit) then
                 local dead = UnitIsDeadOrGhost(b.unit)
-                local faint = (Readable(dead) and dead) or Util.InRange(spell, b.unit) == false
-                if faint ~= b.faint then
-                    b.faint = faint
-                    pcall(b.aura.SetAlpha, b.aura, faint and Curses.FAR or 1)
-                end
+                if Readable(dead) and dead or Util.InRange(spell, b.unit) == false then on = false end
+            end
+            if on ~= b.watched then
+                b.watched = on
+                pcall(b.aura.SetEnabled, b.aura, on)
             end
         end
     end
@@ -561,7 +564,8 @@ function Curses.Report()
         for _, b in ipairs(row.people) do
             if UnitExists(b.unit) then
                 local r = Util.InRange((ns.Decurse.Spell()), b.unit)
-                print(("  %s: %s, in range %s"):format(b.unit, Util.UnitLabel(b.unit), r == nil and "unknown" or tostring(r)))
+                print(("  %s: %s, in range %s, %s"):format(b.unit, Util.UnitLabel(b.unit), r == nil and "unknown" or tostring(r),
+                    b.watched and "watched" or "not watched"))
             end
         end
     end

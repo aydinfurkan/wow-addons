@@ -136,6 +136,8 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         MageKitDB.buffTarget, MageKitDB.targetBuffs, MageKitDB.targetWhen = nil, nil, nil
         -- 2.0.0: fixed: buffs renew at 5 minutes, no Intellect for warriors and rogues
         MageKitDB.expireMinutes, MageKitDB.skipManaless = nil, nil
+        -- 2.0.0: the curse button is on or off, nothing in between
+        MageKitDB.curses.alone, MageKitDB.curses.raid = true, true
         ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step

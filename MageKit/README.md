@@ -33,7 +33,7 @@ When someone in your group is cursed **in combat**, a purple button slides out a
 - It shows the curse's icon. Click it to cast **Remove Lesser Curse** on the person who has it.
 - Several people cursed: "+2" at the bottom right means two more. Remove the first curse and the next person comes up.
 - The game itself draws the curses and moves the buttons, because it hides debuffs from addons in combat. MageKit doesn't know who is cursed.
-- Someone out of range or dead is faint. In a raid or battleground it covers everyone, or only your own party if you pick that.
+- Someone out of range or dead is left out, also of the "+2", until you can help them. In a raid or battleground it covers everyone.
 - Setting: "Curse button" on the Quick Buff tab, or `/magekit curses on|off`. `/magekit curses` prints what the game gives the button.
 - Out of combat the button itself still removes curses, as before.
 

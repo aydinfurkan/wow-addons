@@ -1310,10 +1310,8 @@ test("xp: the table marks the rows that stop at max level", function()
     local page = panels[3]
     local food, bag = page.boxes["xp:food"].rows, page.boxes["xp:bag"].rows
     ns.Options.RefreshAll()
-    eq(bag[1].tag._text, "|cffffd100Below 60 only|r", "bag, leveling")
     UNITS.player.level = 60
     ns.Options.RefreshAll()
-    eq(bag[1].tag._text, "|cffff5555Below 60 only|r", "bag at 60")
     eq(bag[1].get("solo"), false, "no ticks at 60") eq(food[5].get("solo"), false, "other food too")
     bag[1].boxes[1]._scripts.OnEnter(bag[1].boxes[1])
     local red = {}
@@ -1328,7 +1326,7 @@ test("xp: the table marks the rows that stop at max level", function()
     eq(bag[1].get("group"), true, "your ticks below 60 are untouched")
     ns.Options.RefreshAll()
     eq(red.g, 1, "normal ticks while leveling")
-    eq(food[1].tag, nil, "spell damage food keeps working")
+    eq(food[1].xpOnly, nil, "spell damage food keeps working")
 end)
 
 test("food list: tabs, search, bags, levels and the food eaten next", function()

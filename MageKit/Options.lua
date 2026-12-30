@@ -468,9 +468,9 @@ end
 local W = 600                 -- box width
 local ROW_H, PAD, GAP = 26, 3, 0
 local NUM_X, NAME_X = 29, 42   -- NUM_X: the middle of the order number
-local COL_X, COL_W = 212, 49  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
+local COL_X, COL_W = 212, 56  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
 local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
-local SET_X = 440             -- the setting (threshold)
+local SET_X = 466             -- the setting (threshold)
 
 -- A row that only helps XP, ticked anyway at max level: a red warning on hover.
 local function XPWarns(row)
@@ -479,7 +479,10 @@ local function XPWarns(row)
     return false
 end
 local function AddXPWarning(row)
-    if XPWarns(row) then
+    if not row.xpOnly then return end
+    if not XPWarns(row) then
+        GameTooltip:AddLine(("Only helps XP, below level %d."):format(ns.XP.MaxLevel()), .7, .7, .7, true)
+    else
         GameTooltip:AddLine(("This only helps XP. You are level %d, so you don't need it."):format(ns.XP.MaxLevel()), 1, .2, .2, true)
     end
 end
@@ -701,7 +704,7 @@ local function FeatureRows(st)
         end
         rows[1].setting = function(box, y)
             local b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-            b:SetSize(100, 22)
+            b:SetSize(84, 22)
             b:SetPoint("TOPLEFT", SET_X, y - 1)
             b:SetText("Food list")
             b:SetScript("OnClick", function() ns.FoodList:Toggle() end)
@@ -776,14 +779,11 @@ local function DrawRows(parent, rows)
         end
         if row.setting then row.setting(parent, y) end
         if row.xpOnly then
-            -- Only good for XP: says so, in red at max level. There its ticks start empty,
-            -- and one you set yourself is red.
-            local tag = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-            tag:SetPoint("TOPLEFT", SET_X, y - 6)
-            row.tag, row.boxes = tag, boxes
+            -- Only good for XP: at max level its ticks start empty, and one you set
+            -- yourself is red.
+            row.boxes = boxes
             OnRefresh(function()
                 local maxed = ns.XP.Maxed()
-                tag:SetText(("|cff%sBelow %d only|r"):format(maxed and "ff5555" or "ffd100", ns.XP.MaxLevel()))
                 for _, cb in ipairs(boxes) do
                     local t = cb.GetCheckedTexture and cb:GetCheckedTexture()
                     if t then

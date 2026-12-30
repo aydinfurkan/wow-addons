@@ -4378,7 +4378,9 @@ curseTest("a secure square per person casts Remove Lesser Curse on them, lit by 
         eq(b.aura.aura.icon ~= nil and b.aura.aura.cd ~= nil, true, "icon and time left")
         if i > 1 then eq(w.watch[unit], true, "the game shows and hides it, also in combat") end
     end
-    eq(C.squares[2].name._text, "P", "first letter, the whole name on hover")
+    eq(C.squares[2].aura.letter._text, "P", "first letter on the curse, the whole name on hover")
+    eq(C.squares[2].panel, nil, "not cursed: nothing drawn")
+    eq(C.squares[2].sample._shown, false)
     eq(C.raidFrame, nil, "no raid squares until there is a raid")
 end)
 
@@ -4489,7 +4491,7 @@ curseTest("options sample: open with all five, never casts, ends when a fight st
     eq(C.drawer._shown, true, "open for the sample")
     eq(C.squares[5]._shown, true) eq(C.squares[3].sample._shown, true, "a sample curse")
     eq(C.handle.sample._shown, true, "handle lit")
-    eq(C.squares[5].name._text, "4", "an empty seat")
+    eq(C.squares[5].sample.letter._text, "4", "an empty seat")
     eq(C.squares[1]._attr.type1, nil, "a sample doesn't cast")
     C:OnEvent("PLAYER_REGEN_DISABLED")
     COMBAT = true
@@ -4540,7 +4542,7 @@ curseTest("raid: a square for everyone, two groups in a row", false, function(w,
     eq(C.slid, C.raidFrame.h, "out as far as the raid page")
     eq(C.raidSquares[2]._attr.unit, "raid2") eq(C.raidSquares[2]._attr.type1, "spell")
     eq(w.watch.raid40, true, "someone who joins mid-fight gets a square")
-    eq(C.raidSquares[1].name._text, "R", "first letter")
+    eq(C.raidSquares[1].aura.letter._text, "R", "first letter")
     local seats, rows = C.RaidSeats()
     local seen = {}
     eq(rows, 2, "two groups in use")

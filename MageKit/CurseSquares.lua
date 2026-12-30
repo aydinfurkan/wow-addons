@@ -1,6 +1,7 @@
 -- MageKit curse drawer: part of Quick Buff, glued under its box, a small square per
 -- person, to remove curses in combat. The thin handle at the bottom of the box turns
--- purple when someone is cursed; click it to slide the drawer open or closed, then
+-- purple when someone is cursed; click it to slide the drawer open or closed. Only cursed
+-- people show (everyone else's button is there, but draws nothing):
 -- click the lit square to cast Remove Lesser Curse on that person. In a raid the
 -- drawer has two raid groups in a row.
 -- Works in combat:
@@ -69,6 +70,21 @@ local function Dress(f)
     return icon
 end
 
+-- The first letter of who it is, over the curse's icon and its time left.
+local function Letter(f)
+    local top = CreateFrame("Frame", nil, f)
+    top:SetAllPoints(f)
+    top:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
+    top:EnableMouse(false)
+    local t = top:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font, size = t:GetFont()
+    if font then t:SetFont(font, size, "OUTLINE") end
+    t:SetPoint("CENTER")
+    t:SetWidth(BASE + 4)
+    t:SetWordWrap(false)
+    return t
+end
+
 -- The game calls this once, when it makes the aura button of a square.
 local function InitAura(a, container)
     a:EnableMouse(false)            -- clicks go to the secure square under it
@@ -87,6 +103,7 @@ local function InitAura(a, container)
         cd:SetHideCountdownNumbers(true)
         a:SetDurationCooldown(cd)
     end)
+    pcall(function() container.letter = Letter(a) end)
 end
 
 -- Can this client draw auras for us?
@@ -249,19 +266,15 @@ local function NewSquare(row, i, unit)
     Tip(b, function() return Util.UnitLabel(unit) end,
         function() return "Lights up when cursed. Click: " .. ns.Decurse.Spell() .. "." end)
 
-    -- Not cursed: a quiet square in the class color with the first letter of the name
-    -- (hover for the whole name); the curse covers it.
-    b.panel = Glass.Panel(b)
-    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.name:SetPoint("CENTER")
-    b.name:SetWidth(BASE + 4)
-    b.name:SetWordWrap(false)
+    -- Not cursed: nothing to see. The button itself stays: in combat the game doesn't
+    -- let an addon show, hide or move it, or know who is cursed.
 
     -- MageKit's own copy of the cursed look, as on the handle.
     b.sample = CreateFrame("Frame", nil, b)
     b.sample:SetAllPoints(b)
     b.sample:EnableMouse(false)
     Dress(b.sample):SetTexture(SAMPLE_ICON)
+    b.sample.letter = Letter(b.sample)
     b.sample:Hide()
     return b
 end
@@ -550,16 +563,17 @@ end
 
 local function PaintName(b, there, sample)
     local name = there and UnitName(b.unit)
-    if not Readable(name) or type(name) ~= "string" then
-        b.name:SetText(sample and b.unit:match("%d+$") or "")
-        b.panel:SetColors({ 1, 1, 1, .16 }, { 1, 1, 1, .10 }, BASE)
-        return
+    local text, r, g, bl = sample and b.unit:match("%d+$") or "", 1, 1, 1
+    if Readable(name) and type(name) == "string" then
+        text = Short(name)
+        local _, class = UnitClass(b.unit)
+        local c = Readable(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+        if c then r, g, bl = c.r, c.g, c.b end
     end
-    local _, class = UnitClass(b.unit)
-    local c = Readable(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    b.name:SetText(Short(name))
-    local r, g, bl = c and c.r or .6, c and c.g or .6, c and c.b or .65
-    b.panel:SetColors({ r, g, bl, .55 }, { r * .7, g * .7, bl * .7, .55 }, BASE)
+    for _, t in pairs({ b.sample.letter, b.aura and b.aura.letter }) do
+        t:SetText(text)
+        t:SetTextColor(r, g, bl)
+    end
 end
 
 -- Names, the arrow and how far everyone is. Touches nothing the game locks in combat.

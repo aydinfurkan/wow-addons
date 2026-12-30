@@ -31,8 +31,8 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 Quick Buff has a drawer at the bottom of its box, to remove curses **in combat**.
 
 - The thin handle along the bottom edge turns purple when someone in your group is cursed. Click it to slide the drawer open or closed, also in combat. It stays the way you left it.
-- Inside is a small square per person in class color with the first letter of their name (point at it for the whole name). The cursed one shows the curse's icon and the time left: click it to cast **Remove Lesser Curse** on them.
-- Alone you have just your own square, in a party five. In a raid or battleground everyone has one, two raid groups in a row (or only your own party, if you pick that).
+- The drawer shows only cursed people: a small square each, with the curse's icon, the time left and the first letter of their name (point at it for the whole name). Click it to cast **Remove Lesser Curse** on them.
+- Everyone keeps the same place in the drawer, because the game doesn't let addons move buttons in combat: five places in a party, and in a raid or battleground one for everyone, two raid groups in a row (or only your own party, if you pick that).
 - The game itself draws the curses, because it hides debuffs from addons in combat. So the drawer can't open by itself, and MageKit can't pick the person for you.
 - Someone out of range or dead is faint. The drawer shows once you know the spell, is as wide as the box and moves with it.
 - Settings: "Show the curse drawer always" and "In a raid, the drawer has everyone" on the Quick Buff tab, or `/magekit curses on|off`. `/magekit curses` prints what the game gives the squares.

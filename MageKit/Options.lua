@@ -539,7 +539,7 @@ end
 
 -- A number in the table: click it for a slider. tip(v) returns the title and the text
 -- shown on hover.
-local Menus                                  -- the page's selections (Sentences)
+local Menus                                  -- the page's sliders (Sliders)
 local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(SET_W, 24)
@@ -823,19 +823,15 @@ local function TableBar(parent, text)
     return bar
 end
 
--- Settings as short sentences: each is a button that says what Quick Buff does now, with
--- the part you can change in gold. A click opens a selection: a list, or a slider for a
--- number. A click anywhere else on the page closes it.
-local SAY_H, SAY_ROW = 24, 20
-local function Sentences(p)
-    local says = { list = {}, menus = {} }
+-- The table's numbers: each opens a slider under it. A click anywhere else on the page
+-- closes it.
+local function Sliders(p)
+    local all = { menus = {} }
     local catcher = CreateFrame("Button", nil, p)
     catcher:SetAllPoints(p)
     catcher:Hide()
-    says.catcher = catcher
-    function says:Open(b)
-        local was = self.open
-        if was and was.level then was:SetFrameLevel(was.level) was.level = nil end
+    all.catcher = catcher
+    function all:Open(b)
         self.open = b
         for _, o in ipairs(self.menus) do o.menu:SetShown(o == b) end
         catcher:SetShown(b ~= nil)
@@ -843,20 +839,12 @@ local function Sentences(p)
             local base = p:GetFrameLevel() or 0
             catcher:SetFrameLevel(base + 100)
             b.menu:SetFrameLevel(base + 110)
-            if b.def then                      -- a sentence's own button still closes it
-                b.level = b:GetFrameLevel() or base + 1
-                b:SetFrameLevel(base + 110)
-            end
         end
-        for _, o in ipairs(self.list) do o:Paint() end
-        self:Peek()
     end
-    -- The box that opens under button b.
-    local function Menu(b, w, h, right)
+    function all:Number(b, fmt, minV, maxV, step, get, set)
         local menu = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-        menu:SetSize(w, h)
-        local edge = right and "RIGHT" or "LEFT"
-        menu:SetPoint("TOP" .. edge, b, "BOTTOM" .. edge, 0, -2)
+        menu:SetSize(260, 54)
+        menu:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
         if menu.SetBackdrop then
             menu:SetBackdrop(ROW_BACKDROP)
             menu:SetBackdropColor(.10, .09, .13, .99)
@@ -864,177 +852,196 @@ local function Sentences(p)
         end
         menu:EnableMouse(true)
         menu:Hide()
-        b.menu = menu
-        says.menus[#says.menus + 1] = b
-        return menu
-    end
-    -- A slider under button b, wide enough to drag well.
-    function says:Number(b, fmt, minV, maxV, step, get, set, left)
-        local menu = Menu(b, 260, 54, not left)
         menu.slider = Slider(menu, "", 10, -8, minV, maxV, step, get, set, fmt)
+        b.menu = menu
+        self.menus[#self.menus + 1] = b
     end
-    catcher:SetScript("OnClick", function() says:Open(nil) end)
-    -- Tells every sentence with a sample on screen whether you are at it.
-    function says:Peek()
-        local at = self.open or self.over
-        if self.peek then self.peek(at and at.def and at.def.sample or false) end
+    catcher:SetScript("OnClick", function() all:Open(nil) end)
+    return all
+end
+
+-- ---------------------------------------------------------------------------
+-- Quick Buff's settings: a tile each, with a small picture of what it changes and an
+-- on / off switch. The whole tile is the switch.
+-- ---------------------------------------------------------------------------
+local TILE_W, TILE_H, PIC_W, PIC_H = (W - 16) / 3, 44, 54, 32
+local ICONS = "Interface\\Icons\\"
+local INTELLECT, ARMOR = ICONS .. "Spell_Holy_MagicalSentry", ICONS .. "Spell_Frost_FrostArmor02"
+
+local function PicIcon(pic, file, size, x, y)
+    local t = pic:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(file)
+    t:SetSize(size, size)
+    t:SetPoint("LEFT", x, y or 0)
+    t:SetTexCoord(.08, .92, .08, .92)
+    return t
+end
+
+local function PicBar(pic, x, y, w, h, r, g, b)
+    local t = pic:CreateTexture(nil, "ARTWORK")
+    t:SetPoint("TOPLEFT", x, y)
+    t:SetSize(w, h)
+    t:SetColorTexture(r, g, b, 1)
+    return t
+end
+
+-- The Quick Buff box with a part joined to its right end.
+local function PicJoined(pic, icon, top, bottom)
+    local box, part = CreateFrame("Frame", nil, pic), CreateFrame("Frame", nil, pic)
+    box:SetSize(27, 26)
+    box:SetPoint("LEFT")
+    part:SetSize(27, 26)
+    part:SetPoint("LEFT", box, "RIGHT")
+    local l, r = ns.Glass.Panel(box), ns.Glass.Panel(part)
+    l:SetRound(true, true, nil, "RIGHT")
+    r:SetRound(true, true, nil, "LEFT")
+    l:SetColors({ .30, .28, .36, 1 }, { .20, .18, .25, 1 }, 26)
+    r:SetColors(top, bottom, 26)
+    PicIcon(box, ARMOR, 18, 5):SetAlpha(.55)
+    PicIcon(part, icon, 18, 4)
+end
+
+local PICTURE = {
+    party = function(pic)              -- party frames, the box under them
+        for i = 0, 1 do
+            PicBar(pic, 6, -1 - i * 9, 7, 7, .55, .52, .62)
+            PicBar(pic, 15, -1 - i * 9, 33, 3, .30, .72, .42)
+            PicBar(pic, 15, -5 - i * 9, 33, 3, .25, .50, .90)
+        end
+        PicBar(pic, 6, -20, 42, 11, 1, .82, 0)
+        PicBar(pic, 7, -21, 40, 9, .20, .18, .25)
+        PicIcon(pic, INTELLECT, 7, 9, -9)
+    end,
+    raid = function(pic)               -- the raid's groups
+        for col = 0, 3 do
+            for row = 0, 3 do PicBar(pic, 2 + col * 13, -1 - row * 8, 11, 6, .30, .72, .42) end
+        end
+    end,
+    mana = function(pic)               -- the two classes it skips
+        for i, c in ipairs({ { 0, .25, 0, .25 }, { .496, .742, 0, .25 } }) do
+            local t = PicIcon(pic, "Interface\\TargetingFrame\\UI-Classes-Circles", 25, (i - 1) * 28)
+            t:SetTexCoord(c[1], c[2], c[3], c[4])
+        end
+    end,
+    early = function(pic)              -- a buff about to run out
+        PicIcon(pic, INTELLECT, 30, 12)
+        local fs = pic:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        fs:SetPoint("CENTER", pic, "LEFT", 27, 0)
+        pic.time = fs
+    end,
+    target = function(pic) PicJoined(pic, INTELLECT, { .30, .46, .72, 1 }, { .18, .28, .48, 1 }) end,
+    curse = function(pic)
+        PicJoined(pic, ICONS .. "Spell_Shadow_CurseOfTounges", { .52, .26, .76, 1 }, { .32, .14, .50, 1 })
+    end,
+}
+
+-- def: picture, text, tip (a string or a function), get, set, over(on) (optional).
+local function Tile(p, def, x, y)
+    local tile = CreateFrame("Frame", nil, p)
+    tile:SetSize(TILE_W, TILE_H)
+    tile:SetPoint("TOPLEFT", x, y)
+    tile.panel = ns.Glass.Panel(tile)
+    local pic = CreateFrame("Frame", nil, tile)
+    pic:SetSize(PIC_W, PIC_H)
+    pic:SetPoint("LEFT", 8, 0)
+    PICTURE[def.picture](pic)
+    tile.pic = pic
+    local fs = tile:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", pic, "RIGHT", 7, 0)
+    fs:SetPoint("RIGHT", -48, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(def.text)
+    tile.text = fs
+    local sw = Switch(tile, "", nil, TILE_W - 8 - 32, -(TILE_H - 16) / 2, def.get, def.set, nil, 32, 16)
+    sw:SetHitRectInsets(-(TILE_W - 8 - 32), -8, -(TILE_H - 16) / 2, -(TILE_H - 16) / 2)
+    tile.switch = sw
+    local function Paint()
+        local on, over = sw.on, tile.over
+        local up = over and .06 or 0
+        if on then tile.panel:SetColors({ .24 + up, .22 + up, .31 + up, .95 }, { .16 + up, .15 + up, .21 + up, .95 }, TILE_H)
+        else tile.panel:SetColors({ .14 + up, .13 + up, .17 + up, .8 }, { .10 + up, .09 + up, .12 + up, .8 }, TILE_H) end
+        pic:SetAlpha(on and 1 or .35)
+        fs:SetTextColor(on and 1 or .62, on and 1 or .60, on and 1 or .66)
     end
-    -- def: before = the fixed words, get / set, usable() (optional), and either
-    -- choices = { { value, words, hint }, ... } or max, words(value) for a number from 0.
-    function says:Add(def, x, y, w)
-        local b = CreateFrame("Button", nil, p)
-        b.def = def
-        b:SetSize(w, SAY_H)
-        b:SetPoint("TOPLEFT", x, y)
-        b.panel = ns.Glass.Panel(b)
-        ns.Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, SAY_H)
-        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        b.text:SetPoint("LEFT", 10, 0)
-        b.text:SetPoint("RIGHT", -10, 0)
-        b.text:SetJustifyH("LEFT")
-        b.text:SetWordWrap(false)
-        local function Now()
-            local v = def.get()
-            for i, c in ipairs(def.choices or {}) do if c[1] == v then return i, c[2], c[3] end end
-            return nil, def.words and def.words(v) or tostring(v)
-        end
-        local function Say(words) return def.before .. "|cffffd100" .. words .. "|r" end
-        b.text:SetPoint("RIGHT", -22, 0)
-        local arrow = b:CreateTexture(nil, "ARTWORK")
-        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-        arrow:SetSize(12, 12)
-        arrow:SetPoint("RIGHT", -7, 0)
-        if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
-        if def.max then
-            self:Number(b, def.words, 0, def.max, 1, def.get, def.set, x + 260 <= 16 + W)
-        else
-            local menu = Menu(b, w, #def.choices * SAY_ROW + 8)
-            menu.rows = {}
-            for i, c in ipairs(def.choices) do
-                local r = CreateFrame("Button", nil, menu)
-                r:SetSize(w - 8, SAY_ROW)
-                r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * SAY_ROW)
-                local hl = r:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 1, 1, .10)
-                r.text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-                r.text:SetPoint("LEFT", 8, 0)
-                r.text:SetText(c[2])
-                r:SetScript("OnClick", function()
-                    GameTooltip:Hide()
-                    says:Open(nil)
-                    def.set(c[1])
-                    Changed()
-                end)
-                if c[3] then
-                    r:SetScript("OnEnter", function(row)
-                        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-                        GameTooltip:AddLine(c[3], 1, 1, 1, true)
-                        GameTooltip:Show()
-                    end)
-                    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-                end
-                menu.rows[i] = r
-            end
-        end
-        function b:Paint()
-            local on = says.open == self
-            self.panel:SetColors(on and { .40, .34, .58, .95 } or { .20, .19, .24, .9 },
-                on and { .30, .25, .45, .95 } or { .14, .13, .17, .9 }, SAY_H)
-        end
-        function b:Tip()
-            local _, _, hint = Now()
-            if not hint then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(hint, 1, 1, 1, true)
-            GameTooltip:Show()
-        end
-        b:SetScript("OnClick", function(self)
-            GameTooltip:Hide()
-            says:Open(says.open ~= self and self or nil)
-        end)
-        b:SetScript("OnEnter", function(self) says.over = self says:Peek() self:Tip() end)
-        b:SetScript("OnLeave", function(self)
-            if says.over == self then says.over = nil end
-            says:Peek()
-            GameTooltip:Hide()
-        end)
-        OnRefresh(function()
-            local i, words = Now()
-            b.text:SetText(Say(words))
-            for n, r in ipairs(b.menu.rows or {}) do
-                if n == i then r.text:SetTextColor(1, .82, 0) else r.text:SetTextColor(1, 1, 1) end
-            end
-            local on = FEATURE["Quick Buff"].get() and (not def.usable or def.usable()) and true or false
-            b:SetEnabled(on)
-            b:SetAlpha(on and 1 or .45)
-            if not on and says.open == b then says:Open(nil) end
-            b:Paint()
-        end)
-        self.list[#self.list + 1] = b
-        return b
+    function tile:Over(on)
+        if self.over == on then return end
+        self.over = on
+        Paint()
+        if def.over then def.over(on) end
     end
-    return says
+    sw:SetScript("OnEnter", function(self)
+        tile:Over(true)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(def.text)
+        GameTooltip:AddLine(type(def.tip) == "function" and def.tip() or def.tip, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    sw:SetScript("OnLeave", function() tile:Over(false) GameTooltip:Hide() end)
+    function tile:SetUsable(on) sw:SetEnabled(on) end
+    OnRefresh(Paint)
+    return tile
 end
 
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    local says = Sentences(p)
-    p.says, Menus = says, says
-    local HALF, THIRD = (W - 8) / 2, (W - 16) / 3
-    local A, B, C = 16, 16 + THIRD + 8, 16 + 2 * (THIRD + 8)
+    local sliders = Sliders(p)
+    p.sliders, Menus = sliders, sliders
+    p.themes = Options.ThemePicker(p, 290, -17, true)      -- on the title's line
 
-    -- On top: where the box sits and how it looks.
-    p.sayPlace = says:Add({ before = "Stay ",
-        choices = { { "party", "under the party frames", "Under your player frame when you're alone." },
-                    { "free", "where I drag it", "Shift+drag the box to move it." } },
-        get = function() return db().anchor == "party" and "party" or "free" end,
-        set = function(v) db().anchor = v end }, A, -49, HALF)
-    p.themes = Options.ThemePicker(p, 330, -52, true)
-
-    -- The settings that are not steps, three in a row over the table.
-    p.sayRaid = says:Add({ before = "Buff ",
-        choices = { { true, "the whole raid" }, { false, "my party" } },
-        get = function() return db().scanRaid and true or false end,
-        set = function(v) db().scanRaid = v end }, A, -82, THIRD)
-    p.sayMana = says:Add({ before = "Intellect for ",
-        choices = { { false, "everyone" }, { true, "mana users", "Skips warriors and rogues." } },
-        get = function() return db().skipManaless and true or false end,
-        set = function(v) db().skipManaless = v end }, B, -82, THIRD)
-    p.sayRebuff = says:Add({ before = "Renew ", max = 30,
-        words = function(v) return v == 0 and "when gone" or "under " .. v .. " min" end,
-        get = function() return db().expireMinutes end,
-        set = function(v) db().expireMinutes = v end }, C, -82, THIRD)
-    p.sayTarget = says:Add({ before = "Target button ",
-        choices = { { true, "on", "Select a friend: a button slides out that casts Arcane Intellect on them." }, { false, "off" } },
-        get = function() return db().targetButton and true or false end,
-        set = function(v) db().targetButton = v end }, A, -110, THIRD)
-    p.sayCurse = says:Add({ before = "Curse button ", sample = true,
-        choices = { { "always", "on", "Someone cursed in combat: a button comes out that removes it." },
-                    { "group", "in groups" }, { "never", "off" } },
-        get = function()
-            local c = db().curses
-            return not c.enabled and "never" or c.alone and "always" or "group"
-        end,
-        set = function(v)
-            local c = db().curses
-            c.enabled = v ~= "never"
-            if c.enabled then c.alone = v == "always" end
-        end }, B, -110, THIRD)
-    p.sayCurseRaid = says:Add({ before = "Raid curses on ", sample = true,
-        choices = { { true, "everyone" }, { false, "my party" } },
-        get = function() return db().curses.raid and true or false end,
-        set = function(v) db().curses.raid = v end,
-        usable = function() return db().curses.enabled end }, C, -110, THIRD)
-    -- A sample slides out while the mouse is on one of its sentences.
-    function says.peek(on)
-        if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end
+    -- The settings that are not steps: three tiles in a row, over the table.
+    local function flag(key)
+        return function() return db()[key] and true or false end, function(v) db()[key] = v end
     end
+    local minutes = 5                                       -- "early", unless `/magekit expire` set another
+    local getRaid, setRaid = flag("scanRaid")
+    local getMana, setMana = flag("skipManaless")
+    local getTarget, setTarget = flag("targetButton")
+    local tiles = {
+        { id = "target", picture = "target", text = "Target button", get = getTarget, set = setTarget,
+          tip = "Select a friend: a button slides out that casts Arcane Intellect on them." },
+        { id = "curse", picture = "curse", text = "Curse button",
+          tip = "Someone cursed in combat: a button comes out that removes it.",
+          get = function() return db().curses.enabled end,
+          set = function(v)
+              local c = db().curses
+              c.enabled = v
+              if v then c.alone, c.raid = true, true end
+          end,
+          -- A sample slides out of the real box while the mouse is here.
+          over = function(on) if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end end },
+        { id = "party", picture = "party", text = "Under party frames",
+          tip = "Off: the box stays where you drag it (Shift+drag).",
+          get = function() return db().anchor == "party" end,
+          set = function(v) db().anchor = v and "party" or "free" end },
+        { id = "raid", picture = "raid", text = "Buff whole raid", get = getRaid, set = setRaid,
+          tip = "Off: only your own party." },
+        { id = "mana", picture = "mana", text = "Skip warriors, rogues", get = getMana, set = setMana,
+          tip = "They have no mana, so no Arcane Intellect for them." },
+        { id = "early", picture = "early", text = "Renew early",
+          tip = function()
+              local m = db().expireMinutes
+              return ("Buffs again when less than %d minutes are left. Off: only when the buff is gone."):format(m > 0 and m or minutes)
+          end,
+          get = function() return db().expireMinutes > 0 end,
+          set = function(v) db().expireMinutes = v and minutes or 0 end },
+    }
+    p.tiles = {}
+    local list = {}
+    for i, def in ipairs(tiles) do
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local tile = Tile(p, def, 16 + col * (TILE_W + 8), -49 - row * (TILE_H + 6))
+        p.tiles[def.id], list[i] = tile, tile
+    end
+    GreyWhenOff("Quick Buff", list)
+    OnRefresh(function()
+        local m = db().expireMinutes
+        p.tiles.early.pic.time:SetText((m > 0 and m or minutes) .. "m")
+    end)
 
     -- The table: a bar with the column names, the steps scrolling under it.
     local frame = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-    frame:SetPoint("TOPLEFT", 15, -143)
+    frame:SetPoint("TOPLEFT", 15, -153)
     frame:SetPoint("BOTTOMLEFT", 15, 27)
     frame:SetWidth(W + 2)
     if frame.SetBackdrop then
@@ -1043,7 +1050,7 @@ local function BuildQuickBuff()
         frame:SetBackdropBorderColor(.30, .28, .35, 1)
     end
     local holder = CreateFrame("Frame", nil, p)
-    holder:SetPoint("TOPLEFT", 16, -144)
+    holder:SetPoint("TOPLEFT", 16, -154)
     holder:SetSize(W, 26)
     local bar = TableBar(holder, "Cast order")
     p.orderTitle = bar.title
@@ -1064,7 +1071,7 @@ local function BuildQuickBuff()
     hint:SetText("Top goes first: drag a step by its dots. The gold column is where you are now.")
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -170)
+    scroll:SetPoint("TOPLEFT", 16, -180)
     scroll:SetPoint("BOTTOMRIGHT", -30, 28)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -1308,7 +1315,11 @@ local function BuildQuickBuff()
         end
         boxes[st.id] = box
     end
-    p:SetScript("OnHide", function() StopDrag() says.over = nil says:Open(nil) end)
+    p:SetScript("OnHide", function() 
+        StopDrag()
+        sliders:Open(nil)
+        for _, tile in ipairs(list) do tile:Over(false) end
+    end)
     p.boxes = boxes
 
     -- Put the boxes in your order: at once when the page opens, else they glide there.

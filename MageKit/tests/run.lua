@@ -3767,7 +3767,7 @@ test("right-click on Quick Buff and the target button opens the Quick Buff tab",
     TARGET = nil
 end)
 
-test("options: settings are sentences over the table; healer rows", function()
+test("options: settings are picture switches over the table; healer rows", function()
     reset()
     local panels, old = {}, InterfaceOptions_AddCategory
     InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
@@ -3775,46 +3775,28 @@ test("options: settings are sentences over the table; healer rows", function()
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    -- the settings are short sentences: every one opens a list, or a slider for a number
-    local S = page.says
-    local function said(b) return (b.text._text:gsub("|cffffd100", "["):gsub("|r", "]")) end
-    local function click(b) b._scripts.OnClick(b) end
-    local function pick(b, i)
-        click(b)
-        eq(b.menu._shown, true, "opens") eq(S.catcher._shown, true)
-        click(b.menu.rows[i])
-        eq(b.menu._shown, false, "closes")
-    end
-    eq(#S.list, 7)
-    eq(said(page.sayRaid), "Buff [the whole raid]")
-    click(page.sayRaid) eq(ns.db.scanRaid, true, "a click only opens the list")
-    click(page.sayRaid) eq(page.sayRaid.menu._shown, false, "its own button closes it")
-    pick(page.sayRaid, 2) eq(ns.db.scanRaid, false) eq(said(page.sayRaid), "Buff [my party]")
-    pick(page.sayRaid, 1) eq(ns.db.scanRaid, true)
-    pick(page.sayMana, 2) eq(ns.db.skipManaless, true) eq(said(page.sayMana), "Intellect for [mana users]")
-    page.sayMana._scripts.OnEnter(page.sayMana)
-    eq(GameTooltip.lines[1], "Skips warriors and rogues.")
-    page.sayMana._scripts.OnLeave(page.sayMana) pick(page.sayMana, 1)
-    pick(page.sayPlace, 2) eq(ns.db.anchor, "free") eq(said(page.sayPlace), "Stay [where I drag it]")
-    pick(page.sayPlace, 1) eq(ns.db.anchor, "party")
-    pick(page.sayTarget, 2) eq(ns.db.targetButton, false) eq(said(page.sayTarget), "Target button [off]")
-    pick(page.sayTarget, 1) eq(ns.db.targetButton, true)
-    local R = page.sayRebuff
-    eq(said(R), "Renew [under 5 min]")
-    click(R) eq(R.menu._shown, true) eq(ns.db.expireMinutes, 5)
-    S.catcher._scripts.OnClick() eq(R.menu._shown, false, "a click elsewhere closes it")
-    local slide = R.menu.slider.slider._scripts.OnValueChanged
-    slide(R.menu.slider.slider, 0) eq(ns.db.expireMinutes, 0) eq(said(R), "Renew [when gone]")
-    slide(R.menu.slider.slider, 7) eq(said(R), "Renew [under 7 min]", "follows the slider")
+    -- the settings are tiles: a picture and an on / off switch, nothing else
+    local T = page.tiles
+    local function flip(id) T[id].switch._scripts.OnClick(T[id].switch) return T[id].switch.on end
+    local n = 0
+    for _ in pairs(T) do n = n + 1 end
+    eq(n, 6)
+    eq(flip("raid"), false) eq(ns.db.scanRaid, false) eq(flip("raid"), true) eq(ns.db.scanRaid, true)
+    eq(flip("mana"), true) eq(ns.db.skipManaless, true) flip("mana") eq(ns.db.skipManaless, false)
+    eq(flip("party"), false) eq(ns.db.anchor, "free") flip("party") eq(ns.db.anchor, "party")
+    eq(flip("target"), false) eq(ns.db.targetButton, false) flip("target") eq(ns.db.targetButton, true)
+    eq(flip("early"), false) eq(ns.db.expireMinutes, 0) flip("early") eq(ns.db.expireMinutes, 5)
+    ns.db.curses.alone, ns.db.curses.raid = false, false
+    eq(flip("curse"), false) eq(ns.db.curses.enabled, false)
+    eq(flip("curse"), true) eq(ns.db.curses.enabled, true)
+    eq(ns.db.curses.alone, true, "on is on everywhere") eq(ns.db.curses.raid, true)
+    ns.db.expireMinutes = 8
+    ns.Options.RefreshAll()
+    eq(T.early.pic.time._text, "8m", "a time set by command stays")
+    T.early.switch._scripts.OnEnter(T.early.switch)
+    eq(GameTooltip.lines[1], "Renew early") assert(GameTooltip.lines[2]:find("less than 8 minutes"))
+    T.early.switch._scripts.OnLeave(T.early.switch)
     ns.db.expireMinutes = 5
-    local D = page.sayCurse
-    eq(said(D), "Curse button [on]")
-    pick(D, 2) eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, false) eq(said(D), "Curse button [in groups]")
-    pick(D, 3) eq(ns.db.curses.enabled, false) eq(said(D), "Curse button [off]")
-    pick(D, 1) eq(ns.db.curses.enabled, true) eq(ns.db.curses.alone, true)
-    pick(page.sayCurseRaid, 2) eq(ns.db.curses.raid, false) pick(page.sayCurseRaid, 1)
-    click(R) page._scripts.OnHide(page)
-    eq(R.menu._shown, false, "leaving the page closes it")
     eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
@@ -3833,7 +3815,9 @@ test("options: settings are sentences over the table; healer rows", function()
     local bs = brill.menu.slider.slider
     bs._scripts.OnValueChanged(bs, 4)
     eq(brill.value._text, "4") eq(brill.menu._shown, true, "stays open while you drag")
-    page.says:Open(nil)
+    page.sliders.catcher._scripts.OnClick() eq(brill.menu._shown, false, "a click elsewhere closes it")
+    brill._scripts.OnClick(brill) page._scripts.OnHide(page)
+    eq(brill.menu._shown, false, "leaving the page closes it")
     ns.db.theme = nil
 end)
 
@@ -4603,7 +4587,7 @@ curseTest("pointing at its settings on the Quick Buff tab shows a sample", false
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    local say = page.sayCurse
+    local say = page.tiles.curse.switch
     say._scripts.OnEnter(say)
     eq(C.preview, true) eq(C.sample._shown, true, "sample")
     say._scripts.OnLeave(say)

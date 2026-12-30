@@ -936,9 +936,10 @@ local function BuildQuickBuff()
             end
         end
 
-        box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        box.num:SetPoint("TOPLEFT", NUM_X, -PAD - 5)
-        box.num:SetWidth(22)
+        -- Small enough for "10.": the game shows "..." for text wider than its space.
+        box.num = box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        box.num:SetPoint("TOPLEFT", NUM_X, -PAD - 7)
+        box.num:SetWidth(26)
         box.num:SetJustifyH("RIGHT")
 
         local icons, labels = DrawRows(box, rows)

@@ -1,13 +1,16 @@
--- MageKit curse drawer: part of Quick Buff. Hangs under its box, a square per person,
--- to remove curses in combat. The handle under the box lights up when someone is
--- cursed; click it to open or close the drawer, then click the lit square to cast
--- Remove Lesser Curse on that person. In a raid the drawer has a row per raid group.
+-- MageKit curse drawer: part of Quick Buff, glued under its box, a small square per
+-- person, to remove curses in combat. The thin handle at the bottom of the box turns
+-- purple when someone is cursed; click it to slide the drawer open or closed, then
+-- click the lit square to cast Remove Lesser Curse on that person. In a raid the
+-- drawer has two raid groups in a row.
 -- Works in combat:
 --   * each square is a secure button with a fixed unit (player, party1-4, raid1-40),
 --     so the click needs no change mid-fight, and the handle is a secure button too;
 --   * the game's own aura frame (Blizzard_AuraContainer) draws the curse, because
 --     in combat Forever hides debuffs from addons. MageKit never knows who is cursed,
---     so the drawer can't open by itself when a curse lands.
+--     so the drawer can't open by itself when a curse lands;
+--   * what slides is only paint (the skin): the squares themselves never move, they
+--     fade in as the skin passes them.
 -- The Quick Buff step (Decurse.lua) stays as it is, out of combat only.
 local _, ns = ...
 local Util, Glass = ns.Util, ns.Glass
@@ -27,10 +30,10 @@ Curses.RAID_UNITS = {}
 for i = 1, 40 do Curses.RAID_UNITS[i] = "raid" .. i end
 Curses.COLOR = { .72, .30, 1 }           -- the game's purple for curses
 Curses.FAR = .35                         -- how faint an out-of-range or dead member is
-local BASE = 34                          -- a square's size before scaling
-local PAD, GAP = 5, 3                    -- inside the drawer: its edge, least space between squares
-local MAX, RAID_MAX = 36, 26             -- squares grow with the box up to this
-local HANDLE_H, SPACE = 15, 2            -- the handle, and the space above it and under it
+local BASE, RAID = 16, 13                -- a square's size, and at most in a raid
+local PAD, EDGE, GAP, SPLIT = 5, 3, 2, 4 -- sides, top and bottom, between squares, between two raid groups
+local HANDLE_H = 9                       -- the handle
+local SPEED = 16                         -- how fast the drawer slides
 local QUEUE_H = 22                       -- Quick Buff's waiting row
 local SAMPLE_ICON = "Interface\\Icons\\Spell_Shadow_CurseOfTounges"
 
@@ -50,8 +53,8 @@ end
 -- button and on MageKit's own sample. Returns the icon texture.
 local function Dress(f)
     local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 2, -2)
-    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon:SetPoint("TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", -1, 1)
     icon:SetTexCoord(.08, .92, .08, .92)
     local c = Curses.COLOR
     local edge = Glass.Outline(f)
@@ -75,12 +78,13 @@ local function InitAura(a, container)
     -- Time left, as the usual cooldown sweep. Nice to have: the square works without.
     pcall(function()
         local cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
-        cd:SetPoint("TOPLEFT", 2, -2)
-        cd:SetPoint("BOTTOMRIGHT", -2, 2)
+        cd:SetPoint("TOPLEFT", 1, -1)
+        cd:SetPoint("BOTTOMRIGHT", -1, 1)
         cd:EnableMouse(false)
         cd:SetReverse(true)
         cd:SetDrawEdge(false)
         cd:SetDrawBling(false)
+        cd:SetHideCountdownNumbers(true)
         a:SetDurationCooldown(cd)
     end)
 end
@@ -93,15 +97,9 @@ local function AuraFrameReady()
     return ok and (loaded or why == "ALREADY_LOADED") and true or false
 end
 
--- The handle's lit look: all purple, with a curse in the middle.
+-- The handle's lit look: all purple.
 local function DressHandle(f)
-    local panel = Glass.Panel(f)
-    panel:SetColors({ .56, .22, .86, .95 }, { .36, .10, .62, .95 }, HANDLE_H)
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(HANDLE_H - 2, HANDLE_H - 2)
-    icon:SetPoint("CENTER", -9, 0)
-    icon:SetTexture(SAMPLE_ICON)
-    icon:SetTexCoord(.08, .92, .08, .92)
+    Glass.Skirt(f):SetColor(.62, .26, .95, 1)
 end
 
 local function InitLight(a, container)
@@ -171,12 +169,15 @@ local TOGGLE = [[
 function Curses:NewHandle()
     local h = CreateFrame("Button", "MageKitCurseHandle", UIParent, "SecureHandlerClickTemplate")
     h:SetFrameStrata("MEDIUM")
+    -- above the box, so the skin (one level lower) lies over the shadow around both
+    local box = ns.QuickBuff.button
+    h:SetFrameLevel((box and box:GetFrameLevel() or 1) + 2)
     h:SetHeight(HANDLE_H)
     h:RegisterForClicks("AnyUp")
     h:Hide()
     local drawer = CreateFrame("Frame", "MageKitCurseDrawer", h, "SecureFrameTemplate")
-    drawer:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -SPACE)
-    drawer:SetPoint("TOPRIGHT", h, "BOTTOMRIGHT", 0, -SPACE)
+    drawer:SetPoint("TOPLEFT", h, "BOTTOMLEFT")
+    drawer:SetPoint("TOPRIGHT", h, "BOTTOMRIGHT")
     drawer:SetHeight(1)
     drawer:Hide()
     h:SetFrameRef("drawer", drawer)
@@ -194,18 +195,36 @@ function Curses:NewHandle()
     Tip(h, function() return "Curse drawer" end,
         function() return "Purple: someone is cursed. Click to open or close, also in combat." end)
 
-    h.panel = Glass.Panel(h)
-    h.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], HANDLE_H)
-    h.hover = Glass.Panel(h, "HIGHLIGHT")
-    h.hover:SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .05 }, HANDLE_H)
+    -- The skin: one piece behind the handle and the drawer, the same glass as the
+    -- box. It is not locked in combat, so it can slide then too.
+    local skin = CreateFrame("Frame", nil, h)
+    skin:SetPoint("TOPLEFT")
+    skin:SetPoint("TOPRIGHT")
+    skin:SetHeight(HANDLE_H)
+    skin:SetFrameLevel((h:GetFrameLevel() or 3) - 1)
+    skin:EnableMouse(false)
+    skin.glass = Glass.Skirt(skin)
+    skin.outline = Glass.Outline(skin)      -- All set: the box has no fill, only this line
+    skin.outline:Stretch(skin, skin, { TOPLEFT = true, TOPRIGHT = true })
+    skin.line = skin:CreateTexture(nil, "BORDER")
+    skin.line:SetPoint("TOPLEFT")
+    skin.line:SetPoint("TOPRIGHT")
+    skin.line:SetHeight(1)
+    skin.line:SetColorTexture(1, 1, 1, .08)
+    self.skin, self.slid = skin, 0
+    skin.anim = CreateFrame("Frame", nil, skin)
+    skin.anim:Hide()
+    skin.anim:SetScript("OnUpdate", function(_, elapsed) self:Slide(elapsed or 0) end)
+
+    Glass.Skirt(h, "HIGHLIGHT"):SetColor(1, 1, 1, .12)
     -- the arrow stays readable over the purple
     local top = CreateFrame("Frame", nil, h)
     top:SetAllPoints(h)
     top:SetFrameLevel((h:GetFrameLevel() or 1) + 20)
     top:EnableMouse(false)
     h.arrow = top:CreateTexture(nil, "OVERLAY")
-    h.arrow:SetSize(12, 12)
-    h.arrow:SetPoint("CENTER", 7, 0)
+    h.arrow:SetSize(9, 9)
+    h.arrow:SetPoint("CENTER")
     -- MageKit's own lit look: the options sample, and the fallback without the game's aura frame
     h.sample = CreateFrame("Frame", nil, h)
     h.sample:SetAllPoints(h)
@@ -230,12 +249,12 @@ local function NewSquare(row, i, unit)
     Tip(b, function() return Util.UnitLabel(unit) end,
         function() return "Lights up when cursed. Click: " .. ns.Decurse.Spell() .. "." end)
 
-    -- Not cursed: a quiet square with a short name; the curse covers it.
+    -- Not cursed: a quiet square in the class color with the first letter of the name
+    -- (hover for the whole name); the curse covers it.
     b.panel = Glass.Panel(b)
-    b.panel:SetColors({ 1, 1, 1, .09 }, { 1, 1, 1, .05 }, BASE)
     b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.name:SetPoint("CENTER")
-    b.name:SetWidth(BASE)
+    b.name:SetWidth(BASE + 4)
     b.name:SetWordWrap(false)
 
     -- MageKit's own copy of the cursed look, as on the handle.
@@ -255,7 +274,6 @@ function Curses:NewRow(name, units, raid)
     row:SetPoint("TOPRIGHT")
     row:SetHeight(BASE)
     row:Hide()
-    row.panel = Glass.Panel(row)
     local squares, lights = {}, self.handle.lights
     for i, unit in ipairs(units) do
         local b = NewSquare(row, i, unit)
@@ -386,21 +404,31 @@ local function SetUp(squares, on, sample)
     end
 end
 
--- Five columns over the width of the box, for one page.
-local function LayPage(row, squares, width, max, seats, rows)
-    local s = math.min(max, (width - 2 * PAD - 4 * GAP) / 5)
-    local step = (width - 2 * PAD - s) / 4
+-- One page's squares, centered: your party in a row, a raid ten in a row (two groups).
+local function LayPage(row, squares, width, seats, rows)
+    local s = BASE
+    if seats then
+        s = math.min(RAID, (width - 2 * PAD - 8 * GAP - SPLIT) / 10)
+        rows = math.ceil(rows / 2)
+    end
     local scale = s / BASE
+    local wide = seats and 10 * s + 8 * GAP + SPLIT or #squares * (s + GAP) - GAP
+    local from = math.max(PAD, (width - wide) / 2)
     for i, b in ipairs(squares) do
-        local line, col = 0, i - 1
-        if seats then line, col = seats[i][1], seats[i][2] end
+        local line, col, x = 0, i - 1, 0
+        if seats then
+            line, col = seats[i][1], seats[i][2]
+            if line % 2 == 1 then col, x = col + 5, SPLIT - GAP end
+            line = math.floor(line / 2)
+        end
+        b.top = EDGE + line * (s + GAP)
+        b.size = s
         b:SetScale(scale)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", row, "TOPLEFT", (PAD + col * step) / scale, -(PAD + line * (s + GAP)) / scale)
+        b:SetPoint("TOPLEFT", row, "TOPLEFT", (from + x + col * (s + GAP)) / scale, -b.top / scale)
     end
-    local h = 2 * PAD + rows * (s + GAP) - GAP
-    row:SetHeight(h)
-    row.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], h)
+    row.h = 2 * EDGE + rows * (s + GAP) - GAP
+    row:SetHeight(row.h)
 end
 
 -- Hangs the handle under the Quick Buff box (and its waiting row), as wide as the
@@ -409,7 +437,7 @@ end
 function Curses:Place(force)
     local h, box = self.handle, ns.QuickBuff.button
     if not h or not box or InCombatLockdown() then return end
-    local y = -SPACE - (box.queue:IsShown() and QUEUE_H or 0)
+    local y = box.queue:IsShown() and -QUEUE_H or 0
     if force or y ~= self.y then
         self.y = y
         h:ClearAllPoints()
@@ -419,24 +447,56 @@ function Curses:Place(force)
     local width = math.max(90, Num(box, "GetWidth") or 130)
     if force or width ~= self.width then
         self.width = width
-        LayPage(self.frame, self.squares, width, MAX, nil, 1)
+        LayPage(self.frame, self.squares, width, nil, 1)
         if self.raidFrame then
             local seats, rows = Curses.RaidSeats()
-            LayPage(self.raidFrame, self.raidSquares, width, RAID_MAX, seats, self.preview and 8 or rows)
+            LayPage(self.raidFrame, self.raidSquares, width, seats, self.preview and 8 or rows)
         end
     end
 end
 
--- The lowest thing on screen that belongs to the drawer, for the theme's lights
--- under the box; nil when there is no handle.
+-- The piece that hangs under the box, for its corners, its shadow and the theme's
+-- lights; nil when there is no handle.
 function Curses.Bottom()
     local h = Curses.handle
-    if not (h and h:IsShown()) then return end
-    if not Curses.drawer:IsShown() then return h end
-    for _, row in ipairs({ Curses.raidFrame or Curses.frame, Curses.frame }) do
-        if row:IsShown() then return row end
+    return h and h:IsShown() and Curses.skin or nil
+end
+
+-- The skin looks like the box: glass, or with All set only an outline.
+function Curses:Look(look, colors)
+    local skin = self.skin
+    if not (skin and self.handle) then return end
+    local set, u, o = look == "set", colors.under, colors.outlineSet
+    skin.glass:SetColor(u[1], u[2], u[3], set and 0 or u[4])
+    skin.outline:SetColor(o[1], o[2], o[3], o[4])
+    skin.outline:SetShown(set)
+    skin.line:SetShown(not set)
+end
+
+-- How far the drawer should be out: the page the game shows now.
+local function Goal(self)
+    if not self.drawer:IsShown() then return 0 end
+    local raid = self.raidFrame
+    return (raid and raid:IsShown() and raid.h) or (self.frame:IsShown() and self.frame.h) or 0
+end
+
+-- One step of the slide: quick at first, then softer. Paint only, so also in combat.
+function Curses:Slide(elapsed)
+    local goal = Goal(self)
+    self.slid = self.slid + (goal - self.slid) * math.min(1, elapsed * SPEED)
+    if math.abs(goal - self.slid) < .4 then self.slid = goal self.skin.anim:Hide() end
+    self.skin:SetHeight(HANDLE_H + self.slid)
+    for _, squares in self:Pages() do
+        if squares[1].row:IsShown() then
+            for _, b in ipairs(squares) do self:Fade(b) end
+        end
     end
-    return h
+end
+
+-- A square shows as the skin passes it.
+function Curses:Fade(b)
+    local seen = math.max(0, math.min(1, (self.slid - (b.top or 0)) / (b.size or BASE)))
+    b:SetAlpha((b.faint and Curses.FAR or 1) * seen)
 end
 
 -- Settings, group and spell -> the drawer. Out of combat only: the game locks
@@ -477,12 +537,12 @@ function Curses:Apply()
     self:Paint()
 end
 
--- The first letters of a name, whole characters only: "Cand".
+-- The first letter of a name, a whole character.
 local function Short(name)
     local out, n = "", 0
     for ch in name:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         n = n + 1
-        if n > 4 then break end
+        if n > 1 then break end
         out = out .. ch
     end
     return out
@@ -491,30 +551,31 @@ end
 local function PaintName(b, there, sample)
     local name = there and UnitName(b.unit)
     if not Readable(name) or type(name) ~= "string" then
-        b.name:SetText(sample and b.unit:gsub("^(%a)%a*", string.upper) or "")
-        b.name:SetTextColor(.7, .7, .75)
+        b.name:SetText(sample and b.unit:match("%d+$") or "")
+        b.panel:SetColors({ 1, 1, 1, .16 }, { 1, 1, 1, .10 }, BASE)
         return
     end
     local _, class = UnitClass(b.unit)
     local c = Readable(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     b.name:SetText(Short(name))
-    b.name:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    local r, g, bl = c and c.r or .6, c and c.g or .6, c and c.b or .65
+    b.panel:SetColors({ r, g, bl, .55 }, { r * .7, g * .7, bl * .7, .55 }, BASE)
 end
 
 -- Names, the arrow and how far everyone is. Touches nothing the game locks in combat.
 function Curses:Paint()
     local h = self.handle
-    if not h or not h:IsShown() then return end
+    local glued = h and h:IsShown() and true or false
+    if glued ~= self.glued then             -- the box's corners and shadow follow
+        self.glued = glued
+        ns.QuickBuff:FitHalo()
+    end
+    if not glued then return end
+    if self.slid ~= Goal(self) then self.skin.anim:Show() end
     local open = self.drawer:IsShown() and true or false
     if open ~= h.open then
         h.open = open
         h.arrow:SetTexture(open and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up")
-    end
-    local bottom = Curses.Bottom()
-    if bottom ~= h.bottom then              -- (the lights must not hang over the squares)
-        h.bottom = bottom
-        local box = ns.QuickBuff.button
-        if box then ns.Theme.Below(box.deco, bottom) end
     end
     local sample = self.preview and not InCombatLockdown() and true or false
     local spell = ns.Decurse.Spell()
@@ -537,7 +598,8 @@ function Curses:PaintSquare(b, i, sample, spell)
         local dead = UnitIsDeadOrGhost(unit)
         faint = (Readable(dead) and dead) or Util.InRange(spell, unit) == false
     end
-    b:SetAlpha(faint and Curses.FAR or 1)
+    b.faint = faint
+    self:Fade(b)
     -- sample: the third square; no aura frame: what MageKit can read itself
     local cursed = false
     if sample then cursed = i == 3

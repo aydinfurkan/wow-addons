@@ -846,129 +846,198 @@ local function TableBar(parent, text)
     return bar
 end
 
--- Buttons in a row that each open a small box of settings under them, one at a time.
--- A click anywhere else on the page closes it.
-local FOLD_H = 24
-local function Folds(p, x, y)
-    local folds = { list = {} }
+-- Settings as sentences: each is a button that says what Quick Buff does now, with the
+-- word you can change in gold. A click swaps it when there are two choices; with more
+-- it opens a list of them. A click anywhere else on the page closes the list.
+local SAY_H, SAY_ROW = 24, 20
+local function Sentences(p)
+    local says = { list = {} }
     local catcher = CreateFrame("Button", nil, p)
     catcher:SetAllPoints(p)
     catcher:Hide()
-    folds.catcher = catcher
-    function folds:Open(fold)
-        self.open = fold
-        for _, f in ipairs(self.list) do f.box:SetShown(f == fold) end
-        catcher:SetShown(fold ~= nil)
-        if fold then
+    says.catcher = catcher
+    function says:Open(b)
+        self.open = b
+        for _, o in ipairs(self.list) do if o.menu then o.menu:SetShown(o == b) end end
+        catcher:SetShown(b ~= nil)
+        if b then
             local base = p:GetFrameLevel() or 0
             catcher:SetFrameLevel(base + 100)
-            fold.box:SetFrameLevel(base + 110)
-            fold:SetFrameLevel(base + 110)    -- its own button still closes it
+            b.menu:SetFrameLevel(base + 110)
+            b:SetFrameLevel(base + 110)    -- its own button still closes it
         end
-        for _, f in ipairs(self.list) do f:Paint() end
-        if self.onOpen then self.onOpen(fold) end
+        for _, o in ipairs(self.list) do o:Paint() end
+        self:Peek()
     end
-    catcher:SetScript("OnClick", function() folds:Open(nil) end)
-    -- label() is the button's text; w, h the size of its box.
-    function folds:Add(label, bw, w, h)
+    catcher:SetScript("OnClick", function() says:Open(nil) end)
+    -- Tells every sentence with a sample on screen whether you are at it.
+    function says:Peek()
+        local at = self.open or self.over
+        if self.peek then self.peek(at and at.def.sample or false) end
+    end
+    -- def: before / after = the fixed words, choices = { { value, words, hint }, ... },
+    -- get / set, words(value) for a value that is not on the list, usable() (optional).
+    function says:Add(def, x, y, w)
         local b = CreateFrame("Button", nil, p)
-        b:SetSize(bw, FOLD_H)
+        b.def = def
+        b:SetSize(w, SAY_H)
         b:SetPoint("TOPLEFT", x, y)
         b.panel = ns.Glass.Panel(b)
-        ns.Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, FOLD_H)
+        ns.Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, SAY_H)
         b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", 10, 0)
-        local arrow = b:CreateTexture(nil, "ARTWORK")
-        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-        arrow:SetSize(12, 12)
-        arrow:SetPoint("RIGHT", -7, 0)
-        if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
-        local box = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-        box:SetSize(w, h)
-        -- under its button, but never past the right edge of the table
-        box:SetPoint("TOPLEFT", math.min(x, 16 + W - w), y - FOLD_H - 4)
-        if box.SetBackdrop then
-            box:SetBackdrop(ROW_BACKDROP)
-            box:SetBackdropColor(.10, .09, .13, .99)
-            box:SetBackdropBorderColor(.72, .56, .26, 1)
+        b.text:SetPoint("RIGHT", -10, 0)
+        b.text:SetJustifyH("LEFT")
+        b.text:SetWordWrap(false)
+        local function Now()
+            local v = def.get()
+            for i, c in ipairs(def.choices) do if c[1] == v then return i, c[2], c[3] end end
+            return nil, def.words and def.words(v) or tostring(v)
         end
-        box:EnableMouse(true)
-        box:Hide()
-        b.box = box
+        local function Say(words) return def.before .. "|cffffd100" .. words .. "|r" .. (def.after or "") end
+        local function Pick(i)
+            def.set(def.choices[i][1])
+            Changed()
+        end
+        local many = #def.choices > 2
+        if many then
+            b.text:SetPoint("RIGHT", -24, 0)
+            local arrow = b:CreateTexture(nil, "ARTWORK")
+            arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+            arrow:SetSize(12, 12)
+            arrow:SetPoint("RIGHT", -7, 0)
+            if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
+            local menu = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
+            menu:SetSize(w, #def.choices * SAY_ROW + 8)
+            menu:SetPoint("TOPLEFT", x, y - SAY_H - 2)
+            if menu.SetBackdrop then
+                menu:SetBackdrop(ROW_BACKDROP)
+                menu:SetBackdropColor(.10, .09, .13, .99)
+                menu:SetBackdropBorderColor(.72, .56, .26, 1)
+            end
+            menu:EnableMouse(true)
+            menu:Hide()
+            menu.rows = {}
+            for i, c in ipairs(def.choices) do
+                local r = CreateFrame("Button", nil, menu)
+                r:SetSize(w - 8, SAY_ROW)
+                r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * SAY_ROW)
+                local hl = r:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetAllPoints()
+                hl:SetColorTexture(1, 1, 1, .10)
+                r.text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+                r.text:SetPoint("LEFT", 8, 0)
+                r.text:SetText(c[2])
+                r:SetScript("OnClick", function() says:Open(nil) Pick(i) end)
+                menu.rows[i] = r
+            end
+            b.menu = menu
+        end
         function b:Paint()
-            local on = folds.open == self
+            local on = says.open == self
             self.panel:SetColors(on and { .40, .34, .58, .95 } or { .20, .19, .24, .9 },
-                on and { .30, .25, .45, .95 } or { .14, .13, .17, .9 }, FOLD_H)
+                on and { .30, .25, .45, .95 } or { .14, .13, .17, .9 }, SAY_H)
         end
-        b:SetScript("OnClick", function()
-            local open = folds.open ~= b
-            folds:Open(open and b or nil)
-            if open then RefreshAll() end
+        function b:Tip()
+            local i, _, hint = Now()
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if hint then GameTooltip:AddLine(hint, 1, 1, 1, true) end
+            GameTooltip:AddLine(many and "Click to choose." or "Click: " .. Say(def.choices[i == 1 and 2 or 1][2]), .7, .7, .7, true)
+            GameTooltip:Show()
+        end
+        b:SetScript("OnClick", function(self)
+            if many then
+                says:Open(says.open ~= self and self or nil)
+            else
+                Pick(Now() == 1 and 2 or 1)
+                if GameTooltip:IsOwned(self) then self:Tip() end
+            end
         end)
-        OnRefresh(function() b.text:SetText(label()) b:Paint() end)
+        b:SetScript("OnEnter", function(self) says.over = self says:Peek() self:Tip() end)
+        b:SetScript("OnLeave", function(self)
+            if says.over == self then says.over = nil end
+            says:Peek()
+            GameTooltip:Hide()
+        end)
+        OnRefresh(function()
+            local i, words = Now()
+            b.text:SetText(Say(words))
+            for n, r in ipairs(b.menu and b.menu.rows or {}) do
+                if n == i then r.text:SetTextColor(1, .82, 0) else r.text:SetTextColor(1, 1, 1) end
+            end
+            local on = FEATURE["Quick Buff"].get() and (not def.usable or def.usable()) and true or false
+            b:SetEnabled(on)
+            b:SetAlpha(on and 1 or .45)
+            if not on and says.open == b then says:Open(nil) end
+            b:Paint()
+        end)
         self.list[#self.list + 1] = b
-        x = x + bw + 8
-        return b, box
+        return b
     end
-    return folds
+    return says
 end
 
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    -- On top: where the button sits and how it looks.
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 14, -50,
-        function() return db().anchor == "party" end,
-        function(v) db().anchor = v and "party" or "free" end)
-    GreyWhenOff("Quick Buff", { p.pin })
+    local says = Sentences(p)
+    p.says = says
+    local HALF = (W - 8) / 2
+    local LEFT, RIGHT = 16, 16 + HALF + 8
+
+    -- On top: where the box sits and how it looks.
+    p.sayPlace = says:Add({ before = "Keep Quick Buff ",
+        choices = { { "party", "under the party frames", "Under your player frame when you're alone." },
+                    { "free", "where I drag it", "Shift+drag the box to move it." } },
+        get = function() return db().anchor == "party" and "party" or "free" end,
+        set = function(v) db().anchor = v end }, LEFT, -49, HALF)
     p.themes = Options.ThemePicker(p, 330, -52, true)
 
-    -- The settings that are not steps fold into three buttons over the table.
-    local folds = Folds(p, 16, -84)
-    p.folds = folds
-    local function gold(v) return "|cffffd100" .. v .. "|r" end
-
-    local rebuff
-    p.foldRebuff, rebuff = folds:Add(function()
-        local v = db().expireMinutes
-        return "Rebuff " .. gold(v == 0 and "when gone" or ("under " .. v .. " min"))
-    end, 156, 270, 62)
-    Slider(rebuff, "Rebuff under", 14, -12, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "when gone" or (v .. " min") end)
-
-    local who
-    p.foldWho, who = folds:Add(function() return "Who gets buffs" end, 126, 270, 68)
-    Check(who, "Buff the whole raid", "Off: only your own party.", 10, -8,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-    Check(who, "Intellect on warriors, rogues", nil, 10, -34,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-
-    p.target = Check(p, "Target button", "Select a friendly player: Quick Buff slides out a button that casts Arcane Intellect on them.", 462, -84,
-        function() return db().targetButton end, function(v) db().targetButton = v end)
-    GreyWhenOff("Quick Buff", { p.target })
-
-    -- The drawer under the box, for curses in combat. Open with a sample while this is.
-    local curse
-    p.foldCurses, curse = folds:Add(function() return "Curse drawer " .. gold(db().curses.enabled and "on" or "off") end,
-        136, 270, 94)
-    Check(curse, "Drawer under Quick Buff", "Its handle turns purple when someone is cursed. "
-        .. "Open it and click the lit square, also in combat.", 10, -8,
-        function() return db().curses.enabled end, function(v) db().curses.enabled = v end)
-    Check(curse, "When you're alone", "Off: only in a group.", 10, -34,
-        function() return db().curses.alone end, function(v) db().curses.alone = v end)
-    Check(curse, "Everyone in a raid", "Off: only your own party.", 10, -60,
-        function() return db().curses.raid end, function(v) db().curses.raid = v end)
-    function folds.onOpen(fold)
-        local on = fold == p.foldCurses
+    -- The settings that are not steps, two in a row over the table.
+    p.sayRaid = says:Add({ before = "Buff ",
+        choices = { { true, "the whole raid" }, { false, "my party only" } },
+        get = function() return db().scanRaid and true or false end,
+        set = function(v) db().scanRaid = v end }, LEFT, -82, HALF)
+    p.sayMana = says:Add({ before = "Give Arcane Intellect to ",
+        choices = { { false, "everyone" }, { true, "mana users only", "Skips warriors and rogues." } },
+        get = function() return db().skipManaless and true or false end,
+        set = function(v) db().skipManaless = v end }, RIGHT, -82, HALF)
+    local function Rebuff(v) return v == 0 and "when it is gone" or "with under " .. v .. " min left" end
+    local times = {}
+    for i, v in ipairs({ 0, 1, 2, 3, 5, 10, 15, 20, 30 }) do times[i] = { v, Rebuff(v) } end
+    p.sayRebuff = says:Add({ before = "Renew a buff ", choices = times, words = Rebuff,
+        get = function() return db().expireMinutes end,
+        set = function(v) db().expireMinutes = v end }, LEFT, -110, HALF)
+    p.sayTarget = says:Add({ before = "When I select a friend, ", after = " a buff button",
+        choices = { { true, "show", "Quick Buff slides out a button that casts Arcane Intellect on them." }, { false, "don't show" } },
+        get = function() return db().targetButton and true or false end,
+        set = function(v) db().targetButton = v end }, RIGHT, -110, HALF)
+    -- The drawer under the box, for curses in combat.
+    p.sayDrawer = says:Add({ before = "Show the curse drawer ", sample = true,
+        choices = { { "always", "always", "Its handle turns purple when someone is cursed. Open it and click the lit square, also in combat." },
+                    { "group", "only in a group" }, { "never", "never" } },
+        get = function()
+            local c = db().curses
+            return not c.enabled and "never" or c.alone and "always" or "group"
+        end,
+        set = function(v)
+            local c = db().curses
+            c.enabled = v ~= "never"
+            if c.enabled then c.alone = v == "always" end
+        end }, LEFT, -138, HALF)
+    p.sayDrawerRaid = says:Add({ before = "In a raid, the drawer has ", sample = true,
+        choices = { { true, "everyone" }, { false, "my party only" } },
+        get = function() return db().curses.raid and true or false end,
+        set = function(v) db().curses.raid = v end,
+        usable = function() return db().curses.enabled end }, RIGHT, -138, HALF)
+    -- The drawer opens with a sample while the mouse is on one of its sentences.
+    function says.peek(on)
         if on ~= (ns.Curses.preview or false) then ns.Curses:SetPreview(on) end
     end
 
-    OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
-
     -- The table: a bar with the column names, the steps scrolling under it.
     local frame = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
-    frame:SetPoint("TOPLEFT", 15, -117)
+    frame:SetPoint("TOPLEFT", 15, -171)
     frame:SetPoint("BOTTOMLEFT", 15, 27)
     frame:SetWidth(W + 2)
     if frame.SetBackdrop then
@@ -977,7 +1046,7 @@ local function BuildQuickBuff()
         frame:SetBackdropBorderColor(.30, .28, .35, 1)
     end
     local holder = CreateFrame("Frame", nil, p)
-    holder:SetPoint("TOPLEFT", 16, -118)
+    holder:SetPoint("TOPLEFT", 16, -172)
     holder:SetSize(W, 26)
     local bar = TableBar(holder, "Cast order")
     p.orderTitle = bar.title
@@ -998,7 +1067,7 @@ local function BuildQuickBuff()
     hint:SetText("Top goes first: drag a step by its dots. The gold column is where you are now.")
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -144)
+    scroll:SetPoint("TOPLEFT", 16, -198)
     scroll:SetPoint("BOTTOMRIGHT", -30, 28)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
@@ -1242,7 +1311,7 @@ local function BuildQuickBuff()
         end
         boxes[st.id] = box
     end
-    p:SetScript("OnHide", function() StopDrag() folds:Open(nil) end)
+    p:SetScript("OnHide", function() StopDrag() says.over = nil says:Open(nil) end)
     p.boxes = boxes
 
     -- Put the boxes in your order: at once when the page opens, else they glide there.

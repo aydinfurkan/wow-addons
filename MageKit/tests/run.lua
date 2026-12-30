@@ -4535,6 +4535,21 @@ curseTest("the target button makes room for the sample; both gone when a fight s
     TARGET = nil
 end)
 
+curseTest("the sample's icon is in front of its panel, the count in front of the icon", false, function(_, C)
+    C:Create()
+    local panel = {}
+    local real = ns.Glass.Panel
+    ns.Glass.Panel = function(f, ...) panel[f] = true return real(f, ...) end
+    local iconOn
+    local round = ns.Glass.RoundIcon
+    ns.Glass.RoundIcon = function(f, icon) iconOn = f return round(f, icon) end
+    local s = C:NewSample()
+    ns.Glass.Panel, ns.Glass.RoundIcon = real, round
+    eq(panel[s.part], true)
+    eq(iconOn._parent, s.part, "a child is drawn over its parent")
+    eq(s.count._parent, iconOn)
+end)
+
 curseTest("out of range or dead: not watched, not counted; unknown range is", false, function(w, C)
     UNITS.party1 = { name = "Far", class = "ROGUE", far = true }
     UNITS.party2 = { name = "Dead", class = "ROGUE", dead = true }

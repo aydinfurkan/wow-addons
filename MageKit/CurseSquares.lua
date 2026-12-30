@@ -316,9 +316,12 @@ function Curses:NewSample()
     s.part:SetSize(W, H)
     s.part:EnableMouse(false)
     Back(s.part, self.side)
-    s.icon = Icon(s.view)
+    s.face = CreateFrame("Frame", nil, s.part)                   -- in front of the panel
+    s.face:SetAllPoints(s.view)
+    s.face:EnableMouse(false)
+    s.icon = Icon(s.face)
     s.icon:SetTexture(SAMPLE_ICON)
-    s.count = Count(s.view, 1)
+    s.count = Count(s.face, 1)
     s.count:SetPoint("BOTTOMRIGHT", s.part, "BOTTOMRIGHT", -2, 2)
     local side = self.side
     local near = side == "LEFT" and "RIGHT" or "LEFT"

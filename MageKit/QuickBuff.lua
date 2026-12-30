@@ -31,7 +31,7 @@ local function UnitList(db)
     if IsInRaid() and db.scanRaid then
         for i = 1, GetNumGroupMembers() do
             local u = "raid" .. i
-            if not UnitIsUnit(u, "player") then units[#units + 1] = u end
+            if not Util.SameUnit(u, "player") then units[#units + 1] = u end
         end
     else
         for i = 1, 4 do
@@ -43,9 +43,9 @@ end
 
 -- True for you and your own party (your subgroup when in a raid).
 local function InMyParty(unit)
-    if UnitIsUnit(unit, "player") then return true end
+    if Util.SameUnit(unit, "player") then return true end
     for i = 1, 4 do
-        if UnitExists("party" .. i) and UnitIsUnit(unit, "party" .. i) then return true end
+        if UnitExists("party" .. i) and Util.SameUnit(unit, "party" .. i) then return true end
     end
     return false
 end
@@ -53,10 +53,12 @@ end
 -- Raid subgroup (1-8) of a unit; 0 outside a raid (everyone is "my party").
 local function SubgroupOf(unit)
     if not IsInRaid() then return 0 end
-    for i = 1, GetNumGroupMembers() do
-        if UnitIsUnit(unit, "raid" .. i) then
+    -- "raid7" is place 7 on the list: no need to ask who it is, which the game may hide.
+    local place = tonumber(unit:match("^raid(%d+)$"))
+    for i = place or 1, place or GetNumGroupMembers() do
+        if place or Util.SameUnit(unit, "raid" .. i) then
             local _, _, subgroup = GetRaidRosterInfo(i)
-            return subgroup or 0
+            return Util.Readable(subgroup) and subgroup or 0
         end
     end
     return 0
@@ -80,16 +82,102 @@ local function BuffTags(unit)
             tags[base] = tags[base] or (expires or 0)
         end
     end)
-    tags.__unknown = not complete
+    tags.__unknown = not complete or QB.Restricted()
     return tags
 end
 
-local function NeedsIt(tags, tag, threshold)
-    local exp = tags[tag]
-    if not exp then
-        -- Could not read all of this unit's buffs: don't claim it is missing.
-        return not tags.__unknown
+-- The game hides buffs from addons in combat, and in a battleground all match long.
+-- There Quick Buff goes by memory: what it last read on each person and what you cast
+-- on them since. Someone it knows nothing about gets the buff once.
+local memory = {}       -- [person] = { [tag] = when it runs out }
+QB.memory = memory
+local LASTS = { intellect = 1800, brilliance = 3600, armor = 1800, magic = 600 }  -- seconds
+
+function QB.Restricted()
+    if not (C_Secrets and C_Secrets.ShouldAurasBeSecret) then return false end
+    local ok, on = pcall(C_Secrets.ShouldAurasBeSecret)
+    return ok and Util.Readable(on) and on and true or false
+end
+
+local function Who(unit)
+    local guid = UnitGUID and UnitGUID(unit)
+    if Util.Readable(guid) and guid then return guid end
+    local name = UnitName(unit)
+    return Util.Readable(name) and name or unit
+end
+
+-- Everything read on someone replaces what we remembered.
+local function Learn(unit, tags)
+    if tags.__unknown then return end
+    local m = {}
+    for tag, exp in pairs(tags) do
+        if tag ~= "__unknown" then
+            m[tag] = exp > 0 and exp or GetTime() + (LASTS[tag:match("^[^:]+")] or 600)
+        end
     end
+    memory[Who(unit)] = m
+end
+
+-- Buffs end when you die.
+local function ForgetDead(units)
+    for _, u in ipairs(units) do
+        local dead = UnitIsDeadOrGhost(u)
+        if Util.Readable(dead) and dead then memory[Who(u)] = nil end
+    end
+end
+
+-- Your buff spell landed: remember it on whoever the button cast it on.
+local clicked   -- { unit, group, tag, at }: the last click on Quick Buff
+function QB.Remember(spellID)
+    if not Util.Readable(spellID) or not spellID then return end
+    local tag = ns.AuraTag((Util.SpellNameIcon(spellID)), spellID)
+    if not tag then return end
+    local base = tag:match("^[^:]+")
+    local units
+    if base == "armor" then units = { "player" }
+    elseif clicked and clicked.tag == tag and GetTime() - clicked.at < 5 then
+        units = clicked.units
+    end
+    if not units then return end
+    local lasts = LASTS[base == "intellect" and clicked.group and "brilliance" or base] or 600
+    if base ~= "armor" then clicked = nil end   -- one click, one cast
+    for _, u in ipairs(units) do
+        local m = memory[Who(u)] or {}
+        memory[Who(u)] = m
+        for t in pairs(m) do
+            if t:match("^[^:]+") == base then m[t] = nil end   -- Amplify replaces Dampen
+        end
+        m[tag], m[base] = GetTime() + lasts, GetTime() + lasts
+    end
+    return true
+end
+
+-- What a click is about to cast, and on whom (a group spell: everyone in that party).
+local function Clicked(a)
+    clicked = nil
+    if not (a and a.entry and a.unit) then return end
+    local units = { a.unit }
+    if a.group then
+        units = {}
+        for _, m in ipairs(a.entry.missing) do
+            if m.inRange ~= false and not m.outside and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
+        end
+    end
+    clicked = { units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
+end
+
+local function NeedsIt(tags, tag, threshold, unit)
+    -- "Rebuff under" can be longer than the buff lasts (Dampen Magic: 10 minutes): keep it
+    -- shorter, or a fresh buff would count as running out and be cast again and again.
+    threshold = math.min(threshold, (LASTS[tag:match("^[^:]+")] or 600) * 0.8)
+    local exp = tags[tag]
+    if not exp and tags.__unknown then
+        -- Could not read all of this unit's buffs. For a moment that happens anywhere:
+        -- don't claim it is missing. Where the game hides them for good, go by memory.
+        if not tags.__byMemory then return false end
+        exp = memory[Who(unit)] and memory[Who(unit)][tag]
+    end
+    if not exp then return true end
     if exp == 0 then return false end
     return (exp - GetTime()) < threshold
 end
@@ -202,41 +290,58 @@ function QB:Scan()
 
     local extraTarget
     if db.buffTarget and UnitExists("target") and Buffable("target")
-        and not UnitIsUnit("target", "player")
+        and not Util.SameUnit("target", "player")
         and not UnitInParty("target") and not UnitInRaid("target") then
         extraTarget = "target"
     end
 
+    ForgetDead(units)
+    local result = {}
+    local byMemory = active.context == "pvp" or QB.Restricted()
     local tagCache = {}
     local function tagsFor(u)
         local t = tagCache[u]
-        if not t then t = BuffTags(u); tagCache[u] = t end
+        if not t then
+            t = BuffTags(u)
+            Learn(u, t)
+            t.__byMemory = byMemory
+            if t.__unknown and byMemory then result.byMemory = true end
+            tagCache[u] = t
+        end
         return t
     end
 
-    local result = {}
     for _, b in ipairs(ns.BUFFS) do
+        local entry
         if active.enabled[b.key] then
             local spell, icon, tag, def = ns.ResolveSpell(b, active)
             if spell then
-                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
+                entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
                                 single = active.single[b.key] ~= false, brilliance = active.brilliance }
                 entry.groupSpell, entry.groupIcon = ns.ResolveGroupSpell(b)
                 local list = (b.scope == "self") and { "player" } or units
                 for _, u in ipairs(list) do
                     local _, class = UnitClass(u)
                     local skip = b.skippableForMelee and db.skipManaless and class and MANA_LESS[class]
-                    if not skip and Buffable(u) and NeedsIt(tagsFor(u), tag, threshold) then
+                    if not skip and Buffable(u) and NeedsIt(tagsFor(u), tag, threshold, u) then
                         entry.missing[#entry.missing + 1] = { unit = u, inRange = Util.InRange(spell, u) }
                     end
                 end
                 entry.groupCount = #entry.missing
-                -- Your target only after your group is done, like HealKit.
-                if b.scope == "group" and extraTarget and #entry.missing == 0
-                    and NeedsIt(tagsFor(extraTarget), tag, threshold) then
-                    entry.missing[1] = { unit = extraTarget, inRange = Util.InRange(spell, extraTarget), outside = true }
-                end
                 result[#result + 1] = entry
+            end
+        end
+        -- Your target, with the buffs ticked for it, only after your group is done.
+        if extraTarget and b.scope == "group" and (not entry or #entry.missing == 0) then
+            local spell, icon, tag, def = ns.ResolveTargetSpell(b, db)
+            if spell and NeedsIt(tagsFor(extraTarget), tag, threshold, extraTarget) then
+                if not entry then
+                    entry = { buff = b, groupCount = 0 }
+                    result[#result + 1] = entry
+                end
+                entry.spell, entry.icon, entry.tag, entry.def = spell, icon, tag, def
+                entry.single = true
+                entry.missing = { { unit = extraTarget, inRange = Util.InRange(spell, extraTarget), outside = true } }
             end
         end
     end
@@ -599,6 +704,7 @@ function QB:Refresh()
     -- In combat Forever hides buff data and the button can't change anyway:
     -- keep showing what we knew before the pull, and rescan when combat ends.
     if InCombatLockdown() and lastScan then
+        ForgetDead(UnitList(ns.db))
         if GameTooltip:IsOwned(button) then QB.ShowTooltip(button) end
         return
     end
@@ -618,7 +724,7 @@ function QB:Refresh()
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(false)
         button.who:SetText(TXT.gold .. a.spell .. "|r")
-        button.more:SetText("XP bonus: " .. a.xp.note)
+        button.more:SetText(a.xp.note)
     elseif a and a.conjure then
         local c = a.conjure
         button.icon:SetTexture(a.icon or 134400)
@@ -712,6 +818,10 @@ function QB.ShowTooltip(self)
             end
         end
     end
+    if lastScan and lastScan.byMemory then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("The game hides buffs here. Going by what you cast.", 1, 0.82, 0)
+    end
     if ns.Supplies then ns.Supplies.AddTooltip(GameTooltip) end
     if ns.XP then ns.XP.AddTooltip(GameTooltip) end
     GameTooltip:AddLine(" ")
@@ -722,6 +832,24 @@ function QB.ShowTooltip(self)
     end
     GameTooltip:AddLine("Shift+drag: move.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
+end
+
+-- /magekit buffs: what the game lets Quick Buff see here.
+function QB.Report()
+    local db = ns.db
+    local units, hidden = UnitList(db), 0
+    for _, u in ipairs(units) do if BuffTags(u).__unknown then hidden = hidden + 1 end end
+    local _, kind = IsInInstance()
+    local ctx = ns.Context()
+    Util.Print(("Now: %s (instance: %s). %d people checked, buffs hidden on %d%s."):format(ns.CONTEXT_LABELS[ctx],
+        tostring(kind), #units, hidden, QB.Restricted() and ", the game says buffs are hidden here" or ""))
+    if ctx == "group" then Util.Print("Healer in the group: " .. (ns.HasHealer() and "yes" or "no")) end
+    local scan = QB:Scan()
+    local on = {}
+    for _, e in ipairs(scan) do on[#on + 1] = ("%s: %d missing"):format(e.spell, #e.missing) end
+    Util.Print(#on > 0 and table.concat(on, ", ") or "No buffs are ticked for here.")
+    local a = QB:PickAction(scan)
+    Util.Print("Next click: " .. (a and (a.spell .. " on " .. Util.UnitLabel(a.unit)) or "nothing"))
 end
 
 function QB:Create()
@@ -839,7 +967,11 @@ function QB:Create()
         ns.db.point = { p, "UIParent", rp, x, y }
     end)
     -- Re-check right before the cast so the click always goes to the current best target.
-    button:SetScript("PreClick", function() if not InCombatLockdown() then QB:Refresh() end end)
+    button:SetScript("PreClick", function(_, mouseButton)
+        if not InCombatLockdown() then QB:Refresh() end
+        -- In combat the button does nothing, and right-click opens the options.
+        Clicked(mouseButton ~= "RightButton" and not InCombatLockdown() and lastAction or nil)
+    end)
     button:SetScript("PostClick", function(_, mouseButton)
         if mouseButton == "RightButton" then
             ns.Options:Open()

@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -30,9 +30,9 @@ local function classicWorld()
     local db = ns.db
     db.when = {}
     for _, k in ipairs({ "intellect", "brilliance", "mage" }) do
-        db.when[k] = { solo = true, group = true, dungeon = true, raid = true }
+        db.when[k] = { solo = true, group = true, dungeon = true, raid = true, pvp = true }
     end
-    for _, g in pairs(db.gemWhen) do for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do g[c] = true end end
+    for _, g in pairs(db.gemWhen) do for _, c in ipairs(ns.CONTEXTS) do g[c] = true end end
     db.keep.water, db.keep.food = 20, 20
     db.range.style, db.range.aeCount = "text", false
     db.range.novaPoint = { "CENTER", "UIParent", "CENTER", 0, -92 }
@@ -303,7 +303,7 @@ end)
 
 test("buff my target outside the group, after the group is done", function()
     reset()
-    ns.db.buffTarget = true
+    ns.SetTargetOn(ns.db, true)
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.stranger = { name = "S", class = "PRIEST", level = 60 }
     TARGET = "stranger"
@@ -654,6 +654,23 @@ test("supplies: threshold 0 turns it off", function()
     ns.db.keep.food = 0
     local attr = act()
     eq(attr.type, nil, "food off")
+end)
+
+test("supplies: water and food only where you ticked them", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8079] = 0
+    eq(act().spell, "Conjure Water", "ticked everywhere by default")
+    ns.db.supplyWhen.water.solo = nil
+    eq(act().type, nil, "not solo")
+    local water = ns.Supplies.InfoItems()[2]
+    eq(water.low, false, "the All set box doesn't call it low") eq(water.spell, "Conjure Water", "but a click still makes some")
+    INSTANCE = "party"
+    eq(act().spell, "Conjure Water", "still in dungeons")
+    INSTANCE = nil
+    local db = {}
+    ns.Supplies.MigrateWhen(db)
+    eq(db.supplyWhen.food.raid, true, "an old save keeps conjuring everywhere")
 end)
 
 test("supplies: food when water is fine", function()
@@ -1035,17 +1052,6 @@ test("decurse: ticks per place, unlearned spell, order", function()
     UNITS.player.debuffs = nil
 end)
 
--- The Quick Buff page lays boxes out top to bottom; give each a screen span.
-local function placeBoxes(page)
-    local top = 600
-    for _, st in ipairs(QB.Order()) do
-        local box, t = page.boxes[st.id], top
-        box.GetTop = function() return t end
-        box.GetBottom = function() return t - box.h end
-        top = top - box.h - 4
-    end
-end
-
 test("quick buff page: one box per step, laid out in your order", function()
     reset()
     local panels = {}
@@ -1090,37 +1096,83 @@ test("quick buff page: the wheel glides instead of jumping", function()
     eq(pos, 300, "stops at the bottom")
 end)
 
-test("quick buff page: drag a step to a new place", function()
+local function dragPage()
     reset()
+    QB.ResetOrder()
     local panels = {}
     InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
     ns.Options:Init()
     InterfaceOptions_AddCategory = nil
     local page = panels[3]
+    page._shown = true
     page._scripts.OnShow(page)
     page.GetEffectiveScale = function() return 1 end
+    -- the table's top edge is at 1000 on the screen, scrolled by `at`
+    local at = 0
+    page.scroll.GetVerticalScroll = function() return at end
+    page.scroll.SetVerticalScroll = function(_, v) at = v end
+    page.scroll.GetVerticalScrollRange = function() return 200 end
+    page.scroll.GetTop = function() return 1000 end
+    page.scroll.GetBottom = function() return 400 end
+    page.content.GetTop = function() return 1000 + at end
     IsMouseButtonDown = function() return true end
-    local box = page.boxes["buff:intellect"]
-    box._scripts.OnMouseDown(box, "LeftButton")
-    -- drag down over the gem box (4 rows tall): moves one place per update
-    local cy = 600
-    GetCursorPosition = function() return 500, cy end
-    for _ = 1, 10 do
-        placeBoxes(page)
-        local gem = page.boxes["conjure:gem"]
-        cy = gem:GetBottom() + 5
-        page._scripts.OnUpdate(page)
+    return page, function() return at end
+end
+local function settle(page)
+    for _ = 1, 300 do
+        if not page._scripts.OnUpdate then return end
+        page._scripts.OnUpdate(page, 0.016)
     end
+    error("never settles")
+end
+
+test("quick buff page: drag a step to a new place", function()
+    local page = dragPage()
+    local box, gem = page.boxes["buff:intellect"], page.boxes["conjure:gem"]
+    local cy = 1000 - box.y - 10          -- hold it 10 below its top edge
+    GetCursorPosition = function() return 500, cy end
+    box._scripts.OnMouseDown(box, "LeftButton")
+    local start, gemAt = box.y, gem.y
+    cy = cy - 7
+    page._scripts.OnUpdate(page, 0.016)
+    eq(box.y, start + 7, "follows the cursor exactly")
+    eq(QB.Order()[2].id, "buff:intellect", "a small move changes nothing")
+    cy = 1000 - (gem.goal + gem.h) + box.h - 10 -- past the middle of the tall gem box
+    page._scripts.OnUpdate(page, 0.016)
     eq(QB.Order()[5].id, "buff:intellect", "below the gem")
+    eq(gem.y < gemAt and gem.y > gem.goal, true, "the gem box glides up, it doesn't jump")
     -- holding still doesn't flip it back and forth
-    placeBoxes(page)
-    local before = QB.Order()[5].id
-    cy = box:GetTop() - 5
-    page._scripts.OnUpdate(page)
-    page._scripts.OnUpdate(page)
-    eq(QB.Order()[5].id, before, "stays put")
+    for _ = 1, 60 do page._scripts.OnUpdate(page, 0.016) eq(QB.Order()[5].id, "buff:intellect", "stays put") end
+    eq(gem.y, gem.goal, "the gem box arrived")
     box._scripts.OnMouseUp(box)
-    eq(page._scripts.OnUpdate, nil, "drag ended")
+    settle(page)
+    eq(box.y, box.goal, "the dropped box glides into its place")
+    IsMouseButtonDown = nil
+    QB.ResetOrder()
+end)
+
+test("quick buff page: arrows glide, and dragging at the edge scrolls the table", function()
+    local page, at = dragPage()
+    local box = page.boxes["buff:intellect"]
+    local y = box.y
+    box.down._scripts.OnClick()
+    eq(box.y, y, "not there at once")
+    settle(page)
+    eq(box.y, box.goal, "then in its place") eq(box.y > y, true, "further down")
+    local cy = 1000 - box.y - 10
+    GetCursorPosition = function() return 500, cy end
+    box._scripts.OnMouseDown(box, "LeftButton")
+    page._scripts.OnUpdate(page, 0.1)
+    eq(at(), 0, "no scrolling in the middle")
+    cy = 405
+    for _ = 1, 100 do page._scripts.OnUpdate(page, 0.1) end
+    eq(at(), 200, "scrolls down to the end")
+    cy = 999
+    for _ = 1, 100 do page._scripts.OnUpdate(page, 0.1) end
+    eq(at(), 0, "and back up") eq(QB.Order()[1].id, "buff:intellect", "first place")
+    IsMouseButtonDown = function() return false end
+    settle(page)
+    eq(box.y, 0, "released: at the top")
     IsMouseButtonDown = nil
     QB.ResetOrder()
 end)
@@ -1167,7 +1219,7 @@ test("xp: Well Fed up, or eating, or at max level: nothing", function()
     eq(act().type, nil, "well fed")
     leveling()
     UNITS.player.level = 60
-    eq(act().type, nil, "max level")
+    eq(act().type, nil, "max level: a pie has no caster stats")
 end)
 
 test("xp: conjured food never counts, and the highest level food you can eat wins", function()
@@ -1176,6 +1228,196 @@ test("xp: conjured food never counts, and the highest level food you can eat win
     ITEMS[13931] = 2 BAGS[3] = 13931 REQ[13931] = 45 TOOLTIPS[13931] = "well fed"
     ITEMS[3220] = 2 BAGS[4] = 3220 REQ[3220] = 20 TOOLTIPS[3220] = "well fed"
     eq(act().item, "item:" .. PIE, "pie (35) over 20, not the level 45 one")
+end)
+
+-- Right after login the game can hand out a tooltip without its "Use:" text.
+test("xp: food whose tooltip loaded late is still found", function()
+    leveling()
+    local STEW = 990002
+    UNITS.player.level = 51
+    ITEMS[PIE] = nil
+    ITEMS[STEW] = 5 BAGS[1] = STEW REQ[STEW] = 35 ITEM_NAMES[STEW] = "New Stew"
+    TOOLTIPS[STEW] = "Requires Level 35"
+    eq(act().type, nil, "no Use: text yet")
+    TOOLTIPS[STEW] = "Use: If you spend at least 10 sec eating, you will become well fed and gain 22 Spell Damage for 15 min."
+    advance(1)
+    eq(act().item, "item:" .. STEW, "found once the text is there")
+end)
+
+test("xp: food on the list needs no tooltip, in any language", function()
+    leveling()
+    UNITS.player.level = 51
+    ITEMS[PIE] = nil
+    ITEMS[6887] = 5 BAGS[1] = 6887 REQ[6887] = 35 ITEM_NAMES[6887] = "Gefleckter Gelbschwanz"
+    eq(act().item, "item:6887", "no tooltip at all")
+    -- the buffs in the game's language stop it from eating again
+    NAMES_EXTRA[1249520], NAMES_EXTRA[1129] = "Satt", "Essen"
+    UNITS.player.auras = { ARMOR, 10157, 1129 }
+    eq(act().type, nil, "eating")
+    UNITS.player.auras = { ARMOR, 10157, 1249520 }
+    eq(act().type, nil, "well fed")
+    NAMES_EXTRA[1249520], NAMES_EXTRA[1129] = nil, nil
+end)
+
+test("xp: spell damage food first, then the other caster stats, then the highest level", function()
+    leveling()
+    UNITS.player.level = 59
+    local function carry(id, req) ITEMS[id] = 5 BAGS[#BAGS + 1] = id REQ[id] = req end
+    carry(250071, 45)                       -- +20 Strength
+    eq(act().item, "item:250071", "level 45 over the level 35 pie")
+    carry(249876, 45) eq(act().item, "item:249876", "+20 Spirit over Strength")
+    carry(5095, 5) eq(act().item, "item:249876", "+1 spell damage doesn't beat it")
+    carry(250066, 45) eq(act().item, "item:250066", "+20 Intellect")
+    carry(6887, 35) eq(act().item, "item:6887", "+22 spell damage")
+    carry(13935, 60) eq(act().item, "item:6887", "not one above your level")
+end)
+
+test("xp: each food group has its own ticks", function()
+    leveling()
+    ITEMS[6887] = 5 BAGS[2] = 6887 REQ[6887] = 35
+    ns.db.foodWhen.spell.solo = nil
+    eq(act().item, "item:" .. PIE, "spell damage food off: the pie, an unlisted food, is in Other")
+    ns.db.foodWhen.other.solo = nil
+    eq(act().type, nil, "both off")
+    QB.ShowTooltip(button)
+    assert(table.concat(GameTooltip.lines, "\n"):find("no food you ticked in your bags"), "says why")
+    ns.db.foodWhen.spell.solo = true
+    eq(act().item, "item:6887", "spell damage back on")
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do ns.db.foodWhen[g.key].solo = nil end
+    eq(ns.XP.Wanted("food", "solo"), false, "no group: food is off")
+end)
+
+test("xp: an old save's one food row becomes the ticks of every group", function()
+    local db = { xpTentOff = true, xpWhen = { food = { raid = true } } }
+    ns.XP.Migrate(db)
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do
+        eq(db.foodWhen[g.key].raid, true, g.key) eq(db.foodWhen[g.key].solo, nil, g.key)
+    end
+    db.foodWhen.spell.raid = nil
+    ns.XP.Migrate(db)
+    eq(db.foodWhen.spell.raid, nil, "your later choice stays")
+    db = { xpTentOff = true, xpWhen = {} }
+    ns.XP.Migrate(db)
+    eq(next(db.foodWhen.other), nil, "food was off: stays off")
+end)
+
+test("xp: the table marks the rows that stop at max level", function()
+    leveling()
+    local panels = {}
+    InterfaceOptions_AddCategory = function(panel) panels[#panels + 1] = panel end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = nil
+    local page = panels[3]
+    local food, bag = page.boxes["xp:food"].rows, page.boxes["xp:bag"].rows
+    ns.Options.RefreshAll()
+    UNITS.player.level = 60
+    ns.Options.RefreshAll()
+    eq(bag[1].get("solo"), false, "no ticks at 60") eq(food[5].get("solo"), false, "other food too")
+    bag[1].boxes[1]._scripts.OnEnter(bag[1].boxes[1])
+    local red = {}
+    bag[1].boxes[1].GetCheckedTexture = function() return { SetDesaturated = function() end, SetVertexColor = function(_, _, g) red.g = g end } end
+    bag[1].set("solo", true)
+    ns.Options.RefreshAll()
+    eq(bag[1].get("solo"), true, "ticked by hand") eq(bag[1].get("group"), false) eq(food[5].get("solo"), false, "each on its own")
+    eq(red.g, .15, "a red tick")
+    bag[1].boxes[1]._scripts.OnEnter(bag[1].boxes[1])
+    assert(GameTooltip.lines[1]:find("only helps XP"), "warns on hover")
+    UNITS.player.level = 40
+    eq(bag[1].get("group"), true, "your ticks below 60 are untouched")
+    ns.Options.RefreshAll()
+    eq(red.g, 1, "normal ticks while leveling")
+    eq(food[1].xpOnly, nil, "spell damage food keeps working")
+end)
+
+test("food list: tabs, search, bags, levels and the food eaten next", function()
+    leveling()
+    ns.db.foodWhen.spell.solo = true
+    local L = ns.FoodList
+    local n = {}
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do n[#n + 1] = #L.Foods(g.key) end
+    eq(table.concat(n, " "), "8 17 9 24 52", "foods per group")
+    eq(#L.Foods(), 110, "all of them") eq(L.Foods("spell")[1].amount, 28, "best first")
+    ITEMS[6887] = 5 BAGS[1] = 6887 REQ[6887] = 35 ITEM_NAMES[6887] = "Spotted Yellowtail"
+    SlashCmdList.MAGEKIT("foods")
+    eq(L.frame._shown, true, "opens")
+    local function shown() local c = 0 for _, r in ipairs(L.rows) do if r._shown then c = c + 1 end end return c end
+    local function row(id) for _, r in ipairs(L.rows) do if r._shown and r.id == id then return r end end end
+    eq(shown(), 8, "spell damage tab first")
+    local fish, omelet = row(6887), row(L.Foods("spell")[1].id)
+    eq(fish.name._text, "Spotted Yellowtail") eq(fish.note._text, "+22 spell damage")
+    eq(fish.count._text, "x5") eq(fish.level._text, "35") eq(fish.mark._shown, true, "eaten next")
+    eq(L.card.name._text, "Spotted Yellowtail") eq(L.card.head._text, "Quick Buff eats next")
+    eq(omelet.name._text, "...", "name not loaded yet") eq(omelet.count._text, "") eq(omelet.level._text, "")
+    ITEM_NAMES[omelet.id] = "Monster Omelet"
+    L.frame._scripts.OnUpdate(L.frame, 0.6)
+    eq(omelet.name._text, "Monster Omelet", "filled in once the game has it")
+    assert(L.foot._text:find("Solo"), L.foot._text)
+    -- another tab, the search over all groups, and only what you carry
+    L.tabs.stam._scripts.OnClick()
+    eq(shown(), 24, "stamina")
+    L.frame.search:SetText(" spotted ") L.frame.search._scripts.OnTextChanged(L.frame.search)
+    eq(shown(), 1, "found in another group") eq(L.rows[1].id, 6887)
+    L.frame.search:SetText("") L.frame.search._scripts.OnTextChanged(L.frame.search)
+    L.bags.GetChecked = function() return true end
+    L.bags._scripts.OnClick(L.bags)
+    eq(shown(), 0, "no stamina food in the bags") eq(L.empty._shown, true)
+    L.bags.GetChecked = function() return false end
+    L.bags._scripts.OnClick(L.bags)
+    for id in pairs(ns.XP.FOOD_IDS) do ITEM_NAMES[id] = "Food" end
+    L.frame._scripts.OnUpdate(L.frame, 0.6)
+    eq(L.frame._scripts.OnUpdate, nil, "stops looking when all are there")
+    -- nothing to eat: the best one for your level
+    ITEMS[6887] = nil BAGS[1] = nil
+    L:Refresh()
+    assert(L.card.head._text:find("Best for your level"), L.card.head._text)
+    L.tabs.spell._scripts.OnClick()
+    L:Toggle()
+    eq(L.frame._shown, false, "closes")
+end)
+
+test("xp: at max level only caster food, and no sleeping bag", function()
+    leveling()
+    UNITS.player.level = 60
+    ITEMS[BAG] = 1 BAGS[2] = BAG
+    ITEMS[250071] = 5 BAGS[3] = 250071 REQ[250071] = 45
+    eq(act().type, nil, "Strength food and the bag are left alone")
+    ITEMS[6887] = 5 BAGS[4] = 6887 REQ[6887] = 35
+    eq(act().item, "item:6887", "spell damage food")
+    eq(button.more._text, "Well Fed: +22 spell damage", "text")
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    eq(act().type, nil, "well fed")
+end)
+
+test("xp: at max level the XP-only ones work once switched back on", function()
+    leveling()
+    UNITS.player.level = 60
+    wipe(BAGS)
+    ns.db.xpWhen.tent = { solo = true }
+    ITEMS[250071] = 5 BAGS[1] = 250071 REQ[250071] = 45
+    eq(act().type, nil, "all off")
+    ns.XP.SetAtMax("other", "solo", true)
+    eq(act().item, "item:250071", "Strength food")
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    ITEMS[BAG] = 1 BAGS[2] = BAG
+    eq(act().type, nil, "the bag has its own switch")
+    ns.XP.SetAtMax("bag", "solo", true)
+    eq(act().item, "item:" .. BAG, "sleeping bag")
+    ITEMS[BAG] = nil
+    ITEMS[TENT] = 1 BAGS[2] = TENT
+    UNITS.player.auras = { ARMOR, 10157, 1243969, ns.XP.COZY_FIRE }
+    eq(act().type, nil)
+    ns.XP.SetAtMax("tent", "solo", true)
+    eq(act().item, "item:" .. TENT, "tent at a campfire")
+end)
+
+test("xp: items that are not buff food are read less and less often", function()
+    leveling()
+    BAGS[1] = 990001 TOOLTIPS[990001] = "Use: Restores health."
+    local real, reads = C_TooltipInfo.GetItemByID, 0
+    C_TooltipInfo.GetItemByID = function(id) reads = reads + 1 return real(id) end
+    for _ = 1, 600 do advance(1) ns.XP.IsWellFedFood(990001) end
+    C_TooltipInfo.GetItemByID = real
+    assert(reads >= 10 and reads <= 20, "reads in 10 minutes: " .. reads)
 end)
 
 test("xp: supplies come first, then XP", function()
@@ -3188,22 +3430,307 @@ test("spell overlay: /magekit overlay on|off|test and the report, tab reset", fu
     eq(ns.db.overlay.scale, .8, "tab reset (80% by default)")
 end)
 
+-- A battleground: raid group, five people in your party, buffs hidden by the game.
+local function battleground()
+    reset()
+    INSTANCE = "pvp"
+    wipe(QB.memory)
+    UNITS.player.auras = { "hidden" }
+    UNITS.raid1 = UNITS.player
+    RAID = { { unit = "raid1", subgroup = 1 } }
+    for i = 2, 4 do
+        UNITS["raid" .. i] = { name = "BG" .. i, class = "PRIEST", level = 60, auras = { "hidden" } }
+        UNITS["party" .. (i - 1)] = UNITS["raid" .. i]
+        RAID[i] = { unit = "raid" .. i, subgroup = 1 }
+    end
+end
+-- Clicks the button and has the game report the cast.
+local function click(spellID)
+    button._scripts.PreClick(button)
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spellID)
+end
+
+test("PvP raid: buffs are hidden, so it goes by what you cast", function()
+    battleground()
+    eq(ns.Context(), "pvp")
+    eq(act().spell, "Arcane Brilliance", "nothing known: buffs the party once")
+    click(23028)
+    eq(act().spell, "Mage Armor", "then your armor, the party is remembered")
+    click(22783)
+    eq(act().type, nil, "all done")
+    advance(26 * 60)
+    eq(act().spell, "Mage Armor", "armor is running out, Brilliance is not")
+    click(22783)
+    eq(act().type, nil)
+    advance(-26 * 60)
+end)
+
+test("PvP raid: only the one who died needs it again", function()
+    battleground()
+    act() click(23028) act() click(22783)
+    COMBAT = true UNITS.raid3.dead = true QB:Refresh() UNITS.raid3.dead = false COMBAT = false
+    local a = act()
+    eq(a.spell, "Arcane Intellect") assert(a.unit == "raid3" or a.unit == "party2", a.unit)
+    click(10157)
+    eq(act().type, nil, "done")
+end)
+
+test("PvP raid: what was read before the match counts", function()
+    battleground()
+    for i = 1, 4 do UNITS["raid" .. i].auras = { 10157, 22783 } end
+    eq(act().type, nil, "all buffed, readable")
+    for i = 1, 4 do UNITS["raid" .. i].auras = { "hidden" } end
+    eq(act().type, nil, "still remembered")
+end)
+
+test("PvP raid: a cast that failed isn't remembered, and other raids don't guess", function()
+    battleground()
+    act()
+    button._scripts.PreClick(button)
+    eq(act().spell, "Arcane Brilliance", "no cast reported: still needed")
+    INSTANCE = nil
+    eq(ns.Context(), "raid", "a raid in the open world")
+    eq(act().type, nil, "unreadable for a moment: nothing claimed")
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    eq(act().spell, "Arcane Brilliance", "the game says buffs are hidden: by memory")
+    C_Secrets = nil
+end)
+
+test("PvP raid: every party gets Brilliance, also when the game hides who is who", function()
+    local isUnit = UnitIsUnit
+    for _, hidden in ipairs({ false, true }) do
+        battleground()
+        for i = 5, 10 do
+            UNITS["raid" .. i] = { name = "BG" .. i, class = "PRIEST", level = 60, auras = { "hidden" } }
+            RAID[i] = { unit = "raid" .. i, subgroup = 2 }
+        end
+        if hidden then UnitIsUnit = function() return SECRET end end
+        local seen = {}
+        for _ = 1, 4 do
+            local a = act()
+            if a.spell == "Arcane Brilliance" then
+                seen[ns.SubgroupOf(a.unit)] = true click(23028)
+            end
+        end
+        UnitIsUnit = isUnit
+        eq(seen[1], true, "party 1") eq(seen[2], true, "party 2")
+    end
+end)
+
+test("PvP raid: a click that cast nothing doesn't credit a later cast by hand", function()
+    battleground()
+    ns.db.when.brilliance = {}
+    local first = act()
+    eq(first.spell, "Arcane Intellect")
+    click(10157)
+    local who = act().unit
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "one click, one cast")
+    COMBAT = true button._scripts.PreClick(button, "LeftButton") COMBAT = false
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "a press in combat")
+    button._scripts.PreClick(button, "RightButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "a right-click")
+    NAMES_EXTRA[999157] = "Arcane Intellect"
+    click(999157)
+    assert(act().unit ~= who, "a rank MageKit doesn't know the id of")
+    NAMES_EXTRA[999157] = nil
+end)
+
+test("rebuff time longer than the buff doesn't cast it in a loop", function()
+    battleground()
+    ns.db.expireMinutes = 30
+    ns.db.when.intellect, ns.db.when.brilliance = {}, {}
+    ns.db.when.dampen = { pvp = true }
+    for _ = 1, 5 do local s = act().spell if s then click(s:find("Dampen") and 10174 or 22783) end end
+    eq(act().type, nil, "all fresh")
+end)
+
+test("reset of the Quick Buff tab puts the order back; open windows follow your place", function()
+    reset()
+    ns.QuickBuff.MoveStepTo("buff:armor", 1)
+    assert(ns.db.order)
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.order, nil)
+    local n, refresh = 0, ns.Options.Refresh
+    ns.PlaceChanged()
+    ns.Options.Refresh = function() n = n + 1 end
+    ns.PlaceChanged()
+    eq(n, 0, "nothing changed")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    ns.PlaceChanged()
+    eq(n, 1, "joined a group")
+    ns.Options.Refresh = refresh
+    ns.XP.SetAtMax("other", "dungeon", true)
+    assert(ns.FoodList.GroupLine("other"):find("Dungeon"), ns.FoodList.GroupLine("other"))
+end)
+
+test("PvP raid: a game that returns no buffs at all isn't read as everyone missing them", function()
+    battleground()
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    for i = 1, 4 do UNITS["raid" .. i].auras = {} end
+    act() click(23028) act() click(22783)
+    eq(act().type, nil, "remembered although the list is empty")
+    C_Secrets = nil
+    CHAT = {}
+    SlashCmdList.MAGEKIT("buffs")
+    assert(CHAT[1]:find("PvP raid"), CHAT[1])
+end)
+
+test("PvE raid and PvP raid have their own ticks", function()
+    battleground()
+    ns.db.when.intellect.pvp, ns.db.when.brilliance.pvp, ns.db.when.mage.pvp = nil, nil, nil
+    eq(act().type, nil, "off in battlegrounds")
+    INSTANCE = "raid"
+    for i = 1, 4 do UNITS["raid" .. i].auras = {} end
+    eq(act().spell, "Arcane Brilliance", "on in raids")
+end)
+
+test("food: clam dishes, Spirit and Stamina food, and food without the XP bonus", function()
+    reset()
+    local X = ns.XP
+    eq(X.FoodGroup(16971), "spirit") eq(X.FoodNote(16971), "+12 Spirit and Stamina") eq(X.FoodGroup(16766), "stam")
+    for _, g in ipairs(X.FOOD_GROUPS) do ns.db.foodWhen[g.key] = { solo = true } end
+    BAGS[1], BAGS[2] = 21023, 2681            -- Chimaerok Chops, Roasted Boar Meat
+    UNITS.player.level = 50
+    eq(X.BestFood("solo"), 2681, "leveling: the XP first")
+    BAGS[2] = nil
+    eq(X.BestFood("solo"), 21023, "nothing else: still Well Fed")
+    BAGS[2] = 250068                          -- Savory Turtle Stew, +20
+    UNITS.player.level = 60
+    eq(X.BestFood("solo"), 21023, "at 60: the best stats")
+end)
+
+test("columns: old saves copy Raid to PvP raid and Group to both healer ticks, once", function()
+    local db = { when = { intellect = { raid = true }, amplify = { group = true }, dampen = { solo = true } },
+                 supplyWhen = { water = { raid = true }, food = {} }, decurseWhen = { raid = true } }
+    ns.MigrateColumns(db)
+    eq(db.when.intellect.pvp, true) eq(db.when.amplify.nohealer, true) eq(db.when.dampen.nohealer, nil)
+    eq(db.supplyWhen.water.pvp, true) eq(db.supplyWhen.food.pvp, nil) eq(db.decurseWhen.pvp, true)
+    db.when.intellect.pvp = nil
+    ns.MigrateColumns(db)
+    eq(db.when.intellect.pvp, nil, "your later choice stays")
+end)
+
+test("group: Amplify with a healer, Dampen without", function()
+    reset()
+    UNITS.player.auras = { ARMOR, 10157 }
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60, auras = { 10157 } }
+    ns.SetWhen(ns.db, "amplify", "group", true)
+    ns.SetWhen(ns.db, "dampen", "nohealer", true)
+    eq(ns.db.when.amplify.group, true, "different columns don't clear each other")
+    eq(act().spell, "Amplify Magic", "a priest can heal")
+    UnitGroupRolesAssigned = function() return "DAMAGER" end
+    eq(act().spell, "Dampen Magic", "but this one is damage")
+    UnitGroupRolesAssigned = function() return "NONE" end
+    UNITS.party1.class = "WARRIOR"
+    eq(act().spell, "Dampen Magic", "no role, no healing class")
+    UnitGroupRolesAssigned = function() return "HEALER" end
+    eq(act().spell, "Amplify Magic", "healer role")
+    UnitGroupRolesAssigned = nil
+    ns.SetWhen(ns.db, "amplify", "nohealer", true)
+    eq(ns.db.when.dampen.nohealer, nil, "one or the other")
+end)
+
+test("target: gets the buffs ticked for it, after the group", function()
+    reset()
+    SlashCmdList.MAGEKIT("target on")
+    UNITS.friend = { name = "Friend", class = "PRIEST", level = 60, auras = {} }
+    TARGET = "friend"
+    eq(act().unit, "player", "you first")
+    UNITS.player.auras = { ARMOR, 10157 }
+    local a = act()
+    eq(a.unit, "target") eq(a.spell, "Arcane Intellect", "Arcane Intellect by default")
+    ns.SetTargetBuff(ns.db, "dampen", true)
+    ns.SetTargetBuff(ns.db, "intellect", false)
+    ns.SetTargetBuff(ns.db, "amplify", true)
+    eq(ns.db.targetBuffs.dampen, nil, "one or the other")
+    eq(act().spell, "Amplify Magic", "a buff your own group doesn't use")
+    SlashCmdList.MAGEKIT("target off")
+    eq(act().type, nil, "off")
+    TARGET = nil
+end)
+
+test("target: an old save with it on keeps the buffs ticked anywhere", function()
+    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true }, amplify = {} } }
+    ns.MigrateTarget(db)
+    eq(db.targetBuffs.intellect, true) eq(db.targetBuffs.dampen, true) eq(db.targetBuffs.amplify, nil)
+    db = { buffTarget = true, when = {}, targetWhen = { amplify = { solo = true }, intellect = {} } }
+    ns.MigrateTarget(db)
+    eq(db.targetBuffs.amplify, true) eq(db.targetBuffs.intellect, nil) eq(db.targetWhen, nil, "test build's ticks")
+    db = { buffTarget = false, when = { dampen = { solo = true } } }
+    ns.MigrateTarget(db)
+    eq(next(db.targetBuffs), nil) eq(db.buffTarget, false, "stays off")
+end)
+
+test("options: settings fold over the table; target and healer rows", function()
+    reset()
+    local panels, old = {}, InterfaceOptions_AddCategory
+    InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
+    ns.Options:Init()
+    InterfaceOptions_AddCategory = old
+    local page = panels[3]
+    page._scripts.OnShow(page)
+    -- the settings fold into buttons: one open at a time, a click elsewhere closes it
+    local F = page.folds
+    eq(#F.list, 3)
+    for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
+    page.foldWho._scripts.OnClick()
+    eq(page.foldWho.box._shown, true) eq(F.catcher._shown, true)
+    page.foldTarget._scripts.OnClick()
+    eq(page.foldWho.box._shown, false, "only one") eq(page.foldTarget.box._shown, true)
+    F.catcher._scripts.OnClick()
+    eq(page.foldTarget.box._shown, false) eq(F.catcher._shown, false)
+    page.foldRebuff._scripts.OnClick() page.foldRebuff._scripts.OnClick()
+    eq(page.foldRebuff.box._shown, false, "its own button closes it too")
+    eq(page.foldRebuff.text._text, "Rebuff |cffffd100under 5 min|r")
+    eq(page.foldTarget.text._text, "Buff my target |cffffd100off|r")
+    page.foldTarget._scripts.OnClick() page._scripts.OnHide(page)
+    eq(page.foldTarget.box._shown, false, "leaving the page closes it")
+    eq(#page.themes, #ns.Theme.Choices(), "themes")
+    page.themes[1]._scripts.OnClick()
+    eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
+    local magic = page.boxes["buff:magic"].rows
+    eq(#magic, 4, "each with a row for a group without a healer")
+    magic[4].set("group", true)
+    eq(ns.db.when.dampen.nohealer, true) eq(magic[3].get("group"), nil) eq(magic[4].get("group"), true)
+    -- table settings: only the number, explained on hover
+    local keep, brill = page.boxes["conjure:water"].stepper, page.boxes["buff:intellect"].stepper
+    ns.Options.RefreshAll()
+    eq(keep.value._text, "20") eq(brill.value._text, "3")
+    keep._scripts.OnEnter(keep)
+    eq(GameTooltip.lines[1], "Keep 20 water") assert(GameTooltip.lines[2]:find("fewer than 20"))
+    brill.plus._scripts.OnEnter(brill.plus)
+    brill.plus._scripts.OnClick(brill.plus)
+    eq(brill.value._text, "4") eq(GameTooltip.lines[1], "4 missing", "the tooltip follows")
+    local T = page.targetIcons
+    T.amplify._scripts.OnClick()
+    eq(ns.db.buffTarget, true, "a buff turns it on") eq(T.amplify.text._text, "|cff66dd77On|r") eq(T.amplify.icon._desat, false)
+    T.dampen._scripts.OnClick()
+    eq(ns.db.targetBuffs.amplify, nil, "one or the other") eq(T.amplify.icon._desat, true)
+    T.dampen._scripts.OnClick()
+    eq(ns.db.buffTarget, false, "none left: off")
+    ns.db.theme = nil
+end)
+
 test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", function()
     reset()
     ns.ResetSettings()
     local db = ns.db
-    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
-    eq(on(db.when.intellect), "solo,group,dungeon,raid", "Arcane Intellect everywhere")
-    eq(on(db.when.brilliance), "raid", "Arcane Brilliance in raids")
-    eq(on(db.when.ice), "solo,group", "Ice Armor solo and in groups")
-    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and raids")
+    local function on(t) local o = {} for _, c in ipairs({ "solo", "group", "dungeon", "raid", "pvp" }) do if t and t[c] then o[#o + 1] = c end end return table.concat(o, ",") end
+    eq(on(db.when.intellect), "solo,group,dungeon,raid,pvp", "Arcane Intellect everywhere")
+    eq(on(db.when.brilliance), "raid,pvp", "Arcane Brilliance in raids")
+    eq(on(db.when.ice), "solo,group,pvp", "Ice Armor solo, in groups and in PvP raids")
+    eq(on(db.when.mage), "dungeon,raid", "Mage Armor in dungeons and PvE raids")
     eq(on(db.when.dampen), "solo", "Dampen Magic solo")
+    eq(db.when.dampen.nohealer, true, "and in a group without a healer") eq(db.when.amplify and db.when.amplify.nohealer, nil)
     eq(on(db.when.amplify), "", "no Amplify Magic")
-    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "solo,group,dungeon,raid|solo,group,dungeon,raid", "Citrine and Ruby")
+    eq(on(db.gemWhen.citrine) .. "|" .. on(db.gemWhen.ruby), "|solo,group,dungeon,raid,pvp", "only Mana Ruby")
     eq(on(db.gemWhen.jade) .. on(db.gemWhen.agate), "", "no Jade or Agate")
     eq(db.keep.water, 10) eq(db.keep.food, 10)
     eq(on(db.xpWhen.food), "solo,group,dungeon") eq(on(db.xpWhen.bag), "solo,group") eq(on(db.xpWhen.tent), "")
-    eq(on(db.decurseWhen), "solo,group,dungeon,raid") eq(db.scanRaid, true)
+    eq(on(db.decurseWhen), "solo,group,dungeon,raid,pvp") eq(db.scanRaid, true)
     eq(db.range.style, "top") eq(db.range.aeCount, true) eq(db.range.novaPoint[4], 0) eq(db.range.novaPoint[5], -65)
     eq(db.barrier.showTimer, false)
     eq(db.barrier.sides.ice .. db.barrier.sides.mana .. db.barrier.sides.fire .. db.barrier.sides.frost, "leftrightrightright")
@@ -3211,7 +3738,7 @@ test("defaults: Furkan's set-up (Quick Buff, Range, Barrier, Arcane Blast)", fun
     -- an old saved table (before the per-place table) still moves over as it was
     local old = { enabled = { intellect = true, armor = true }, choice = { armor = "frost" } }
     ns.MigrateWhen(old)
-    eq(on(old.when.frost), "solo,group,dungeon,raid", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid")
+    eq(on(old.when.frost), "solo,group,dungeon,raid,pvp", "old set-up kept") eq(on(old.when.brilliance), "solo,group,dungeon,raid,pvp")
     classicWorld()
 end)
 

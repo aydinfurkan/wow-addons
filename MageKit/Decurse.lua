@@ -10,7 +10,7 @@ ns.Decurse = D
 D.SPELL = 475                      -- Remove Lesser Curse (Remove Curse on newer clients)
 D.LABEL = "Remove Lesser Curse"
 D.ICON = 136082                    -- Spell_Nature_RemoveCurse
-D.DEFAULT_WHEN = { solo = true, group = true, dungeon = true, raid = true }
+D.DEFAULT_WHEN = { solo = true, group = true, dungeon = true, raid = true, pvp = true }
 
 function D.Migrate(db)
     if type(db.decurseWhen) == "table" then return end

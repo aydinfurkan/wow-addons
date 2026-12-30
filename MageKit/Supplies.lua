@@ -74,10 +74,10 @@ S.Keep = Keep
 -- spell is set only when count is below keep and there is something to conjure.
 function S.Conjured(def)
     local keep = Keep(def.key)
+    local ctx = ns.Context and ns.Context() or "solo"
     local r = { key = def.key, label = def.label, keep = keep }
     if def.gems then
         -- keep = how many of the gems ticked for where you are now you know how to make.
-        local ctx = ns.Context and ns.Context() or "solo"
         r.count, r.keep = 0, 0
         local known, nextGem = 0, nil
         for _, g in ipairs(def.gems) do
@@ -105,6 +105,8 @@ function S.Conjured(def)
         if castGem then r.castSpell = Util.SpellNameIcon(castGem.spell) end
         return r
     end
+    -- Not ticked for where you are: off here, like keeping 0.
+    if not S.Wanted(def.key, ctx) then keep, r.keep = 0, 0 end
     r.count = SumItems(def.items)
     local spell, rank = HighestKnown(def.spells)
     r.known = spell ~= nil
@@ -122,12 +124,26 @@ function S.GemWanted(key, ctx)
     return w and w[ctx] or false
 end
 
--- Default: every gem everywhere (only the ones you know count).
-S.DEFAULT_GEMS = { ruby = true, citrine = true }
+-- Water and food: db.supplyWhen[key][context], ticked everywhere by default.
+function S.Wanted(key, ctx)
+    local w = ns.db.supplyWhen and ns.db.supplyWhen[key]
+    return w and w[ctx] or false
+end
+
+function S.MigrateWhen(db)
+    if type(db.supplyWhen) == "table" then return end
+    db.supplyWhen = { water = {}, food = {} }
+    for _, ctx in ipairs(ns.CONTEXTS) do
+        db.supplyWhen.water[ctx], db.supplyWhen.food[ctx] = true, true
+    end
+end
+
+-- Default: Mana Ruby everywhere.
+S.DEFAULT_GEMS = { ruby = true }
 function S.MigrateGems(db)
     if type(db.gemWhen) == "table" then return end
     db.gemWhen = {}
-    -- (Furkan's default: Citrine and Ruby everywhere, Jade and Agate off)
+    -- (Furkan's default: only Mana Ruby)
     for _, g in ipairs(S.CONJURE[1].gems) do
         db.gemWhen[g.key] = {}
         if S.DEFAULT_GEMS[g.key] then

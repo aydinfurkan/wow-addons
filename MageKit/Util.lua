@@ -61,6 +61,12 @@ function Util.ItemCount(itemID)
     return 0
 end
 
+-- Is this the same person? False when the game won't say.
+function Util.SameUnit(a, b)
+    local same = UnitIsUnit(a, b)
+    return Readable(same) and same and true or false
+end
+
 -- Calls fn(name, spellId, expirationTime) for each helpful aura on unit.
 -- Stops early when fn returns true. Safe against secret values and API errors.
 -- Returns false when some auras could not be read (Forever hides aura data in combat),
@@ -104,7 +110,7 @@ end
 -- it can't tell (it gives nothing for some spells and units on Forever), fall back
 -- to the party range check and to whether the unit is even visible.
 function Util.InRange(spellName, unit)
-    if UnitIsUnit(unit, "player") then return true end
+    if Util.SameUnit(unit, "player") then return true end
     local r
     pcall(function()
         if C_Spell and C_Spell.IsSpellInRange then

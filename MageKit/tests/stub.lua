@@ -124,7 +124,7 @@ function UnitAura(u, i, filter)
     local a = list and list[i]
     if not a then return nil end
     if a == "hidden" then return SECRET, nil, 0, nil, SECRET, SECRET, nil, nil, nil, SECRET end
-    return NAMES[a] or "Other", nil, 0, filter == "HARMFUL" and DEBUFF_TYPES[a] or nil, 1800, T + 1800, nil, nil, nil, a
+    return NAMES[a] or (NAMES_EXTRA and NAMES_EXTRA[a]) or "Other", nil, 0, filter == "HARMFUL" and DEBUFF_TYPES[a] or nil, 1800, T + 1800, nil, nil, nil, a
 end
 function IsSpellInRange(spell, u) if info(u) and info(u).far then return 0 end return 1 end
 

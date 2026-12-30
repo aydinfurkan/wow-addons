@@ -16,7 +16,8 @@ local DEFAULTS = {
     buffTarget = false,     -- also buff your friendly target outside the group, once the group is done
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     skipManaless = false,   -- skip warriors and rogues for Arcane Intellect
-    -- when = { row = { solo, group, dungeon, raid } }: built by ns.MigrateWhen (Buffs.lua)
+    atMax = {},             -- where the XP-only ones (food group other, bag, tent) run at max level: key -> { place }
+    -- when = { row = { solo, group, dungeon, raid, pvp } }: built by ns.MigrateWhen (Buffs.lua)
     bindZones = {},         -- Hearthstone place -> its zone, learned in game
     keep = {},              -- supply -> conjure / buy below this many (0 = off); filled from Supplies
     cityReminder = true,    -- Reagents: remind to buy low reagents when you enter a capital
@@ -50,9 +51,12 @@ local function Fresh()
     local fresh = {}
     ApplyDefaults(fresh, DEFAULTS)
     ns.MigrateWhen(fresh)
+    ns.MigrateTarget(fresh)
     ns.Supplies.MigrateGems(fresh)
+    ns.Supplies.MigrateWhen(fresh)
     ns.XP.Migrate(fresh)
     ns.Decurse.Migrate(fresh)
+    ns.MigrateColumns(fresh)
     return fresh
 end
 
@@ -78,6 +82,7 @@ function ns.ResetSettings(tab)
         if owner == nil and type(k) == "string" and k:find("Version$") then owner = false end
         if (owner or "Quick Buff") == tab and owner ~= false then db[k] = v end
     end
+    if tab == "Quick Buff" then db.order = nil end   -- not in fresh: no order saved is the default one
     -- keep: reagents belong to Reminder, water / food / gems to Quick Buff.
     db.keep = db.keep or {}
     for k, v in pairs(fresh.keep) do
@@ -87,12 +92,22 @@ end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
 local pending = false
+-- Open windows show where you are and what your level allows: redraw them when that changes.
+local shownFor
+function ns.PlaceChanged()
+    local now = ns.Context() .. (ns.XP.Maxed() and " max" or "")
+    if now == shownFor then return end
+    shownFor = now
+    ns.Options:Refresh()
+    ns.FoodList:Refresh()
+end
 local function RequestRefresh()
     if pending then return end
     pending = true
     C_Timer.After(0.15, function()
         pending = false
         QB:Refresh()
+        ns.PlaceChanged()
     end)
 end
 ns.RequestRefresh = RequestRefresh
@@ -101,7 +116,7 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 
-f:SetScript("OnEvent", function(self, event, arg1)
+f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then return end
         MageKitDB = MageKitDB or {}
@@ -117,14 +132,17 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.keep.powder = 0  -- Arcane Powder reminder starts off (0.7.0 test builds had 20)
             MageKitDB.suppliesVersion = 1
         end
+        ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff table of where each one runs
         ns.Supplies.MigrateGems(MageKitDB)
+        ns.MigrateTarget(MageKitDB)  -- 1.8.1: which buffs your target gets
+        ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
         if (MageKitDB.range.novaVersion or 0) < 1 then
             MageKitDB.range.novaCount = true  -- 1.0.0: Frost Nova count on for everyone, once
             MageKitDB.range.novaVersion = 1
         end
-        ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff Solo / Group / Dungeon / Raid table
+        ns.MigrateColumns(MageKitDB)  -- 1.8.1: PvE raid / PvP raid, group with / without healer
         ns.db = MageKitDB
         self:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
@@ -154,6 +172,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
         }) do
             pcall(self.RegisterEvent, self, e)
         end
+        pcall(self.RegisterUnitEvent, self, "UNIT_SPELLCAST_SUCCEEDED", "player")
         -- Range and "running out" change without events; check again every second.
         C_Timer.NewTicker(1, function()
             if not InCombatLockdown() then RequestRefresh() end
@@ -174,6 +193,8 @@ f:SetScript("OnEvent", function(self, event, arg1)
             fn()
         end
         RequestRefresh()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if arg1 == "player" and QB.Remember(spellID) then RequestRefresh() end
     elseif event == "SPELLS_CHANGED" or event == "SPELL_DATA_LOAD_RESULT" then
         ns.RebuildBuffLookup()
         ns.Range:SpellsChanged()
@@ -268,11 +289,13 @@ local function Help()
     print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
     print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic everywhere")
     print("  /magekit intellect on | off  - Arcane Intellect everywhere")
-    print("  Pick per Solo / Group / Dungeon / Raid on the Quick Buff options page.")
+    print("  Pick per Solo / Group / Dungeon / PvE raid / PvP raid on the Quick Buff options page.")
+    print("  /magekit buffs  - what the game lets Quick Buff see on your group")
     print("  /magekit target on | off  - also buff your target outside the group (now " .. OnOff(db.buffTarget) .. ")")
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit foods  - every buff food MageKit knows")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros on | off  - MK Portals, MK Health and MK Mana (now " .. OnOff(db.macrosOn) .. ")")
@@ -363,7 +386,7 @@ SlashCmdList.MAGEKIT = function(msg)
         elseif arg == "amplify" or arg == "dampen" then ns.SetWhenAll(db, arg, true)
         else Help() return end
     elseif cmd == "intellect" and Flag(arg) ~= nil then ns.SetWhenAll(db, "intellect", Flag(arg))
-    elseif cmd == "target" and Flag(arg) ~= nil then db.buffTarget = Flag(arg)
+    elseif cmd == "target" and Flag(arg) ~= nil then ns.SetTargetOn(db, Flag(arg))
     elseif cmd == "raid" and Flag(arg) ~= nil then db.scanRaid = Flag(arg)
     elseif cmd == "melee" and Flag(arg) ~= nil then db.skipManaless = not Flag(arg)
     elseif cmd == "city" and Flag(arg) ~= nil then db.cityReminder = Flag(arg)
@@ -385,6 +408,8 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
+    elseif cmd == "buffs" then QB.Report() return
+    elseif cmd == "foods" then ns.FoodList:Toggle()
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "macros" and Flag(arg) ~= nil then db.macrosOn = Flag(arg) ns.Consumables:Update()
     elseif cmd == "keep" and arg then
@@ -410,4 +435,5 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Overlay:Apply()
     ns.Theme:Apply()
     ns.Options:Refresh()
+    ns.FoodList:Refresh()
 end

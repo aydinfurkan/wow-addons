@@ -563,10 +563,10 @@ local ROW_BACKDROP = {
 
 -- Table geometry (x inside a step box).
 local W = 600                 -- box width
-local ROW_H, PAD, GAP = 26, 3, 4
+local ROW_H, PAD, GAP = 26, 3, 0
 local NUM_X, NAME_X = 14, 42
-local COL_X, COL_W = 194, 46  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
-local SET_X = 424             -- the setting (threshold)
+local COL_X, COL_W = 192, 50  -- Solo / Group / Dungeon / PvE raid / PvP raid checkboxes
+local SET_X = 430             -- the setting (threshold)
 
 local function gemSet(key, ctx, on)
     db().gemWhen[key] = db().gemWhen[key] or {}
@@ -742,66 +742,221 @@ local function DrawRows(parent, rows)
     return icons, labels
 end
 
--- Solo / Group / Dungeon / PvE raid / PvP raid over a table whose rows start at y (page coords).
-local function ColumnHeaders(p, y)
-    local here = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    here:SetPoint("TOPLEFT", 16 + NAME_X, y)
-    OnRefresh(function() here:SetText("Now: |cffffd100" .. ns.CONTEXT_LABELS[ns.Context()] .. "|r") end)
+-- Solo / Group / Dungeon / PvE raid / PvP raid in the bar over a table. The one you
+-- are in now is gold.
+local function ColumnHeaders(bar)
     for i, ctx in ipairs(ns.CONTEXTS) do
-        local h = p:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-        h:SetPoint("BOTTOM", p, "TOPLEFT", 16 + COL_X + (i - 1) * COL_W + 12, y - 12)
-        h:SetText((ns.CONTEXT_LABELS[ctx]:gsub(" ", "\n")))   -- "PvE raid" on two lines
+        local h = bar:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        h:SetPoint("CENTER", bar, "LEFT", COL_X + (i - 1) * COL_W + 12, 0)
+        h:SetText(ns.CONTEXT_LABELS[ctx])
+        OnRefresh(function()
+            if ns.Context() == ctx then h:SetTextColor(1, .82, 0) else h:SetTextColor(.81, .79, .86) end
+        end)
     end
+end
+
+-- A faint gold strip down the column of where you are now.
+local function NowColumn(parent, h)
+    local t = parent:CreateTexture(nil, "BORDER")
+    t:SetColorTexture(1, .82, 0, .08)
+    t:SetWidth(COL_W)
+    if h then t:SetHeight(h) end
+    OnRefresh(function()
+        for i, ctx in ipairs(ns.CONTEXTS) do
+            if ns.Context() == ctx then
+                local x = COL_X + (i - 1) * COL_W + 12 - COL_W / 2
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", x, 0)
+                if not h then t:SetPoint("BOTTOMLEFT", x, 0) end
+            end
+        end
+    end)
+    return t
+end
+
+-- The dark bar with the column names on top of a table.
+local function TableBar(parent, text)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetPoint("TOPLEFT")
+    bar:SetSize(W, 26)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(.17, .15, .21, .95)
+    local fs = bar:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    fs:SetPoint("LEFT", NAME_X, 0)
+    fs:SetText(text)
+    bar.title = fs
+    ColumnHeaders(bar)
+    return bar
+end
+
+-- Buttons in a row that each open a small box of settings under them, one at a time.
+-- A click anywhere else on the page closes it.
+local FOLD_H = 24
+local function Folds(p, x, y)
+    local folds = { list = {} }
+    local catcher = CreateFrame("Button", nil, p)
+    catcher:SetAllPoints(p)
+    catcher:Hide()
+    folds.catcher = catcher
+    function folds:Open(fold)
+        self.open = fold
+        for _, f in ipairs(self.list) do f.box:SetShown(f == fold) end
+        catcher:SetShown(fold ~= nil)
+        if fold then
+            local base = p:GetFrameLevel() or 0
+            catcher:SetFrameLevel(base + 100)
+            fold.box:SetFrameLevel(base + 110)
+            fold:SetFrameLevel(base + 110)    -- its own button still closes it
+        end
+        for _, f in ipairs(self.list) do f:Paint() end
+    end
+    catcher:SetScript("OnClick", function() folds:Open(nil) end)
+    -- label() is the button's text; w, h the size of its box.
+    function folds:Add(label, bw, w, h)
+        local b = CreateFrame("Button", nil, p)
+        b:SetSize(bw, FOLD_H)
+        b:SetPoint("TOPLEFT", x, y)
+        b.panel = ns.Glass.Panel(b)
+        ns.Glass.Panel(b, "HIGHLIGHT"):SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, FOLD_H)
+        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        b.text:SetPoint("LEFT", 10, 0)
+        local arrow = b:CreateTexture(nil, "ARTWORK")
+        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        arrow:SetSize(12, 12)
+        arrow:SetPoint("RIGHT", -7, 0)
+        if arrow.SetRotation then arrow:SetRotation(-math.pi / 2) end
+        local box = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
+        box:SetSize(w, h)
+        -- under its button, but never past the right edge of the table
+        box:SetPoint("TOPLEFT", math.min(x, 16 + W - w), y - FOLD_H - 4)
+        if box.SetBackdrop then
+            box:SetBackdrop(ROW_BACKDROP)
+            box:SetBackdropColor(.10, .09, .13, .99)
+            box:SetBackdropBorderColor(.72, .56, .26, 1)
+        end
+        box:EnableMouse(true)
+        box:Hide()
+        b.box = box
+        function b:Paint()
+            local on = folds.open == self
+            self.panel:SetColors(on and { .40, .34, .58, .95 } or { .20, .19, .24, .9 },
+                on and { .30, .25, .45, .95 } or { .14, .13, .17, .9 }, FOLD_H)
+        end
+        b:SetScript("OnClick", function()
+            local open = folds.open ~= b
+            folds:Open(open and b or nil)
+            if open then RefreshAll() end
+        end)
+        OnRefresh(function() b.text:SetText(label()) b:Paint() end)
+        self.list[#self.list + 1] = b
+        x = x + bw + 8
+        return b, box
+    end
+    return folds
 end
 
 local function BuildQuickBuff()
     local p = Page("Quick Buff")
     p.parent = "MageKit"
-    -- Where the button sits and how it looks, right of the buff settings.
-    p.location = Header(p, "Location", 330, -54)
-    p.pin = Check(p, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 326, -78,
+    -- The settings that are not steps fold into four buttons over the table.
+    local folds = Folds(p, 16, -52)
+    p.folds = folds
+    local function gold(v) return "|cffffd100" .. v .. "|r" end
+
+    local rebuff
+    p.foldRebuff, rebuff = folds:Add(function()
+        local v = db().expireMinutes
+        return "Rebuff " .. gold(v == 0 and "when gone" or ("under " .. v .. " min"))
+    end, 156, 270, 62)
+    Slider(rebuff, "Rebuff under", 14, -12, 0, 30, 1,
+        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
+        function(v) return v == 0 and "when gone" or (v .. " min") end)
+
+    local who
+    p.foldWho, who = folds:Add(function() return "Who gets buffs" end, 126, 270, 68)
+    Check(who, "Buff the whole raid", "Off: only your own party.", 10, -8,
+        function() return db().scanRaid end, function(v) db().scanRaid = v end)
+    Check(who, "Intellect on warriors, rogues", nil, 10, -34,
+        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
+
+    -- Your target: on / off, and the buffs for it in the same columns as the table.
+    local targetRows = {}
+    for _, r in ipairs(ns.TARGET_ROWS) do
+        targetRows[#targetRows + 1] = { spell = r.spell, label = r.label,
+            get = function(ctx) return db().targetWhen[r.key] and db().targetWhen[r.key][ctx] end,
+            set = function(ctx, on)
+                ns.SetTargetWhen(db(), r.key, ctx, on)
+                if on then db().buffTarget = true end
+            end }
+    end
+    local rowsH, TW = #targetRows * ROW_H + PAD * 2, COL_X + #ns.CONTEXTS * COL_W + 10
+    local tgt
+    p.foldTarget, tgt = folds:Add(function() return "My target " .. gold(db().buffTarget and "on" or "off") end,
+        112, TW, 40 + 26 + rowsH + 8)
+    Check(tgt, "Buff my target", "A friendly target outside your group, once the group is done.", 10, -8,
+        function() return db().buffTarget end, function(v) db().buffTarget = v end)
+    local tt = CreateFrame("Frame", nil, tgt)
+    tt:SetPoint("TOPLEFT", 1, -40)
+    tt:SetSize(TW - 2, 26 + rowsH)
+    TableBar(tt, "Buffs"):SetWidth(TW - 2)
+    local tbody = CreateFrame("Frame", nil, tt)
+    tbody:SetPoint("TOPLEFT", 0, -26)
+    tbody:SetSize(TW - 2, rowsH)
+    NowColumn(tbody, rowsH)
+    DrawRows(tbody, targetRows)
+    p.targetTable, tt.rows = tt, targetRows
+    OnRefresh(function() tbody:SetAlpha(db().buffTarget and 1 or 0.4) end)
+
+    -- Where the button sits and how it looks.
+    local loc
+    p.foldLocation, loc = folds:Add(function() return "Location and theme" end, 154, 270, 92)
+    p.pin = Check(loc, "Pin under party frames", "Under your last party frame, or your player frame when solo. Off: Shift+drag the button.", 10, -8,
         function() return db().anchor == "party" end,
         function(v) db().anchor = v and "party" or "free" end)
     GreyWhenOff("Quick Buff", { p.pin })
-    p.themes = Options.ThemePicker(p, 330, -112)
+    p.themes = Options.ThemePicker(loc, 14, -42)
+    OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
 
-    -- Settings for every buff, above the table.
-    p.allBuffs = Header(p, "All buffs", 16, -54)
-    Slider(p, "Rebuff under", 20, -82, 0, 30, 1,
-        function() return db().expireMinutes end, function(v) db().expireMinutes = v end,
-        function(v) return v == 0 and "when gone" or (v .. " min") end)
-    Check(p, "Intellect on warriors, rogues", nil, 16, -122,
-        function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
-    Check(p, "Buff my target", "A friendly target outside your group, once the group is done. Pick its buffs in the table under Cast order.", 16, -146,
-        function() return db().buffTarget end,
-        function(v)
-            db().buffTarget = v
-            if v then p.showTargetTable() end
-        end)
-    Check(p, "Buff the whole raid", "Off: only your own party.", 16, -170,
-        function() return db().scanRaid end, function(v) db().scanRaid = v end)
-
-    -- The table: its name, what it does, and Reset order on the right.
-    p.orderTitle = Header(p, "Cast order", 16, -204)
-    local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", 16, -226)
-    sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
-    local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    reset:SetSize(110, 22)
-    reset:SetPoint("TOPRIGHT", -30, -202)
-    reset:SetText("Reset order")
+    -- The table: a bar with the column names, the steps scrolling under it.
+    local frame = CreateFrame("Frame", nil, p, BACKDROP_TEMPLATE)
+    frame:SetPoint("TOPLEFT", 15, -85)
+    frame:SetPoint("BOTTOMLEFT", 15, 27)
+    frame:SetWidth(W + 2)
+    if frame.SetBackdrop then
+        frame:SetBackdrop(ROW_BACKDROP)
+        frame:SetBackdropColor(0, 0, 0, .35)
+        frame:SetBackdropBorderColor(.30, .28, .35, 1)
+    end
+    local holder = CreateFrame("Frame", nil, p)
+    holder:SetPoint("TOPLEFT", 16, -86)
+    holder:SetSize(W, 26)
+    local bar = TableBar(holder, "Cast order")
+    p.orderTitle = bar.title
+    local reset = CreateFrame("Button", nil, bar)
+    reset:SetSize(90, 24)
+    reset:SetPoint("RIGHT", -6, 0)
+    reset.text = reset:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    reset.text:SetPoint("RIGHT")
+    reset.text:SetText("Reset order")
+    reset.text:SetTextColor(.64, .62, .69)
+    reset:SetScript("OnEnter", function() reset.text:SetTextColor(1, .82, 0) end)
+    reset:SetScript("OnLeave", function() reset.text:SetTextColor(.64, .62, .69) end)
     reset:SetScript("OnClick", function() ns.QuickBuff.ResetOrder(); Changed() end)
 
-    -- Column headers stay put; the table scrolls under them.
-    ColumnHeaders(p, -254)
+    local hint = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("BOTTOMLEFT", 16, 9)
+    hint:SetTextColor(.64, .62, .69)
+    hint:SetText("Top goes first: drag a step by its dots. The gold column is where you are now.")
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -272)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 8)
+    scroll:SetPoint("TOPLEFT", 16, -112)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 28)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)
     scroll:SetScrollChild(c)
     p.content = c
+    NowColumn(c)
 
     -- Smooth wheel: each notch glides about two rows instead of jumping half a page.
     local target
@@ -823,11 +978,6 @@ local function BuildQuickBuff()
         self:SetScript("OnUpdate", Glide)
     end)
     p.scroll = scroll
-    -- Turning "Buff my target" on glides down to its table.
-    function p.showTargetTable()
-        target = scroll:GetVerticalScrollRange() or 0
-        scroll:SetScript("OnUpdate", Glide)
-    end
 
     local QB = ns.QuickBuff
     local boxes = {}    -- [step id] = box
@@ -846,12 +996,15 @@ local function BuildQuickBuff()
             box:SetBackdropColor(1, 1, 1, 0.07)
             box:SetBackdropBorderColor(0.72, 0.56, 0.26, 1)
         elseif dragging then
-            box:SetBackdropColor(0, 0, 0, 0.55)
-            box:SetBackdropBorderColor(0.2, 0.2, 0.2, 1)
+            box:SetBackdropColor(0, 0, 0, 0.45)
+            box:SetBackdropBorderColor(0, 0, 0, 0)
         else
-            box:SetBackdropColor(0, 0, 0, 0.35)
-            box:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+            -- Every other step a touch lighter, so its rows read as one.
+            box:SetBackdropColor(1, 1, 1, (box.index or 0) % 2 == 0 and 0.035 or 0)
+            box:SetBackdropBorderColor(0, 0, 0, 0)
         end
+        -- The arrows only show on the step under the mouse.
+        for _, b in ipairs({ box.up, box.down }) do b:SetAlpha(hover and 1 or 0) end
         if box.glow then box.glow:SetShown(held) end
         for _, d in ipairs(box.grip or {}) do
             if held then d:SetVertexColor(1, 1, 1, 1)
@@ -879,11 +1032,7 @@ local function BuildQuickBuff()
             y = y + box.h + GAP
         end
         p.tableH = y
-        if p.targetTable then
-            p.targetTable:SetPoint("TOPLEFT", 0, -(y + 10))
-            y = y + p.targetTable.h
-        end
-        c:SetHeight(y + 20)
+        c:SetHeight(y)
     end
 
     local function CursorY()
@@ -978,6 +1127,13 @@ local function BuildQuickBuff()
         box.glow:SetPoint("BOTTOMRIGHT", 3, -3)
         box.glow:Hide()
 
+        -- A thin line between steps.
+        box.line = box:CreateTexture(nil, "ARTWORK")
+        box.line:SetColorTexture(.32, .29, .38, 1)
+        box.line:SetHeight(1)
+        box.line:SetPoint("BOTTOMLEFT")
+        box.line:SetPoint("BOTTOMRIGHT")
+
         -- Drag handle: two columns of dots down the left edge.
         box.grip = {}
         for gx = 0, 1 do
@@ -1014,7 +1170,13 @@ local function BuildQuickBuff()
         end)
         box.up:SetPoint("RIGHT", box.down, "LEFT", 2, 0)
 
-        box:SetScript("OnEnter", function() Paint(box) end)
+        -- (watched while the mouse is on it: leaving over a checkbox sends no OnLeave)
+        box:SetScript("OnEnter", function()
+            Paint(box)
+            box:SetScript("OnUpdate", function(self)
+                if not self:IsMouseOver() then self:SetScript("OnUpdate", nil) Paint(self) end
+            end)
+        end)
         box:SetScript("OnLeave", function() Paint(box) end)
         function box._down(btn)
             if btn ~= "LeftButton" then return end
@@ -1034,41 +1196,8 @@ local function BuildQuickBuff()
         end
         boxes[st.id] = box
     end
-    p:SetScript("OnHide", StopDrag)
+    p:SetScript("OnHide", function() StopDrag() folds:Open(nil) end)
     p.boxes = boxes
-
-    -- Under the steps, same columns: the buffs for a target outside your group.
-    local targetRows = {}
-    for _, r in ipairs(ns.TARGET_ROWS) do
-        targetRows[#targetRows + 1] = { spell = r.spell, label = r.label,
-            get = function(ctx) return db().targetWhen[r.key] and db().targetWhen[r.key][ctx] end,
-            set = function(ctx, on)
-                ns.SetTargetWhen(db(), r.key, ctx, on)
-                if on then db().buffTarget = true end
-            end }
-    end
-    local tb = CreateFrame("Frame", nil, c)
-    p.targetTable, tb.rows = tb, targetRows
-    tb.h = 48 + #targetRows * ROW_H + PAD * 2
-    tb:SetSize(W, tb.h)
-    Header(tb, "Buff my target", 0, -4)
-    local note = tb:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    note:SetPoint("TOPLEFT", 0, -26)
-    local tbox = CreateFrame("Frame", nil, tb, BACKDROP_TEMPLATE)
-    tbox:SetPoint("TOPLEFT", 0, -44)
-    tbox:SetSize(W, #targetRows * ROW_H + PAD * 2)
-    if tbox.SetBackdrop then
-        tbox:SetBackdrop(ROW_BACKDROP)
-        tbox:SetBackdropColor(0, 0, 0, 0.35)
-        tbox:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-    end
-    DrawRows(tbox, targetRows)
-    OnRefresh(function()
-        local on = db().buffTarget
-        tbox:SetAlpha(on and 1 or 0.4)
-        note:SetText(on and "A friendly target outside your group, once the group is done."
-            or "|cffff5555Off.|r Tick a buff here, or \"Buff my target\" at the top, to turn it on.")
-    end)
 
     -- Put the boxes in your order: at once when the page opens, else they glide there.
     local snap = true

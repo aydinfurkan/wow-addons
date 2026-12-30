@@ -3544,7 +3544,7 @@ test("target: an old save with it on starts with the group's ticks", function()
     eq(db.targetWhen.intellect.solo, true) eq(db.targetWhen.dampen.solo, nil)
 end)
 
-test("options: location holds the pin and the themes; target and healer rows", function()
+test("options: settings fold over the table; target and healer rows", function()
     reset()
     local panels, old = {}, InterfaceOptions_AddCategory
     InterfaceOptions_AddCategory = function(p) panels[#panels + 1] = p end
@@ -3552,7 +3552,23 @@ test("options: location holds the pin and the themes; target and healer rows", f
     InterfaceOptions_AddCategory = old
     local page = panels[3]
     page._scripts.OnShow(page)
-    eq(page.location._text, "Location") eq(#page.themes, #ns.Theme.Choices(), "themes")
+    -- the settings fold into buttons: one open at a time, a click elsewhere closes it
+    local F = page.folds
+    eq(#F.list, 4)
+    for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
+    page.foldLocation._scripts.OnClick()
+    eq(page.foldLocation.box._shown, true) eq(F.catcher._shown, true)
+    page.foldTarget._scripts.OnClick()
+    eq(page.foldLocation.box._shown, false, "only one") eq(page.foldTarget.box._shown, true)
+    F.catcher._scripts.OnClick()
+    eq(page.foldTarget.box._shown, false) eq(F.catcher._shown, false)
+    page.foldRebuff._scripts.OnClick() page.foldRebuff._scripts.OnClick()
+    eq(page.foldRebuff.box._shown, false, "its own button closes it too")
+    eq(page.foldRebuff.text._text, "Rebuff |cffffd100under 5 min|r")
+    eq(page.foldTarget.text._text, "My target |cffffd100off|r")
+    page.foldTarget._scripts.OnClick() page._scripts.OnHide(page)
+    eq(page.foldTarget.box._shown, false, "leaving the page closes it")
+    eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
     local magic = page.boxes["buff:magic"].rows

@@ -156,16 +156,24 @@ local function TooltipText(id)
     return table.concat(parts, "\n"):lower()
 end
 
--- itemId -> true/false once its tooltip was read.
-local wellFedFood = {}
+-- The game can hand out an item's tooltip before its "Use:" text has loaded, so only a
+-- yes is final. A no is checked again after 1, 2, 4... up to 60 seconds.
+local RETRY_MAX = 60
+local wellFedFood = {}   -- itemId -> true
+local notFood = {}       -- itemId -> { at = when to read it again, wait = seconds }
 function X.IsWellFedFood(id)
-    local v = wellFedFood[id]
-    if v ~= nil then return v end
+    if wellFedFood[id] then return true end
+    local now, no = GetTime(), notFood[id]
+    if no and now < no.at then return false end
     local text = TooltipText(id)
-    if not text then return false end   -- not loaded yet: try again next time
-    v = text:find("well fed", 1, true) ~= nil
-    wellFedFood[id] = v
-    return v
+    if not text then return false end   -- nothing loaded yet: try again next time
+    if text:find("well fed", 1, true) then
+        wellFedFood[id], notFood[id] = true, nil
+        return true
+    end
+    local wait = no and math.min(no.wait * 2, RETRY_MAX) or 1
+    notFood[id] = { at = now + wait, wait = wait }
+    return false
 end
 
 -- The cooked food to eat: the highest level one you can eat.

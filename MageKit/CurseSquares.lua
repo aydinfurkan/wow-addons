@@ -32,8 +32,9 @@ Curses.UNITS = { "player", "party1", "party2", "party3", "party4" }
 Curses.RAID_UNITS = {}
 for i = 1, 40 do Curses.RAID_UNITS[i] = "raid" .. i end
 Curses.FAR = .35                         -- how faint an out-of-range or dead person is
-local H, W = 36, 38                      -- like the target button; scaled to the box's height
-Curses.W = W
+-- Like the target button: as high as the box, 2 wider. Set by Curses:Fit; never scaled,
+-- that would blur it.
+local H, W = 36, 38
 -- What hangs on a container may not run layout scripts (they would give curses away).
 local PINNED = "DisableUntrustedLayoutScriptsTemplate"
 local SAMPLE_ICON = "Interface\\Icons\\Spell_Shadow_CurseOfTounges"
@@ -66,8 +67,10 @@ local OPEN, CLOSE = .24, .16             -- seconds to slide out and back (as th
 -- The button without its icon: a part of the box in purple, with the thin line where it
 -- joins the box.
 local function Back(f, side)
-    Glass.Panel(f):SetColors(TOP, BOTTOM, H)
     local near = side == "LEFT" and "RIGHT" or "LEFT"
+    local panel = Glass.Panel(f)
+    panel:SetColors(TOP, BOTTOM, H)
+    panel:SetRound(true, true, nil, near)
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetWidth(1)
     line:SetColorTexture(1, 1, 1, .12)
@@ -76,15 +79,15 @@ local function Back(f, side)
     return line
 end
 
--- The box and the button are both rounded: purple where their corners meet, so they look
--- like one. `f` is as high as the box and lies R to both sides of where they join.
+-- The box's own corners are round: purple behind them, so the button joins it squarely.
+-- `f` is the box's last R units.
 local R = Glass.RADIUS
 local function Joint(f)
     for _, c in ipairs({ { "TOP", TOP }, { "BOTTOM", BOTTOM } }) do
         local t = f:CreateTexture(nil, "BACKGROUND")
         t:SetColorTexture(c[2][1], c[2][2], c[2][3], c[2][4])
         t:SetPoint(c[1])
-        t:SetSize(R * 2, R)
+        t:SetSize(R, R)
     end
 end
 
@@ -126,8 +129,7 @@ local function SlideIn(a, part, face, side)
 end
 
 -- The game calls this for each aura button it makes; afterwards it is off limits.
-local function InitAura(a)
-    local side = Curses.side
+local function InitAura(a, side)
     a:SetSize(W + 2, H)             -- (starts 1 px early: this centers it)
     a:EnableMouse(false)            -- clicks go to the secure button
     local part = CreateFrame("Frame", nil, a)
@@ -150,6 +152,7 @@ end
 local function NewContainer(row, unit)
     local failed
     local c
+    local h, w, side = H, W, Curses.side
     local ok, err = pcall(function()
         c = CreateFrame("AuraContainer", nil, row.view, "CustomAuraContainerTemplate")
         c:AddAuraGroup("curse", "HARMFUL", {
@@ -158,7 +161,10 @@ local function NewContainer(row, unit)
             candidateFilters = { includeDispelTypes = { Curse = true } },
             -- (the game swallows errors in here, so note them)
             initializeFrame = function(a)
-                local fine, e = pcall(InitAura, a)
+                local nowH, nowW = H, W                 -- (it may make more later)
+                H, W = h, w
+                local fine, e = pcall(InitAura, a, side)
+                H, W = nowH, nowW
                 if not fine then failed = e end
             end,
         })
@@ -187,11 +193,11 @@ local function PassDrag(f)
 end
 
 -- One person: their container and the secure button.
-local function NewPerson(row, i, unit, level)
+local function NewPerson(row, name, i, unit, level)
     local c = NewContainer(row, unit)
     if not c then return end
     c:SetFrameLevel(level + 3)
-    local b = CreateFrame("Button", (row.raid and "MageKitCurseRaid" or "MageKitCurseParty") .. i, row.view,
+    local b = CreateFrame("Button", name .. i, row.view,
         "SecureActionButtonTemplate, " .. PINNED)
     b.unit, b.aura = unit, c
     b:SetFrameLevel(level + 20)
@@ -204,47 +210,10 @@ local function NewPerson(row, i, unit, level)
     return b
 end
 
--- One set: for your party, or for the raid. The row is the one place in view.
-function Curses:NewRow(name, units, raid)
-    local box = ns.QuickBuff.button
-    local level = (box:GetFrameLevel() or 1) + 1
-    local row = CreateFrame("Frame", name, box, "SecureFrameTemplate")
-    row.raid = raid
-    row:SetSize(W, H)
-    row:Hide()
-    row.view = CreateFrame("Frame", nil, row)
-    row.view:SetAllPoints(row)
-    row.view:SetClipsChildren(true)
-    row.view:EnableMouse(false)
-    -- Where it joins the box, behind both. The gate around it is only open with a curse.
-    row.gate = CreateFrame("Frame", nil, row, PINNED)
-    row.gate:SetHeight(H)
-    row.gate:SetClipsChildren(true)
-    row.gate:SetFrameLevel(math.max(0, level - 2))
-    row.gate:EnableMouse(false)
-    row.joint = CreateFrame("Frame", nil, row.gate)
-    row.joint:SetSize(R * 2, H)
-    row.joint:EnableMouse(false)
-    Joint(row.joint)
-    -- "+n", bottom right: a window over the strip of numbers.
-    local window = CreateFrame("Frame", nil, row.view)
-    window:SetSize(W - 4, COUNT_H)
-    window:SetPoint("BOTTOM", 0, 2)
-    window:SetClipsChildren(true)
-    window:SetFrameLevel(level + 14)
-    window:EnableMouse(false)
-    row.strip = CreateFrame("Frame", nil, window, PINNED)
-    row.strip:SetSize(1, COUNT_H)
-    row.strip:EnableMouse(false)
-    row.counts = {}
-    for n = 2, #units do row.counts[n] = Count(row.strip, n - 1, PINNED) end
-    row.people = {}
-    for i, unit in ipairs(units) do
-        local b = NewPerson(row, i, unit, level)
-        if not b then self.native = false break end
-        row.people[i] = b
-    end
-    return row
+-- Hangs f at the end of the box.
+local function Hang(f, side)
+    f:ClearAllPoints()
+    f:SetPoint("TOP" .. (side == "LEFT" and "RIGHT" or "LEFT"), ns.QuickBuff.button, "TOP" .. side)
 end
 
 -- Hangs everything on the containers, growing away from the box. `side`: the end of the
@@ -273,13 +242,60 @@ local function Chain(row, side)
     row.gate:SetPoint("TOP" .. near, row, "TOP" .. near, -out * R, 0)
     row.gate:SetPoint("TOP" .. far, last, "TOP" .. far, -out * R, 0)
     row.joint:ClearAllPoints()
-    row.joint:SetPoint("TOP", row, "TOP" .. near)
+    row.joint:SetPoint("TOP" .. far, row, "TOP" .. near)
     row.strip:ClearAllPoints()
     row.strip:SetPoint("TOPLEFT", last, "TOP" .. far, 0, -(H - COUNT_H - 2))
     for n, t in pairs(row.counts) do
         t:ClearAllPoints()
         t:SetPoint("RIGHT", row.strip, "LEFT", (left and n * W or -(n - 1) * W) - 2, 0)
     end
+end
+
+-- One set: for your party, or for the raid. The row is the one place in view.
+function Curses:NewRow(name, units, raid)
+    local box = ns.QuickBuff.button
+    local level = (box:GetFrameLevel() or 1) + 1
+    local row = CreateFrame("Frame", name, box, "SecureFrameTemplate")
+    row.raid = raid
+    row:SetSize(W, H)
+    row:Hide()
+    row.view = CreateFrame("Frame", nil, row)
+    row.view:SetAllPoints(row)
+    row.view:SetClipsChildren(true)
+    row.view:EnableMouse(false)
+    -- Where it joins the box, behind both. The gate around it is only open with a curse.
+    row.gate = CreateFrame("Frame", nil, row, PINNED)
+    row.gate:SetHeight(H)
+    row.gate:SetClipsChildren(true)
+    row.gate:SetFrameLevel(math.max(0, level - 2))
+    row.gate:EnableMouse(false)
+    row.joint = CreateFrame("Frame", nil, row.gate)
+    row.joint:SetSize(R, H)
+    row.joint:EnableMouse(false)
+    Joint(row.joint)
+    -- "+n", bottom right: a window over the strip of numbers.
+    local window = CreateFrame("Frame", nil, row.view)
+    window:SetSize(W - 4, COUNT_H)
+    window:SetPoint("BOTTOM", 0, 2)
+    window:SetClipsChildren(true)
+    window:SetFrameLevel(level + 14)
+    window:EnableMouse(false)
+    row.strip = CreateFrame("Frame", nil, window, PINNED)
+    row.strip:SetSize(1, COUNT_H)
+    row.strip:EnableMouse(false)
+    row.counts = {}
+    for n = 2, #units do row.counts[n] = Count(row.strip, n - 1, PINNED) end
+    row.people = {}
+    for i, unit in ipairs(units) do
+        local b = NewPerson(row, name .. "_", i, unit, level)
+        if not b then self.native = false break end
+        row.people[i] = b
+    end
+    if self.native then
+        Hang(row, self.side)
+        Chain(row, self.side)
+    end
+    return row
 end
 
 -- The sample for the options tab: slides out and back exactly like the target button.
@@ -289,7 +305,7 @@ function Curses:NewSample()
     s:EnableMouse(false)
     s:Hide()
     s.joint = CreateFrame("Frame", nil, s)
-    s.joint:SetSize(R * 2, H)
+    s.joint:SetSize(R, H)
     s.joint:SetFrameLevel(math.max(0, (ns.QuickBuff.button:GetFrameLevel() or 1) - 1))
     s.joint:EnableMouse(false)
     Joint(s.joint)
@@ -300,11 +316,17 @@ function Curses:NewSample()
     s.part = CreateFrame("Frame", nil, s.view)                   -- comes out from behind the box
     s.part:SetSize(W, H)
     s.part:EnableMouse(false)
-    s.line = Back(s.part, "RIGHT")
+    Back(s.part, self.side)
     s.icon = Icon(s.view)
     s.icon:SetTexture(SAMPLE_ICON)
     s.count = Count(s.view, 1)
     s.count:SetPoint("BOTTOMRIGHT", s.part, "BOTTOMRIGHT", -2, 2)
+    local side = self.side
+    local near = side == "LEFT" and "RIGHT" or "LEFT"
+    Hang(s, side)
+    s.joint:SetPoint("TOP" .. side, s, "TOP" .. near)
+    s.view:SetPoint("TOP" .. near)
+    s.part:SetPoint("TOP" .. side, s.view, "TOP" .. side)
     s.p, s.want = 0, 0
     s:SetScript("OnUpdate", function(_, elapsed) Curses:Animate(elapsed or 0) end)
     return s
@@ -337,15 +359,12 @@ function Curses:ShowSample(on, now)
 end
 
 function Curses:Create()
-    if self.sample or not ns.QuickBuff.button then return end
+    if self.sets or not ns.QuickBuff.button then return end
     -- Secure buttons can't be set up mid-fight (a /reload in combat): wait.
     if InCombatLockdown() then self.waiting = true return self:Listen() end
     self.waiting = nil
-    self.sample = self:NewSample()
-    self:Place(true)                                             -- (the slide needs the side)
     self.native = Util.AuraFrameReady()
-    if self.native then self.party = self:NewRow("MageKitCurseParty", Curses.UNITS, false) end
-    if not self.native then self.party = nil end
+    self.sets = {}
     self:Listen()
     self:Apply()
 end
@@ -422,52 +441,58 @@ local function SetUp(row, on)
     end
 end
 
--- At the right end of the box; the left end only when it would leave the screen.
-function Curses:Place(force)
+-- Where the button goes and how high it is: at the right end of the box, the left end only
+-- when it would leave the screen; the box is lower when you're alone.
+local function Spot()
     local box = ns.QuickBuff.button
-    if not self.sample or not box or InCombatLockdown() then return end
-    local high = box.h or H
+    local high = box.h or 36
     local right, edge = Num(box, "GetRight"), Num(UIParent, "GetRight")
-    local side = right and edge and right + high + 2 > edge and "LEFT" or "RIGHT"
-    if not force and side == self.side and high == self.high then return end
-    self.side, self.high = side, high
-    local near = side == "LEFT" and "RIGHT" or "LEFT"
-    local function Hang(f)
-        f:SetScale(high / H)
-        f:ClearAllPoints()
-        f:SetPoint("TOP" .. near, box, "TOP" .. side)
+    return high, right and edge and right + high + 2 > edge and "LEFT" or "RIGHT"
+end
+
+-- What the game made keeps its size, so there is a set of buttons per height and side,
+-- made when it is first needed.
+function Curses:Fit()
+    local high, side = Spot()
+    if self.sample and high == self.high and side == self.side then return end
+    if self.sample then                                  -- put the old set away
+        self:ShowSample(false, true)
+        for _, row in self:Rows() do SetUp(row, false) Drive(row, nil) end
     end
-    Hang(self.sample)
-    local s, far = self.sample, side
-    s.joint:ClearAllPoints()
-    s.joint:SetPoint("TOP", s, "TOP" .. near)
-    s.view:ClearAllPoints()
-    s.view:SetPoint("TOP" .. near)
-    s.part:ClearAllPoints()
-    s.part:SetPoint("TOP" .. far, s.view, "TOP" .. far)
-    s.line:ClearAllPoints()
-    s.line:SetPoint("TOP" .. near, 0, -4)
-    s.line:SetPoint("BOTTOM" .. near, 0, 4)
-    for _, row in self:Rows() do
-        Hang(row)
-        if row.side ~= side then
-            row.side = side
-            Chain(row, side)
-        end
+    self.high, self.side = high, side
+    H, W = high, high + 2
+    Curses.W = W
+    local key = side .. high
+    local set = self.sets[key]
+    if not set then
+        set = { key = side == "RIGHT" and high == 36 and "" or key }
+        self.sets[key] = set
+        set.sample = self:NewSample()
+        if self.native then set.party = self:NewRow("MageKitCurseParty" .. set.key, Curses.UNITS, false) end
+        if not self.native then set.party = nil end
     end
+    self.set, self.sample, self.party, self.raid = set, set.sample, set.party, set.raid
+end
+
+-- The box may have moved or changed its height.
+function Curses:Place(force)
+    if not self.sample or InCombatLockdown() then return end
+    local high, side = Spot()
+    if force or high ~= self.high or side ~= self.side then self:Apply() end
 end
 
 -- Settings, group and spell -> the button. Out of combat only: the game locks secure
 -- frames in combat, so changes made then wait for the end of the fight.
 function Curses:Apply()
     local d = db()
-    if not self.sample or not d then return end
+    if not self.sets or not d then return end
     if InCombatLockdown() then
         self.dirty = true
         self:Paint()
         return
     end
     self.dirty = nil
+    self:Fit()
     self:ShowSample(self.preview and d.enabled and ns.db.shown and true or false)
     -- part of Quick Buff: off with it
     local on = self.native and d.enabled and ns.db.shown and ns.Decurse.Known() and true or false
@@ -475,14 +500,14 @@ function Curses:Apply()
     -- picks the set, so that also works mid-fight. In combat only: before it, the box
     -- removes curses and the target button has this place.
     if on and d.raid and IsInRaid() and not self.raid then
-        self.raid = self:NewRow("MageKitCurseRaid", Curses.RAID_UNITS, true)
+        self.raid = self:NewRow("MageKitCurseRaid" .. self.set.key, Curses.RAID_UNITS, true)
         if not self.native then
             self.raid = nil              -- (the party one still works)
             self.native = true
         end
+        self.set.raid = self.raid
     end
     local raid = on and d.raid and self.raid and true or false
-    self:Place(true)
     if self.party then
         SetUp(self.party, on)
         Drive(self.party, on and "[combat" .. (d.alone and "" or ",group") .. (raid and ",nogroup:raid" or "") .. "] show; hide" or nil)

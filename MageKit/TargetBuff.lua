@@ -52,12 +52,13 @@ end
 -- They have it: a grey icon with a green check.
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local GREY = .5
-local H, ICON = 36, 26                 -- the box in a group; the game's icon is scaled to it
 
 -- MageKit can't always read a stranger's buffs. The game's own aura frame can, so it lies
 -- over the icon and shows "has it" whenever MageKit itself sees no Arcane Intellect.
-local function NewGameIcon(b)
+-- One per height of the box: scaling it would blur it.
+local function NewGameIcon(b, h)
     if not Util.AuraFrameReady() then return end
+    local ICON = h - 10
     local ids, failed, c = {}, nil, nil
     for _, id in ipairs(BUFF.family) do ids[id] = true end
     local _, picture = Util.SpellNameIcon(BUFF.ranks[1])
@@ -89,7 +90,7 @@ local function NewGameIcon(b)
         c:SetFlowLayoutAnchorPoint("TOPLEFT")
         c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
         c:SetFrameLevel((b:GetFrameLevel() or 1) + 2)
-        c:SetPoint("TOPLEFT", b, "TOPLEFT", (H + 2 - ICON) / 2, -(H - ICON) / 2)
+        c:SetPoint("TOPLEFT", b, "TOPLEFT", 6, -5)
         c:SetUnit(UNIT)
         c:SetEnabled(false)
     end)
@@ -143,7 +144,7 @@ local function Create()
     b.check:SetTexture(CHECK)
     b.check:SetPoint("CENTER")
     b.check:Hide()
-    b.game = NewGameIcon(b)
+    b.games = {}
 
     b:SetScript("PreClick", function(_, mouse)
         if InCombatLockdown() then return end
@@ -179,8 +180,10 @@ local function Place(b)
     if b.h ~= h then
         b.h = h
         b:SetHeight(h)
-        b.check:SetSize(16 * h / H, 16 * h / H)
-        if b.game then b.game:SetScale(h / H) end
+        b.check:SetSize(16, 16)
+        if b.game then pcall(b.game.SetEnabled, b.game, false) end
+        if b.games[h] == nil then b.games[h] = NewGameIcon(b, h) or false end
+        b.game, b.gameOn = b.games[h] or nil, nil
         b.hover:SetColors({ 1, 1, 1, .10 }, { 1, 1, 1, .10 }, h)
         Target.drawn = nil
     end

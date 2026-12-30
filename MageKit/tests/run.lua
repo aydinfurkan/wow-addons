@@ -4369,11 +4369,11 @@ local function curseWorld(noAuras)
         return at[edge]
     end
     local C = ns.Curses
-    for _, k in ipairs({ "sample", "party", "raid", "events", "native",
+    for _, k in ipairs({ "sample", "party", "raid", "set", "sets", "events", "native",
         "err", "dirty", "waiting", "preview", "side", "high" }) do C[k] = nil end
     function w.done()
         CreateFrame, C_AddOns = realCF, oldAddOns
-        for _, k in ipairs({ "sample", "party", "raid" }) do C[k] = nil end
+        for _, k in ipairs({ "sample", "party", "raid", "set", "sets" }) do C[k] = nil end
         AnchorUtil = nil
     end
     return w, C
@@ -4457,7 +4457,13 @@ curseTest("only in combat, as high as the box; gone when Quick Buff is off", fal
     C:Create()
     eq(C.party._shown, false, "out of combat the target button has this place")
     eq(C.party._parent, button, "part of the box")
-    eq(C.party._SetScale[1], (button.h or 36) / 36)
+    eq(C.W, (button.h or 36) + 2, "as wide as the target button")
+    local old, was = C.party, button.h
+    button.h = 40 C:Place()
+    eq(C.party ~= old, true, "its own set for another height, not a scaled one") eq(C.W, 42)
+    eq(w.drivers[old], nil, "the other one is away") eq(C.party.people[1].aura.wide, 43)
+    button.h = was C:Place()
+    eq(C.party, old, "and back")
     w.pull()
     eq(C.party._shown, true, "the game shows it")
     C:Place() C:Paint()                     -- (the stub errors on any locked call)

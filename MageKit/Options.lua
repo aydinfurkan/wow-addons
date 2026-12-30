@@ -738,21 +738,22 @@ local function BuildQuickBuff()
     Check(p, "Buff the whole raid", "Off: only your own party.", 316, -130,
         function() return db().scanRaid end, function(v) db().scanRaid = v end)
 
-    -- The table: what it does, and Reset order on the right.
+    -- The table: its name, what it does, and Reset order on the right.
+    p.orderTitle = Header(p, "Cast order", 16, -164)
     local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", 16, -166)
+    sub:SetPoint("TOPLEFT", 16, -186)
     sub:SetText("Top goes first. Drag a step by its dots to move it. Tick where it runs.")
     local reset = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     reset:SetSize(110, 22)
-    reset:SetPoint("TOPRIGHT", -30, -160)
+    reset:SetPoint("TOPRIGHT", -30, -162)
     reset:SetText("Reset order")
     reset:SetScript("OnClick", function() ns.QuickBuff.ResetOrder(); Changed() end)
 
     -- Column headers stay put; the table scrolls under them.
-    ColumnHeaders(p, -186)
+    ColumnHeaders(p, -208)
 
     local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -204)
+    scroll:SetPoint("TOPLEFT", 16, -226)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local c = CreateFrame("Frame", nil, scroll)
     c:SetSize(W, 10)

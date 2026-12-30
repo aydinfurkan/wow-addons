@@ -646,7 +646,7 @@ local function FeatureRows(st)
     if st.kind == "buff" then
         for _, r in ipairs(ns.ROWS) do
             if r.buff == st.key then
-                local row = { spell = r.spell, label = r.label,
+                local row = { key = r.key, spell = r.spell, label = r.label,
                     get = function(ctx) return db().when[r.key] and db().when[r.key][ctx] end,
                     set = function(ctx, on) ns.SetWhen(db(), r.key, ctx, on) end }
                 if r.key == "brilliance" then
@@ -727,6 +727,7 @@ local function RowOn(st, row)
     if st.kind == "conjure" and st.key ~= "gem"
         and (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) == 0 then return false end
     for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then return true end end
+    if row.key and ns.db.when[row.key] and ns.db.when[row.key].nohealer then return true end   -- its second Group tick
     return false
 end
 

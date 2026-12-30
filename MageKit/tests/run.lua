@@ -3496,6 +3496,76 @@ test("PvP raid: a cast that failed isn't remembered, and other raids don't guess
     C_Secrets = nil
 end)
 
+test("PvP raid: every party gets Brilliance, also when the game hides who is who", function()
+    local isUnit = UnitIsUnit
+    for _, hidden in ipairs({ false, true }) do
+        battleground()
+        for i = 5, 10 do
+            UNITS["raid" .. i] = { name = "BG" .. i, class = "PRIEST", level = 60, auras = { "hidden" } }
+            RAID[i] = { unit = "raid" .. i, subgroup = 2 }
+        end
+        if hidden then UnitIsUnit = function() return SECRET end end
+        local seen = {}
+        for _ = 1, 4 do
+            local a = act()
+            if a.spell == "Arcane Brilliance" then
+                seen[ns.SubgroupOf(a.unit)] = true click(23028)
+            end
+        end
+        UnitIsUnit = isUnit
+        eq(seen[1], true, "party 1") eq(seen[2], true, "party 2")
+    end
+end)
+
+test("PvP raid: a click that cast nothing doesn't credit a later cast by hand", function()
+    battleground()
+    ns.db.when.brilliance = {}
+    local first = act()
+    eq(first.spell, "Arcane Intellect")
+    click(10157)
+    local who = act().unit
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "one click, one cast")
+    COMBAT = true button._scripts.PreClick(button, "LeftButton") COMBAT = false
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "a press in combat")
+    button._scripts.PreClick(button, "RightButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    eq(act().unit, who, "a right-click")
+    NAMES_EXTRA[999157] = "Arcane Intellect"
+    click(999157)
+    assert(act().unit ~= who, "a rank MageKit doesn't know the id of")
+    NAMES_EXTRA[999157] = nil
+end)
+
+test("rebuff time longer than the buff doesn't cast it in a loop", function()
+    battleground()
+    ns.db.expireMinutes = 30
+    ns.db.when.intellect, ns.db.when.brilliance = {}, {}
+    ns.db.when.dampen = { pvp = true }
+    for _ = 1, 5 do local s = act().spell if s then click(s:find("Dampen") and 10174 or 22783) end end
+    eq(act().type, nil, "all fresh")
+end)
+
+test("reset of the Quick Buff tab puts the order back; open windows follow your place", function()
+    reset()
+    ns.QuickBuff.MoveStepTo("buff:armor", 1)
+    assert(ns.db.order)
+    ns.ResetSettings("Quick Buff")
+    eq(ns.db.order, nil)
+    local n, refresh = 0, ns.Options.Refresh
+    ns.PlaceChanged()
+    ns.Options.Refresh = function() n = n + 1 end
+    ns.PlaceChanged()
+    eq(n, 0, "nothing changed")
+    UNITS.party1 = { name = "A", class = "PRIEST", level = 60 }
+    ns.PlaceChanged()
+    eq(n, 1, "joined a group")
+    ns.Options.Refresh = refresh
+    ns.XP.SetAtMax("other", "dungeon", true)
+    assert(ns.FoodList.GroupLine("other"):find("Dungeon"), ns.FoodList.GroupLine("other"))
+end)
+
 test("PvP raid: a game that returns no buffs at all isn't read as everyone missing them", function()
     battleground()
     C_Secrets = { ShouldAurasBeSecret = function() return true end }

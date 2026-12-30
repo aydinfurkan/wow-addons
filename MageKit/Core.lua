@@ -82,6 +82,7 @@ function ns.ResetSettings(tab)
         if owner == nil and type(k) == "string" and k:find("Version$") then owner = false end
         if (owner or "Quick Buff") == tab and owner ~= false then db[k] = v end
     end
+    if tab == "Quick Buff" then db.order = nil end   -- not in fresh: no order saved is the default one
     -- keep: reagents belong to Reminder, water / food / gems to Quick Buff.
     db.keep = db.keep or {}
     for k, v in pairs(fresh.keep) do
@@ -91,12 +92,22 @@ end
 
 -- Throttled refresh: many events fire at once (UNIT_AURA in groups).
 local pending = false
+-- Open windows show where you are and what your level allows: redraw them when that changes.
+local shownFor
+function ns.PlaceChanged()
+    local now = ns.Context() .. (ns.XP.Maxed() and " max" or "")
+    if now == shownFor then return end
+    shownFor = now
+    ns.Options:Refresh()
+    ns.FoodList:Refresh()
+end
 local function RequestRefresh()
     if pending then return end
     pending = true
     C_Timer.After(0.15, function()
         pending = false
         QB:Refresh()
+        ns.PlaceChanged()
     end)
 end
 ns.RequestRefresh = RequestRefresh
@@ -424,4 +435,5 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Overlay:Apply()
     ns.Theme:Apply()
     ns.Options:Refresh()
+    ns.FoodList:Refresh()
 end

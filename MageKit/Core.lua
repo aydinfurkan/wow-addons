@@ -51,6 +51,7 @@ local function Fresh()
     ApplyDefaults(fresh, DEFAULTS)
     ns.MigrateWhen(fresh)
     ns.Supplies.MigrateGems(fresh)
+    ns.Supplies.MigrateWhen(fresh)
     ns.XP.Migrate(fresh)
     ns.Decurse.Migrate(fresh)
     return fresh
@@ -118,6 +119,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
             MageKitDB.suppliesVersion = 1
         end
         ns.Supplies.MigrateGems(MageKitDB)
+        ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table
         ns.Decurse.Migrate(MageKitDB)  -- 0.15.0: Remove Lesser Curse step
         if (MageKitDB.range.novaVersion or 0) < 1 then

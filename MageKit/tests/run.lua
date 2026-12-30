@@ -656,6 +656,23 @@ test("supplies: threshold 0 turns it off", function()
     eq(attr.type, nil, "food off")
 end)
 
+test("supplies: water and food only where you ticked them", function()
+    supplied()
+    UNITS.player.auras = { ARMOR, 10157 }
+    ITEMS[8079] = 0
+    eq(act().spell, "Conjure Water", "ticked everywhere by default")
+    ns.db.supplyWhen.water.solo = nil
+    eq(act().type, nil, "not solo")
+    local water = ns.Supplies.InfoItems()[2]
+    eq(water.low, false, "the All set box doesn't call it low") eq(water.spell, "Conjure Water", "but a click still makes some")
+    INSTANCE = "party"
+    eq(act().spell, "Conjure Water", "still in dungeons")
+    INSTANCE = nil
+    local db = {}
+    ns.Supplies.MigrateWhen(db)
+    eq(db.supplyWhen.food.raid, true, "an old save keeps conjuring everywhere")
+end)
+
 test("supplies: food when water is fine", function()
     supplied()
     UNITS.player.auras = { ARMOR, 10157 }

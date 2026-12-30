@@ -593,7 +593,7 @@ local function keepStepper(key, step)
 end
 
 -- The rows of a step. A row has get(ctx) / set(ctx, on) for the columns
--- (none = runs everywhere) and an optional setting(box, y). Buff rows sit in the
+-- and an optional setting(box, y). Buff rows sit in the
 -- Quick Buff table; the other steps' rows sit on their own tab.
 local function FeatureRows(st)
     local rows = {}
@@ -626,6 +626,11 @@ local function FeatureRows(st)
             end
         elseif def then
             rows[1] = { item = def.items[1], label = def.label, short = "Conjure " .. def.label:lower(),
+                get = function(ctx) return ns.Supplies.Wanted(def.key, ctx) end,
+                set = function(ctx, on)
+                    db().supplyWhen[def.key] = db().supplyWhen[def.key] or {}
+                    db().supplyWhen[def.key][ctx] = on or nil
+                end,
                 setting = keepStepper(def.key, 5) }
         end
     elseif st.kind == "decurse" then
@@ -650,13 +655,12 @@ local function FeatureRows(st)
     return rows
 end
 
--- Is a row doing anything: a tick set, or (water / food) a keep amount above 0?
+-- Is a row doing anything: a tick set, and for water / food also a keep amount above 0?
 local function RowOn(st, row)
-    if row.get then
-        for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then return true end end
-        return false
-    end
-    return (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) > 0
+    if st.kind == "conjure" and st.key ~= "gem"
+        and (db().keep[st.key] or ns.Supplies.DEFAULT_KEEP[st.key] or 0) == 0 then return false end
+    for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then return true end end
+    return false
 end
 
 local StepRows = FeatureRows
@@ -669,23 +673,16 @@ local function DrawRows(parent, rows)
         local y = -PAD - (r - 1) * ROW_H - 1
         local boxes = {}
         icons[r], labels[r] = RowLabel(parent, row, NAME_X, y)
-        if row.get then
-            for i, ctx in ipairs(ns.CONTEXTS) do
-                local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-                cb:SetSize(24, 24)
-                cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
-                boxes[i] = cb
-                cb:SetScript("OnClick", function(self)
-                    row.set(ctx, self:GetChecked() and true or false)
-                    Changed()
-                end)
-                OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
-            end
-        else
-            local any = parent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            any:SetPoint("TOPLEFT", COL_X, y - 6)
-            any:SetWidth(COL_W * 4 - 28)
-            any:SetText("everywhere")
+        for i, ctx in ipairs(ns.CONTEXTS) do
+            local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+            cb:SetSize(24, 24)
+            cb:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, y)
+            boxes[i] = cb
+            cb:SetScript("OnClick", function(self)
+                row.set(ctx, self:GetChecked() and true or false)
+                Changed()
+            end)
+            OnRefresh(function() cb:SetChecked(row.get(ctx) and true or false) end)
         end
         if row.setting then row.setting(parent, y) end
         if row.xpOnly then

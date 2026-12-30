@@ -2,7 +2,7 @@
 -- hands out, once your buffs and supplies are done, and one click uses the item:
 --   food  Well Fed from cooked food: +5% XP from kills for 15 minutes. Eats your best
 --         food: one on the list below, or one whose tooltip says it makes you well fed
---         (conjured food doesn't).
+--         (conjured food doesn't). Best stats for a mage first; also at max level.
 --   bag   Cozy Sleeping Bag: a small XP buff for a couple of hours, once its cooldown is up.
 --   tent  Camp Tent (Leatherworking, off by default): tops your rested XP up to 5% of a level. Only at a
 --         campfire, when your rested XP is below that and Boosted Rest isn't on you.
@@ -15,7 +15,7 @@ ns.XP = X
 
 X.ROWS = {
     { key = "food", label = "Well Fed (cooked food)", icon = 133943,
-      desc = "Eats cooked food: +5% kill XP for 15 min." },
+      desc = "Eats your best cooked food: +5% kill XP and its stats for 15 min. At max level only caster food." },
     { key = "bag", label = "Cozy Sleeping Bag", icon = 133662,
       desc = "Uses it when its XP buff is missing." },
     { key = "tent", label = "Camp Tent", icon = 134250,
@@ -43,31 +43,44 @@ X.TENT_SHARE = 0.05                                 -- the tent tops rested XP u
 
 -- Cooked food known to give Well Fed on Forever, by item id: no tooltip needed, so it works
 -- in every language. Anything not listed is still found by its tooltip (X.IsWellFedFood).
-X.FOOD_IDS = {}
-for _, id in ipairs({
-    -- Strength
-    2681, 2888, 6890, 724, 3220, 2687, 3726, 2685, 5480, 250074, 274976, 250065, 20452, 250070, 250071,
-    -- Agility
-    2680, 2684, 3662, 1017, 3664, 12209, 3727, 20074, 3728, 13851, 12212, 18045, 250072, 250069,
-    -- Stamina
-    6888, 5472, 5474, 3663, 250080, 5479, 12213, 263509, 3666, 3665, 12214, 3729, 250078, 6038, 12215,
-    17222, 12218, 250068,
-    -- Intellect
-    12224, 250079, 5477, 2682, 2683, 250077, 1082, 263512, 12210, 4457, 250073, 12216, 250076, 18254,
-    250067, 250075, 250066,
-    -- Spirit (smoothies)
-    249871, 249872, 249873, 249874, 249875, 249876,
-    -- Healing power (teas)
-    249865, 249866, 249867, 249868, 249869, 249870,
-    -- Spell damage
-    21072, 5095, 274971, 21217, 6887, 13931, 13935, 13933,
-    -- Attack power
-    787, 6290, 4592, 8364, 13932, 13927, 13934,
-    -- Critical strike, armor, fishing
-    13928, 13929, 286152, 5476, 6316, 4593, 4594, 13930, 8957,
-    -- Movement speed in Westfall
-    733,
-}) do X.FOOD_IDS[id] = true end
+-- The stats a mage uses come with their amount; X.FOOD_WORTH is roughly what one point is
+-- worth next to one spell damage, to pick the best food. The rest counts as 0.
+X.FOOD_WORTH = { spell = 1, int = 0.5, spirit = 0.3, stam = 0.2 }
+X.FOOD_NOTE = { spell = "spell damage", int = "Intellect", spirit = "Spirit", stam = "Stamina" }
+X.FOOD_IDS = {}   -- itemId -> { stat, amount }
+for stat, amounts in pairs({
+    spell = { [1] = { 5095 }, [4] = { 21072 }, [7] = { 21217 }, [14] = { 274971 }, [22] = { 6887, 13931 },
+              [28] = { 13935, 13933 } },
+    int = { [1] = { 12224, 250079, 5477, 2682, 263512 }, [3] = { 2683, 250077, 1082 }, [5] = { 12210 },
+            [10] = { 4457, 250073, 12216 }, [15] = { 250076, 18254 }, [20] = { 250067, 250075, 250066 } },
+    spirit = { [1] = { 249871 }, [3] = { 249872 }, [5] = { 249873 }, [10] = { 249874 }, [15] = { 249875 },
+               [20] = { 249876 } },
+    stam = { [1] = { 6888, 5472, 5474, 3663, 263509 }, [3] = { 250080, 5479, 12213 },
+             [5] = { 3666, 3665, 12214, 3729 }, [10] = { 250078, 6038, 12215 }, [15] = { 17222, 12218 },
+             [20] = { 250068 } },
+    other = { [0] = {
+        -- Strength
+        2681, 2888, 6890, 724, 3220, 2687, 3726, 2685, 5480, 250074, 274976, 250065, 20452, 250070, 250071,
+        -- Agility
+        2680, 2684, 3662, 1017, 3664, 12209, 3727, 20074, 3728, 13851, 12212, 18045, 250072, 250069,
+        -- Healing power (teas)
+        249865, 249866, 249867, 249868, 249869, 249870,
+        -- Attack power
+        787, 6290, 4592, 8364, 13932, 13927, 13934,
+        -- Critical strike, armor, fishing, movement speed in Westfall
+        13928, 13929, 286152, 5476, 6316, 4593, 4594, 13930, 8957, 733,
+    } },
+}) do
+    for amount, ids in pairs(amounts) do
+        for _, id in ipairs(ids) do X.FOOD_IDS[id] = { stat = stat, amount = amount } end
+    end
+end
+
+-- How good a food's stats are for a mage, 0 when they don't help or aren't known.
+function X.FoodWorth(id)
+    local f = X.FOOD_IDS[id]
+    return f and f.amount * (X.FOOD_WORTH[f.stat] or 0) or 0
+end
 
 function X.Wanted(key, ctx)
     local w = ns.db.xpWhen and ns.db.xpWhen[key]
@@ -207,14 +220,19 @@ function X.IsWellFedFood(id)
     return false
 end
 
--- The cooked food to eat: the highest level one you can eat.
+-- The cooked food to eat, of what your level allows: the best stats for a mage first, then
+-- the highest level. While you level any Well Fed food will do, for the XP; at max level
+-- only food whose stats help you.
 function X.BestFood()
-    local level = UnitLevel("player") or 0
-    local best, bestReq
+    local level, leveling = UnitLevel("player") or 0, X.Leveling()
+    local best, bestWorth, bestReq
     for _, id in ipairs(X.BagItems()) do
-        if X.IsWellFedFood(id) then
+        local worth = X.FoodWorth(id)
+        if worth > 0 or (leveling and X.IsWellFedFood(id)) then
             local req = ReqLevel(id)
-            if req <= level and (not bestReq or req > bestReq) then best, bestReq = id, req end
+            if req <= level and (not best or worth > bestWorth or (worth == bestWorth and req > bestReq)) then
+                best, bestWorth, bestReq = id, worth, req
+            end
         end
     end
     return best
@@ -271,21 +289,30 @@ end
 --   { key, label, have (buff is up), item (to use now, or nil), why (when it can't) }
 function X.Status()
     local out = {}
-    if not ns.db or not X.Leveling() then return out end
+    if not ns.db then return out end
+    local leveling = X.Leveling()
+    local level = UnitLevel("player")
+    -- At max level only the food is left, for its stats.
+    local maxed = Util.Readable(level) and level and level >= MaxLevel()
+    if not leveling and not maxed then return out end
     local ctx = ns.Context and ns.Context() or "solo"
     local s = X.PlayerState()
     for _, row in ipairs(X.ROWS) do
-        if X.Wanted(row.key, ctx) then
+        if X.Wanted(row.key, ctx) and (leveling or row.key == "food") then
             local r = { key = row.key, label = row.label }
             if row.key == "food" then
                 r.have = s.wellFed or s.unknown
                 if not r.have and not s.eating then
                     r.item = X.BestFood()
-                    if not r.item then r.why = "no cooked food in your bags" end
+                    if not r.item then r.why = leveling and "no cooked food in your bags" or "no caster food in your bags" end
                 elseif s.eating then
                     r.why = "eating"
                 end
-                r.verb, r.note = "Eat", "+5% kill XP"
+                r.verb, r.note = "Eat", "XP bonus: +5% kill XP"
+                if maxed then
+                    local f = r.item and X.FOOD_IDS[r.item]
+                    r.note = f and ("Well Fed: +%d %s"):format(f.amount, X.FOOD_NOTE[f.stat]) or "Well Fed"
+                end
             elseif row.key == "bag" then
                 local id = FindItem(X.BAG_ITEM, X.BAG_NAME)
                 r.have = s.bagBuff or s.unknown
@@ -294,7 +321,7 @@ function X.Status()
                 elseif not r.have then
                     if Ready(id) then r.item = id else r.why = "cooling down" end
                 end
-                r.verb, r.note = "Use", "XP buff"
+                r.verb, r.note = "Use", "XP bonus: XP buff"
             elseif row.key == "tent" then
                 local id = FindItem(X.TENT_ITEM, X.TENT_NAME)
                 r.have = s.boostedRest or not RestedLow()
@@ -305,7 +332,7 @@ function X.Status()
                     elseif Ready(id) then r.item = id
                     else r.why = "cooling down" end
                 end
-                r.verb, r.note = "Place", "rested XP"
+                r.verb, r.note = "Place", "XP bonus: rested XP"
             end
             if r.item then
                 r.icon = ItemIcon(r.item)
@@ -331,7 +358,7 @@ function X.AddTooltip(tt)
     local list = X.Status()
     if #list == 0 then return end
     tt:AddLine(" ")
-    tt:AddLine("XP bonus:", 1, 0.82, 0)
+    tt:AddLine(X.Leveling() and "XP bonus:" or "Food:", 1, 0.82, 0)
     for _, r in ipairs(list) do
         if r.have then
             tt:AddLine("  " .. r.label .. ": |cff66ff66up|r")

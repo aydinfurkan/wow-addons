@@ -618,7 +618,7 @@ function QB:Refresh()
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(false)
         button.who:SetText(TXT.gold .. a.spell .. "|r")
-        button.more:SetText("XP bonus: " .. a.xp.note)
+        button.more:SetText(a.xp.note)
     elseif a and a.conjure then
         local c = a.conjure
         button.icon:SetTexture(a.icon or 134400)

@@ -26,9 +26,9 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 ## XP bonus
 
-Below max level, once your buffs and supplies are done, Quick Buff keeps your XP buffs up. One click uses the item:
+Below max level, once your buffs and supplies are done, Quick Buff keeps your XP buffs up (at max level only the food, for its stats). One click uses the item:
 
-- **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills for 15 minutes). It picks the highest level food in your bags that gives Well Fed (a built-in list of about 100 foods, plus any food whose tooltip says so), so conjured food never counts. It waits while you are eating.
+- **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills and the food's stats for 15 minutes). It picks spell damage food first, then the other caster stats, then the highest level food that gives Well Fed (a built-in list of about 100 foods, plus any food whose tooltip says so), so conjured food never counts. It waits while you are eating. At max level it keeps working, but only with food whose stats help a mage (spell damage, Intellect, Spirit, Stamina).
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 

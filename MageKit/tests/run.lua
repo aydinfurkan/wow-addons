@@ -1167,7 +1167,7 @@ test("xp: Well Fed up, or eating, or at max level: nothing", function()
     eq(act().type, nil, "well fed")
     leveling()
     UNITS.player.level = 60
-    eq(act().type, nil, "max level")
+    eq(act().type, nil, "max level: a pie has no caster stats")
 end)
 
 test("xp: conjured food never counts, and the highest level food you can eat wins", function()
@@ -1205,6 +1205,32 @@ test("xp: food on the list needs no tooltip, in any language", function()
     UNITS.player.auras = { ARMOR, 10157, 1249520 }
     eq(act().type, nil, "well fed")
     NAMES_EXTRA[1249520], NAMES_EXTRA[1129] = nil, nil
+end)
+
+test("xp: spell damage food first, then the other caster stats, then the highest level", function()
+    leveling()
+    UNITS.player.level = 59
+    local function carry(id, req) ITEMS[id] = 5 BAGS[#BAGS + 1] = id REQ[id] = req end
+    carry(250071, 45)                       -- +20 Strength
+    eq(act().item, "item:250071", "level 45 over the level 35 pie")
+    carry(249876, 45) eq(act().item, "item:249876", "+20 Spirit over Strength")
+    carry(5095, 5) eq(act().item, "item:249876", "+1 spell damage doesn't beat it")
+    carry(250066, 45) eq(act().item, "item:250066", "+20 Intellect")
+    carry(6887, 35) eq(act().item, "item:6887", "+22 spell damage")
+    carry(13935, 60) eq(act().item, "item:6887", "not one above your level")
+end)
+
+test("xp: at max level only caster food, and no sleeping bag", function()
+    leveling()
+    UNITS.player.level = 60
+    ITEMS[BAG] = 1 BAGS[2] = BAG
+    ITEMS[250071] = 5 BAGS[3] = 250071 REQ[250071] = 45
+    eq(act().type, nil, "Strength food and the bag are left alone")
+    ITEMS[6887] = 5 BAGS[4] = 6887 REQ[6887] = 35
+    eq(act().item, "item:6887", "spell damage food")
+    eq(button.more._text, "Well Fed: +22 spell damage", "text")
+    UNITS.player.auras = { ARMOR, 10157, 1243969 }
+    eq(act().type, nil, "well fed")
 end)
 
 test("xp: items that are not buff food are read less and less often", function()

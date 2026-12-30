@@ -134,7 +134,7 @@ f:SetScript("OnEvent", function(self, event, arg1, _, spellID)
         end
         ns.MigrateWhen(MageKitDB)  -- 0.7.0: per-buff table of where each one runs
         ns.Supplies.MigrateGems(MageKitDB)
-        -- 1.10.0: "Buff my target" is its own button, no longer a step of Quick Buff
+        -- 2.0.0: "Buff my target" is its own button, no longer a step of Quick Buff
         MageKitDB.buffTarget, MageKitDB.targetBuffs, MageKitDB.targetWhen = nil, nil, nil
         ns.Supplies.MigrateWhen(MageKitDB)  -- 1.8.1: where to conjure water and food
         ns.XP.Migrate(MageKitDB)  -- 0.9.0: XP bonus table

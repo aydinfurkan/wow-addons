@@ -611,8 +611,6 @@ local function SoloSpan()
     return left, right
 end
 
-QB.SoloSpan = SoloSpan
-
 local currentAnchor, currentX
 local function Reanchor(force)
     if not button or InCombatLockdown() then return end
@@ -1162,7 +1160,9 @@ function QB:FitHalo()
     button.halo:ClearAllPoints()
     button.halo:SetPoint("TOPLEFT", button, "TOPLEFT")
     button.halo:SetPoint("BOTTOMRIGHT", below or button, "BOTTOMRIGHT")
-    ns.Theme.Below(button.deco, below or button)
+    -- The curse drawer hangs under both; the lights go under the drawer.
+    ns.Curses:Place()
+    ns.Theme.Below(button.deco, ns.Curses.Bottom() or below or button)
 end
 
 -- Icon and text positions follow the button height.

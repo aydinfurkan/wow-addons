@@ -28,7 +28,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
-    curses = ns.Curses.DEFAULTS,   -- a square per party member to remove curses in combat (CurseSquares.lua)
+    curses = ns.Curses.DEFAULTS,   -- drawer under Quick Buff to remove curses in combat (CurseSquares.lua)
     overlay = ns.Overlay.DEFAULTS, -- proc art around you + countdown (Overlay.lua)
 }
 
@@ -313,8 +313,7 @@ local function Help()
     print("  /magekit overlay on | off  - proc art around you with a countdown (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
-    print("  /magekit curses on | off  - a square per party member that lights up when cursed; click to remove it, also in combat (now " .. OnOff(db.curses.enabled) .. ")")
-    print("  /magekit curses move  - drag the squares on screen (right-click when done)")
+    print("  /magekit curses on | off  - a drawer under Quick Buff with a square per person, to remove curses in combat (now " .. OnOff(db.curses.enabled) .. ")")
     print("  /magekit curses  - what the game gives the curse squares")
     print("  /magekit scrolls  - list your untranslated scrolls and what the game tells MageKit")
     print("  /magekit macros  - create the MK Portals, MK Health and MK Mana macros to drag to your bars")
@@ -413,7 +412,6 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
-    elseif cmd == "curses" and arg == "move" then ns.Curses:SetUnlocked(not ns.Curses.unlocked) return
     elseif cmd == "curses" and Flag(arg) ~= nil then db.curses.enabled = Flag(arg)
     elseif cmd == "curses" then ns.Curses.Report() return
     elseif cmd == "buffs" then QB.Report() return

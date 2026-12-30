@@ -27,12 +27,14 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 ## Curse Squares
 
-One square for you and one for each party member, to remove curses **in combat**. Each sits beside its person's party frame, yours beside your player frame.
+A drawer under the Quick Buff box, to remove curses **in combat**.
 
-- A square lights up with the curse's icon, a purple edge and the time left when that person is cursed. Click it to cast **Remove Lesser Curse** on them.
-- The game itself draws the curse, because it hides debuffs from addons in combat. So MageKit can't sort the squares, play a sound or pick the person for you.
-- Someone out of range or dead is faint. In a raid or battleground there is a grid of small squares for everyone instead, a row per raid group, with short names ("Everyone in a raid" off: only your own party). Alone you have just your own square. The squares show once you know the spell.
-- Shift+drag moves them all together (out of combat). The **Curse Squares** tab has the on/off switch, "When you're alone", "Beside party frames" (off: a row you can put anywhere), "Everyone in a raid", names in the row, sizes and position. `/magekit curses` prints what the game gives the squares.
+- The thin handle under the box turns purple when someone in your group is cursed. Click it to open or close the drawer, also in combat. It stays the way you left it.
+- Inside is a square per person with a short name in class color. The cursed one shows the curse's icon and the time left: click it to cast **Remove Lesser Curse** on them.
+- Alone you have just your own square, in a party five. In a raid or battleground there is a row per raid group ("Everyone in a raid" off: only your own party).
+- The game itself draws the curses, because it hides debuffs from addons in combat. So the drawer can't open by itself, and MageKit can't pick the person for you.
+- Someone out of range or dead is faint. The drawer shows once you know the spell, is as wide as the box and moves with it. With Quick Buff off it takes the box's place.
+- `/magekit curses on|off`, and `/magekit curses` prints what the game gives the squares.
 - Quick Buff still removes curses out of combat, as before.
 
 ## XP bonus
@@ -181,7 +183,7 @@ Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrol
 | `/magekit foods` | Every buff food MageKit knows, with its stats and how many you carry |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
-| `/magekit curses on\|off` | Curse squares for your party (`/magekit curses move`, `/magekit curses` report) |
+| `/magekit curses on\|off` | The curse drawer under Quick Buff (`/magekit curses` report) |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |

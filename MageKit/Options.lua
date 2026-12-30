@@ -27,6 +27,7 @@ local function Changed()
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
+    if ns.Curses.frame then ns.Curses:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
     ns.FoodList:Refresh()
     if ns.Minimap.button then ns.Minimap:Apply() end
@@ -252,6 +253,8 @@ local FEATURES = {
       get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
     { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
       get = function() return db().shown end, set = function(v) db().shown = v end },
+    { name = "Curse Squares", desc = "A square per party member lights up when cursed. Click it to remove the curse, also in combat.",
+      get = function() return db().curses.enabled end, set = function(v) db().curses.enabled = v end },
     { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
       get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
     { name = "Range", desc = "How far your enemy target is, under your character.",
@@ -2331,6 +2334,36 @@ local function BuildOverlay()
     return p
 end
 
+-- Curse Squares: one square per party member, to remove curses in combat.
+local function BuildCurses()
+    local p = Page("Curse Squares", "One square for you and each party member. It lights up when they are cursed: click it, also in combat.")
+    local C = ns.Curses
+    local function cd() return db().curses end
+    Header(p, "Show", 16, -84)
+    Check(p, "When you're alone", "Keeps your own square on screen when you're not in a group.", 16, -110,
+        function() return cd().alone end, function(v) cd().alone = v end)
+    Check(p, "Names", "Names under the squares, in class color.", 16, -134,
+        function() return cd().names end, function(v) cd().names = v end)
+    Slider(p, "Size", 20, -172, 24, 60, 2,
+        function() return cd().size end, function(v) cd().size = v end,
+        function(v) return tostring(v) end)
+    local move = TextButton(p, "Move on screen", 130, function()
+        C:SetUnlocked(not C.unlocked)
+        Changed()
+    end)
+    move:SetPoint("TOPLEFT", 16, -230)
+    Tip(move, "Move on screen", "Drag the squares, then right-click one. Shift+drag also moves them any time out of combat.")
+    OnRefresh(function() move:SetText(C.unlocked and "Done moving" or "Move on screen") end)
+    local reset = TextButton(p, "Reset position", 120, function()
+        cd().point = { unpack(C.DEFAULTS.point) }
+        Changed()
+    end)
+    reset:SetPoint("LEFT", move, "RIGHT", 8, 0)
+    p:SetScript("OnShow", function() C:SetPreview(true) RefreshAll() end)
+    p:SetScript("OnHide", function() C:SetPreview(false) end)
+    return p
+end
+
 -- Reminder tab (reagents): how many to carry; reminded in capitals when low.
 local function BuildReagents()
     local p = Page("Reminder", "Reminds you in a capital when a reagent is low. Once per visit.")
@@ -2363,7 +2396,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
+        BuildMacros(), BuildQuickBuff(), BuildCurses(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

@@ -15,6 +15,7 @@ Welcome.LOGO = "Interface\\AddOns\\MageKit\\Media\\Logo"   -- the MageKit logo (
 Welcome.ICONS = {
     ["Macros"] = ICON .. "Spell_Arcane_PortalStormwind",
     ["Quick Buff"] = ICON .. "Spell_Holy_ArcaneIntellect",
+    ["Curse Squares"] = ICON .. "Spell_Nature_RemoveCurse",
     ["Reagents"] = ICON .. "INV_Misc_Dust_01",
     ["Reminder"] = ICON .. "INV_Misc_Dust_01",
     ["Range"] = ICON .. "INV_Misc_Spyglass_02",
@@ -102,6 +103,27 @@ local function Picture(r, name)
         hint:SetPoint("BOTTOM", 0, 7)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
+    elseif name == "Curse Squares" then
+        -- Four squares, the second one cursed.
+        for i = 1, 4 do
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetSize(24, 24)
+            t:SetPoint("CENTER", (i - 2.5) * 30, 0)
+            t:SetTexture(ICON .. (i == 2 and "Spell_Shadow_CurseOfTounges" or "Spell_Nature_RemoveCurse"))
+            t:SetTexCoord(.07, .93, .07, .93)
+            t:SetAlpha(i == 2 and 1 or .25)
+            Glass.RoundIcon(box, t)
+            greys[#greys + 1] = t
+            if i == 2 then
+                local g = box:CreateTexture(nil, "OVERLAY")
+                g:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+                g:SetBlendMode("ADD")
+                g:SetSize(45, 45)
+                g:SetPoint("CENTER", t)
+                g:SetVertexColor(unpack(ns.Curses.COLOR))
+                greys[#greys + 1] = g
+            end
+        end
     elseif name == "Spell Overlay" then
         -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay

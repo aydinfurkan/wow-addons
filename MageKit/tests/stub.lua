@@ -188,3 +188,8 @@ C_TooltipInfo = { GetItemByID = function(id)
     if TOOLTIPS[id] then return { lines = { { leftText = ITEM_NAMES[id] or "Item" }, { leftText = TOOLTIPS[id] } } } end
 end }
 function GetItemInfo(id) if type(id) == "number" then return ITEM_NAMES[id], nil, 1, 1, REQ[id] or 0 end end
+-- Secure show / hide by the game (Curse Squares).
+function RegisterUnitWatch() end
+function UnregisterUnitWatch() end
+function RegisterStateDriver(f) f:Show() end
+function UnregisterStateDriver() end

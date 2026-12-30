@@ -25,6 +25,16 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - While you level, it then reminds you of **XP bonuses** (see below).
 - In combat, if something was still to do, the box keeps showing what it would cast, greyed out with a lock and **In combat** under the name, and clicking does nothing until the fight ends (the game doesn't let addons change the button mid-fight, and Forever hides buffs in combat). All set stays as it is.
 
+## Curse Squares
+
+A small row of squares, one for you and one for each party member, to remove curses **in combat**.
+
+- A square lights up with the curse's icon, a purple edge and the time left when that person is cursed. Click it to cast **Remove Lesser Curse** on them.
+- The game itself draws the curse, because it hides debuffs from addons in combat. So MageKit can't sort the squares, play a sound or pick the person for you.
+- Someone out of range or dead is faint. In a raid the squares cover your own party. The squares show once you know the spell.
+- Shift+drag moves the row (out of combat). The **Curse Squares** tab has the on/off switch, "When you're alone", names, size and position. `/magekit curses` prints what the game gives the squares.
+- Quick Buff still removes curses out of combat, as before.
+
 ## XP bonus
 
 Below max level, once your buffs and supplies are done, Quick Buff keeps your XP buffs up (at max level only the food, for its stats). One click uses the item:
@@ -145,7 +155,7 @@ In combat nothing moves, the lights go out and clicks go through him and the lig
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Curse Squares, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -171,6 +181,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit foods` | Every buff food MageKit knows, with its stats and how many you carry |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
+| `/magekit curses on\|off` | Curse squares for your party (`/magekit curses move`, `/magekit curses` report) |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |

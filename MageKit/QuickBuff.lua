@@ -976,7 +976,7 @@ function QB:Create()
     end)
     button:SetScript("PostClick", function(_, mouseButton)
         if mouseButton == "RightButton" then
-            ns.Options:Open()
+            ns.Options:Open("Quick Buff")
             return
         end
         C_Timer.After(0.3, function() QB:Refresh() end)
@@ -1053,7 +1053,7 @@ local function NewSlot(counts)
     slot.divider:SetColorTexture(1, 1, 1, 0.07)
     -- Right-click, Shift+drag and the tooltip work like on the rest of the box.
     slot:SetScript("PostClick", function(_, mouseButton)
-        if mouseButton == "RightButton" then ns.Options:Open() return end
+        if mouseButton == "RightButton" then ns.Options:Open("Quick Buff") return end
         C_Timer.After(0.3, function() QB:Refresh() end)
     end)
     slot:SetScript("OnDragStart", function() local f = button:GetScript("OnDragStart") if f then f(button) end end)

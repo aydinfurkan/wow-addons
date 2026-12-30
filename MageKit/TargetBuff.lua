@@ -77,7 +77,7 @@ local function Create()
         if mouse ~= "RightButton" and Target.action then QB.NoteCast(UNIT, Target.action.tag) end
     end)
     b:SetScript("PostClick", function(_, mouse)
-        if mouse == "RightButton" then ns.Options:Open() return end
+        if mouse == "RightButton" then ns.Options:Open("Quick Buff") return end
         C_Timer.After(.3, function() QB:Refresh() end)
     end)
     -- Shift+drag moves it together with Quick Buff.

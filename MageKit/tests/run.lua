@@ -3721,6 +3721,18 @@ test("target button: right of Quick Buff, left only when there is no room", func
     TARGET = nil
 end)
 
+test("right-click on Quick Buff and the target button opens the Quick Buff tab", function()
+    local b = friend()
+    local real, tab = ns.Options.Open, nil
+    ns.Options.Open = function(_, t) tab = t end
+    button._scripts.PostClick(button, "RightButton")
+    eq(tab, "Quick Buff") tab = nil
+    b._scripts.PostClick(b, "RightButton")
+    eq(tab, "Quick Buff")
+    ns.Options.Open = real
+    TARGET = nil
+end)
+
 test("options: settings fold over the table; target and healer rows", function()
     reset()
     local panels, old = {}, InterfaceOptions_AddCategory

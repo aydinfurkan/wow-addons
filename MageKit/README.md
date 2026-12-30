@@ -28,12 +28,12 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 ## Curse Squares
 
-A small row of squares, one for you and one for each party member, to remove curses **in combat**.
+One square for you and one for each party member, to remove curses **in combat**. Each sits beside its person's party frame, yours beside your player frame.
 
 - A square lights up with the curse's icon, a purple edge and the time left when that person is cursed. Click it to cast **Remove Lesser Curse** on them.
 - The game itself draws the curse, because it hides debuffs from addons in combat. So MageKit can't sort the squares, play a sound or pick the person for you.
-- Someone out of range or dead is faint. In a raid the squares cover your own party. The squares show once you know the spell.
-- Shift+drag moves the row (out of combat). The **Curse Squares** tab has the on/off switch, "When you're alone", names, size and position. `/magekit curses` prints what the game gives the squares.
+- Someone out of range or dead is faint. In a raid or battleground there is a grid of small squares for everyone instead, a row per raid group, with short names ("Everyone in a raid" off: only your own party). Alone you have just your own square. The squares show once you know the spell.
+- Shift+drag moves them all together (out of combat). The **Curse Squares** tab has the on/off switch, "When you're alone", "Beside party frames" (off: a row you can put anywhere), "Everyone in a raid", names in the row, sizes and position. `/magekit curses` prints what the game gives the squares.
 - Quick Buff still removes curses out of combat, as before.
 
 ## XP bonus

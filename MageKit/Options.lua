@@ -253,7 +253,7 @@ local FEATURES = {
       get = function() return db().macrosOn ~= false end, set = function(v) db().macrosOn = v end },
     { name = "Quick Buff", desc = "One button for curses, buffs, conjuring and XP bonuses.",
       get = function() return db().shown end, set = function(v) db().shown = v end },
-    { name = "Curse Squares", desc = "A square per party member lights up when cursed. Click it to remove the curse, also in combat.",
+    { name = "Curse Squares", desc = "A square per group member lights up when cursed. Click it to remove the curse, also in combat.",
       get = function() return db().curses.enabled end, set = function(v) db().curses.enabled = v end },
     { name = "Reminder", desc = "In a capital, reminds you to buy reagents that are low.",
       get = function() return db().cityReminder end, set = function(v) db().cityReminder = v end },
@@ -2297,26 +2297,37 @@ end
 
 -- Curse Squares: one square per party member, to remove curses in combat.
 local function BuildCurses()
-    local p = Page("Curse Squares", "One square for you and each party member. It lights up when they are cursed: click it, also in combat.")
+    local p = Page("Curse Squares", "One square for everyone in your group. It lights up when they are cursed: click it, also in combat.")
     local C = ns.Curses
     local function cd() return db().curses end
     Header(p, "Show", 16, -84)
     Check(p, "When you're alone", "Keeps your own square on screen when you're not in a group.", 16, -110,
         function() return cd().alone end, function(v) cd().alone = v end)
-    Check(p, "Names", "Names under the squares, in class color.", 16, -134,
+    Check(p, "Beside party frames", "Each square sits beside its person's party frame, yours beside your player frame. "
+        .. "Off, or when the game hides those frames: a row of their own.", 16, -134,
+        function() return cd().anchor == "party" end, function(v) cd().anchor = v and "party" or "free" end)
+    Check(p, "Names in the row", "Names under the squares when they are in a row of their own.", 16, -158,
         function() return cd().names end, function(v) cd().names = v end)
-    Slider(p, "Size", 20, -172, 24, 60, 2,
+    Check(p, "Everyone in a raid", "In a raid or battleground: a grid of small squares, a row per raid group. "
+        .. "Off: only your own party.", 16, -182,
+        function() return cd().raid end, function(v) cd().raid = v end)
+    Slider(p, "Raid square size", 340, -220, 16, 40, 2,
+        function() return cd().raidSize end, function(v) cd().raidSize = v end,
+        function(v) return tostring(v) end)
+    Slider(p, "Size", 20, -220, 24, 60, 2,
         function() return cd().size end, function(v) cd().size = v end,
         function(v) return tostring(v) end)
     local move = TextButton(p, "Move on screen", 130, function()
         C:SetUnlocked(not C.unlocked)
         Changed()
     end)
-    move:SetPoint("TOPLEFT", 16, -230)
+    move:SetPoint("TOPLEFT", 16, -278)
     Tip(move, "Move on screen", "Drag the squares, then right-click one. Shift+drag also moves them any time out of combat.")
     OnRefresh(function() move:SetText(C.unlocked and "Done moving" or "Move on screen") end)
     local reset = TextButton(p, "Reset position", 120, function()
         cd().point = { unpack(C.DEFAULTS.point) }
+        cd().dx, cd().dy = 0, 0
+        cd().raidPoint = { unpack(C.DEFAULTS.raidPoint) }
         Changed()
     end)
     reset:SetPoint("LEFT", move, "RIGHT", 8, 0)

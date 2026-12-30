@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -300,16 +300,6 @@ test("button: only Shift+drag moves it, and that unpins it", function()
     eq(ns.db.anchor, "free", "unpinned")
     button._scripts.OnDragStop(button)
     IsShiftKeyDown, button.StartMoving = nil, nil
-end)
-
-test("buff my target outside the group, after the group is done", function()
-    reset()
-    ns.SetTargetOn(ns.db, true)
-    UNITS.player.auras = { ARMOR, 10157 }
-    UNITS.stranger = { name = "S", class = "PRIEST", level = 60 }
-    TARGET = "stranger"
-    local attr = act()
-    eq(attr.unit, "target", "unit")
 end)
 
 test("slash: brilliance threshold and armor choice", function()
@@ -3635,35 +3625,100 @@ test("group: Amplify with a healer, Dampen without", function()
     eq(ns.db.when.dampen.nohealer, nil, "one or the other")
 end)
 
-test("target: gets the buffs ticked for it, after the group", function()
+-- Target button: beside Quick Buff, Arcane Intellect on a friendly player you select
+local function friend(level, auras)
     reset()
-    SlashCmdList.MAGEKIT("target on")
-    UNITS.friend = { name = "Friend", class = "PRIEST", level = 60, auras = {} }
-    TARGET = "friend"
-    eq(act().unit, "player", "you first")
     UNITS.player.auras = { ARMOR, 10157 }
-    local a = act()
-    eq(a.unit, "target") eq(a.spell, "Arcane Intellect", "Arcane Intellect by default")
-    ns.SetTargetBuff(ns.db, "dampen", true)
-    ns.SetTargetBuff(ns.db, "intellect", false)
-    ns.SetTargetBuff(ns.db, "amplify", true)
-    eq(ns.db.targetBuffs.dampen, nil, "one or the other")
-    eq(act().spell, "Amplify Magic", "a buff your own group doesn't use")
-    SlashCmdList.MAGEKIT("target off")
-    eq(act().type, nil, "off")
+    UNITS.friend = { name = "Friend", class = "WARRIOR", level = level or 60, auras = auras or {} }
+    TARGET = "friend"
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    return MageKitTargetBuff
+end
+
+test("target button: shows up when you select someone, gone when you don't", function()
+    local b = friend()
+    eq(b._shown, true) eq(b._attr.type, "spell") eq(b._attr.spell, "Arcane Intellect") eq(b._attr.unit, "target")
+    eq(b.icon._desat, false, "bright: they need it")
+    eq(act().type, nil, "Quick Buff itself leaves your target alone")
+    TARGET = nil
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    eq(b._shown, false) eq(b._attr.type, nil)
+    TARGET = "player"
+    ns.TargetBuff:Refresh()
+    eq(b._shown, false, "not for yourself: Quick Buff does that")
+    TARGET, UNITS.friend.dead = "friend", true
+    ns.TargetBuff:Refresh()
+    eq(b._shown, false, "dead")
+end)
+
+test("target button: grey with the time left when they have it, the right rank, range", function()
+    local b = friend(60, { 23028 })
+    eq(b._shown, true) eq(b.icon._desat, true) eq(b.time._text, "30m")
+    ns.db.expireMinutes = 31
+    ns.TargetBuff:Refresh()
+    eq(b.icon._desat, false, "runs out soon: bright again")
+    b = friend(20)
+    eq(b._attr.spell, 1461, "level 20: rank 3") eq(b.time._text, "")
+    UNITS.friend.far = true
+    ns.TargetBuff:Refresh()
+    eq(b.icon._color[2], .4, "out of range: red")
+    b._scripts.OnEnter(b)
+    assert(table.concat(GameTooltip.lines, "|"):find("Out of range"))
+end)
+
+test("target button: hidden at the pull, untouched in combat, back after", function()
+    local b = friend()
+    f._scripts.OnEvent(f, "PLAYER_REGEN_DISABLED")
+    eq(b._shown, false)
+    COMBAT = true
+    f._scripts.OnEvent(f, "PLAYER_TARGET_CHANGED")
+    b._scripts.PreClick(b, "LeftButton")
+    eq(b._shown, false)
+    COMBAT = false
+    act()
+    eq(b._shown, true)
+end)
+
+test("target button: on and off", function()
+    local b = friend()
+    slash("target off")
+    act()
+    eq(ns.db.targetButton, false) eq(b._shown, false)
+    slash("target on")
+    act()
+    eq(b._shown, true)
+    KNOWN[1459], KNOWN[1460], KNOWN[1461], KNOWN[10156], KNOWN[10157] = nil, nil, nil, nil, nil
+    act()
+    eq(b._shown, false, "spell not learned")
+end)
+
+test("target button: where the game hides buffs it remembers your cast", function()
+    local b = friend(60, { "hidden" })
+    eq(b.icon._desat, false, "nothing known")
+    b._scripts.PreClick(b, "LeftButton")
+    f._scripts.OnEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 10157)
+    ns.TargetBuff:Refresh()
+    eq(b.icon._desat, true) eq(b.time._text, "30m")
+    wipe(QB.memory)
     TARGET = nil
 end)
 
-test("target: an old save with it on keeps the buffs ticked anywhere", function()
-    local db = { buffTarget = true, when = { intellect = { raid = true }, dampen = { solo = true }, amplify = {} } }
-    ns.MigrateTarget(db)
-    eq(db.targetBuffs.intellect, true) eq(db.targetBuffs.dampen, true) eq(db.targetBuffs.amplify, nil)
-    db = { buffTarget = true, when = {}, targetWhen = { amplify = { solo = true }, intellect = {} } }
-    ns.MigrateTarget(db)
-    eq(db.targetBuffs.amplify, true) eq(db.targetBuffs.intellect, nil) eq(db.targetWhen, nil, "test build's ticks")
-    db = { buffTarget = false, when = { dampen = { solo = true } } }
-    ns.MigrateTarget(db)
-    eq(next(db.targetBuffs), nil) eq(db.buffTarget, false, "stays off")
+test("target button: right of Quick Buff, left only when there is no room", function()
+    local b = friend()
+    local at
+    b.SetPoint = function(_, p) at = p end
+    button.GetRight, UIParent.GetRight = function() return 500 end, function() return 1000 end
+    b.left = nil
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPLEFT")
+    button.GetRight = function() return 990 end
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPRIGHT")
+    button.GetRight = function() return SECRET end
+    ns.TargetBuff:Refresh()
+    eq(at, "TOPLEFT", "hidden by the game: the usual side")
+    button.GetRight, UIParent.GetRight, b.SetPoint = nil, nil, nil
+    TARGET = nil
 end)
 
 test("options: settings fold over the table; target and healer rows", function()
@@ -3676,20 +3731,19 @@ test("options: settings fold over the table; target and healer rows", function()
     page._scripts.OnShow(page)
     -- the settings fold into buttons: one open at a time, a click elsewhere closes it
     local F = page.folds
-    eq(#F.list, 3)
+    eq(#F.list, 2)
     for _, b in ipairs(F.list) do eq(b.box._shown, false, "closed") end
     page.foldWho._scripts.OnClick()
     eq(page.foldWho.box._shown, true) eq(F.catcher._shown, true)
-    page.foldTarget._scripts.OnClick()
-    eq(page.foldWho.box._shown, false, "only one") eq(page.foldTarget.box._shown, true)
+    page.foldRebuff._scripts.OnClick()
+    eq(page.foldWho.box._shown, false, "only one") eq(page.foldRebuff.box._shown, true)
     F.catcher._scripts.OnClick()
-    eq(page.foldTarget.box._shown, false) eq(F.catcher._shown, false)
+    eq(page.foldRebuff.box._shown, false) eq(F.catcher._shown, false)
     page.foldRebuff._scripts.OnClick() page.foldRebuff._scripts.OnClick()
     eq(page.foldRebuff.box._shown, false, "its own button closes it too")
     eq(page.foldRebuff.text._text, "Rebuff |cffffd100under 5 min|r")
-    eq(page.foldTarget.text._text, "Buff my target |cffffd100off|r")
-    page.foldTarget._scripts.OnClick() page._scripts.OnHide(page)
-    eq(page.foldTarget.box._shown, false, "leaving the page closes it")
+    page.foldWho._scripts.OnClick() page._scripts.OnHide(page)
+    eq(page.foldWho.box._shown, false, "leaving the page closes it")
     eq(#page.themes, #ns.Theme.Choices(), "themes")
     page.themes[1]._scripts.OnClick()
     eq(ns.db.theme, ns.Theme.Choices()[1].value, "picks it")
@@ -3706,13 +3760,6 @@ test("options: settings fold over the table; target and healer rows", function()
     brill.plus._scripts.OnEnter(brill.plus)
     brill.plus._scripts.OnClick(brill.plus)
     eq(brill.value._text, "4") eq(GameTooltip.lines[1], "4 missing", "the tooltip follows")
-    local T = page.targetIcons
-    T.amplify._scripts.OnClick()
-    eq(ns.db.buffTarget, true, "a buff turns it on") eq(T.amplify.text._text, "|cff66dd77On|r") eq(T.amplify.icon._desat, false)
-    T.dampen._scripts.OnClick()
-    eq(ns.db.targetBuffs.amplify, nil, "one or the other") eq(T.amplify.icon._desat, true)
-    T.dampen._scripts.OnClick()
-    eq(ns.db.buffTarget, false, "none left: off")
     ns.db.theme = nil
 end)
 

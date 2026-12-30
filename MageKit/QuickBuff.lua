@@ -160,10 +160,32 @@ local function Clicked(a)
     if a.group then
         units = {}
         for _, m in ipairs(a.entry.missing) do
-            if m.inRange ~= false and not m.outside and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
+            if m.inRange ~= false and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
         end
     end
     clicked = { units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
+end
+
+-- For the target button (TargetBuff.lua).
+QB.Buffable, QB.ForgetDead = Buffable, ForgetDead
+-- Seconds a buff still lasts on someone: math.huge when the game doesn't say, nil when
+-- they don't have it. Where the game hides buffs, by memory like Quick Buff.
+function QB.BuffLeft(unit, tag)
+    local tags = BuffTags(unit)
+    Learn(unit, tags)
+    local exp = tags[tag]
+    if not exp and tags.__unknown then
+        local m = memory[Who(unit)]
+        exp = m and m[tag]
+    end
+    if not exp then return nil end
+    if exp == 0 then return math.huge end
+    local left = exp - GetTime()
+    return left > 0 and left or nil
+end
+-- A click that casts a buff on one person, for QB.Remember.
+function QB.NoteCast(unit, tag)
+    clicked = { units = { unit }, tag = tag, at = GetTime() }
 end
 
 local function NeedsIt(tags, tag, threshold, unit)
@@ -288,13 +310,6 @@ function QB:Scan()
     local active = ns.Active(db)
     self.active = active
 
-    local extraTarget
-    if db.buffTarget and UnitExists("target") and Buffable("target")
-        and not Util.SameUnit("target", "player")
-        and not UnitInParty("target") and not UnitInRaid("target") then
-        extraTarget = "target"
-    end
-
     ForgetDead(units)
     local result = {}
     local byMemory = active.context == "pvp" or QB.Restricted()
@@ -312,11 +327,10 @@ function QB:Scan()
     end
 
     for _, b in ipairs(ns.BUFFS) do
-        local entry
         if active.enabled[b.key] then
             local spell, icon, tag, def = ns.ResolveSpell(b, active)
             if spell then
-                entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
+                local entry = { buff = b, spell = spell, icon = icon, tag = tag, def = def, missing = {},
                                 single = active.single[b.key] ~= false, brilliance = active.brilliance }
                 entry.groupSpell, entry.groupIcon = ns.ResolveGroupSpell(b)
                 local list = (b.scope == "self") and { "player" } or units
@@ -327,21 +341,7 @@ function QB:Scan()
                         entry.missing[#entry.missing + 1] = { unit = u, inRange = Util.InRange(spell, u) }
                     end
                 end
-                entry.groupCount = #entry.missing
                 result[#result + 1] = entry
-            end
-        end
-        -- Your target, with the buffs ticked for it, only after your group is done.
-        if extraTarget and b.scope == "group" and (not entry or #entry.missing == 0) then
-            local spell, icon, tag, def = ns.ResolveTargetSpell(b, db)
-            if spell and NeedsIt(tagsFor(extraTarget), tag, threshold, extraTarget) then
-                if not entry then
-                    entry = { buff = b, groupCount = 0 }
-                    result[#result + 1] = entry
-                end
-                entry.spell, entry.icon, entry.tag, entry.def = spell, icon, tag, def
-                entry.single = true
-                entry.missing = { { unit = extraTarget, inRange = Util.InRange(spell, extraTarget), outside = true } }
             end
         end
     end
@@ -396,7 +396,7 @@ function QB:PickEntry(e, waiting)
     if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
         local groups, order = {}, {}
         for _, m in ipairs(e.missing) do
-            if not m.outside and m.inRange ~= false then
+            if m.inRange ~= false then
                 local g = SubgroupOf(m.unit)
                 local grp = groups[g]
                 if not grp then
@@ -775,6 +775,7 @@ function QB:Refresh()
     if not InCombatLockdown() then
         button:SetShown(db.shown and true or false)
     end
+    ns.TargetBuff:Refresh()
 
     if GameTooltip:IsOwned(button) then QB.ShowTooltip(button) end
 end
@@ -813,7 +814,6 @@ function QB.ShowTooltip(self)
             for _, m in ipairs(e.missing) do
                 local note = ""
                 if m.inRange == false then note = " |cffff5555out of range|r" end
-                if m.outside then note = note .. " |cff999999(target)|r" end
                 GameTooltip:AddLine("  " .. Util.UnitLabel(m.unit) .. note)
             end
         end

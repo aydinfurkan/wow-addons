@@ -3,7 +3,7 @@ local _, ns = ...
 local Util = ns.Util
 
 -- Order here is the order Quick Buff works through them.
---   scope  "group": you and your party (and your target, if allowed)
+--   scope  "group": you and your party
 --          "self" : only you
 --   ranks       spell ids of the single-target spell, lowest rank first
 --   groupRanks  spell ids of the group version (optional)
@@ -261,59 +261,6 @@ function ns.MigrateWhen(db)
     end
     if en.armor ~= false then ns.SetWhenAll(db, choice.armor or "mage", true) end
     if en.magic then ns.SetWhenAll(db, choice.magic or "amplify", true) end
-end
-
--- "Buff my target": which buffs a friendly target outside your group gets, the same
--- everywhere: db.targetBuffs[row] = true. db.buffTarget is the whole thing on / off.
-ns.TARGET_ROWS = {}
-for _, r in ipairs(ns.ROWS) do
-    if r.key == "intellect" or r.key == "amplify" or r.key == "dampen" then
-        ns.TARGET_ROWS[#ns.TARGET_ROWS + 1] = r
-    end
-end
-
-function ns.TargetBuffOn(db, key)
-    return db.buffTarget and db.targetBuffs[key] or false
-end
-
--- The first buff on turns it on, the last one off turns it off.
-function ns.SetTargetBuff(db, key, on)
-    if not db.buffTarget then db.targetBuffs = {} end
-    local t = db.targetBuffs
-    if on and key ~= "intellect" then t.amplify, t.dampen = nil, nil end   -- one or the other
-    t[key] = on or nil
-    db.buffTarget = next(t) ~= nil
-end
-
--- /magekit target on | off: on without a buff picked starts with Arcane Intellect.
-function ns.SetTargetOn(db, on)
-    db.buffTarget = on
-    if on and not next(db.targetBuffs) then db.targetBuffs.intellect = true end
-end
-
--- 1.8.1: your target used to get the same buffs as your group. If that was on it
--- keeps the ones you had ticked anywhere.
-function ns.MigrateTarget(db)
-    if type(db.targetBuffs) == "table" then return end
-    local from = type(db.targetWhen) == "table" and db.targetWhen or db.when or {}
-    db.targetWhen = nil                      -- (1.8.1 test builds had ticks per place)
-    db.targetBuffs = {}
-    if not db.buffTarget then return end
-    for _, r in ipairs(ns.TARGET_ROWS) do
-        if from[r.key] and next(from[r.key]) and not (r.key == "dampen" and db.targetBuffs.amplify) then
-            db.targetBuffs[r.key] = true
-        end
-    end
-    ns.SetTargetOn(db, true)
-end
-
--- The spell your target should get for a buff: like ns.ResolveSpell, or nil.
-function ns.ResolveTargetSpell(b, db)
-    for _, r in ipairs(ns.TARGET_ROWS) do
-        if r.buff == b.key and db.targetBuffs[r.key] then
-            return ns.ResolveSpell(b, { choice = { [b.key] = r.choice } })
-        end
-    end
 end
 
 -- What is on right now: { enabled = {buff=true}, choice = {buff=choice},

@@ -924,7 +924,7 @@ local function BuildQuickBuff()
     GreyWhenOff("Quick Buff", { p.pin })
     p.themes = Options.ThemePicker(p, 330, -52, true)
 
-    -- The settings that are not steps fold into three buttons over the table.
+    -- The settings that are not steps fold into two buttons over the table.
     local folds = Folds(p, 16, -84)
     p.folds = folds
     local function gold(v) return "|cffffd100" .. v .. "|r" end
@@ -945,49 +945,9 @@ local function BuildQuickBuff()
     Check(who, "Intellect on warriors, rogues", nil, 10, -34,
         function() return not db().skipManaless end, function(v) db().skipManaless = not v end)
 
-    -- Your target: an icon per buff, click to turn it on or off.
-    local tgt
-    p.foldTarget, tgt = folds:Add(function() return "Buff my target " .. gold(db().buffTarget and "on" or "off") end,
-        150, 270, 104)
-    local about = tgt:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    about:SetPoint("TOPLEFT", 14, -10)
-    about:SetText("For a friendly target outside your group.")
-    p.targetIcons = {}
-    for i, r in ipairs(ns.TARGET_ROWS) do
-        local b = CreateFrame("Button", nil, tgt, BACKDROP_TEMPLATE)
-        b:SetSize(40, 40)
-        b:SetPoint("TOP", tgt, "TOPLEFT", 48 + (i - 1) * 87, -30)
-        if b.SetBackdrop then b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 }) end
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetPoint("TOPLEFT", 3, -3)
-        b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        local name, icon = Util.SpellNameIcon(r.spell)
-        b.icon:SetTexture(icon or 134400)
-        b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        b.text:SetPoint("TOP", b, "BOTTOM", 0, -4)
-        b:SetScript("OnClick", function()
-            ns.SetTargetBuff(db(), r.key, not ns.TargetBuffOn(db(), r.key))
-            Changed()
-        end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(r.spell) else GameTooltip:AddLine(name or r.label) end
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        OnRefresh(function()
-            local on = ns.TargetBuffOn(db(), r.key)
-            b.icon:SetDesaturated(not on)
-            b.icon:SetAlpha(on and 1 or .5)
-            if b.SetBackdropBorderColor then
-                if on then b:SetBackdropBorderColor(1, .82, 0, 1) else b:SetBackdropBorderColor(.3, .3, .36, 1) end
-            end
-            b.text:SetText(on and "|cff66dd77On|r" or "|cff999999Off|r")
-        end)
-        p.targetIcons[r.key] = b
-    end
+    p.target = Check(p, "Button for my target", "Select a friendly player: a button beside Quick Buff casts Arcane Intellect on them.", 330, -84,
+        function() return db().targetButton end, function(v) db().targetButton = v end)
+    GreyWhenOff("Quick Buff", { p.target })
 
     OnRefresh(function() if folds.open and not db().shown then folds:Open(nil) end end)
 

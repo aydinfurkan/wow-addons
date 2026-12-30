@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "QuickBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -1316,6 +1316,35 @@ test("xp: the table marks the rows that stop at max level", function()
     eq(bag[1].tag._text, "|cffff5555Off at level 60|r", "bag at 60")
     eq(food[5].tag._text, "|cffff5555Off at level 60|r", "other food at 60")
     eq(food[1].tag, nil, "spell damage food keeps working")
+end)
+
+test("food list: every food in its group, with stats, names and what you carry", function()
+    leveling()
+    local L = ns.FoodList
+    local n = {}
+    for _, g in ipairs(ns.XP.FOOD_GROUPS) do n[#n + 1] = #L.Foods(g.key) end
+    eq(table.concat(n, " "), "8 17 6 18 52", "foods per group")
+    eq(L.Foods("spell")[1].amount, 28, "best first")
+    ITEMS[6887] = 5
+    ITEM_NAMES[6887] = "Spotted Yellowtail"
+    SlashCmdList.MAGEKIT("foods")
+    eq(L.frame._shown, true, "opens") eq(#L.rows, 101, "all of them")
+    L.frame._scripts.OnShow(L.frame)
+    local fish, omelet
+    for _, r in ipairs(L.rows) do
+        if r.id == 6887 then fish = r elseif r.id == 12218 then omelet = r end
+        assert(r.note._text:find("^%+%d"), "a note for " .. r.id)
+    end
+    eq(fish.name._text, "Spotted Yellowtail") eq(fish.note._text, "+22 spell damage") eq(fish.count._text, "x5")
+    eq(omelet.name._text, "...", "name not loaded yet") eq(omelet.count._text, "", "none in the bags")
+    ITEM_NAMES[12218] = "Monster Omelet"
+    L.frame._scripts.OnUpdate(L.frame, 0.6)
+    eq(omelet.name._text, "Monster Omelet", "filled in once the game has it")
+    for _, r in ipairs(L.rows) do ITEM_NAMES[r.id] = "Food" end
+    L.frame._scripts.OnUpdate(L.frame, 0.6)
+    eq(L.frame._scripts.OnUpdate, nil, "stops looking when all are there")
+    L:Toggle()
+    eq(L.frame._shown, false, "closes")
 end)
 
 test("xp: at max level only caster food, and no sleeping bag", function()

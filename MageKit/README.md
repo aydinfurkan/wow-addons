@@ -28,7 +28,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 
 Below max level, once your buffs and supplies are done, Quick Buff keeps your XP buffs up (at max level only the food, for its stats). One click uses the item:
 
-- **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills and the food's stats for 15 minutes). Food comes in groups, each with its own ticks: **Spell damage**, **Intellect**, **Spirit**, **Stamina** and **Other** (XP only). Of the groups you ticked it picks spell damage food first, then the other caster stats, then the highest level food that gives Well Fed (a built-in list of about 100 foods, plus any food whose tooltip says so), so conjured food never counts. It waits while you are eating. At max level it keeps working, but only with food whose stats help a mage (spell damage, Intellect, Spirit, Stamina).
+- **Well Fed**: eats cooked food when Well Fed is missing (+5% XP from kills and the food's stats for 15 minutes). Food comes in groups, each with its own ticks: **Spell damage**, **Intellect**, **Spirit**, **Stamina** and **Other** (XP only). Of the groups you ticked it picks spell damage food first, then the other caster stats, then the highest level food that gives Well Fed (a built-in list of about 100 foods, plus any food whose tooltip says so), so conjured food never counts. It waits while you are eating. **Food list** on that step opens a window with all of them. At max level it keeps working, but only with food whose stats help a mage (spell damage, Intellect, Spirit, Stamina).
 - **Cozy Sleeping Bag**: uses it when its XP buff is missing and it is off cooldown.
 - **Camp Tent** (off by default): at a campfire (you have Cozy Fire), places your tent when your rested XP is below 5% of a level and Boosted Rest isn't on you.
 
@@ -166,6 +166,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit target on\|off` | Also buff your target outside the group |
 | `/magekit expire 5` | Minutes left before a buff counts as missing |
 | `/magekit keep water 20` | Conjure or buy below this many: `water`, `food`, `powder`, `teleport`, `portal` (0 = off) |
+| `/magekit foods` | Every buff food MageKit knows, with its stats and how many you carry |
 | `/magekit xp on\|off` | XP bonus reminders (cooked food, sleeping bag, camp tent) while leveling |
 | `/magekit range on\|off` | Show how far your enemy target is |
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |

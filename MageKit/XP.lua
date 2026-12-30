@@ -60,7 +60,10 @@ X.FOOD_GROUPS = {
     { key = "other",  label = "Other food (XP only)", item = 2681,
       desc = "Any other Well Fed food, for +5% kill XP. Not used at max level." },
 }
-X.FOOD_NOTE = { spell = "spell damage", int = "Intellect", spirit = "Spirit", stam = "Stamina" }
+X.FOOD_NOTE = { spell = "+%d spell damage", int = "+%d Intellect", spirit = "+%d Spirit", stam = "+%d Stamina",
+                strength = "+%d Strength", agility = "+%d Agility", healing = "+%d healing",
+                attack = "+%d attack power", crit = "+%d%% critical strike", armor = "+%d armor",
+                fishing = "+%d Fishing", speed = "+%d%% speed in Westfall" }
 X.FOOD_IDS = {}   -- itemId -> { stat, amount }
 for stat, amounts in pairs({
     spell = { [1] = { 5095 }, [4] = { 21072 }, [7] = { 21217 }, [14] = { 274971 }, [22] = { 6887, 13931 },
@@ -72,18 +75,19 @@ for stat, amounts in pairs({
     stam = { [1] = { 6888, 5472, 5474, 3663, 263509 }, [3] = { 250080, 5479, 12213 },
              [5] = { 3666, 3665, 12214, 3729 }, [10] = { 250078, 6038, 12215 }, [15] = { 17222, 12218 },
              [20] = { 250068 } },
-    other = { [0] = {
-        -- Strength
-        2681, 2888, 6890, 724, 3220, 2687, 3726, 2685, 5480, 250074, 274976, 250065, 20452, 250070, 250071,
-        -- Agility
-        2680, 2684, 3662, 1017, 3664, 12209, 3727, 20074, 3728, 13851, 12212, 18045, 250072, 250069,
-        -- Healing power (teas)
-        249865, 249866, 249867, 249868, 249869, 249870,
-        -- Attack power
-        787, 6290, 4592, 8364, 13932, 13927, 13934,
-        -- Critical strike, armor, fishing, movement speed in Westfall
-        13928, 13929, 286152, 5476, 6316, 4593, 4594, 13930, 8957, 733,
-    } },
+    -- The rest is no use to a mage: only the XP counts ("other").
+    strength = { [1] = { 2681, 2888, 6890 }, [3] = { 724, 3220, 2687, 3726 }, [5] = { 2685, 5480 },
+                 [10] = { 250074, 274976 }, [15] = { 250065 }, [20] = { 20452, 250070, 250071 } },
+    agility = { [1] = { 2680 }, [3] = { 2684, 3662 }, [5] = { 1017, 3664, 12209, 3727 },
+                [10] = { 20074, 3728, 13851 }, [15] = { 12212, 18045 }, [20] = { 250072, 250069 } },
+    healing = { [2] = { 249865 }, [7] = { 249866 }, [11] = { 249867 }, [22] = { 249868 }, [33] = { 249869 },
+                [44] = { 249870 } },
+    attack = { [2] = { 6290 }, [6] = { 787 }, [10] = { 4592 }, [20] = { 8364 }, [30] = { 13927 },
+               [40] = { 13932, 13934 } },
+    crit = { [1] = { 13928, 13929 } },
+    armor = { [150] = { 286152 } },
+    fishing = { [3] = { 6316 }, [5] = { 5476 }, [8] = { 4593 }, [12] = { 4594 }, [18] = { 13930, 8957 } },
+    speed = { [15] = { 733 } },
 }) do
     for amount, ids in pairs(amounts) do
         for _, id in ipairs(ids) do X.FOOD_IDS[id] = { stat = stat, amount = amount } end
@@ -93,7 +97,13 @@ end
 -- The group a food is in; food MageKit only knows by its tooltip is "other".
 function X.FoodGroup(id)
     local f = X.FOOD_IDS[id]
-    return f and f.stat or "other"
+    return f and X.FOOD_WORTH[f.stat] and f.stat or "other"
+end
+
+-- "+22 spell damage", or nil for a food not on the list.
+function X.FoodNote(id)
+    local f = X.FOOD_IDS[id]
+    return f and X.FOOD_NOTE[f.stat]:format(f.amount)
 end
 
 -- How good a food's stats are for a mage, 0 when they don't help or aren't known.
@@ -214,6 +224,8 @@ local function ItemName(id)
     end
     if GetItemInfo then return (GetItemInfo(id)) end
 end
+
+X.ItemName = ItemName
 
 local function ReqLevel(id)
     if not GetItemInfo then return 0 end
@@ -364,8 +376,7 @@ function X.Status()
                 end
                 r.verb, r.note = "Eat", "XP bonus: +5% kill XP"
                 if maxed then
-                    local f = r.item and X.FOOD_IDS[r.item]
-                    r.note = f and ("Well Fed: +%d %s"):format(f.amount, X.FOOD_NOTE[f.stat]) or "Well Fed"
+                    r.note = r.item and "Well Fed: " .. X.FoodNote(r.item) or "Well Fed"
                 end
             elseif row.key == "bag" then
                 local id = FindItem(X.BAG_ITEM, X.BAG_NAME)

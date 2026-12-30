@@ -643,6 +643,14 @@ local function FeatureRows(st)
                 get = function(ctx) return ns.XP.FoodWanted(g.key, ctx) end,
                 set = function(ctx, on) foodSet(g.key, ctx, on) end }
         end
+        rows[1].setting = function(box, y)
+            local b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+            b:SetSize(100, 22)
+            b:SetPoint("TOPLEFT", SET_X, y - 1)
+            b:SetText("Food list")
+            b:SetScript("OnClick", function() ns.FoodList:Toggle() end)
+            box.foodList = b
+        end
     elseif st.kind == "xp" then
         for _, r in ipairs(ns.XP.ROWS) do
             if r.key == st.key then

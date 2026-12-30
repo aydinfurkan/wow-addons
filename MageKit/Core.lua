@@ -275,6 +275,7 @@ local function Help()
     print("  /magekit raid on | off  - in raids, cover everyone, not just your party (now " .. OnOff(db.scanRaid) .. ")")
     print("  /magekit melee on | off  - give Arcane Intellect to warriors and rogues (now " .. OnOff(not db.skipManaless) .. ")")
     print("  /magekit keep <water|food|powder|teleport|portal> <n>  - conjure / buy below n, 0 = off")
+    print("  /magekit foods  - every buff food MageKit knows")
     print("  /magekit xp on | off  - remind you of XP food, sleeping bag and camp tent while leveling")
     print("  /magekit city on | off  - remind to buy low reagents in a capital (now " .. OnOff(db.cityReminder) .. ")")
     print("  /magekit macros on | off  - MK Portals, MK Health and MK Mana (now " .. OnOff(db.macrosOn) .. ")")
@@ -387,6 +388,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
+    elseif cmd == "foods" then ns.FoodList:Toggle()
     elseif cmd == "xp" and Flag(arg) ~= nil then ns.XP.SetAll(db, Flag(arg))
     elseif cmd == "macros" and Flag(arg) ~= nil then db.macrosOn = Flag(arg) ns.Consumables:Update()
     elseif cmd == "keep" and arg then

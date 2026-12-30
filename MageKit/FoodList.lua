@@ -61,7 +61,7 @@ end
 
 -- "Quick Buff eats this group in: Solo, Group"
 function List.GroupLine(group)
-    if group == "other" and X.OffAtMax("other") then
+    if group == "other" and X.Maxed() and not X.FoodWanted("other") then
         return ("|cffff5555Off at level %d:|r these only help while you level."):format(X.MaxLevel())
     end
     local on = {}

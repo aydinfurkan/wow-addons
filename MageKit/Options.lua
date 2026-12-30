@@ -472,9 +472,11 @@ local COL_X, COL_W = 212, 49  -- Solo / Group / Dungeon / PvE raid / PvP raid ch
 local NAME_W = COL_X - NAME_X - 28 - 4   -- room for a name after its icon
 local SET_X = 440             -- the setting (threshold)
 
--- A row that only helps XP, switched back on at max level: a red warning on hover.
+-- A row that only helps XP, ticked anyway at max level: a red warning on hover.
 local function XPWarns(row)
-    return row.xpOnly and ns.XP.Maxed() and not ns.XP.OffAtMax(row.xpOnly)
+    if not row.xpOnly or not ns.XP.Maxed() then return false end
+    for _, ctx in ipairs(ns.CONTEXTS) do if row.get(ctx) then return true end end
+    return false
 end
 local function AddXPWarning(row)
     if XPWarns(row) then
@@ -534,11 +536,25 @@ end
 local PAGE = "Interface\\Buttons\\UI-SpellbookIcon-%sPage-%s"
 local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
     local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(112, 24)
+    holder:SetSize(84, 24)
     holder:SetPoint("TOPLEFT", x, y)
     local value = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     value:SetPoint("CENTER", 0, 0)
-    value:SetWidth(72)
+    value:SetWidth(40)
+    -- Hover the number or its arrows: what it does. tip(v) returns the title and the text.
+    local function Explain(f)
+        if not tip then return end
+        f:SetScript("OnEnter", function(self)
+            local title, text = tip(get())
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(title)
+            GameTooltip:AddLine(text, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    holder:EnableMouse(true)
+    Explain(holder)
     local function button(dir, delta)
         local b = CreateFrame("Button", nil, holder)
         b:SetSize(22, 22)
@@ -548,16 +564,14 @@ local function Stepper(parent, x, y, minV, maxV, step, get, set, fmt, tip)
         b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         b:SetScript("OnClick", function()
             local v = math.max(minV, math.min(maxV, get() + delta * step))
-            if v ~= get() then set(v); Changed() end
+            if v ~= get() then
+                set(v)
+                Changed()
+                local show = b:GetScript("OnEnter")
+                if show and GameTooltip:IsOwned(b) then show(b) end   -- the tooltip has the number too
+            end
         end)
-        if tip then
-            b:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:AddLine(tip, 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
+        Explain(b)
         return b
     end
     holder.minus = button("Prev", -1)
@@ -597,10 +611,12 @@ local function gemSet(key, ctx, on)
     db().gemWhen[key][ctx] = on or nil
 end
 local function foodSet(key, ctx, on)
+    if ns.XP.XP_ONLY[key] and ns.XP.Maxed() then return ns.XP.SetAtMax(key, ctx, on) end
     db().foodWhen[key] = db().foodWhen[key] or {}
     db().foodWhen[key][ctx] = on or nil
 end
 local function xpSet(key, ctx, on)
+    if ns.XP.Maxed() then return ns.XP.SetAtMax(key, ctx, on) end
     db().xpWhen[key] = db().xpWhen[key] or {}
     db().xpWhen[key][ctx] = on or nil
 end
@@ -608,11 +624,14 @@ end
 local function keepStepper(key, step)
     local S = ns.Supplies
     return function(box, y)
-        return Stepper(box, SET_X, y, 0, S.MAX_KEEP[key], step,
+        box.stepper = Stepper(box, SET_X, y, 0, S.MAX_KEEP[key], step,
             function() return db().keep[key] or S.DEFAULT_KEEP[key] end,
             function(v) db().keep[key] = v end,
-            function(v) return v == 0 and "off" or ("keep " .. v) end,
-            "Conjured when you have fewer. 0 = off.")
+            nil,
+            function(v)
+                if v == 0 then return "Off", ("Quick Buff doesn't conjure %s. Set how many to carry to turn it on."):format(key) end
+                return ("Keep %d %s"):format(v, key), ("Quick Buff conjures %s when you carry fewer than %d. 0 = off."):format(key, v)
+            end)
     end
 end
 
@@ -629,11 +648,16 @@ local function FeatureRows(st)
                     set = function(ctx, on) ns.SetWhen(db(), r.key, ctx, on) end }
                 if r.key == "brilliance" then
                     row.setting = function(box, y)
-                        return Stepper(box, SET_X, y, 1, 5, 1,
+                        box.stepper = Stepper(box, SET_X, y, 1, 5, 1,
                             function() return db().groupThreshold end,
                             function(v) db().groupThreshold = v end,
-                            function(v) return "at " .. v .. " missing" end,
-                            "Cast when this many in your party need it.")
+                            nil,
+                            function(v)
+                                return ("%d missing"):format(v), v == 1
+                                    and "Casts Arcane Brilliance when anyone in a party needs it."
+                                    or ("Casts Arcane Brilliance when %d or more people in the same party need it."):format(v)
+                            end)
+                        return box.stepper
                     end
                 end
                 rows[#rows + 1] = row
@@ -752,31 +776,21 @@ local function DrawRows(parent, rows)
         end
         if row.setting then row.setting(parent, y) end
         if row.xpOnly then
-            -- Only good for XP: says so while you level. At max level it is off, with a
-            -- switch to turn it back on.
+            -- Only good for XP: says so, in red at max level. There its ticks start empty,
+            -- and one you set yourself is red.
             local tag = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             tag:SetPoint("TOPLEFT", SET_X, y - 6)
-            local sw = Switch(parent, "", nil, SET_X, y - 3,
-                function() return not ns.XP.OffAtMax(row.xpOnly) end,
-                function(on) ns.XP.SetAtMax(row.xpOnly, on) end)
-            sw:SetHitRectInsets(0, -74, -2, -2)
-            sw:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                if XPWarns(row) then AddXPWarning(row)
-                else GameTooltip:AddLine("It only helps XP, so it is off at max level. Turn it on to use it anyway.", 1, 1, 1, true) end
-                GameTooltip:Show()
-            end)
-            sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
-            row.tag, row.boxes, row.switch = tag, boxes, sw
+            row.tag, row.boxes = tag, boxes
             OnRefresh(function()
-                local maxed, off, max = ns.XP.Maxed(), ns.XP.OffAtMax(row.xpOnly), ns.XP.MaxLevel()
-                tag:SetShown(not maxed)
-                tag:SetText(("|cffffd100Below %d only|r"):format(max))
-                sw:SetShown(maxed)
-                sw.label:SetText(off and ("|cffff5555Off at %d|r"):format(max) or ("|cff66dd77On at %d|r"):format(max))
-                local a = off and 0.35 or 1
-                labels[r]:SetAlpha(a)
-                for _, cb in ipairs(boxes) do cb:SetShown(not off) end   -- no ticks while it is off
+                local maxed = ns.XP.Maxed()
+                tag:SetText(("|cff%sBelow %d only|r"):format(maxed and "ff5555" or "ffd100", ns.XP.MaxLevel()))
+                for _, cb in ipairs(boxes) do
+                    local t = cb.GetCheckedTexture and cb:GetCheckedTexture()
+                    if t then
+                        t:SetDesaturated(maxed)
+                        t:SetVertexColor(1, maxed and .15 or 1, maxed and .15 or 1)
+                    end
+                end
             end)
         end
     end

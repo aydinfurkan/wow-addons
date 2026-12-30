@@ -1313,20 +1313,21 @@ test("xp: the table marks the rows that stop at max level", function()
     eq(bag[1].tag._text, "|cffffd100Below 60 only|r", "bag, leveling")
     UNITS.player.level = 60
     ns.Options.RefreshAll()
-    eq(bag[1].tag._shown, false) eq(bag[1].switch._shown, true)
-    eq(bag[1].switch.label._text, "|cffff5555Off at 60|r", "bag at 60")
-    eq(food[5].switch.label._text, "|cffff5555Off at 60|r", "other food at 60")
-    bag[1].switch._scripts.OnClick()
-    eq(bag[1].boxes[1]._shown, true, "ticks are back")
+    eq(bag[1].tag._text, "|cffff5555Below 60 only|r", "bag at 60")
+    eq(bag[1].get("solo"), false, "no ticks at 60") eq(food[5].get("solo"), false, "other food too")
     bag[1].boxes[1]._scripts.OnEnter(bag[1].boxes[1])
-    assert(GameTooltip.lines[1]:find("only helps XP"), "warns on a tick")
-    bag[1].switch._scripts.OnEnter(bag[1].switch)
-    assert(GameTooltip.lines[1]:find("You are level 60"), "warns on the switch")
-    eq(food[5].boxes[1]._shown, false, "no ticks while off")
-    eq(bag[1].switch.label._text, "|cff66dd77On at 60|r", "switched back on") eq(ns.db.atMax.bag, true)
-    eq(food[5].switch.label._text, "|cffff5555Off at 60|r", "each on its own")
-    bag[1].switch._scripts.OnClick()
-    eq(ns.db.atMax.bag, nil, "and off again")
+    local red = {}
+    bag[1].boxes[1].GetCheckedTexture = function() return { SetDesaturated = function() end, SetVertexColor = function(_, _, g) red.g = g end } end
+    bag[1].set("solo", true)
+    ns.Options.RefreshAll()
+    eq(bag[1].get("solo"), true, "ticked by hand") eq(bag[1].get("group"), false) eq(food[5].get("solo"), false, "each on its own")
+    eq(red.g, .15, "a red tick")
+    bag[1].boxes[1]._scripts.OnEnter(bag[1].boxes[1])
+    assert(GameTooltip.lines[1]:find("only helps XP"), "warns on hover")
+    UNITS.player.level = 40
+    eq(bag[1].get("group"), true, "your ticks below 60 are untouched")
+    ns.Options.RefreshAll()
+    eq(red.g, 1, "normal ticks while leveling")
     eq(food[1].tag, nil, "spell damage food keeps working")
 end)
 
@@ -1396,18 +1397,18 @@ test("xp: at max level the XP-only ones work once switched back on", function()
     ns.db.xpWhen.tent = { solo = true }
     ITEMS[250071] = 5 BAGS[1] = 250071 REQ[250071] = 45
     eq(act().type, nil, "all off")
-    ns.XP.SetAtMax("other", true)
+    ns.XP.SetAtMax("other", "solo", true)
     eq(act().item, "item:250071", "Strength food")
     UNITS.player.auras = { ARMOR, 10157, 1243969 }
     ITEMS[BAG] = 1 BAGS[2] = BAG
     eq(act().type, nil, "the bag has its own switch")
-    ns.XP.SetAtMax("bag", true)
+    ns.XP.SetAtMax("bag", "solo", true)
     eq(act().item, "item:" .. BAG, "sleeping bag")
     ITEMS[BAG] = nil
     ITEMS[TENT] = 1 BAGS[2] = TENT
     UNITS.player.auras = { ARMOR, 10157, 1243969, ns.XP.COZY_FIRE }
     eq(act().type, nil)
-    ns.XP.SetAtMax("tent", true)
+    ns.XP.SetAtMax("tent", "solo", true)
     eq(act().item, "item:" .. TENT, "tent at a campfire")
 end)
 
@@ -3611,6 +3612,15 @@ test("options: settings fold over the table; target and healer rows", function()
     eq(#magic, 4, "each with a row for a group without a healer")
     magic[4].set("group", true)
     eq(ns.db.when.dampen.nohealer, true) eq(magic[3].get("group"), nil) eq(magic[4].get("group"), true)
+    -- table settings: only the number, explained on hover
+    local keep, brill = page.boxes["conjure:water"].stepper, page.boxes["buff:intellect"].stepper
+    ns.Options.RefreshAll()
+    eq(keep.value._text, "20") eq(brill.value._text, "3")
+    keep._scripts.OnEnter(keep)
+    eq(GameTooltip.lines[1], "Keep 20 water") assert(GameTooltip.lines[2]:find("fewer than 20"))
+    brill.plus._scripts.OnEnter(brill.plus)
+    brill.plus._scripts.OnClick(brill.plus)
+    eq(brill.value._text, "4") eq(GameTooltip.lines[1], "4 missing", "the tooltip follows")
     local T = page.targetIcons
     T.amplify._scripts.OnClick()
     eq(ns.db.buffTarget, true, "a buff turns it on") eq(T.amplify.text._text, "|cff66dd77On|r") eq(T.amplify.icon._desat, false)

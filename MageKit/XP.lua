@@ -112,9 +112,25 @@ function X.FoodWorth(id)
     return f and f.amount * (X.FOOD_WORTH[f.stat] or 0) or 0
 end
 
+-- What only helps XP (food group "other", the bag, the tent) has its own ticks at max
+-- level, none set until you do: db.atMax[key][context].
+X.XP_ONLY = { other = true, bag = true, tent = true }
+local function AtMax(key, ctx)
+    local w = ns.db.atMax and ns.db.atMax[key]
+    return type(w) == "table" and w[ctx] or false
+end
+function X.SetAtMax(key, ctx, on)
+    local all = ns.db.atMax or {}
+    ns.db.atMax = all
+    if type(all[key]) ~= "table" then all[key] = {} end
+    all[key][ctx] = on or nil
+end
+
 function X.FoodWanted(group, ctx)
+    ctx = ctx or (ns.Context and ns.Context()) or "solo"
+    if X.XP_ONLY[group] and X.Maxed() then return AtMax(group, ctx) end
     local w = ns.db.foodWhen and ns.db.foodWhen[group]
-    return w and w[ctx or (ns.Context and ns.Context()) or "solo"] or false
+    return w and w[ctx] or false
 end
 
 -- Is a bonus on here? Food is, when any of its groups is.
@@ -123,8 +139,10 @@ function X.Wanted(key, ctx)
         for _, g in ipairs(X.FOOD_GROUPS) do if X.FoodWanted(g.key, ctx) then return true end end
         return false
     end
+    ctx = ctx or (ns.Context and ns.Context()) or "solo"
+    if X.XP_ONLY[key] and X.Maxed() then return AtMax(key, ctx) end
     local w = ns.db.xpWhen and ns.db.xpWhen[key]
-    return w and w[ctx or (ns.Context and ns.Context()) or "solo"] or false
+    return w and w[ctx] or false
 end
 
 -- Ticks every food group like `cols` ({ [context] = true }).
@@ -158,6 +176,7 @@ function X.Migrate(db)
 end
 
 function X.SetAll(db, on)
+    db.atMax = {}
     SetFood(db, on and X.DEFAULT_WHEN.food)
     db.xpWhen = {}
     for key, cols in pairs(X.DEFAULT_WHEN) do
@@ -290,26 +309,15 @@ function X.IsWellFedFood(id)
     return false
 end
 
--- What only helps XP (food group "other", the bag, the tent) is off at max level,
--- unless you switched it back on: db.atMax[key].
-function X.OffAtMax(key)
-    return X.Maxed() and not (ns.db.atMax and ns.db.atMax[key]) or false
-end
-function X.SetAtMax(key, on)
-    ns.db.atMax = ns.db.atMax or {}
-    ns.db.atMax[key] = on or nil
-end
-
 -- The cooked food to eat, of the groups you ticked for where you are and what your level allows: the best stats for a mage first, then
 -- the highest level. While you level any Well Fed food will do, for the XP; at max level
 -- only food whose stats help you.
 function X.BestFood(ctx)
     local level = UnitLevel("player") or 0
-    local any = X.Leveling() or (X.Maxed() and not X.OffAtMax("other"))
     local best, bestWorth, bestReq
     for _, id in ipairs(X.BagItems()) do
         local worth = X.FoodWorth(id)
-        if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or (any and X.IsWellFedFood(id))) then
+        if X.FoodWanted(X.FoodGroup(id), ctx) and (worth > 0 or X.IsWellFedFood(id)) then
             local req = ReqLevel(id)
             if req <= level and (not best or worth > bestWorth or (worth == bestWorth and req > bestReq)) then
                 best, bestWorth, bestReq = id, worth, req
@@ -377,14 +385,14 @@ function X.Status()
     local ctx = ns.Context and ns.Context() or "solo"
     local s = X.PlayerState()
     for _, row in ipairs(X.ROWS) do
-        if X.Wanted(row.key, ctx) and (row.key == "food" or not X.OffAtMax(row.key)) then
+        if X.Wanted(row.key, ctx) then
             local r = { key = row.key, label = row.label }
             if row.key == "food" then
                 r.have = s.wellFed or s.unknown
                 if not r.have and not s.eating then
                     r.item = X.BestFood(ctx)
                     if not r.item then
-                        r.why = "no " .. ((leveling or not X.OffAtMax("other")) and "cooked" or "caster") .. " food in your bags"
+                        r.why = "no " .. ((leveling or X.FoodWanted("other", ctx)) and "cooked" or "caster") .. " food in your bags"
                         for _, g in ipairs(X.FOOD_GROUPS) do
                             if not X.FoodWanted(g.key, ctx) then r.why = "no food you ticked in your bags" end
                         end

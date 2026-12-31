@@ -9,7 +9,7 @@ One button (and a keybind) that casts your next missing mage buff on the right p
 - Shows what it will cast and on whom, always as wide as your party frame. A soft, rounded glass panel with no hard outline. A row under it shows the icons of what comes next (with how many people still need a buff), then "+N more". When everything is done it shows only your Gem | Water | Food counts inside a thin grey outline; click Water or Food to conjure more. In combat the panel turns grey, with no glow. Solo it is smaller and spans from your portrait to the end of your health bar.
 - Hover it to see everyone in your party who is missing each buff, and who is out of range.
 - Covers **Arcane Intellect** for you and your party, and **Arcane Brilliance** when enough of your party needs it (and you have Arcane Powder).
-- In a raid, Arcane Brilliance goes group by group: the subgroup with the most people missing it gets it next (your own party wins a tie). The button shows which group.
+- In WoW Forever one Arcane Brilliance covers the whole raid, so in a raid people missing it count together, whatever their raid group.
 - Low-level players get the highest rank they can take (the game refuses a buff more than 10 levels above them), for Arcane Intellect and Amplify / Dampen Magic.
 - **Removes curses** first: if you or someone in your party (the whole raid with "Who gets buffs" on Raid) has a curse, the button casts **Remove Lesser Curse** on them and shows the curse's name. Out of combat only, like everything on the button. It is a step in the order like the buffs, on everywhere by default.
 - Keeps your **armor** up (by default Ice Armor solo, in groups and in PvP raids, Mage Armor in dungeons and PvE raids; falls back to Ice or Frost Armor if you haven't learned Mage Armor yet). Default buffs: Arcane Intellect everywhere, Arcane Brilliance in raids, Dampen Magic solo and in a group without a healer.
@@ -173,7 +173,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
 | `/magekit theme <name>` | `default` or `christmas`: how MageKit looks |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
-| `/magekit brilliance 3` | Use Arcane Brilliance when 3+ party members need it (0 = never) |
+| `/magekit brilliance 3` | Use Arcane Brilliance when 3+ people need it (0 = never) |
 | `/magekit armor mage\|ice\|frost\|off` | Which armor to keep up |
 | `/magekit magic amplify\|dampen\|off` | Amplify / Dampen Magic on the group |
 | `/magekit target on\|off` | The part of Quick Buff that buffs your target |

@@ -836,7 +836,7 @@ function Overlay:Update()
         if native then
             -- (the game's aura frame draws it; not while a sample shows)
             self:NativeAllow(p, (not sample and d.enabled and d.art and d.procs[p.key] ~= false
-                and (not d.combatOnly or InCombatLockdown()) and not gameDraws) and true or false)
+                and (not d.combatOnly or InCombatLockdown()) and not gameDraws) and true or false, d.timer ~= false)
         end
         local want = a and artOn and stacks ~= nil and (sample or not (native or gameDraws))
         if want then
@@ -884,7 +884,6 @@ function Overlay:Update()
             any = true
         end
     end
-    if self.native then self:NativeTimer(d.timer ~= false) end
     if any or self.native then f:Show() end   -- (the game's aura frame lives in it)
     self:Animate()
 end
@@ -1008,8 +1007,9 @@ function Overlay.NativePieces(p)
     return out
 end
 
--- Set up one piece (the game calls this once, when it makes the frame).
-local function InitButton(b, p, name, apps, parent)
+-- Set up one piece (the game calls this once, when it makes the frame; afterwards
+-- the piece and everything in it are off limits: touching them is an error).
+local function InitButton(b, p, name, apps, parent, timer)
     b:EnableMouse(false)
     local bar = b.applicationBar
     local pc = PIECES[name]
@@ -1020,6 +1020,7 @@ local function InitButton(b, p, name, apps, parent)
         t:SetBlendMode("ADD")
     end
     bar.cd:SetAlpha(Overlay.CD_ALPHA)
+    if not timer then bar.cd:Hide() end
     -- from how many stacks it shows
     if apps > 0 then
         bar:SetFillStyle(Enum.StatusBarFillStyle.StandardNoRangeFill)
@@ -1072,20 +1073,24 @@ function Overlay:InitNative()
                 local keys = {}
                 for _, piece in ipairs(Overlay.NativePieces(p)) do
                     local name, apps = piece[1], piece[2]
-                    local key = "magekit_" .. p.key .. "_" .. name
-                    c:AddAuraSlot(key, "HELPFUL", {
-                        templateNames = { "MageKitAuraButtonTemplate" },
-                        -- (the game calls this in its own safe call, which swallows
-                        -- errors: a piece that fails marks the whole thing as not working)
-                        initializeFrame = function(b)
-                            if not pcall(InitButton, b, p, name, apps, c) then n.failed = true end
-                        end,
-                        sortMethod = AuraContainerSortMethod.ExpirationOnly,
-                        sortDirection = AuraContainerSortDirection.Reverse,
-                        candidateFilters = { includeSpellIDs = { [p.buff] = true } },
-                    })
-                    keys[#keys + 1] = key
-                    n.on[key] = true
+                    -- two copies, with and without the countdown: which one may show
+                    -- is all that can change later
+                    for _, timer in ipairs({ true, false }) do
+                        local key = "magekit_" .. p.key .. "_" .. name .. (timer and "" or "_plain")
+                        c:AddAuraSlot(key, "HELPFUL", {
+                            templateNames = { "MageKitAuraButtonTemplate" },
+                            -- (the game calls this in its own safe call, which swallows
+                            -- errors: a piece that fails marks the whole thing as not working)
+                            initializeFrame = function(b)
+                                if not pcall(InitButton, b, p, name, apps, c, timer) then n.failed = true end
+                            end,
+                            sortMethod = AuraContainerSortMethod.ExpirationOnly,
+                            sortDirection = AuraContainerSortDirection.Reverse,
+                            candidateFilters = { includeSpellIDs = { [p.buff] = true } },
+                        })
+                        keys[#keys + 1] = { key = key, timer = timer }
+                        n.on[key] = true
+                    end
                 end
                 n.slots[p.key] = keys
             end
@@ -1106,28 +1111,16 @@ function Overlay:Native(p)
 end
 
 -- Settings say whether the game's art for a proc may show (it shows only while
--- the buff is up; this only lets it).
-function Overlay:NativeAllow(p, on)
+-- the buff is up; this only lets it). timer: the copy with the countdown, or without.
+function Overlay:NativeAllow(p, on, timer)
     local n = self.native
     local keys = n and n.slots[p.key]
     if not keys then return end
-    for _, key in ipairs(keys) do
-        if n.on[key] ~= on then
-            n.on[key] = on
-            pcall(n.container.SetAuraSlotEnabled, n.container, key, on)
-        end
-    end
-end
-
--- Countdown on or off: the layer over the art.
-function Overlay:NativeTimer(on)
-    local n = self.native
-    if not n or n.timer == on then return end
-    n.timer = on
-    for _, keys in pairs(n.slots) do
-        for _, key in ipairs(keys) do
-            local ok, b = pcall(n.container.GetAuraSlotFrame, n.container, key)
-            if ok and b and b.applicationBar then b.applicationBar.cd:SetShown(on) end
+    for _, slot in ipairs(keys) do
+        local key, want = slot.key, on and slot.timer == timer
+        if n.on[key] ~= want then
+            n.on[key] = want
+            pcall(n.container.SetAuraSlotEnabled, n.container, key, want)
         end
     end
 end

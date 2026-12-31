@@ -42,30 +42,6 @@ local function UnitList(db)
     return units
 end
 
--- True for you and your own party (your subgroup when in a raid).
-local function InMyParty(unit)
-    if Util.SameUnit(unit, "player") then return true end
-    for i = 1, 4 do
-        if UnitExists("party" .. i) and Util.SameUnit(unit, "party" .. i) then return true end
-    end
-    return false
-end
-
--- Raid subgroup (1-8) of a unit; 0 outside a raid (everyone is "my party").
-local function SubgroupOf(unit)
-    if not IsInRaid() then return 0 end
-    -- "raid7" is place 7 on the list: no need to ask who it is, which the game may hide.
-    local place = tonumber(unit:match("^raid(%d+)$"))
-    for i = place or 1, place or GetNumGroupMembers() do
-        if place or Util.SameUnit(unit, "raid" .. i) then
-            local _, _, subgroup = GetRaidRosterInfo(i)
-            return Util.Readable(subgroup) and subgroup or 0
-        end
-    end
-    return 0
-end
-ns.SubgroupOf = SubgroupOf
-
 local function Buffable(unit)
     return UnitExists(unit) and UnitIsPlayer(unit) and UnitIsConnected(unit)
         and not UnitIsDeadOrGhost(unit) and UnitIsFriend("player", unit)
@@ -175,7 +151,7 @@ function QB.Error(text)
     return true
 end
 
--- What a click is about to cast, and on whom (a group spell: everyone in that party).
+-- What a click is about to cast, and on whom (a group spell: everyone in range).
 local function Clicked(a)
     clicked = nil
     if not (a and a.entry and a.unit) then return end
@@ -183,7 +159,7 @@ local function Clicked(a)
     if a.group then
         units = {}
         for _, m in ipairs(a.entry.missing) do
-            if m.inRange ~= false and ns.SubgroupOf(m.unit) == a.subgroup then units[#units + 1] = m.unit end
+            if m.inRange ~= false then units[#units + 1] = m.unit end
         end
     end
     clicked = { unit = a.unit, units = units, group = a.group, tag = a.entry.tag, at = GetTime() }
@@ -398,9 +374,9 @@ end
 -- spell is what the button casts: for single-target buffs it carries the rank
 -- the target's level can take ("Arcane Intellect(Rank 3)").
 --
--- The group version (Arcane Brilliance) buffs the *target's* party, so in a raid
--- every subgroup counts on its own: the subgroup with the most people missing
--- it (at least the threshold, in range) gets it, your own party first on a tie.
+-- The group version (Arcane Brilliance) covers the whole party or raid at once in
+-- Forever (in Classic only the target's party): one cast when enough people in
+-- range, from any raid group, are missing it.
 function QB:PickBuff(scan)
     local waiting = 0
     for _, e in ipairs(scan) do waiting = waiting + #e.missing end
@@ -418,31 +394,13 @@ function QB:PickEntry(e, waiting)
     local db = ns.db
     if #e.missing == 0 then return nil end
     if e.groupSpell and e.brilliance and db.groupThreshold > 0 then
-        local groups, order = {}, {}
+        local n, anchor = 0, nil
         for _, m in ipairs(e.missing) do
-            if m.inRange ~= false then
-                local g = SubgroupOf(m.unit)
-                local grp = groups[g]
-                if not grp then
-                    grp = { n = 0, anchor = m.unit, mine = false, subgroup = g }
-                    groups[g] = grp
-                    order[#order + 1] = g
-                end
-                grp.n = grp.n + 1
-                if InMyParty(m.unit) then grp.mine = true end
-            end
+            if m.inRange ~= false then n, anchor = n + 1, anchor or m.unit end
         end
-        local best
-        for _, g in ipairs(order) do
-            local grp = groups[g]
-            if grp.n >= db.groupThreshold and (not best or grp.n > best.n
-                or (grp.n == best.n and grp.mine and not best.mine)) then
-                best = grp
-            end
-        end
-        if best then
-            return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = best.anchor, entry = e,
-                     group = true, groupSize = best.n, subgroup = best.subgroup, waiting = waiting }
+        if n >= db.groupThreshold then
+            return { spell = e.groupSpell, icon = e.groupIcon or e.icon, unit = anchor, entry = e,
+                     group = true, groupSize = n, waiting = waiting }
         end
     end
     -- Only Arcane Brilliance ticked here: never fall back to the single version.
@@ -767,11 +725,10 @@ function QB:Refresh()
     elseif a then
         button.icon:SetTexture(a.icon or 134400)
         button.icon:SetDesaturated(a.outOfRange or false)
-        local who = a.group and (TXT.gold .. a.spell .. "|r"
-            .. ((a.subgroup or 0) > 0 and (" " .. TXT.grey .. "(group " .. a.subgroup .. ")|r") or "")) or Util.UnitLabel(a.unit)
+        local who = a.group and (TXT.gold .. a.spell .. "|r") or Util.UnitLabel(a.unit)
         if a.outOfRange then who = who .. " " .. TXT.far .. "(far)|r" end
         button.who:SetText(who)
-        button.more:SetText(a.group and "Whole party" or a.spell)
+        button.more:SetText(a.group and (IsInRaid() and "Whole raid" or "Whole party") or a.spell)
     else
         -- All set: only your supplies, inside a grey outline.
         button.who:SetText("")
@@ -812,7 +769,7 @@ function QB.ShowTooltip(self)
         local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell, 1, 1, 1)
     elseif a then
-        local target = a.group and ("the group of " .. Util.UnitLabel(a.unit) .. " (" .. (a.groupSize or 0) .. " need it)")
+        local target = a.group and ("the whole " .. (IsInRaid() and "raid" or "party") .. " (" .. (a.groupSize or 0) .. " need it)")
             or Util.UnitLabel(a.unit)
         local verb = "Click: "
         GameTooltip:AddLine(verb .. a.spell .. " on " .. target, 1, 1, 1)

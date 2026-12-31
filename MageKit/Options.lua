@@ -635,8 +635,8 @@ local function FeatureRows(st)
                             nil,
                             function(v)
                                 return ("%d missing"):format(v), v == 1
-                                    and "Casts Arcane Brilliance when anyone in a party needs it."
-                                    or ("Casts Arcane Brilliance when %d or more people in the same party need it."):format(v)
+                                    and "Casts Arcane Brilliance when anyone needs it."
+                                    or ("Casts Arcane Brilliance when %d or more people in your party or raid need it."):format(v)
                             end)
                         return box.stepper
                     end

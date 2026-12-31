@@ -11,7 +11,7 @@ local DEFAULTS = {
     width = 130,            -- button width when no party or player frame can be found
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
     anchor = "party",       -- "party": pinned under the bottom party frame (player frame when solo); "free": drag it
-    groupThreshold = 3,     -- Arcane Brilliance when this many party members need it
+    groupThreshold = 3,     -- Arcane Brilliance when this many people need it
     targetButton = true,    -- a part of Quick Buff that slides out to buff your friendly target (TargetBuff.lua)
     scanRaid = true,        -- in a raid, single-target buffs cover the whole raid
     atMax = {},             -- where the XP-only ones (food group other, bag, tent) run at max level: key -> { place }
@@ -296,7 +296,7 @@ local function Help()
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
-    print("  /magekit brilliance <n>  - Arcane Brilliance when n party members need it, 0 = never (now " .. db.groupThreshold .. ")")
+    print("  /magekit brilliance <n>  - Arcane Brilliance when n people need it, 0 = never (now " .. db.groupThreshold .. ")")
     print("  /magekit armor mage | ice | frost | off  - armor to keep up everywhere")
     print("  /magekit magic amplify | dampen | off  - Amplify/Dampen Magic everywhere")
     print("  /magekit intellect on | off  - Arcane Intellect everywhere")

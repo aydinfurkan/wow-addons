@@ -119,42 +119,21 @@ test("no Arcane Powder: single target instead", function()
     eq(attr.spell, "Arcane Intellect", "spell")
 end)
 
-test("raid: Brilliance goes to the subgroup that needs it most", function()
+test("raid: one Brilliance covers every raid group (Forever)", function()
     reset()
     UNITS.player.auras = { ARMOR, 10157 }
     UNITS.raid1 = UNITS.player
     RAID = { { unit = "raid1", subgroup = 1 } }
-    for i = 2, 6 do  -- group 1: everyone buffed but one
-        UNITS["raid" .. i] = { name = "G1_" .. i, class = "PRIEST", level = 60, auras = i > 2 and { 10157 } or nil }
-        RAID[#RAID + 1] = { unit = "raid" .. i, subgroup = 1 }
-    end
-    for i = 7, 11 do -- group 2: four of five missing it
-        UNITS["raid" .. i] = { name = "G2_" .. i, class = "PRIEST", level = 60, auras = i == 7 and { 10157 } or nil }
-        RAID[#RAID + 1] = { unit = "raid" .. i, subgroup = 2 }
+    for i = 2, 6 do  -- one person missing it in each of groups 2 to 6
+        UNITS["raid" .. i] = { name = "G" .. i, class = "PRIEST", level = 60, far = i == 2 }
+        RAID[i] = { unit = "raid" .. i, subgroup = i }
     end
     local attr, a = act()
     eq(attr.spell, "Arcane Brilliance", "spell")
-    eq(a.subgroup, 2, "subgroup") eq(a.groupSize, 4, "groupSize")
-    eq(attr.unit, "raid8", "anchor in group 2")
-end)
-
-test("raid: a tie goes to my own party", function()
-    reset()
-    UNITS.player.auras = { ARMOR, 10157 }
-    UNITS.raid1 = UNITS.player
-    RAID = { { unit = "raid1", subgroup = 1 } }
-    -- group 3 comes first in the scan, so only the tie rule picks group 1
-    for i = 2, 4 do
-        UNITS["raid" .. i] = { name = "X" .. i, class = "PRIEST", level = 60 }
-        RAID[i] = { unit = "raid" .. i, subgroup = 3 }
-    end
-    for i = 5, 7 do
-        UNITS["party" .. (i - 4)] = { name = "P" .. i, class = "PRIEST", level = 60 }
-        UNITS["raid" .. i] = UNITS["party" .. (i - 4)]
-        RAID[i] = { unit = "raid" .. i, subgroup = 1 }
-    end
-    local _, a = act()
-    eq(a.group, true, "group") eq(a.groupSize, 3, "groupSize") eq(a.subgroup, 1, "my subgroup wins the tie")
+    eq(a.groupSize, 4, "all in range count together")
+    eq(attr.unit, "raid3", "cast on the first one in range")
+    eq(button.who:GetText():find("group") == nil, true, "no group number")
+    eq(button.more:GetText(), "Whole raid", "says who gets it")
 end)
 
 test("out-of-range people don't count toward Brilliance", function()
@@ -3513,7 +3492,7 @@ test("PvP raid: a cast that failed isn't remembered, and other raids don't guess
     C_Secrets = nil
 end)
 
-test("PvP raid: every party gets Brilliance, also when the game hides who is who", function()
+test("PvP raid: one Brilliance is remembered for every raid group, also when the game hides who is who", function()
     local isUnit = UnitIsUnit
     for _, hidden in ipairs({ false, true }) do
         battleground()
@@ -3522,15 +3501,12 @@ test("PvP raid: every party gets Brilliance, also when the game hides who is who
             RAID[i] = { unit = "raid" .. i, subgroup = 2 }
         end
         if hidden then UnitIsUnit = function() return SECRET end end
-        local seen = {}
+        local casts = 0
         for _ = 1, 4 do
-            local a = act()
-            if a.spell == "Arcane Brilliance" then
-                seen[ns.SubgroupOf(a.unit)] = true click(23028)
-            end
+            if act().spell == "Arcane Brilliance" then casts = casts + 1 click(23028) end
         end
         UnitIsUnit = isUnit
-        eq(seen[1], true, "party 1") eq(seen[2], true, "party 2")
+        eq(casts, 1, "one cast for both groups")
     end
 end)
 

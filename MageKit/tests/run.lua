@@ -4187,6 +4187,13 @@ local function fakeAuraGame()
             b.SetDurationBar = function(_, _, opt) b.dur = opt end
             b.AddAuraShownAnimation = function(_, g) b.fades = g end
             o.initializeFrame(b)
+            made.enabled[key] = true
+            -- from here on the piece and all in it are off limits, as in the game
+            for _, x in ipairs({ b, bar, bar.art, bar.cd, bar.mask, bar.cooldown, bar.durationBar }) do
+                for _, m in ipairs({ "SetShown", "Show", "Hide", "SetAlpha", "SetTexture", "SetVertexColor" }) do
+                    x[m] = function() error("calling '" .. m .. "' on bad self (Attempt to access forbidden object)", 2) end
+                end
+            end
             made.slots[key] = { filter = filter, ids = o.candidateFilters.includeSpellIDs, b = b, tmpl = o.templateNames[1] }
             return b
         end
@@ -4227,7 +4234,8 @@ test("spell overlay: the game's aura frame draws the buff procs (Fingers of Fros
         UNITS.player.auras = { 400670 }
         Overlay:Scan() Overlay:Update()
         eq(art("fingers"), false, "no second copy of the art")
-        eq(made.enabled.magekit_fingers_left, nil, "slot left on (never turned off)")
+        eq(made.enabled.magekit_fingers_left, true, "slot on")
+        eq(made.enabled.magekit_fingers_left_plain, false, "its copy without countdown off")
         eq(frameShown(), true, "the frame holding the game's art stays shown")
 
         -- settings: proc off, then combat only
@@ -4248,14 +4256,19 @@ test("spell overlay: the game's aura frame draws the buff procs (Fingers of Fros
         -- countdown off: the layer hides
         ns.db.overlay.timer = false
         Overlay:Update()
-        eq(l.b.applicationBar.cd._shown, false, "no countdown layer")
+        eq(made.enabled.magekit_fingers_left, false, "countdown off: that piece off")
+        eq(made.enabled.magekit_fingers_left_plain, true, "the copy without countdown on")
+        eq(made.slots.magekit_fingers_left_plain.b.applicationBar.cd._shown, false, "no countdown layer on it")
+        eq(made.slots.magekit_fingers_right_plain.b.apps.minApplications, 2, "the copy counts stacks too")
         ns.db.overlay.timer = true
         Overlay:Update()
-        eq(l.b.applicationBar.cd._shown, true, "countdown layer back")
+        eq(made.enabled.magekit_fingers_left, true, "countdown back")
+        eq(made.enabled.magekit_fingers_left_plain, false, "the copy off again")
 
         -- the options sample draws MageKit's own art; the game's waits
         Overlay:SetPreview(true)
         eq(made.enabled.magekit_barrage_left, false, "sample: game art off")
+        eq(made.enabled.magekit_barrage_left_plain, false, "both copies")
         eq(art("fingers"), true, "sample shows")
         Overlay:SetPreview(false)
         eq(made.enabled.magekit_barrage_left, true, "back on")

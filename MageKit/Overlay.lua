@@ -74,12 +74,12 @@ Overlay.PROCS = {
       color = { 1, 1, 1 }, desc = "Your target is frozen (Frost Nova, Frostbite, Freeze): time for Shatter and Ice Lance." },
 }
 
--- Heating Up: a ring per stack, spread apart (Furkan: the rings sat too close and
--- too bright), inner rings smaller and dimmer.
+-- Heating Up: a ring per stack, spread apart (Furkan: the rings sat too close),
+-- inner rings smaller and greyer (brightness as before: Furkan).
 Overlay.HEAT = {
-    { outer = -.52, size = .55, tint = .45, level = 2 },
-    { outer = -.12, size = .62, tint = .60, level = 3 },
-    { outer = .18, size = .70, tint = .75, level = 4 },
+    { outer = -.52, size = .55, tint = 200 / 255, level = 2 },
+    { outer = -.12, size = .62, tint = 222 / 255, level = 3 },
+    { outer = .18, size = .70, tint = 1, level = 4 },
 }
 
 -- What freezes a target (any rank, matched by id or name).

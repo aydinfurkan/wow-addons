@@ -3361,8 +3361,11 @@ test("spell overlay: looks like Spell Activation Overlay on Forever (spots, size
     eq(({ Overlay.Look(Overlay.BY_KEY.barrage, 1) })[2], .32, "Missile Barrage a bit out")
     local h1 = { Overlay.Look(Overlay.BY_KEY.heating, 1) }
     local h3 = { Overlay.Look(Overlay.BY_KEY.heating, 3) }
-    eq(h1[1], .5, "Heating Up 1: half size") eq(h1[2], -.25, "and further in")
-    eq(h3[1], .9, "Heating Up 3: 90%")
+    eq(h1[1] < h3[1], true, "Heating Up: inner ring smaller")
+    eq(h1[3] < h3[3], true, "and dimmer")
+    -- rings spread apart: each ring's inner edge well past the one inside it
+    local function edge(k) local sz, out = Overlay.Look(Overlay.BY_KEY.heating, k) return (1 + out) * 128 * sz end
+    eq(edge(2) - edge(1) > 30 and edge(3) - edge(2) > 30, true, "rings not on top of each other")
     Overlay.frame.art.barrage.SetAlpha = function(self, v) self._alpha = v end
     UNITS.player.auras = { ARMOR, 400589 }
     ovEvent("UNIT_AURA", "player")

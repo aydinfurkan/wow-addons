@@ -26,6 +26,7 @@ local function Changed()
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
+    if ns.Trade.created then ns.Trade:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Curses.sample then ns.Curses:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
@@ -264,6 +265,8 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
+    { name = "Trade", desc = "A water button on the trade window: conjure, put in, accept.",
+      get = function() return db().trade.enabled end, set = function(v) db().trade.enabled = v end },
     { name = "Spell Overlay", desc = "Proc art around your character that shrinks as the proc runs out.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
 }
@@ -2350,6 +2353,11 @@ local function BuildScrolls()
     return p
 end
 
+-- Trade: only its switch.
+local function BuildTrade()
+    return Page("Trade", "On the trade window. Each click does the next step: conjure a stack of water, put it in, accept.")
+end
+
 -- ---------------------------------------------------------------------------
 -- Spell Overlay page: proc art around your character, with a countdown.
 -- ---------------------------------------------------------------------------
@@ -2467,7 +2475,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildTrade(), BuildOverlay(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

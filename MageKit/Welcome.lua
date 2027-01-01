@@ -21,6 +21,7 @@ Welcome.ICONS = {
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
     ["Arcane Blast"] = ICON .. "Spell_Arcane_Blast",
     ["Scrolls"] = ICON .. "INV_Scroll_11",
+    ["Trade"] = ICON .. "INV_Drink_18",
     ["Spell Overlay"] = ICON .. "Spell_Nature_StarFall",
 }
 
@@ -102,6 +103,18 @@ local function Picture(r, name)
         hint:SetPoint("BOTTOM", 0, 7)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
+    elseif name == "Trade" then
+        -- The water, and the button's three steps.
+        local t = box:CreateTexture(nil, "ARTWORK")
+        t:SetSize(28, 28)
+        t:SetPoint("CENTER", 0, 8)
+        t:SetTexture(ns.Supplies.ItemIcon(8079) or 134400)
+        t:SetTexCoord(.07, .93, .07, .93)
+        Glass.RoundIcon(box, t)
+        greys[1] = t
+        local steps = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        steps:SetPoint("BOTTOM", 0, 7)
+        steps:SetText("Conjure, put, accept")
     elseif name == "Spell Overlay" then
         -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay

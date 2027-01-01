@@ -95,6 +95,14 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 - Knows all 17 untranslated scrolls by item id (skill 1, 15, 50 and 175 tiers) and also catches any other item whose tooltip says a mage can decipher it.
 - Scrolls page: Enable Scrolls, right-click on / off, tooltip hint, color, how many scrolls you carry, List in chat. `/magekit scrolls` lists them in chat.
 
+## Trade
+
+One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure water** until you have a stack of 20 for them, **Put water**, **Accept**.
+
+- Picks the best water they can drink at their level, and conjures that rank. Water already in your bags is used first, your own included.
+- The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.
+- Trade page: Enable Trade. `/magekit trade on|off`.
+
 ## Spell Overlay
 
 The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up. The art stays whole at its opacity; a brighter copy of it on top (the countdown layer) shrinks evenly toward its middle as the proc runs out until it's fully collapsed (like Spell Activation Overlay's visual countdown), then the proc is gone.
@@ -157,7 +165,7 @@ In combat nothing moves, the lights go out and clicks go through him and the lig
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Trade, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -186,6 +194,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |
+| `/magekit trade on\|off` | The water button on the trade window |
 | `/magekit overlay on\|off` | Proc art around you with a countdown (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |

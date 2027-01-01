@@ -2466,7 +2466,7 @@ test("themes: colors change and come back, the button still casts", function()
     local normal = ns.Glass.colors.normal
     wear("christmas")
     local d = button.deco
-    eq(ns.Glass.colors.normal ~= normal, true, "icy")
+    eq(ns.Glass.Colors(button).normal ~= normal, true, "icy")
     eq(d._shown, true, "decorated") eq(d.figure._shown, true, "snowman")
     eq(act().spell, "Arcane Intellect", "still casts")
     eq(d.falling, true, "flakes fall")
@@ -2480,8 +2480,28 @@ test("themes: colors change and come back, the button still casts", function()
     QB:Refresh()
     eq(button.look, "set") eq(d.falling, false, "All set: no flakes")
     wear("default")
-    eq(ns.Glass.colors.normal, normal, "own colors back")
+    eq(ns.Glass.Colors(button).normal, normal, "own colors back")
     eq(d._shown, false, "decorations gone")
+end)
+
+test("themes: only Quick Buff wears it", function()
+    reset()
+    local worn = {}
+    local real = ns.Theme.Decorate
+    ns.Theme.Decorate = function(f) worn[#worn + 1] = f end
+    local own = {}
+    for k, v in pairs(ns.Glass.colors) do own[k] = v end
+    wear("christmas")
+    for k, v in pairs(own) do eq(ns.Glass.colors[k], v, "MageKit's own " .. k) end
+    eq(ns.Glass.Colors({}).normal, own.normal, "a box without decorations")
+    local frame = ns.Welcome.frame
+    ns.Welcome.frame = nil
+    local w = ns.Welcome:Create()
+    ns.Welcome.frame = frame
+    ns.Range.CreateCount()
+    eq(#worn, 0, "nothing else is decorated") eq(w.deco, nil, "nor the welcome window")
+    ns.Theme.Decorate = real
+    wear("default")
 end)
 
 test("themes: a new one only needs a Register, and the picker lists it", function()
@@ -2494,7 +2514,7 @@ test("themes: a new one only needs a Register, and the picker lists it", functio
     pick[3]._scripts.OnClick(pick[3])
     eq(ns.db.theme, "autumn") eq(Theme.current.key, "autumn")
     eq(pick[3].on, true, "lit") eq(pick[1].on, false, "the others are not")
-    eq(ns.Glass.colors.normal[1][1], .4, "its color") eq(ns.Glass.colors.under, under, "the rest stays")
+    eq(ns.Glass.Colors(button).normal[1][1], .4, "its color") eq(ns.Glass.Colors(button).under, under, "the rest stays")
     eq(button.deco.top._shown, false, "no strip") eq(button.deco.falling, false, "nothing falls")
     wear("christmas")
     eq(button.deco.lights._shown, true, "lights") eq(button.deco.figure._shown, true, "snowman")
@@ -2601,7 +2621,7 @@ test("snowman: right click throws a snowball onto the box", function()
     eq(man.balls[1].gold, true, "one in a hundred is golden") eq(man.act, nil)
     local d, bulb = button.deco, button.deco.lights.bulbs[1].tex
     local red = bulb._color[3]
-    eq(ns.Glass.Colors(button), ns.Glass.colors, "still flying")
+    eq(ns.Glass.Colors(button), ns.Glass.themed, "still flying")
     tick(.6)
     eq(man.act, "toss", "he cheers when it lands")
     eq(d.golden, true) eq(ns.Glass.Colors(button), ns.Glass.gold, "the box is gold")

@@ -1,6 +1,6 @@
 -- MageKit themes: the engine. A theme is a table in Themes.lua (colors, a strip
--- along the top of the Glass boxes, lights, falling bits, a logo...);
--- this file puts the chosen one on every box. Only looks: nothing here changes
+-- along the top, lights, falling bits...); this file puts the chosen one on Quick
+-- Buff. Everything else in MageKit keeps its own look. Only looks: nothing here changes
 -- what a button does. db.theme = "default" (MageKit's own look) or a theme's key,
 -- nil until the player picks one: then it is Theme.DEFAULT.
 local _, ns = ...
@@ -44,15 +44,11 @@ function Theme.Choices()
     return out
 end
 
--- MageKit's own colors, for whatever a theme leaves alone.
-local OWN = {}
-for k, v in pairs(Glass.colors) do OWN[k] = v end
-
 -- ---------------------------------------------------------------------------
 -- Decorations
 -- ---------------------------------------------------------------------------
 
-local decos, logos = {}, {}
+local decos = {}
 local ShowLook   -- below
 
 -- A frame's size, or nil while the game keeps it secret.
@@ -61,11 +57,11 @@ local function Size(f, method)
     if type(v) == "number" and Util.Readable(v) and v > 0 then return v end
 end
 
-local function Top(d, scale)
+local function Top(d)
     local function tex()
         return d:CreateTexture(nil, "OVERLAY")
     end
-    local cap, up, over = CAP * scale, EDGE * scale, OVER * scale
+    local cap, up, over = CAP, EDGE, OVER
     d.left, d.right, d.top = tex(), tex(), tex()
     d.left:SetSize(cap, cap)
     d.left:SetPoint("TOPLEFT", -over, up)
@@ -249,7 +245,7 @@ end
 local function Figure(d, size)
     d.figure = ns.Figure.New(d, size)
     d.figure.gild = function(on) Gild(d, on) end
-    d.figure:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5 * d.topScale)
+    d.figure:SetPoint("BOTTOM", d, "TOPRIGHT", -size * .55, .5)
 end
 
 -- Fits the strip and the lights to the box's width.
@@ -258,8 +254,8 @@ local function Fit(d)
     if not t then return end
     local w = Size(d, "GetWidth") or d.hint or 160
     d.w, d.h = w, Size(d, "GetHeight") or 36
-    local middle = math.max(1, w - 2 * (CAP - OVER) * d.topScale)
-    d.top:SetTexCoord(0, math.max(1, math.floor(middle / (TILE * d.topScale) + .5)), 0, 1)
+    local middle = math.max(1, w - 2 * (CAP - OVER))
+    d.top:SetTexCoord(0, math.max(1, math.floor(middle / TILE + .5)), 0, 1)
     if d.lights and t.lights then LayBulbs(d.lights, w - 2 * Glass.RADIUS, t.lights) end
 end
 
@@ -282,7 +278,7 @@ end
 local function ApplyDeco(d)
     local t = Theme.current
     if d.paint then d.paint() end
-    d:SetShown(t ~= nil and not (d.hidden and d.hidden()))
+    d:SetShown(t ~= nil)
     if t then
         for _, p in ipairs({ d.left, d.right, d.top }) do
             p:SetShown(t.top ~= nil)
@@ -309,18 +305,16 @@ local function ApplyDeco(d)
 end
 
 -- Puts the theme on a Glass box. opts:
---   scale   size of the strip along the top (1)
 --   lights  a string of lights along the bottom
 --   flakes  how many bits fall behind the content
 --   figure  size of the small character on the top right corner
 --   paint   colors the box again (called when the theme changes)
---   hidden  returns true while this box should have no decorations
 function Theme.Decorate(frame, opts)
     local d = CreateFrame("Frame", nil, frame)
     d:SetAllPoints(frame)
     if d.EnableMouse then d:EnableMouse(false) end
-    d.topScale, d.paint, d.hidden, d.time = opts.scale or 1, opts.paint, opts.hidden, 0
-    Top(d, d.topScale)
+    d.paint, d.time = opts.paint, 0
+    Top(d)
     if opts.lights then Lights(d) Theme.Below(d, frame) end
     if opts.figure then Figure(d, opts.figure) end
     if opts.flakes then Flakes(d, frame, opts.flakes) end
@@ -350,23 +344,11 @@ function Theme.SetLook(d, look)
     if look == "set" and was == "normal" and d.figure and Theme.current then d.figure:Cheer() end
 end
 
-local function LogoFile()
-    local t = Theme.current
-    return t and t.logo and MEDIA .. t.logo or ns.Welcome.LOGO
-end
-
--- A texture that shows the MageKit logo.
-function Theme.Logo(tex)
-    logos[#logos + 1] = tex
-    tex:SetTexture(LogoFile())
-end
-
--- Puts the wanted theme on everything.
+-- Puts the wanted theme on, or takes it off.
 function Theme:Apply()
     local t = Theme.BY_KEY[Theme.Choice()]
     if t == nil and Theme.current == nil then return end
     Theme.current = t
-    for k, v in pairs(OWN) do Glass.colors[k] = t and t.colors and t.colors[k] or v end
+    for k in pairs(Glass.colors) do Glass.themed[k] = t and t.colors and t.colors[k] end
     for _, d in ipairs(decos) do ApplyDeco(d) end
-    for _, l in ipairs(logos) do l:SetTexture(LogoFile()) end
 end

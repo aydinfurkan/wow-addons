@@ -382,7 +382,6 @@ function views.text.Create()
     f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.label:SetPoint("CENTER")
     Movable(f, "point")
-    ns.Theme.Decorate(f, { scale = .8 })   -- (Paint colors the panel)
     return f
 end
 
@@ -543,9 +542,6 @@ function Range.CreateCount()
         f.parts[i] = part
     end
     Movable(f, "novaPoint")
-    ns.Theme.Decorate(f, { scale = .8, paint = function()
-        f.panel:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], H)
-    end })
     return f
 end
 

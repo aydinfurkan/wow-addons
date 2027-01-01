@@ -1,4 +1,4 @@
-"""Writes the themes' textures (Winter*, Christmas*.tga) to MageKit/Media.
+"""Writes the themes' textures (Winter*, Night*, Snowman*.tga) to MageKit/Media.
 
     python3 docs/media/magekit_themes.py
 
@@ -11,7 +11,7 @@ WinterFlake     64x64  a six-armed snowflake.
 WinterAurora   128x64  a soft curtain of light (white, tinted in game).
 NightDark, NightMoon (64x64), NightEyes (128x64): all lights off.
 From the SVG files next to this script (needs Node + Playwright), 128x128:
-ChristmasLogo, Snowman* (his parts and the bits of his tricks: Figure.lua moves them).
+Snowman* (his parts and the bits of his tricks: Figure.lua moves them).
 Units match Theme.lua: EDGE is where the box's top edge runs through the snow.
 """
 import math, os, struct, subprocess, sys, tempfile
@@ -185,7 +185,6 @@ tga("WinterAurora", 128, 64, aurora)
 tga("NightDark", 64, 64, dark)
 tga("NightMoon", 64, 64, moon)
 tga("NightEyes", 128, 64, eyes)
-svg("ChristmasLogo", "magekit_christmas_logo.svg")
 SNOWMAN = "magekit_christmas_snowman.svg"
 HEAD, SMALL = "36 22 56 56", "30 30 68 68"
 # Arm, head and hat turn around the middle of their box: the shoulder, the head's middle, the hat's (see Themes.lua).

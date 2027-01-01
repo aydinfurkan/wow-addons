@@ -95,7 +95,7 @@ Overlay.DEFAULTS = {
     enabled = true,
     procs = { clearcasting = true, witsend = true, barrage = true, pom = true, heating = true, fingers = true,
               frozen = true },
-    heatingFrom = 1,     -- Heating Up art from this many stacks (it grows with each)
+    heatingFrom = 1,     -- Heating Up art from this many stacks (a ring per stack)
     art = true,          -- the art around your character
     timer = true,        -- countdown: the art shrinks toward its middle as the proc runs out
     combatOnly = false,  -- art only in combat
@@ -663,6 +663,8 @@ function Overlay:Create()
     f:EnableMouse(false)
     f.art = {}
     for _, p in ipairs(Overlay.PROCS) do f.art[p.key] = MakeArt(f, p.key) end
+    -- (Heating Up: a ring per stack; the first is f.art.heating)
+    f.art.heating2, f.art.heating3 = MakeArt(f, "heating"), MakeArt(f, "heating")
     self.frame = f
     self:InitNative()   -- (the game draws the buff procs where it can)
 
@@ -820,6 +822,60 @@ function Overlay:Shown(now)
     return out, false
 end
 
+-- Draw (or take away) one art: `look` stacks say which pieces and look.
+-- true while it is on screen or leaving.
+function Overlay:DrawArt(a, p, want, look, sample, d, now)
+    if not a then return false end
+    local f = self.frame
+    local stacks = look
+    local busy = false
+    if want then
+        busy = true
+        local size, outer, tint, level = Overlay.Look(p, stacks)
+        local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
+        if a.pieces ~= key then
+            a.pieces = key
+            for _, t in pairs(a.tex) do t:Hide() t.cd:Hide() end
+            for _, name in ipairs(Overlay.Pieces(p, stacks)) do
+                local t = a.tex[name]
+                t:SetTexture(Overlay.ART[p.art])
+                t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
+                t:Show()
+                t.cd:SetTexture(Overlay.ART[p.art])
+                t.cd:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
+            end
+            a.cut = nil   -- (new pieces: cut them all again)
+        end
+        -- the countdown (a sample runs over the proc's usual length, again and again)
+        local e
+        if not (d.timer or sample) then
+            e = nil
+        elseif sample then
+            e = (a.sample and a:IsShown() and not a.leaving) and a.expires or now + (p.time or Overlay.NOVA_TIME)
+        else
+            e = state[p.key].expires
+        end
+        -- (a new end time starts the shrink over from full size, as in Spell Activation Overlay)
+        -- (as far along as the time says: a target caught by the same Nova, or a
+        -- buff read late, doesn't jump back to full)
+        if e ~= a.expires then
+            a.expires = e
+            a.started = (e and p.time) and math.min(now, e - p.time) or now
+        end
+        a.sample = sample
+        Place(a, outer)
+        if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end
+        a.size = size
+        if not a:IsShown() or a.leaving then a.since = now a.leaving = nil a:Show() end
+    elseif a and a:IsShown() and not a.leaving then
+        a.leaving = now   -- (fades out over a tenth of a second, in Animate)
+        busy = true
+    elseif a and a.leaving then
+        busy = true
+    end
+    return busy
+end
+
 function Overlay:Update()
     local f = self.frame
     local d = db()
@@ -839,49 +895,12 @@ function Overlay:Update()
                 and (not d.combatOnly or InCombatLockdown()) and not gameDraws) and true or false, d.timer ~= false)
         end
         local want = a and artOn and stacks ~= nil and (sample or not (native or gameDraws))
-        if want then
-            any = true
-            local size, outer, tint, level = Overlay.Look(p, stacks)
-            local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
-            if a.pieces ~= key then
-                a.pieces = key
-                for _, t in pairs(a.tex) do t:Hide() t.cd:Hide() end
-                for _, name in ipairs(Overlay.Pieces(p, stacks)) do
-                    local t = a.tex[name]
-                    t:SetTexture(Overlay.ART[p.art])
-                    t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
-                    t:Show()
-                    t.cd:SetTexture(Overlay.ART[p.art])
-                    t.cd:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
-                end
-                a.cut = nil   -- (new pieces: cut them all again)
-            end
-            -- the countdown (a sample runs over the proc's usual length, again and again)
-            local e
-            if not (d.timer or sample) then
-                e = nil
-            elseif sample then
-                e = (a.sample and a:IsShown() and not a.leaving) and a.expires or now + (p.time or Overlay.NOVA_TIME)
-            else
-                e = state[p.key].expires
-            end
-            -- (a new end time starts the shrink over from full size, as in Spell Activation Overlay)
-            -- (as far along as the time says: a target caught by the same Nova, or a
-            -- buff read late, doesn't jump back to full)
-            if e ~= a.expires then
-                a.expires = e
-                a.started = (e and p.time) and math.min(now, e - p.time) or now
-            end
-            a.sample = sample
-            Place(a, outer)
-            if a.level ~= level then a.level = level pcall(a.SetFrameLevel, a, (f:GetFrameLevel() or 0) + level) end
-            a.size = size
-            if not a:IsShown() or a.leaving then a.since = now a.leaving = nil a:Show() end
-        elseif a and a:IsShown() and not a.leaving then
-            a.leaving = now   -- (fades out over a tenth of a second, in Animate)
-            any = true
-        elseif a and a.leaving then
-            any = true
+        -- (Heating Up: one ring per stack, each with its own look; others one art)
+        local rings = p.key == "heating" and 3 or 1
+        for k = 1, rings do
+            local ak = k == 1 and a or f.art[p.key .. k]
+            local wk = want and (p.key ~= "heating" or stacks >= k)
+            if self:DrawArt(ak, p, wk, p.key == "heating" and k or stacks, sample, d, now) then any = true end
         end
     end
     if any or self.native then f:Show() end   -- (the game's aura frame lives in it)
@@ -981,27 +1000,41 @@ end
 -- sees the buff: an addon tells it which buff to watch and what to draw, and the
 -- game shows it with the real stacks and time left, in and out of combat. This
 -- is how Spell Activation Overlay draws these procs on Forever. Where it works,
--- the buff procs are drawn this way only (MageKit's own art stays for Heating
--- Up, which grows with each stack, the Frozen target art, and the samples).
+-- the buff procs are drawn this way only (MageKit's own art stays for the
+-- Frozen target art and the samples).
 
 -- Where a piece of art sits: as Place does for MageKit's own art.
-local function NativePoint(b, parent, name, outer)
-    local o = (outer or 0) * SHORT
+local function NativePoint(b, parent, name, outer, size)
+    local o = (outer or 0) * SHORT * (size or 1)
     b:ClearAllPoints()
     if name == "left" then b:SetPoint("RIGHT", parent, "LEFT", -o, 0)
     elseif name == "right" then b:SetPoint("LEFT", parent, "RIGHT", o, 0)
     else b:SetPoint("BOTTOM", parent, "TOP", 0, o) end
 end
 
--- Which procs the game draws: buff procs, but not Heating Up.
+-- Which procs the game draws: the buff procs.
 function Overlay.NativeProc(p)
-    return p.buff ~= nil and not p.target and p.key ~= "heating"
+    return p.buff ~= nil and not p.target
 end
 
 -- The pieces a proc's game art has, and from how many stacks each shows
 -- (Fingers of Frost: left from 1, right from 2; others any, 0).
+-- Heating Up: one ring per stack (Furkan: the size alone doesn't tell 2 from 3),
+-- ring k with its own look; a piece shows from `apps` stacks, so "from N stacks"
+-- has a copy of ring k for each N (only the one for the setting is let show).
 function Overlay.NativePieces(p)
     if p.key == "fingers" then return { { "left", 1 }, { "right", 2 } } end
+    if p.key == "heating" then
+        local out = {}
+        for k = 1, 3 do
+            for from = k, 3 do
+                for _, name in ipairs(SIDES.sides) do
+                    out[#out + 1] = { name, from, ring = k, tag = "r" .. k .. "f" .. from }
+                end
+            end
+        end
+        return out
+    end
     local out = {}
     for _, name in ipairs(SIDES[p.sides] or SIDES.sides) do out[#out + 1] = { name, 0 } end
     return out
@@ -1009,14 +1042,15 @@ end
 
 -- Set up one piece (the game calls this once, when it makes the frame; afterwards
 -- the piece and everything in it are off limits: touching them is an error).
-local function InitButton(b, p, name, apps, parent, timer)
+local function InitButton(b, p, name, apps, parent, timer, ring)
     b:EnableMouse(false)
     local bar = b.applicationBar
     local pc = PIECES[name]
+    local size, outer, tint, level = Overlay.Look(p, ring)
     for _, t in ipairs({ bar.art, bar.cd }) do
         t:SetTexture(Overlay.ART[p.art])
         if pc[5] then t:SetTexCoord(1, 0, 0, 1) else t:SetTexCoord(0, 1, 0, 1) end
-        t:SetVertexColor(p.color[1], p.color[2], p.color[3])
+        t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
         t:SetBlendMode("ADD")
     end
     bar.cd:SetAlpha(Overlay.CD_ALPHA)
@@ -1041,9 +1075,9 @@ local function InitButton(b, p, name, apps, parent, timer)
     b:SetDurationBar(dur, { direction = Enum.StatusBarTimerDirection.RemainingTime })
     if b.fadeIn and b.AddAuraShownAnimation then b:AddAuraShownAnimation(b.fadeIn) end
     if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end
-    b:SetFrameLevel((parent:GetFrameLevel() or 0) + (p.level or 3))
-    b:SetSize(pc[3], pc[4])
-    NativePoint(b, parent, name, p.outer)
+    b:SetFrameLevel((parent:GetFrameLevel() or 0) + level)
+    b:SetSize(pc[3] * size, pc[4] * size)
+    NativePoint(b, parent, name, outer, size)
 end
 
 -- Make the game's aura frame and one slot per piece. Anything missing or
@@ -1072,23 +1106,24 @@ function Overlay:InitNative()
             if Overlay.NativeProc(p) then
                 local keys = {}
                 for _, piece in ipairs(Overlay.NativePieces(p)) do
-                    local name, apps = piece[1], piece[2]
+                    local name, apps, ring = piece[1], piece[2], piece.ring
                     -- two copies, with and without the countdown: which one may show
                     -- is all that can change later
                     for _, timer in ipairs({ true, false }) do
-                        local key = "magekit_" .. p.key .. "_" .. name .. (timer and "" or "_plain")
+                        local key = "magekit_" .. p.key .. "_" .. (piece.tag and piece.tag .. "_" or "")
+                            .. name .. (timer and "" or "_plain")
                         c:AddAuraSlot(key, "HELPFUL", {
                             templateNames = { "MageKitAuraButtonTemplate" },
                             -- (the game calls this in its own safe call, which swallows
                             -- errors: a piece that fails marks the whole thing as not working)
                             initializeFrame = function(b)
-                                if not pcall(InitButton, b, p, name, apps, c, timer) then n.failed = true end
+                                if not pcall(InitButton, b, p, name, apps, c, timer, ring) then n.failed = true end
                             end,
                             sortMethod = AuraContainerSortMethod.ExpirationOnly,
                             sortDirection = AuraContainerSortDirection.Reverse,
                             candidateFilters = { includeSpellIDs = { [p.buff] = true } },
                         })
-                        keys[#keys + 1] = { key = key, timer = timer }
+                        keys[#keys + 1] = { key = key, timer = timer, ring = ring, from = apps }
                         n.on[key] = true
                     end
                 end
@@ -1116,8 +1151,12 @@ function Overlay:NativeAllow(p, on, timer)
     local n = self.native
     local keys = n and n.slots[p.key]
     if not keys then return end
+    -- (Heating Up: ring k's copy for "from N stacks" is the one showing from
+    -- max(k, N) stacks, so the rings you see always count your stacks)
+    local from = p.key == "heating" and ((db() and db().heatingFrom) or 1) or nil
     for _, slot in ipairs(keys) do
         local key, want = slot.key, on and slot.timer == timer
+        if want and slot.ring then want = slot.from == math.max(slot.ring, from) end
         if n.on[key] ~= want then
             n.on[key] = want
             pcall(n.container.SetAuraSlotEnabled, n.container, key, want)

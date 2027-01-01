@@ -3256,6 +3256,14 @@ test("spell overlay: Heating Up from Pyroblast's cast time, art grows", function
     ovEvent("SPELL_UPDATE_USABLE")
     eq(Overlay.state.heating.stacks, 3, "75% faster: 3 stacks")
     eq(art("heating"), true, "art at 3")
+    eq(Overlay.frame.art.heating2._shown and Overlay.frame.art.heating3._shown, true, "3 stacks: 3 rings")
+    ns.db.overlay.heatingFrom = 1
+    CASTS["Pyroblast"] = 1650 * 2 / 1.5   -- 50% faster: 2 stacks
+    ovEvent("SPELL_UPDATE_USABLE")
+    eq(Overlay.state.heating.stacks, 2, "2 stacks")
+    eq(art("heating"), true, "ring 1")
+    eq(Overlay.frame.art.heating2._shown, true, "ring 2")
+    eq(Overlay.frame.art.heating3._shown, false, "no ring 3")
     eq(Overlay.GlowCount, nil, "no button glow any more")
     COMBAT = false
 end)
@@ -4221,7 +4229,22 @@ test("spell overlay: the game's aura frame draws the buff procs (Fingers of Fros
         eq(r.b.apps.minApplications, 2, "right from 2 stacks")
         eq(made.slots.magekit_barrage_left.b.apps.minApplications, 0, "Missile Barrage: any stack")
         eq(made.slots.magekit_pom_top ~= nil, true, "Presence of Mind on top")
-        eq(made.slots.magekit_heating_left, nil, "Heating Up stays MageKit's own (it grows per stack)")
+        -- Heating Up: a ring per stack, each from its own count (and copies for "from N")
+        eq(made.slots.magekit_heating_r1f1_left.b.apps.minApplications, 1, "ring 1 from 1 stack")
+        eq(made.slots.magekit_heating_r2f2_right.b.apps.minApplications, 2, "ring 2 from 2")
+        eq(made.slots.magekit_heating_r3f3_left.b.apps.minApplications, 3, "ring 3 from 3")
+        eq(made.slots.magekit_heating_r1f3_left.b.apps.minApplications, 3, "ring 1's copy for from-3")
+        eq(made.slots.magekit_heating_r2f1_left, nil, "no ring 2 below 2 stacks")
+        Overlay:Update()
+        eq(made.enabled.magekit_heating_r1f1_left, true, "from 1: ring 1 from 1 stack")
+        eq(made.enabled.magekit_heating_r1f3_left, false, "its from-3 copy off")
+        ns.db.overlay.heatingFrom = 3
+        Overlay:Update()
+        eq(made.enabled.magekit_heating_r1f1_left, false, "from 3: ring 1 waits for 3")
+        eq(made.enabled.magekit_heating_r1f3_left, true, "ring 1 shows at 3")
+        eq(made.enabled.magekit_heating_r3f3_right, true, "ring 3 at 3")
+        ns.db.overlay.heatingFrom = 1
+        Overlay:Update()
         eq(made.slots.magekit_frozen_topcw, nil, "Frozen target stays MageKit's own")
         eq(l.b.dur.direction, 1, "countdown follows the time left")
         eq(l.b.fades ~= nil, true, "fades in")

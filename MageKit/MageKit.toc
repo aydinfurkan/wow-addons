@@ -34,6 +34,7 @@ Overlay.xml
 Overlay.lua
 Portals.lua
 Welcome.lua
+News.lua
 Minimap.lua
 Options.lua
 Core.lua

@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Trade.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Trade.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "News.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -4736,6 +4736,44 @@ curseTest("target button: the game shows who has Intellect when MageKit can't re
     eq(c.on, true) eq(b.check._shown, false)
     slash("target")
     TARGET = nil ns.TargetBuff.button = nil
+end)
+
+-- What's new: once after an update
+test("news: the newest entry is this version, and every tab it opens exists", function()
+    local toc = io.open(REPO .. "/MageKit.toc"):read("*a")
+    eq(ns.News.LIST[1].version, toc:match("## Version: (%S+)"), "add this release to News.LIST")
+    local tabs = {}
+    for _, ft in ipairs(ns.FEATURES) do tabs[ft.name] = true end
+    for _, v in ipairs(ns.News.LIST) do for _, item in ipairs(v.items) do
+        if item.tab then eq(tabs[item.tab], true, item.tab) end
+    end end
+end)
+
+test("news: once after an update, not for someone new, not in combat", function()
+    reset()
+    local N, list = ns.News, ns.News.LIST
+    N.LIST = { { version = "2.10.0", items = { { name = "c", text = "", tab = "Trade" } } },
+        { version = "2.9.0", items = { { name = "b", text = "" } } }, { version = "2.8.0", items = { { name = "a", text = "" } } } }
+    local function login(seen, isNew)
+        N.frame = nil
+        local db = { newsSeen = seen }
+        N:MaybeShow(db, isNew)
+        return N.frame and #N.frame.rows, db.newsSeen
+    end
+    local rows, seen = login(nil, true) eq(rows, nil, "new: the welcome instead") eq(seen, "2.10.0")
+    rows, seen = login(nil) eq(rows, 1, "from before this window: the newest") eq(seen, "2.10.0")
+    eq(login("2.8.0"), 2, "both missed versions") eq(login("2.10.0"), nil, "seen") eq(login("3.0.0"), nil, "went back")
+    COMBAT = true
+    rows, seen = login("2.9.0") eq(rows, nil) eq(seen, "2.9.0", "next login")
+    COMBAT = false
+    N.frame = nil slash("news") eq(N.frame._shown, true)
+    local opened, open = nil, ns.Options.Open
+    ns.Options.Open = function(_, tab) opened = tab end
+    N.frame.rows[1].settings._scripts.OnClick()
+    ns.Options.Open = open
+    eq(opened, "Trade") eq(N.frame._shown, false)
+    ns.db.newsSeen = "2.9.0" ns.ResetSettings() eq(ns.db.newsSeen, "2.9.0", "reset keeps it")
+    N.LIST, N.frame = list, nil
 end)
 
 -- Trade: the water button on the trade window

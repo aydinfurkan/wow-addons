@@ -213,16 +213,16 @@ function Welcome.Rows(parent, x, y, width, onSettings)
     return #ns.FEATURES * (ROW_H + ROW_GAP) - ROW_GAP, refresh, rows
 end
 
--- The big "Welcome to MageKit" title with the MageKit icon, shared by the
--- window and the options page. Returns the subtitle font string.
-function Welcome.Title(parent, x, y, subText)
+-- The big "Welcome to MageKit" title (or `text`) with the MageKit icon, shared by
+-- the window, the options page and What's new. Returns the subtitle font string.
+function Welcome.Title(parent, x, y, subText, text)
     local logo = parent:CreateTexture(nil, "ARTWORK")
     logo:SetSize(52, 52)
     logo:SetPoint("TOPLEFT", x, y + 4)
     logo:SetTexture(Welcome.LOGO)
     local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
-    title:SetText("Welcome to MageKit")
+    title:SetText(text or "Welcome to MageKit")
     local sub = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
     sub:SetTextColor(.71, .69, .77)

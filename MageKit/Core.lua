@@ -62,7 +62,7 @@ end
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
 local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", trade = "Trade", overlay = "Spell Overlay",
-              bindZones = false, welcomeSeen = false, keep = false, minimap = false }
+              bindZones = false, welcomeSeen = false, newsSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
 -- that tab's settings.
@@ -70,10 +70,10 @@ function ns.ResetSettings(tab)
     local db = ns.db
     local fresh = Fresh()
     if not tab then
-        local seen = db.welcomeSeen
+        local seen, news = db.welcomeSeen, db.newsSeen
         wipe(db)
         for k, v in pairs(fresh) do db[k] = v end
-        db.welcomeSeen = seen  -- the welcome stays a one-time thing
+        db.welcomeSeen, db.newsSeen = seen, news  -- these windows stay a one-time thing
         return
     end
     for k, v in pairs(fresh) do
@@ -184,8 +184,11 @@ f:SetScript("OnEvent", function(self, event, arg1, arg2, spellID)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
-        -- First login with MageKit: the welcome, once the screen has settled.
-        C_Timer.After(3, function() ns.Welcome:MaybeShow(ns.db) end)
+        -- First login with MageKit: the welcome; after an update: what's new. Once the screen has settled.
+        C_Timer.After(3, function()
+            ns.News:MaybeShow(ns.db, not ns.db.welcomeSeen)
+            ns.Welcome:MaybeShow(ns.db)
+        end)
         Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         ns.TargetBuff:HideForCombat()
@@ -296,6 +299,7 @@ local function Help()
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
     print("  /magekit theme <name>  - default, christmas: how Quick Buff looks (now " .. ns.Theme.Choice() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
+    print("  /magekit news  - what the last update brought")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n people need it, 0 = never (now " .. db.groupThreshold .. ")")
@@ -370,6 +374,10 @@ SlashCmdList.MAGEKIT = function(msg)
         db.theme = arg
         ns.Theme:Apply()
         ns.Options:Refresh()
+        return
+    end
+    if cmd == "news" then
+        ns.News:Show()
         return
     end
     if cmd == "welcome" then

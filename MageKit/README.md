@@ -138,6 +138,8 @@ You used the free item first, so its cooldown ends first. It starts over when co
 
 The first time you log in with MageKit, a welcome window lists every feature: its icon, one line on what it does, an **On** switch and a **Settings** button that opens its tab. The main MageKit options page shows the same list. Each row has a picture of the feature in game. Open the window again with `/magekit welcome` or **Show welcome** on the options page.
 
+After an update, a small **What's new** window lists what changed, once (News.lua). Open it again with `/magekit news`. Every release adds its entry at the top of `News.LIST`; the tests fail without one.
+
 Every tab has **Reset to defaults** at the top right: it puts only that tab's settings back. `/magekit reset` resets everything.
 
 ## Minimap button
@@ -178,6 +180,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Trade, Spel
 | Command | What it does |
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
+| `/magekit news` | What the last update brought |
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
 | `/magekit theme <name>` | `default` or `christmas`: how MageKit looks |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |

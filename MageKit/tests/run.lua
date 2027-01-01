@@ -4758,7 +4758,7 @@ test("news: once after an update, not for someone new, not in combat", function(
         N.frame = nil
         local db = { newsSeen = seen }
         N:MaybeShow(db, isNew)
-        return N.frame and #N.frame.rows, db.newsSeen
+        return N.frame and #N.frame.items, db.newsSeen
     end
     local rows, seen = login(nil, true) eq(rows, nil, "new: the welcome instead") eq(seen, "2.10.0")
     rows, seen = login(nil) eq(rows, 1, "from before this window: the newest") eq(seen, "2.10.0")
@@ -4769,7 +4769,7 @@ test("news: once after an update, not for someone new, not in combat", function(
     N.frame = nil slash("news") eq(N.frame._shown, true)
     local opened, open = nil, ns.Options.Open
     ns.Options.Open = function(_, tab) opened = tab end
-    N.frame.rows[1].settings._scripts.OnClick()
+    N.frame.settings._scripts.OnClick()
     ns.Options.Open = open
     eq(opened, "Trade") eq(N.frame._shown, false)
     ns.db.newsSeen = "2.9.0" ns.ResetSettings() eq(ns.db.newsSeen, "2.9.0", "reset keeps it")

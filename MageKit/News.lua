@@ -1,24 +1,32 @@
--- MageKit: What's new. A small Glass window that pops up once after an update and
--- lists what that version brought. Missed a few versions? It lists those too.
+-- MageKit: What's new. A parchment scroll with the MageKit logo as its seal, shown once
+-- after an update: a picture and what that version brought. Missed a few versions? It
+-- lists those too. Textures: docs/media/magekit_news.py.
 -- /magekit news opens it again.
 local _, ns = ...
-local Glass = ns.Glass
 
 local News = {}
 ns.News = News
 
+local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
+
 -- Newest first. Every release gets an entry here (the tests check that the first one
 -- is the .toc's version). Keep it short: one row per thing a player notices.
---   icon, name, text; tab = the options tab its Settings button opens (optional)
+--   name, text (up to 3 lines); tab = the options tab the Settings button opens (optional)
+--   picture = { texture, width, height, right, bottom } (optional; right and bottom are
+--   where the picture ends in the texture, 0 to 1). Only the newest item shows its picture.
 News.LIST = {
     { version = "2.1.0", items = {
-        { icon = "Interface\\Icons\\INV_Drink_18", name = "Water button on the trade window", tab = "Trade",
-          text = "Left of the Trade button. Each click does the next step: conjure a stack of water, put it in, accept." },
+        { name = "Water button on the trade window", tab = "Trade",
+          text = "Each click does the next step: conjure a stack of water, put it in, accept.",
+          picture = { MEDIA .. "NewsTrade", 428, 179, 428 / 512, 179 / 256 } },
     } },
 }
 
-local MAX_ROWS = 6
-local WIDTH, ROW_H, ROW_GAP, ICON_SIZE = 480, 58, 6, 32
+local MAX_ITEMS = 6
+-- The paper is PAPER wide between the rods, which stick out on both sides.
+local WIDTH, PAPER, ROD, SEAL = 440, 400, 24, 72
+local PICTURE, TEXT = 336, 340
+local INK, FADED = { .20, .12, .05 }, { .42, .30, .16 }
 
 -- "2.10.0" is newer than "2.9.1"
 local function Newer(a, b)
@@ -31,56 +39,48 @@ local function Newer(a, b)
     return false
 end
 
--- The rows for everything after version `since`, or only the newest version without one.
+-- The items for everything after version `since`, or only the newest version without one.
 function News.Since(since)
     local out = {}
     for i, v in ipairs(News.LIST) do
         if since and not Newer(v.version, since) or not since and i > 1 then break end
         for _, item in ipairs(v.items) do
-            if #out < MAX_ROWS then out[#out + 1] = item end
+            if #out < MAX_ITEMS then out[#out + 1] = item end
         end
     end
     return out
 end
 
-local function Row(f, item, y)
-    local r = CreateFrame("Frame", nil, f)
-    r:SetSize(WIDTH - 40, ROW_H)
-    r:SetPoint("TOPLEFT", 20, y)
-    Glass.Panel(r):SetColors({ 1, 1, 1, .05 }, { 1, 1, 1, .03 }, ROW_H)
-    local icon = r:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(ICON_SIZE, ICON_SIZE)
-    icon:SetPoint("LEFT", 12, 0)
-    icon:SetTexture(item.icon or 134400)
-    icon:SetTexCoord(.07, .93, .07, .93)
-    Glass.RoundIcon(r, icon)
-    local name = r:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, 4)
-    name:SetText(item.name)
-    local text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    text:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
-    text:SetPoint("RIGHT", r, "RIGHT", item.tab and -106 or -12, 0)
-    text:SetJustifyH("LEFT")
-    text:SetText(item.text)
-    if item.tab then
-        local btn = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-        btn:SetSize(84, 22)
-        btn:SetPoint("RIGHT", -10, 0)
-        btn:SetText("Settings")
-        btn:SetScript("OnClick", function()
-            f:Hide()
-            ns.Options:Open(item.tab)
-        end)
-        r.settings = btn
-    end
-    return r
+-- Ink on paper: dark text, no shadow.
+local function Ink(f, font, y, text, color)
+    local t = f:CreateFontString(nil, "ARTWORK", font)
+    t:SetPoint("TOP", 0, y)
+    t:SetWidth(TEXT)
+    t:SetTextColor(unpack(color or INK))
+    t:SetShadowColor(0, 0, 0, 0)
+    t:SetText(text)
+    return t
+end
+
+local function Texture(f, layer, file, sub)
+    local t = f:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(MEDIA .. file)
+    return t
+end
+
+local function TextButton(f, text, onClick)
+    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    b:SetSize(100, 22)
+    b:SetText(text)
+    b:SetScript("OnClick", onClick)
+    return b
 end
 
 function News:Create(since)
     if self.frame then return self.frame end
     local f = CreateFrame("Frame", "MageKitNews", UIParent)
     f:SetFrameStrata("DIALOG")
-    f:SetPoint("CENTER", 0, 80)
+    f:SetPoint("CENTER", 0, 60)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:SetMovable(true)
@@ -90,29 +90,65 @@ function News:Create(since)
     f:Hide()
     tinsert(UISpecialFrames, "MageKitNews")   -- Esc closes it
 
-    local shadow = Glass.Halo(f)
-    shadow:SetAllPoints(f)
-    shadow:SetColor(unpack(Glass.colors.shadow))
-    local bg = Glass.Panel(f)
-    ns.Welcome.Title(f, 20, -18, "Version " .. News.LIST[1].version, "What's new in MageKit")
+    local y = -ROD - 14
+    Ink(f, "GameFontNormalHuge", y, "What's new in MageKit")
+    y = y - 26
+    Ink(f, "GameFontHighlightSmall", y, "Version " .. News.LIST[1].version, FADED)
+    y = y - 24
 
-    f.rows = {}
-    for i, item in ipairs(News.Since(since)) do
-        f.rows[i] = Row(f, item, -78 - (i - 1) * (ROW_H + ROW_GAP))
+    f.items = News.Since(since)
+    local tab
+    for i, item in ipairs(f.items) do
+        local p = i == 1 and item.picture
+        if p then
+            local h = math.floor(PICTURE * p[3] / p[2] + .5)
+            local edge = f:CreateTexture(nil, "ARTWORK")
+            edge:SetColorTexture(.35, .23, .09, 1)
+            edge:SetSize(PICTURE + 4, h + 4)
+            edge:SetPoint("TOP", 0, y)
+            local pic = f:CreateTexture(nil, "ARTWORK", nil, 1)
+            pic:SetTexture(p[1])
+            pic:SetTexCoord(0, p[4], 0, p[5])
+            pic:SetSize(PICTURE, h)
+            pic:SetPoint("TOP", 0, y - 2)
+            f.picture = pic
+            y = y - h - 16
+        end
+        Ink(f, "GameFontNormal", y, item.name)
+        y = y - 18
+        Ink(f, "GameFontHighlight", y, item.text)
+        y = y - 48
+        tab = tab or item.tab
     end
 
-    local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    close:SetSize(84, 22)
-    close:SetPoint("BOTTOMRIGHT", -20, 16)
-    close:SetText("Got it")
-    close:SetScript("OnClick", function() f:Hide() end)
-    local note = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("LEFT", f, "BOTTOMLEFT", 20, 27)
-    note:SetText("Open this again with /magekit news.")
+    y = y - 2
+    local close = TextButton(f, "Got it", function() f:Hide() end)
+    if tab then
+        f.settings = TextButton(f, "Settings", function()
+            f:Hide()
+            ns.Options:Open(tab)
+        end)
+        f.settings:SetPoint("TOPRIGHT", f, "TOP", -6, y)
+        close:SetPoint("TOPLEFT", f, "TOP", 6, y)
+    else
+        close:SetPoint("TOP", 0, y)
+    end
+    f:SetSize(WIDTH, 22 - y + 20 + ROD)
 
-    local height = 78 + #f.rows * (ROW_H + ROW_GAP) + 50
-    f:SetSize(WIDTH, height)
-    bg:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], height)
+    -- The scroll itself: paper, the two rolled ends, the seal on the corner.
+    local paper = Texture(f, "BACKGROUND", "NewsPaper")
+    paper:SetPoint("TOP", 0, -ROD / 2)
+    paper:SetPoint("BOTTOM", 0, ROD / 2)
+    paper:SetWidth(PAPER)
+    for _, side in ipairs({ "TOP", "BOTTOM" }) do
+        local rod = Texture(f, "BORDER", "NewsRod")
+        rod:SetSize(WIDTH, ROD)
+        rod:SetPoint(side)
+    end
+    local seal = Texture(f, "OVERLAY", "NewsSeal")
+    seal:SetSize(SEAL, SEAL)
+    seal:SetPoint("CENTER", f, "BOTTOMRIGHT", -26, 22)
+
     self.frame = f
     return f
 end

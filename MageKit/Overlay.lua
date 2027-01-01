@@ -79,7 +79,7 @@ Overlay.PROCS = {
 Overlay.HEAT = {
     { outer = -.52, size = .55, tint = 200 / 255, level = 2 },
     { outer = -.12, size = .62, tint = 222 / 255, level = 3 },
-    { outer = .18, size = .70, tint = 1, level = 4 },
+    { outer = .18, size = .70, tint = 1, level = 4, long = 1.2 },   -- (the outer ring a little longer: Furkan)
 }
 
 -- What freezes a target (any rank, matched by id or name).
@@ -606,9 +606,9 @@ end
 function Overlay.Look(p, stacks)
     if p.key == "heating" then
         local h = Overlay.HEAT[math.max(1, math.min(3, stacks or 1))]
-        return h.size, h.outer, h.tint, h.level
+        return h.size, h.outer, h.tint, h.level, h.long or 1
     end
-    return 1, p.outer or 0, 1, p.level or 3
+    return 1, p.outer or 0, 1, p.level or 3, 1
 end
 
 -- Put the pieces of the art `outer` short sides away from the middle (Spell
@@ -835,13 +835,18 @@ function Overlay:DrawArt(a, p, want, look, sample, d, now)
     local busy = false
     if want then
         busy = true
-        local size, outer, tint, level = Overlay.Look(p, stacks)
-        local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint
+        local size, outer, tint, level, long = Overlay.Look(p, stacks)
+        local key = table.concat(Overlay.Pieces(p, stacks), "+") .. tint .. long
         if a.pieces ~= key then
             a.pieces = key
             for _, t in pairs(a.tex) do t:Hide() t.cd:Hide() end
             for _, name in ipairs(Overlay.Pieces(p, stacks)) do
                 local t = a.tex[name]
+                -- (longer along the long side: side pieces taller)
+                local pc = PIECES[name]
+                if name == "left" or name == "right" then
+                    t:SetSize(pc[3], pc[4] * long) t.cd.long, t.cd.cut = long, nil
+                end
                 t:SetTexture(Overlay.ART[p.art])
                 t:SetVertexColor(p.color[1] * tint, p.color[2] * tint, p.color[3] * tint)
                 t:Show()
@@ -928,7 +933,7 @@ local function Cut(t, k)
     local pc = PIECES[t.piece]
     local lo, hi = (1 - k) / 2, (1 + k) / 2
     if t.piece == "left" or t.piece == "right" then
-        t:SetSize(pc[3], pc[4] * k)
+        t:SetSize(pc[3], pc[4] * k * (t.long or 1))
         if pc[5] then t:SetTexCoord(1, 0, lo, hi) else t:SetTexCoord(0, 1, lo, hi) end
     elseif t.piece == "top" then
         t:SetSize(pc[3] * k, pc[4])
@@ -1050,7 +1055,7 @@ local function InitButton(b, p, name, apps, parent, timer, ring)
     b:EnableMouse(false)
     local bar = b.applicationBar
     local pc = PIECES[name]
-    local size, outer, tint, level = Overlay.Look(p, ring)
+    local size, outer, tint, level, long = Overlay.Look(p, ring)
     for _, t in ipairs({ bar.art, bar.cd }) do
         t:SetTexture(Overlay.ART[p.art])
         if pc[5] then t:SetTexCoord(1, 0, 0, 1) else t:SetTexCoord(0, 1, 0, 1) end
@@ -1080,7 +1085,7 @@ local function InitButton(b, p, name, apps, parent, timer, ring)
     if b.fadeIn and b.AddAuraShownAnimation then b:AddAuraShownAnimation(b.fadeIn) end
     if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end
     b:SetFrameLevel((parent:GetFrameLevel() or 0) + level)
-    b:SetSize(pc[3] * size, pc[4] * size)
+    b:SetSize(pc[3] * size, pc[4] * size * ((name == "left" or name == "right") and long or 1))
     NativePoint(b, parent, name, outer, size)
 end
 

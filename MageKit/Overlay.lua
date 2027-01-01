@@ -795,13 +795,16 @@ end
 function Overlay:Shown(now)
     local out = {}
     if self.test then
+        -- every proc at once (Furkan), for TEST_TIME; stacking procs step
+        -- through their stacks (Heating Up 1, 2, 3 rings; Fingers of Frost 1, 2)
         local t = (now or Now()) - self.test
-        local i = math.floor(t / 2.5) + 1
-        local list = Overlay.PROCS
-        if i > #list then self.test = nil
+        if t >= Overlay.TEST_TIME then self.test = nil
         else
-            local p = list[i]
-            out[p.key] = p.stacks or 1
+            local step = math.floor(t / Overlay.TEST_STEP)
+            for _, p in ipairs(Overlay.PROCS) do
+                local n = p.stacks or 1
+                out[p.key] = (step % n) + 1
+            end
             return out, true
         end
     end
@@ -1169,7 +1172,8 @@ end
 -- Test, preview, report
 -- ---------------------------------------------------------------------------
 
--- Test: each proc for a couple of seconds (again to stop).
+-- Test: every proc at once for a few seconds (again to stop).
+Overlay.TEST_TIME, Overlay.TEST_STEP = 12, 2
 function Overlay:Test()
     if self.test then self.test = nil else self.test = Now() end
     self:Update()

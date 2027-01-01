@@ -106,7 +106,7 @@ The retail-style spell activation overlay for mage procs (Overlay.lua): the game
 - Forever hides buffs in combat. The proc is read from its buff whenever the game lets us; otherwise from the game's own spell alert / button glow events, a free Arcane Missiles (Barrage) or free damage spells (Clearcasting), an instant Fireball / Frostbolt (Presence of Mind), and Pyroblast's cast time against Fireball's (Heating Up stacks, so haste doesn't count). Casting the spell that spends a proc clears it at once. No combat log.
 - Countdown: the end time comes from the buff (or your target's freeze) when the game shows it. In combat, when it's hidden, MageKit keeps the time it last read, or counts from when the proc came up at its usual length (Clearcasting, Wit's End, Missile Barrage, Fingers of Frost 15 s, Heating Up 20 s, again with each new stack; your Frost Nova 8 s). Presence of Mind has no timer. No number on the art and no button glow (both left out in 1.6.3).
 - When the game already shows its own art for a proc, MageKit leaves that one to the game (switch).
-- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, countdown, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` plays each proc.
+- Spell Overlay page: Enable Spell Overlay; a switch per proc (grey = talent not learned); Heating Up from 1-3 stacks; art, countdown, only in combat, don't draw it twice; size, opacity, height; Test, Reset look. `/magekit overlay` prints what the game tells it, `/magekit overlay test` shows every proc at once (Heating Up steps through 1, 2, 3 rings).
 
 ## Portal ring
 

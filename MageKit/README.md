@@ -138,10 +138,10 @@ A round button with the MageKit logo sits on the minimap edge. Left-click opens 
 
 ## Themes
 
-A theme changes MageKit's looks: panel colors, a strip on top of the boxes, lights, falling bits, a small character and the logo. Pick one at the top of the welcome window or at the top of the Quick Buff tab, or type `/magekit theme <name>`:
+A theme dresses up the Quick Buff bar: its colors, a strip on top, lights, falling bits and a small character. The rest of MageKit keeps its own look. Pick one at the top of the welcome window or at the top of the Quick Buff tab, or type `/magekit theme <name>`:
 
 - **Default**: MageKit's own look.
-- **Christmas** (on until you pick another): snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner (see below), icy panels and a Santa hat on the logo.
+- **Christmas** (on until you pick another): snow, a string of twinkling lights, falling flakes, a small snowman on the top right corner (see below) and icy colors.
 
 The snowman likes attention:
 

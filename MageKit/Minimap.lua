@@ -40,7 +40,7 @@ function MM:Create()
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetSize(20, 20)
     icon:SetPoint("CENTER", 0, 1)
-    ns.Theme.Logo(icon)
+    icon:SetTexture(ns.Welcome.LOGO)
     if b.CreateMaskTexture and icon.AddMaskTexture then
         local mask = b:CreateMaskTexture()
         mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

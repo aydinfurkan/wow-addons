@@ -206,7 +206,7 @@ function Welcome.Title(parent, x, y, subText)
     local logo = parent:CreateTexture(nil, "ARTWORK")
     logo:SetSize(52, 52)
     logo:SetPoint("TOPLEFT", x, y + 4)
-    ns.Theme.Logo(logo)
+    logo:SetTexture(Welcome.LOGO)
     local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
     title:SetText("Welcome to MageKit")
@@ -257,11 +257,7 @@ function Welcome:Create()
 
     local height = 78 + h + 56
     f:SetSize(WIDTH, height)
-    ns.Theme.Decorate(f, { scale = 1.6, lights = true, flakes = 40, figure = 56, paint = function()
-        local col = Glass.Colors(f)
-        shadow:SetColor(unpack(col.shadow))
-        bg:SetColors(col.normal[1], col.normal[2], height)
-    end })
+    bg:SetColors(Glass.colors.normal[1], Glass.colors.normal[2], height)
     f:SetScript("OnShow", refresh)
     self.frame, self.refresh = f, refresh
     return f

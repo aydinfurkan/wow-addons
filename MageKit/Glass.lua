@@ -223,7 +223,10 @@ Glass.colors = {
     shadow = { 0, 0, 0, .45 },
     sheen = { 1, 1, 1, .14 },              -- the light along the top edge
 }
--- A box turned to gold (a golden snowball hit it); the rest as in Glass.colors.
+-- The theme's colors, only for the box that wears it (Theme.lua fills them in);
+-- whatever the theme leaves alone is as in Glass.colors.
+Glass.themed = setmetatable({}, { __index = Glass.colors })
+-- That box turned to gold (a golden snowball hit it).
 local GOLD = { C(208, 150, 38, .90), C(122, 76, 14, .90) }
 Glass.gold = setmetatable({
     normal = GOLD, clear = GOLD,
@@ -232,9 +235,12 @@ Glass.gold = setmetatable({
     outlineSet = { 1, .84, .36, .95 },
     shadow = { 1, .74, .18, .60 },
     sheen = { 1, .97, .75, .45 },
-}, { __index = function(_, k) return Glass.colors[k] end })
+}, { __index = Glass.themed })
 -- The colors a box has now.
-function Glass.Colors(frame) return frame.deco and frame.deco.golden and Glass.gold or Glass.colors end
+function Glass.Colors(frame)
+    local d = frame.deco
+    return d and (d.golden and Glass.gold or Glass.themed) or Glass.colors
+end
 
 -- Softer text colors.
 Glass.text = {

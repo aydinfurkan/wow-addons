@@ -1,10 +1,9 @@
--- MageKit themes: the list. To add one, copy a Register block and put its
+-- MageKit themes: the list. A theme dresses Quick Buff only. To add one, copy a Register block and put its
 -- textures in Media/. It then shows up in the theme picker and as
 -- /magekit theme <key>. Leave out any part the theme doesn't need.
 --
 --   key      saved name and slash command word, lowercase, not "default"
 --   name     what the picker shows
---   logo     the logo (128x128)
 --   colors   any of Glass.colors (Glass.lua): normal, hover, set, combat = { top, bottom };
 --            under, outlineSet, shadow, sheen (light along the top) = one color
 --   top      strip along the top edge: tile (256x64, repeats sideways, 48 x 12 units) and
@@ -16,7 +15,7 @@
 --            blizzard, night), tex, big (every fourth bit), bits (the first ones), colors in
 --            turn, add = true to glow
 --   figure   a small character (128x128, feet at the bottom) standing on the top right
---            corner of Quick Buff and the welcome window. A texture name stands still. A
+--            corner of Quick Buff. A texture name stands still. A
 --            table of parts moves (Figure.lua) and needs all of them: body, scarf and pile
 --            (what is left when it falls apart), 128x128 each; arm, head and hat =
 --            { file, size, x, y } where x, y is the point it turns around, the middle of its
@@ -35,7 +34,6 @@ local function C(r, g, b, a) return { r / 255, g / 255, b / 255, a } end
 
 Theme.Register({
     key = "christmas", name = "Christmas",
-    logo = "ChristmasLogo",
     colors = {
         normal = { C(46, 74, 104, .78), C(15, 27, 46, .80) },
         hover  = { C(74, 108, 142, .80), C(28, 46, 72, .80) },

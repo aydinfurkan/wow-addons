@@ -97,8 +97,9 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Trade
 
-One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure** water until you have a stack of 20 for them, **Put water**, **Accept**.
+One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure** water until you have enough for them, **Put in**, **Accept**.
 
+- **-** and **+** beside it set how much: 1 to 6 stacks of 20, remembered for the next trade. Between them you see how much is ready ("10/40", green when it's enough).
 - Picks the best water they can drink at their level, and conjures that rank. Water already in your bags is used first, your own included.
 - The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.
 - Trade page: Enable Trade, with a picture of the button and what it does. `/magekit trade on|off`.

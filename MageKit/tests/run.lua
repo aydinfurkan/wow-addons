@@ -4826,12 +4826,12 @@ end
 tradeTest("conjure twice, put, accept", function()
     tradeEvent("TRADE_SHOW")
     local b = Trade.button
-    eq(b._shown, true) eq(b._text, "Conjure 0/20")
+    eq(b._shown, true) eq(b._text, "Conjure") eq(b.amount._text, "0/20")
     eq(b._attr.spell, "Conjure Water") eq(tradeClick(), "spell")
     SLOTS[1] = { 8079, 10 } tradeEvent("BAG_UPDATE_DELAYED")
-    eq(b._text, "Conjure 10/20") eq(tradeClick(), "spell")
+    eq(b._text, "Conjure") eq(b.amount._text, "10/20") eq(tradeClick(), "spell")
     SLOTS[1] = { 8079, 20 } tradeEvent("BAG_UPDATE_DELAYED")
-    eq(b._text, "Put water") eq(tradeClick(), nil, "putting casts nothing")
+    eq(b._text, "Put in") eq(tradeClick(), nil, "putting casts nothing")
     eq(MINE[1][2], 20) eq(CURSOR_AT, nil) eq(ACCEPTS, 0)
     eq(b._text, "Accept") eq(tradeClick(), "click") eq(ACCEPTS, 1)
     tradeEvent("TRADE_ACCEPT_UPDATE", 1, 0) eq(b._text, "Accepted") tradeClick() eq(ACCEPTS, 1, "once")
@@ -4842,7 +4842,7 @@ end)
 tradeTest("water on its way into the trade isn't conjured again", function()
     SLOTS[1] = { 8079, 20, true }
     tradeEvent("TRADE_SHOW")
-    eq(Trade.button._text, "Put water") eq(Trade.button._attr.type, nil)
+    eq(Trade.button._text, "Put in") eq(Trade.button._attr.type, nil)
     tradeClick() eq(next(MINE), nil)
 end)
 
@@ -4853,14 +4853,32 @@ tradeTest("one stack only, the fullest, into a free slot", function()
     eq(MINE[2], SLOTS[3]) eq(MINE[3], nil)
 end)
 
+tradeTest("- and +: more stacks, kept for the next trade", function()
+    for i = 1, 3 do SLOTS[i] = { 8079, 20 } end
+    tradeEvent("TRADE_SHOW")
+    local b = Trade.button
+    local function press(s) s._scripts.OnClick(s) end
+    eq(b.amount._text, "20/20") press(b.plus) eq(b.amount._text, "40/40")
+    tradeClick() eq(MINE[2][2], 20) eq(MINE[3], nil) eq(b._text, "Accept")
+    press(b.plus) eq(b._text, "Put in", "one more, though it said Accept") eq(b.amount._text, "60/60")
+    press(b.plus) eq(b._text, "Conjure") eq(b.amount._text, "60/80")
+    for _ = 1, 9 do press(b.plus) end
+    eq(ns.db.trade.stacks, 6, "six slots") eq(b.amount._text, "60/120") eq(b.icon._shown, false, "room for the numbers")
+    for _ = 1, 9 do press(b.minus) end
+    eq(ns.db.trade.stacks, 1) eq(b._text, "Accept") eq(b.icon._shown, true)
+    press(b.plus)
+    tradeEvent("TRADE_CLOSED") MINE = {} tradeEvent("TRADE_SHOW")
+    eq(ns.db.trade.stacks, 2, "kept")
+end)
+
 tradeTest("a low level gets a rank they can drink, by spell id", function()
     UNITS.npc.level = 30
     SLOTS[1] = { 8079, 20 }
     tradeEvent("TRADE_SHOW")
-    eq(Trade.button._text, "Conjure 0/20", "crystal water needs 55")
+    eq(Trade.button._text, "Conjure") eq(Trade.button.amount._text, "0/20", "crystal water needs 55")
     eq(Trade.button._attr.spell, 6127, "Conjure Water rank 4: needs 25")
     UNITS.npc.level = SECRET
-    tradeEvent("TRADE_SHOW") eq(Trade.button._text, "Put water", "level unknown: the best")
+    tradeEvent("TRADE_SHOW") eq(Trade.button._text, "Put in", "level unknown: the best")
 end)
 
 tradeTest("a click never does another step than the one shown", function()

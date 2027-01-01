@@ -161,7 +161,52 @@ tga("NewsSeal", seal.resize((128, 128), Image.LANCZOS))
 
 # 2.1.0: the button on the trade window, with a soft light around it.
 shot = Image.open(os.path.join(SHOTS, "trade-button.png")).convert("RGBA")
-box = [110, 146, 209, 169]
+# The screenshot is from before - and +: redraw its row from its own pixels, 1.18 px per
+# unit. Drop this once there is a new screenshot (and glow around the whole row).
+old = shot.crop((110, 146, 210, 169))                 # "Conjure 0/20"
+
+
+def blank(w):
+    """The same button, w wide, without text."""
+    b = Image.new("RGBA", (w, 23))
+    fill = old.crop((5, 0, 6, 23)).resize((w, 23))
+    b.paste(fill, (0, 0))
+    b.paste(old.crop((0, 0, 5, 23)), (0, 0))
+    b.paste(old.crop((95, 0, 100, 23)), (w - 5, 0))
+    return b
+
+
+def sign(plus):
+    b = blank(19)
+    d = ImageDraw.Draw(b)
+    for off, color in ((1, (20, 0, 0, 255)), (0, (255, 209, 0, 255))):
+        d.rectangle([6 + off, 11 + off, 12 + off, 12 + off], fill=color)
+        if plus:
+            d.rectangle([8 + off, 8 + off, 10 + off, 15 + off], fill=color)
+    return b
+
+
+go = blank(64)
+go.paste(old.crop((5, 2, 57, 21)), (7, 2))            # "Conjure"
+row = Image.new("RGBA", (64 + 2 + 19 + 59 + 19, 23), (18, 16, 15, 255))
+row.paste(sign(False), (0, 0))
+water = Image.new("RGBA", (64, 64), (18, 44, 84, 255))
+d = ImageDraw.Draw(water)
+d.polygon([(24, 8), (40, 8), (40, 24), (52, 38), (52, 54), (46, 60), (18, 60), (12, 54), (12, 38), (24, 24)], fill=(214, 236, 250, 255))
+d.polygon([(15, 40), (49, 40), (49, 53), (45, 57), (19, 57), (15, 53)], fill=(52, 140, 224, 255))
+d.rectangle([22, 3, 42, 10], fill=(176, 128, 70, 255))
+row.paste(water.resize((16, 16), Image.LANCZOS), (21, 3))
+digits = old.crop((58, 3, 94, 20))                    # "0/20", gold on red: turn it white on dark
+px = np.asarray(digits.convert("RGB"), float)
+m = np.clip((px[..., 1] - 20) / 170, 0, 1)
+white = np.dstack([18 + m * 237, 16 + m * 239, 15 + m * 240, np.full(m.shape, 255)])
+row.paste(Image.fromarray(white.astype("uint8"), "RGBA"), (40, 3))
+row.paste(sign(True), (19 + 59, 0))
+row.paste(go, (19 + 59 + 19 + 2, 0))
+empty = shot.crop((60, 142, 100, 173)).resize((198, 31))
+shot.paste(empty.crop((0, 0, 100, 31)), (110, 142))
+shot.paste(row, (209 - row.width, 146))
+box = [209 - row.width, 146, 209, 169]
 glow = Image.new("L", shot.size, 0)
 ImageDraw.Draw(glow).rounded_rectangle([box[0] - 5, box[1] - 5, box[2] + 5, box[3] + 5], 6, fill=255)
 glow = glow.filter(ImageFilter.GaussianBlur(5))

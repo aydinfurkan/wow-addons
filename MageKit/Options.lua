@@ -265,7 +265,7 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
-    { name = "Trade", desc = "A water button on the trade window: conjure, put in, accept.",
+    { name = "Trade", desc = "Give water and food on the trade window: conjure, put in, accept.",
       get = function() return db().trade.enabled end, set = function(v) db().trade.enabled = v end },
     { name = "Spell Overlay", desc = "Proc art around your character that shrinks as the proc runs out.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },

@@ -97,12 +97,13 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Trade
 
-One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure** water until you have enough for them, **Put in**, **Accept**.
+Water and food on the trade window, left of the game's Trade button (Trade.lua): **-** (water) **0/20** **+** and the same for food.
 
-- **-** and **+** beside it set how much: 1 to 6 stacks of 20, remembered for the next trade. Between them you see how much is ready ("10/40", green when it's enough).
-- Picks the best water they can drink at their level, and conjures that rank. Water already in your bags is used first, your own included.
+- **-** and **+** set how much to give, in stacks of 20, up to 6 stacks together. Remembered for the next trade; food starts at 0.
+- The amount is the button. Each click does the next step: conjure until there is enough ("10/20"), **Put in**, and once everything is in the trade, **Accept**. Green: already in.
+- Picks the best rank they can use at their level, and conjures that one. What is already in your bags is used first, your own included.
 - The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.
-- Trade page: Enable Trade, with a picture of the button and what it does. `/magekit trade on|off`.
+- Trade page: Enable Trade, with a picture and what it does. `/magekit trade on|off`.
 
 ## Spell Overlay
 
@@ -198,7 +199,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Trade, Spel
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |
-| `/magekit trade on\|off` | The water button on the trade window |
+| `/magekit trade on\|off` | Water and food on the trade window |
 | `/magekit overlay on\|off` | Proc art around you with a countdown (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |

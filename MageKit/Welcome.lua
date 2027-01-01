@@ -114,7 +114,7 @@ local function Picture(r, name)
         greys[1] = t
         local steps = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         steps:SetPoint("BOTTOM", 0, 7)
-        steps:SetText("Conjure, put, accept")
+        steps:SetText("Conjure, put in, accept")
     elseif name == "Spell Overlay" then
         -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay

@@ -1,34 +1,44 @@
--- MageKit Trade: a button on the trade window that gives water, and how much beside it.
--- Each click does the next step: conjure water, put it in the trade, accept.
--- Out of combat only: the button casts a spell, and the game locks those in combat.
+-- MageKit Trade: give water and food on the trade window. "- (water) 0/40 +" and the same
+-- for food: - and + set how much, and the amount is the button. Each click on it does the
+-- next step: conjure, put it in the trade, accept.
+-- Out of combat only: the buttons cast spells, and the game locks those in combat.
 local _, ns = ...
 local Util = ns.Util
 
 local Trade = {}
 ns.Trade = Trade
 
-Trade.DEFAULTS = { enabled = true, stacks = 1 }   -- stacks: what - and + were last set to
-local STACK = 20
+-- What - and + were last set to, in stacks.
+Trade.DEFAULTS = { enabled = true, stacks = 1, foodStacks = 0 }
 -- What it is, for the What's new scroll and the Trade tab. The picture (428x179) sits at
 -- the top left of its texture: { texture, width, height, right, bottom }.
 Trade.ABOUT = {
-    name = "Water button on the trade window",
-    text = "Pick how much with - and +. Then each click does the next step: conjure, put in, accept.",
+    name = "Water and food on the trade window",
+    text = "Pick how much with - and +. Then click the amount. Each click does the next step: conjure, put in, accept.",
     picture = { "Interface\\AddOns\\MageKit\\Media\\NewsTrade", 428, 179, 428 / 512, 179 / 256 },
 }
+local STACK = 20
 local SLOTS = 6          -- the 7th trade slot is "will not be traded"
 
-local WATER
-for _, def in ipairs(ns.Supplies.CONJURE) do if def.key == "water" then WATER = def end end
--- The level it takes to drink each water, lowest rank first (WATER.items is biggest first).
-local DRINK_LEVEL = { 1, 5, 15, 25, 35, 45, 55 }
-local function RankItem(rank) return WATER.items[#WATER.items - rank + 1] end
+-- The level it takes to eat or drink each rank, lowest first (the same for both).
+local LEVEL = { 1, 5, 15, 25, 35, 45, 55 }
+-- What you can give, left to right. saved: its key in db.trade.
+local GOODS = {
+    { key = "water", label = "Water", saved = "stacks" },
+    { key = "food", label = "Food", saved = "foodStacks" },
+}
+for _, g in ipairs(GOODS) do
+    for _, def in ipairs(ns.Supplies.CONJURE) do if def.key == g.key then g.def = def end end
+end
+-- (def.items is biggest first)
+local function RankItem(g, rank) return g.def.items[#g.def.items - rank + 1] end
 
-local button, accepted
+local buttons = {}       -- by key
+Trade.buttons = buttons
+local accepted
 
--- How much water to give: whole stacks, one trade slot each.
-local function Stacks() return math.max(1, math.min(SLOTS, ns.db.trade.stacks or 1)) end
-local function Amount() return Stacks() * STACK end
+local function Stacks(g) return math.max(0, math.min(SLOTS, ns.db.trade[g.saved] or 0)) end
+local function AllStacks() local n = 0 for _, g in ipairs(GOODS) do n = n + Stacks(g) end return n end
 
 local function On() return ns.db and ns.db.trade and ns.db.trade.enabled end
 
@@ -38,26 +48,26 @@ local function PartnerLevel()
     if Util.Readable(level) and level and level > 0 then return level end
 end
 
--- Which waters they can drink: item id -> rank. Everything when the level is unknown.
-local function Drinkable()
+-- What they can use: item id -> rank. Everything when the level is unknown.
+local function Usable(g)
     local level, out = PartnerLevel(), {}
-    for rank, need in ipairs(DRINK_LEVEL) do
-        if not level or need <= level then out[RankItem(rank)] = rank end
+    for rank, need in ipairs(LEVEL) do
+        if not level or need <= level then out[RankItem(g, rank)] = rank end
     end
     return out
 end
 
--- The best water you can make that they can drink: what the button casts.
-local function ConjureSpell(drinkable)
+-- The best rank you can make that they can use: what the button casts.
+local function ConjureSpell(g, usable)
     local best, highest
-    for rank, id in ipairs(WATER.spells) do
+    for rank, id in ipairs(g.def.spells) do
         if Util.KnowsAny({ id }) then
             highest = rank
-            if drinkable[RankItem(rank)] then best = rank end
+            if usable[RankItem(g, rank)] then best = rank end
         end
     end
     if not best then return end
-    local id = WATER.spells[best]
+    local id = g.def.spells[best]
     -- Your best rank by name, a lower one by spell id ("Name(Rank N)" doesn't cast).
     return best == highest and Util.SpellNameIcon(id) or id
 end
@@ -72,15 +82,15 @@ local function Slot(bag, slot)
     end
 end
 
--- Water in your bags they can drink: stacks free to give (best rank first, then the
+-- Water (or food) in your bags they can use: stacks free to give (best rank first, then the
 -- fullest), how much that is, and how much is locked (already in the trade or on its way).
-local function BagWater(drinkable)
+local function InBags(usable)
     local stacks, free, locked = {}, 0, 0
     local slots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, slots(bag) or 0 do
             local id, count, isLocked = Slot(bag, slot)
-            local rank = Util.Readable(id) and id and drinkable[id]
+            local rank = Util.Readable(id) and id and usable[id]
             if rank then
                 count = count or 1
                 if isLocked then
@@ -101,15 +111,15 @@ local function BagWater(drinkable)
     return stacks, free, locked
 end
 
--- Your side of the trade: how much water they can drink, and the empty slots.
-local function InTrade(drinkable)
+-- Your side of the trade: how much of it they can use, and the empty slots.
+local function InTrade(usable)
     local n, empty = 0, {}
     for i = 1, SLOTS do
         local link = GetTradePlayerItemLink(i)
         if link then
             local id = tonumber(link:match("item:(%d+)"))
             local _, _, count = GetTradePlayerItemInfo(i)
-            if id and drinkable[id] then n = n + (count or 1) end
+            if id and usable[id] then n = n + (count or 1) end
         else
             empty[#empty + 1] = i
         end
@@ -117,82 +127,113 @@ local function InTrade(drinkable)
     return n, empty
 end
 
--- The next step: { kind = "conjure" | "put" | "accept" | "wait", text, have, ... }, or nil
--- when there is no water to give and none to make. have: how much is there for them, in
--- the trade and in your bags.
+-- The next step for each: key -> { kind, text, have, want }. have: how much is there for
+-- them, in the trade and in your bags. kind:
+--   "conjure", "put", "accept"   what a click does
+--   "wait"                       nothing to do now (on its way, in the trade, accepted)
+--   "off"                        you don't want to give any, or can't make it
 function Trade.Next()
-    local drinkable, amount = Drinkable(), Amount()
-    local given, empty = InTrade(drinkable)
-    local stacks, free, locked = BagWater(drinkable)
-    local have = math.max(given, locked) + free
-    if accepted then return { kind = "wait", text = "Accepted", have = given } end
-    if given >= amount or (given > 0 and #empty == 0) then
-        return { kind = "accept", text = "Accept", have = given }
+    local out, given, todo = {}, 0, false
+    for _, g in ipairs(GOODS) do
+        local usable, want = Usable(g), Stacks(g) * STACK
+        local inside, empty = InTrade(usable)
+        local stacks, free, locked = InBags(usable)
+        local spell = ConjureSpell(g, usable)
+        local a = { want = want, have = math.max(inside, locked) + free }
+        out[g.key] = a
+        given = given + inside
+        if want == 0 or (inside == 0 and free == 0 and locked == 0 and not spell) then
+            a.kind = "off"
+            a.cant = want > 0
+        elseif inside >= want or #empty == 0 then
+            a.kind, a.done = "wait", true
+        elseif locked > inside then
+            a.kind = "wait"      -- put in a moment ago, the trade window doesn't show it yet
+        elseif free > 0 and (a.have >= want or not spell) then
+            a.kind, a.stacks, a.empty, a.inside = "put", stacks, empty, inside
+        elseif spell then
+            a.kind, a.spell = "conjure", spell
+        else
+            a.kind, a.done = "wait", true      -- all there is
+        end
+        if a.kind ~= "off" and not a.done then todo = true end
     end
-    -- Put in a moment ago, but the trade window doesn't show it yet.
-    if locked > given then return { kind = "wait", text = "Put in", have = have } end
-    local spell = ConjureSpell(drinkable)
-    if #empty > 0 and free > 0 and (have >= amount or not spell) then
-        return { kind = "put", text = "Put in", have = have, stacks = stacks, empty = empty, given = given }
+    for _, a in pairs(out) do
+        -- Everything is in: a click on either one accepts.
+        if accepted then
+            if a.kind ~= "off" then a.kind, a.text = "wait", "Waiting" end
+        elseif a.done and not todo and given > 0 then
+            a.kind = "accept"
+        end
+        a.text = a.text or a.kind == "put" and "Put in" or a.kind == "accept" and "Accept"
+            or a.want == 0 and "0" or math.min(a.have, a.want) .. "/" .. a.want
     end
-    if #empty > 0 and spell then
-        return { kind = "conjure", text = "Conjure", have = have, spell = spell }
-    end
-    if given > 0 then return { kind = "accept", text = "Accept", have = given } end
+    return out
 end
 
 -- Whole stacks into the empty slots until the trade holds enough.
 local function Put(a)
     local pickup = C_Container and C_Container.PickupContainerItem or PickupContainerItem
-    local given = a.given
+    local inside = a.inside
     ClearCursor()
     for i, s in ipairs(a.stacks) do
-        if given >= Amount() or not a.empty[i] then break end
+        if inside >= a.want or not a.empty[i] then break end
         pickup(s.bag, s.slot)
         ClickTradeButton(a.empty[i])
-        given = given + s.count
+        inside = inside + s.count
     end
     ClearCursor()
 end
 
--- The button casts and presses the game's own Trade button through its secure
+-- A button casts and presses the game's own Trade button through its secure
 -- attributes: an addon can't do either by itself.
-local function Arm(a)
+local function Arm(b, a)
     local kind = a and a.kind
-    button:SetAttribute("type", kind == "conjure" and "spell" or kind == "accept" and "click" or nil)
-    button:SetAttribute("spell", kind == "conjure" and a.spell or nil)
-    button:SetAttribute("clickbutton", kind == "accept" and TradeFrameTradeButton or nil)
+    b:SetAttribute("type", kind == "conjure" and "spell" or kind == "accept" and "click" or nil)
+    b:SetAttribute("spell", kind == "conjure" and a.spell or nil)
+    b:SetAttribute("clickbutton", kind == "accept" and TradeFrameTradeButton or nil)
 end
 
 local TIPS = {
-    conjure = "Click: conjure water for them.",
-    put = "Click: put the water in the trade.",
+    conjure = "Click: conjure it for them.",
+    put = "Click: put it in the trade.",
     accept = "Click: accept the trade.",
 }
 
-local function ShowTooltip(self)
-    local tip = self.action and TIPS[self.action.kind]
-    if not tip then GameTooltip:Hide() return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("MageKit")
-    GameTooltip:AddLine(tip, 1, 1, 1)
+local function ShowTooltip(b)
+    local a = b.action
+    if not a then GameTooltip:Hide() return end
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine(b.goods.label)
+    if a.cant then
+        GameTooltip:AddLine("You can't conjure any they can use.", 1, .33, .33)
+    elseif a.want == 0 then
+        GameTooltip:AddLine("Press + to give some.", 1, 1, 1)
+    else
+        GameTooltip:AddLine(math.min(a.have, a.want) .. " of " .. a.want .. " ready.", 1, 1, 1)
+        if TIPS[a.kind] then GameTooltip:AddLine(TIPS[a.kind], 1, 1, 1) end
+    end
     GameTooltip:Show()
 end
 
--- "- (water) 0/40 +" left of the button: how much there is and how much you want to give.
+local STEP_W, AMOUNT_W, HEIGHT, ICON = 13, 50, 20, 13
+
 local function Stepper(b, sign, by, tip)
     local s = CreateFrame("Button", nil, b, "UIPanelButtonTemplate")
-    s:SetSize(16, 20)
+    s:SetSize(STEP_W, HEIGHT)
     s:SetNormalFontObject("GameFontNormal")
     s:SetHighlightFontObject("GameFontHighlight")
     s:SetDisabledFontObject("GameFontDisable")
     s:SetText(sign)
     s:SetScript("OnClick", function()
-        ns.db.trade.stacks = math.max(1, math.min(SLOTS, Stacks() + by))
+        local n = Stacks(b.goods) + by
+        if n < 0 or by > 0 and AllStacks() >= SLOTS then return end
+        ns.db.trade[b.goods.saved] = n
         Trade:Refresh()
     end)
     s:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(b.goods.label)
         GameTooltip:AddLine(tip, 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -200,58 +241,25 @@ local function Stepper(b, sign, by, tip)
     return s
 end
 
-local AMOUNT_W, ICON = 50, 14
-local function CreateAmount(b)
-    b.plus = Stepper(b, "+", 1, "One more stack (20)")
-    b.plus:SetPoint("RIGHT", b, "LEFT", -2, 0)
-    b.minus = Stepper(b, "-", -1, "One stack less")
-    b.minus:SetPoint("RIGHT", b.plus, "LEFT", -AMOUNT_W, 0)
-    local back = b:CreateTexture(nil, "BACKGROUND")
-    back:SetColorTexture(0, 0, 0, .55)
-    back:SetPoint("TOPLEFT", b.minus, "TOPRIGHT", 0, -2)
-    back:SetPoint("BOTTOMRIGHT", b.plus, "BOTTOMLEFT", 0, 2)
-    local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(ICON, ICON)
-    icon:SetPoint("LEFT", back, "LEFT", 1, 0)
-    icon:SetTexture(ns.Supplies.ItemIcon(WATER.items[1]) or 134400)
-    icon:SetTexCoord(.07, .93, .07, .93)
-    b.icon = icon
-    b.amount = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-end
-
--- 100 and up needs the icon's place too.
-local function DrawAmount(b, a)
-    local want = Amount()
-    local wide = want >= 100
-    b.icon:SetShown(not wide)
-    b.amount:ClearAllPoints()
-    b.amount:SetPoint("CENTER", b.minus, "RIGHT", (AMOUNT_W + (wide and 0 or ICON)) / 2, 0)
-    b.amount:SetText(math.min(a.have, want) .. "/" .. want)
-    if a.have >= want then b.amount:SetTextColor(.4, 1, .4) else b.amount:SetTextColor(1, 1, 1) end
-    b.minus:SetEnabled(not accepted and Stacks() > 1)
-    b.plus:SetEnabled(not accepted and Stacks() < SLOTS)
-end
-
-local function Create()
-    local b = CreateFrame("Button", "MageKitTradeButton", UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
+local function Create(g)
+    local b = CreateFrame("Button", "MageKitTrade" .. g.label, UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
     b:Hide()
-    b:SetSize(54, 20)
-    b:SetNormalFontObject("GameFontNormalSmall")
-    b:SetHighlightFontObject("GameFontHighlightSmall")
-    b:SetDisabledFontObject("GameFontDisableSmall")
+    b.goods = g
+    b:SetSize(AMOUNT_W, HEIGHT)
     b:RegisterForClicks("LeftButtonUp")
     b:SetAttribute("useOnKeyDown", false)
+    b:SetMotionScriptsWhileDisabled(true)   -- the tooltip also when a click does nothing
     -- The step may have changed since the button was drawn: then this click does
     -- nothing, so it never accepts while it says something else.
     b:SetScript("PreClick", function(self)
         self.run = nil
         if InCombatLockdown() then return end
-        local was, now = self.action, Trade.Next()
-        if was and now and was.kind == now.kind then
+        local was, now = self.action, Trade.Next()[g.key]
+        if was and was.kind == now.kind then
             self.run = now
-            Arm(now)
+            Arm(self, now)
         else
-            Arm(nil)
+            Arm(self, nil)
         end
     end)
     b:SetScript("PostClick", function(self)
@@ -262,38 +270,76 @@ local function Create()
     end)
     b:SetScript("OnEnter", ShowTooltip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    CreateAmount(b)
+    b.minus = Stepper(b, "-", -1, "One stack less")
+    b.minus:SetPoint("RIGHT", b, "LEFT")
+    b.plus = Stepper(b, "+", 1, "One more stack (20)")
+    b.plus:SetPoint("LEFT", b, "RIGHT")
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetSize(ICON, ICON)
+    b.icon:SetPoint("LEFT", 3, 0)
+    b.icon:SetTexture(ns.Supplies.ItemIcon(g.def.items[1]) or 134400)
+    b.icon:SetTexCoord(.07, .93, .07, .93)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     return b
+end
+
+local function Draw(b, a)
+    b.action = a
+    Arm(b, a)
+    b.label:SetText(a.text)
+    -- "100/120", "Accept" and "Waiting" need the icon's place too.
+    local wide = a.want >= 100 or a.text == "Accept" or a.text == "Waiting"
+    b.icon:SetShown(not wide)
+    b.label:ClearAllPoints()
+    b.label:SetPoint("CENTER", wide and 0 or ICON / 2, 0)
+    local clicks = TIPS[a.kind] ~= nil
+    b:SetEnabled(clicks)
+    b.icon:SetDesaturated(a.kind == "off")
+    if clicks then b.label:SetTextColor(1, .82, 0)
+    elseif a.done then b.label:SetTextColor(.4, 1, .4)     -- in the trade
+    else b.label:SetTextColor(.6, .6, .6) end
+    b.minus:SetEnabled(not accepted and Stacks(b.goods) > 0)
+    b.plus:SetEnabled(not accepted and AllStacks() < SLOTS)
 end
 
 -- Taken off the trade window too: while a secure button hangs on it, the game
 -- locks the whole window in combat.
 function Trade:Hide()
-    if not button or InCombatLockdown() then return end
-    button:Hide()
-    button:ClearAllPoints()
-    button.action = nil
+    if InCombatLockdown() then return end
+    for _, b in pairs(buttons) do
+        b:Hide()
+        b:ClearAllPoints()
+        b.action = nil
+    end
+end
+
+-- Is there anything you could give them, now or after a conjure?
+local function Useful(steps)
+    for _, g in ipairs(GOODS) do
+        if steps[g.key].have > 0 or ConjureSpell(g, Usable(g)) then return true end
+    end
 end
 
 function Trade:Refresh()
     if InCombatLockdown() then return end
-    local action = self.open and On() and TradeFrame and TradeFrameTradeButton and Trade.Next()
-    if not action then self:Hide() return end
-    button = button or Create()
-    Trade.button = button
-    button.action = action
-    Arm(action)
-    button:SetText(action.text)
-    button:SetEnabled(action.kind ~= "wait")
-    DrawAmount(button, action)
-    if not button:IsShown() then
-        -- Left of the game's own Trade button.
-        button:ClearAllPoints()
-        button:SetPoint("RIGHT", TradeFrameTradeButton, "LEFT", -4, 0)
-        button:SetFrameStrata("HIGH")
-        button:Show()
+    local steps = self.open and On() and TradeFrame and TradeFrameTradeButton and Trade.Next()
+    if not steps or not Useful(steps) then self:Hide() return end
+    -- From the game's own Trade button to the left: food, then water.
+    local right = -4 - STEP_W
+    for i = #GOODS, 1, -1 do
+        local g = GOODS[i]
+        local b = buttons[g.key] or Create(g)
+        buttons[g.key] = b
+        Draw(b, steps[g.key])
+        if not b:IsShown() then
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", TradeFrameTradeButton, "LEFT", right, 0)
+            b:SetFrameStrata("HIGH")
+            b:Show()
+        end
+        if GameTooltip:IsOwned(b) then ShowTooltip(b) end
+        right = right - AMOUNT_W - 2 * STEP_W - 4
     end
-    if GameTooltip:IsOwned(button) then ShowTooltip(button) end
 end
 
 local events = CreateFrame("Frame")
@@ -308,7 +354,7 @@ function Trade:Create()
     end
     events:SetScript("OnEvent", function(_, event, arg1)
         if event == "PLAYER_REGEN_DISABLED" then
-            Trade:Hide()   -- the last moment a secure button may be hidden
+            Trade:Hide()   -- the last moment secure buttons may be hidden
             return
         elseif event == "TRADE_SHOW" then
             Trade.open, accepted = true, false
@@ -317,7 +363,7 @@ function Trade:Create()
         elseif event == "TRADE_ACCEPT_UPDATE" then
             accepted = arg1 == 1   -- back to 0 when either side changes something
         end
-        if Trade.open or button and button:IsShown() then Trade:Refresh() end
+        Trade:Refresh()
     end)
 end
 

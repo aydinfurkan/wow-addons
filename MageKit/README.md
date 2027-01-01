@@ -97,7 +97,7 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Trade
 
-One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure water** until you have a stack of 20 for them, **Put water**, **Accept**.
+One button on the trade window, left of the game's Trade button (Trade.lua). Each click does the next step: **Conjure** water until you have a stack of 20 for them, **Put water**, **Accept**.
 
 - Picks the best water they can drink at their level, and conjures that rank. Water already in your bags is used first, your own included.
 - The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.

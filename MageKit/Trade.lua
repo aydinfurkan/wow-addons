@@ -124,7 +124,7 @@ function Trade.Next()
     end
     if #empty > 0 and spell then
         return { kind = "conjure", spell = spell,
-                 text = ("Conjure water %d/%d"):format(given + free, Trade.AMOUNT) }
+                 text = ("Conjure %d/%d"):format(given + free, Trade.AMOUNT) }
     end
     if given > 0 then return { kind = "accept", text = "Accept" } end
 end
@@ -170,7 +170,10 @@ end
 local function Create()
     local b = CreateFrame("Button", "MageKitTradeButton", UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
     b:Hide()
-    b:SetSize(150, 22)
+    b:SetSize(84, 20)
+    b:SetNormalFontObject("GameFontNormalSmall")
+    b:SetHighlightFontObject("GameFontHighlightSmall")
+    b:SetDisabledFontObject("GameFontDisableSmall")
     b:RegisterForClicks("LeftButtonUp")
     b:SetAttribute("useOnKeyDown", false)
     -- The step may have changed since the button was drawn: then this click does

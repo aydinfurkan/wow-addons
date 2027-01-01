@@ -4786,10 +4786,10 @@ end
 tradeTest("conjure twice, put, accept", function()
     tradeEvent("TRADE_SHOW")
     local b = Trade.button
-    eq(b._shown, true) eq(b._text, "Conjure water 0/20")
+    eq(b._shown, true) eq(b._text, "Conjure 0/20")
     eq(b._attr.spell, "Conjure Water") eq(tradeClick(), "spell")
     SLOTS[1] = { 8079, 10 } tradeEvent("BAG_UPDATE_DELAYED")
-    eq(b._text, "Conjure water 10/20") eq(tradeClick(), "spell")
+    eq(b._text, "Conjure 10/20") eq(tradeClick(), "spell")
     SLOTS[1] = { 8079, 20 } tradeEvent("BAG_UPDATE_DELAYED")
     eq(b._text, "Put water") eq(tradeClick(), nil, "putting casts nothing")
     eq(MINE[1][2], 20) eq(CURSOR_AT, nil) eq(ACCEPTS, 0)
@@ -4817,7 +4817,7 @@ tradeTest("a low level gets a rank they can drink, by spell id", function()
     UNITS.npc.level = 30
     SLOTS[1] = { 8079, 20 }
     tradeEvent("TRADE_SHOW")
-    eq(Trade.button._text, "Conjure water 0/20", "crystal water needs 55")
+    eq(Trade.button._text, "Conjure 0/20", "crystal water needs 55")
     eq(Trade.button._attr.spell, 6127, "Conjure Water rank 4: needs 25")
     UNITS.npc.level = SECRET
     tradeEvent("TRADE_SHOW") eq(Trade.button._text, "Put water", "level unknown: the best")

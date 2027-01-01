@@ -101,7 +101,7 @@ One button on the trade window, left of the game's Trade button (Trade.lua). Eac
 
 - Picks the best water they can drink at their level, and conjures that rank. Water already in your bags is used first, your own included.
 - The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.
-- Trade page: Enable Trade. `/magekit trade on|off`.
+- Trade page: Enable Trade, with a picture of the button and what it does. `/magekit trade on|off`.
 
 ## Spell Overlay
 

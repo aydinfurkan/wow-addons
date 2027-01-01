@@ -1,7 +1,7 @@
 """What's new scroll for MageKit (MageKit/Media/News*.tga).
 
-    NewsPaper  256x256  the parchment, stretched to the window's height
-    NewsRod    512x32   the rolled end, used at the top and the bottom
+    NewsPaper  512x512  the parchment with its shadow, stretched to the window's height
+    NewsRod    512x64   the rolled end with its shadow, used at the top and the bottom
     NewsSeal   128x128  red wax seal with the MageKit logo
     NewsTrade  512x256  2.1.0's picture: 428x179 at the top left (Furkan's screenshot, cropped)
 
@@ -10,6 +10,7 @@ Run: python3 docs/media/magekit_news.py
 import math
 import os
 import struct
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,39 +26,114 @@ def tga(name, im):
 
 
 def mix(a, b, t):
-    t = max(0, min(1, t))
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+    """a to b by t (an array); colors as float arrays."""
+    t = np.clip(t, 0, 1)[..., None]
+    return np.array(a, float) * (1 - t) + np.array(b, float) * t
 
 
-# Paper: light in the middle, darker toward the left and right edges, soft fibres.
-noise = Image.effect_noise((64, 256), 26).resize((256, 256), Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.2))
-paper = Image.new("RGBA", (256, 256))
-for y in range(256):
-    for x in range(256):
-        d = math.hypot((x - 127.5) / 127.5, (y - 127.5) / 220)
-        c = mix((238, 220, 176), (201, 166, 104), d)
-        edge = min(x, 255 - x)
-        if edge < 5:
-            c = mix((109, 74, 32), c, edge / 5)
-        n = (noise.getpixel((x, y)) - 128) * .10
-        paper.putpixel((x, y), tuple(max(0, min(255, round(v + n))) for v in c) + (255,))
-tga("NewsPaper", paper)
+rng = np.random.default_rng(7)
 
-# Rod: a rounded roll, lit from above. Drawn 4x and scaled down for smooth ends.
-S = 4
-rod = Image.new("RGBA", (512 * S, 32 * S), (0, 0, 0, 0))
-shade = Image.new("RGB", rod.size)
-px = ImageDraw.Draw(shade)
-for y in range(rod.height):
-    t = y / rod.height
-    c = mix((168, 124, 62), (244, 224, 176), t / .28) if t < .28 else mix((244, 224, 176), (98, 66, 28), (t - .28) / .72)
-    px.line([(0, y), (rod.width, y)], fill=c)
-for x in (26 * S, rod.width - 26 * S):   # the curled edge at each end
-    px.line([(x, 0), (x, rod.height)], fill=(109, 74, 32), width=2 * S)
-mask = Image.new("L", rod.size, 0)
-ImageDraw.Draw(mask).rounded_rectangle([0, 0, rod.width - 1, rod.height - 1], 15 * S, fill=255)
-rod.paste(shade, (0, 0), mask)
-tga("NewsRod", rod.resize((512, 32), Image.LANCZOS))
+
+def clouds(w, h, cell, octaves=5, stretch=1.0):
+    """Smooth fractal noise, 0 to 1. stretch > 1: longer along x."""
+    out, amp = np.zeros((h, w)), 1.0
+    for o in range(octaves):
+        c = max(1.0, cell / 2 ** o)
+        gw, gh = max(2, int(w / (c * stretch)) + 2), max(2, int(h / c) + 2)
+        grid = Image.fromarray((rng.random((gh, gw)) * 255).astype("uint8"))
+        out += amp * np.asarray(grid.resize((w, h), Image.BICUBIC), float) / 255
+        amp *= .55
+    out -= out.min()
+    return out / out.max()
+
+
+def blur(a, r):
+    return np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(r)), float) / 255
+
+
+def light(height, strength):
+    """How much a bumpy sheet catches light from the top left, around 0."""
+    gy, gx = np.gradient(height)
+    return -(gx + gy) * strength
+
+
+def vellum(w, h):
+    """Flat old parchment: blotches, stains, fibres, grain and dents. Float RGB."""
+    big, mid = clouds(w, h, 190, 4), clouds(w, h, 60, 5)
+    c = mix((231, 208, 158), (196, 158, 98), big * 1.1 - .1)
+    c += (mid - .5)[..., None] * np.array((34, 36, 34))
+    stain = np.clip((clouds(w, h, 120, 4) - .66) * 5, 0, 1)
+    c = c * (1 - .20 * stain[..., None]) + np.array((120, 78, 34)) * .20 * stain[..., None]
+    fibre = clouds(w, h, 5, 2, 14) + clouds(h, w, 5, 2, 14).T
+    c += (fibre - fibre.mean())[..., None] * 16
+    c += rng.normal(0, 3.2, (h, w))[..., None]
+    c += light(blur(clouds(w, h, 34, 4), 1.2), 240)[..., None]
+    return c
+
+
+def rgba(c, alpha):
+    a = np.dstack([np.clip(c, 0, 255), np.clip(alpha, 0, 1) * 255])
+    return Image.fromarray(a.astype("uint8"), "RGBA")
+
+
+def ragged(n, amp, cell):
+    """An uneven edge: n offsets, mostly small, with a few deeper nicks."""
+    a = clouds(n, 2, cell, 6)[0] * amp
+    for _ in range(4):
+        at, size, deep = rng.integers(20, n - 20), rng.integers(4, 10), rng.uniform(.5, 1.1) * amp
+        a += deep * np.clip(1 - np.abs(np.arange(n) - at) / size, 0, 1)
+    return a
+
+
+# Paper: 24 px of soft shadow at each side, then a worn, darkened edge. The rolls
+# above and below it throw a shadow on its ends.
+N, SIDE = 512, 24
+yy, xx = np.mgrid[0:N, 0:N].astype(float)
+left, right = SIDE + ragged(N, 7, 60)[:, None], N - SIDE - ragged(N, 7, 60)[:, None]
+inside = np.minimum(xx - left, right - xx)          # px from the worn edge
+paper = vellum(N, N)
+burn = np.exp(-np.clip(inside, 0, None) / (10 + 26 * clouds(N, N, 70, 3)))
+paper = paper * (1 - .55 * burn[..., None]) + np.array((92, 54, 20)) * .55 * burn[..., None]
+paper += np.where((inside >= 0) & (inside < 2), 26, 0)[..., None] * (xx < N / 2)[..., None]   # the sheet's thickness
+for at in (.34, .67):                                # old folds: a dark line with a lit lip
+    d = yy - N * at - 3 * np.sin(xx / 70 + at * 9)
+    fade = .45 + .55 * clouds(N, N, 50, 3)
+    paper -= (17 * np.exp(-(d / 1.3) ** 2) * fade)[..., None]
+    paper += (13 * np.exp(-((d - 3) / 1.8) ** 2) * fade)[..., None]
+for d, deep in ((yy, .62), (N - 1 - yy, .34)):       # shadow of the rolls
+    paper *= (1 - deep * np.exp(-np.clip(d - 14, 0, None) / 15))[..., None]
+solid = np.clip(inside + .5, 0, 1)
+shadow = blur(np.roll(solid, 3, 0), 7) * .55
+alpha = solid + shadow * (1 - solid)
+paper = paper * (solid / np.maximum(alpha, 1e-6))[..., None]
+tga("NewsPaper", rgba(paper, alpha))
+
+# Roll: the same sheet wound up. Lit from above, a seam where the sheet's edge lies,
+# and the inner turns looking out a little at both ends. Shadow below.
+W, H, R = 512, 64, 24                                # the roll is 2 * R high, centred at y = 28
+yy, xx = np.mgrid[0:H, 0:W].astype(float)
+skin = vellum(W, H)
+out, cover = np.zeros((H, W, 3)), np.zeros((H, W))
+for inset, r, dark in ((4, 14, .50), (10, 19, .72), (17, R, 1)):   # inner turns first
+    lft, rgt = inset + ragged(H, 5, 18)[:, None], W - inset - ragged(H, 5, 18)[:, None]
+    t = (yy - 28) / r
+    m = np.clip(np.minimum(np.minimum(xx - lft, rgt - xx), r - np.abs(yy - 28)) + .5, 0, 1)
+    curve = np.sqrt(np.clip(1 - t ** 2, 0, 1))
+    lit = .34 + .80 * np.clip(curve * .80 - t * .46, 0, None)
+    lit += .16 * np.exp(-((t + .42) / .16) ** 2)
+    c = skin * (lit * dark)[..., None]
+    if r == R:
+        seam = 9 + 2.5 * np.sin(xx / 60) + ragged(W, 2.5, 40)[None, :]
+        d = yy - 28 - seam
+        c *= (1 - .48 * np.exp(-np.clip(d, 0, None) / 3) * (d >= 0))[..., None]
+        c += (24 * np.exp(-((d + 1.5) / 1.2) ** 2))[..., None]
+        end = np.minimum(xx - lft, rgt - xx)
+        c *= (1 - .45 * np.exp(-np.clip(end, 0, None) / 7))[..., None]
+    out = out * (1 - m[..., None]) + c * m[..., None]
+    cover = np.maximum(cover, m)
+under = blur(np.roll(cover, 7, 0), 4) * .5
+alpha = cover + under * (1 - cover)
+tga("NewsRod", rgba(out * (cover / np.maximum(alpha, 1e-6))[..., None], alpha))
 
 # Seal: uneven wax, a pressed ring, the logo in the middle.
 N = 512

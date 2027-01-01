@@ -16,15 +16,14 @@ local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 --   where the picture ends in the texture, 0 to 1). Only the newest item shows its picture.
 News.LIST = {
     { version = "2.1.0", items = {
-        { name = "Water button on the trade window", tab = "Trade",
-          text = "Each click does the next step: conjure a stack of water, put it in, accept.",
-          picture = { MEDIA .. "NewsTrade", 428, 179, 428 / 512, 179 / 256 } },
+        { name = ns.Trade.ABOUT.name, text = ns.Trade.ABOUT.text, picture = ns.Trade.ABOUT.picture, tab = "Trade" },
     } },
 }
 
 local MAX_ITEMS = 6
--- The paper is PAPER wide between the rods, which stick out on both sides.
-local WIDTH, PAPER, ROD, SEAL = 440, 400, 24, 72
+-- The paper's texture is PAPER wide, its soft shadow at both sides included. The rolls
+-- at the top and bottom stick out past the sheet.
+local WIDTH, PAPER, ROD, SEAL = 452, 440, 56, 72
 local PICTURE, TEXT = 336, 340
 local INK, FADED = { .20, .12, .05 }, { .42, .30, .16 }
 
@@ -90,7 +89,7 @@ function News:Create(since)
     f:Hide()
     tinsert(UISpecialFrames, "MageKitNews")   -- Esc closes it
 
-    local y = -ROD - 14
+    local y = -ROD - 4
     Ink(f, "GameFontNormalHuge", y, "What's new in MageKit")
     y = y - 26
     Ink(f, "GameFontHighlightSmall", y, "Version " .. News.LIST[1].version, FADED)
@@ -133,7 +132,7 @@ function News:Create(since)
     else
         close:SetPoint("TOP", 0, y)
     end
-    f:SetSize(WIDTH, 22 - y + 20 + ROD)
+    f:SetSize(WIDTH, 22 - y + 14 + ROD)
 
     -- The scroll itself: paper, the two rolled ends, the seal on the corner.
     local paper = Texture(f, "BACKGROUND", "NewsPaper")

@@ -2353,9 +2353,31 @@ local function BuildScrolls()
     return p
 end
 
--- Trade: only its switch.
+-- Trade: its switch, then what it does, with the picture from the What's new scroll.
 local function BuildTrade()
-    return Page("Trade", "On the trade window. Each click does the next step: conjure a stack of water, put it in, accept.")
+    local p = Page("Trade")
+    local about = ns.Trade.ABOUT
+    local file, w, h, right, bottom = unpack(about.picture)
+    local edge = p:CreateTexture(nil, "ARTWORK")
+    edge:SetColorTexture(.35, .23, .09, 1)
+    edge:SetSize(w + 4, h + 4)
+    edge:SetPoint("TOPLEFT", 16, -64)
+    local pic = p:CreateTexture(nil, "ARTWORK", nil, 1)
+    pic:SetTexture(file)
+    pic:SetTexCoord(0, right, 0, bottom)
+    pic:SetSize(w, h)
+    pic:SetPoint("CENTER", edge)
+    p.picture = pic
+    local name = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    name:SetPoint("TOPLEFT", edge, "BOTTOMLEFT", 0, -14)
+    name:SetText(about.name)
+    local text = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -6)
+    text:SetWidth(w + 4)
+    text:SetJustifyH("LEFT")
+    text:SetText(about.text)
+    p.text = text
+    return p
 end
 
 -- ---------------------------------------------------------------------------

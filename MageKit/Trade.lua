@@ -9,6 +9,13 @@ ns.Trade = Trade
 
 Trade.DEFAULTS = { enabled = true }
 Trade.AMOUNT = 20        -- one stack
+-- What it is, for the What's new scroll and the Trade tab. The picture (428x179) sits at
+-- the top left of its texture: { texture, width, height, right, bottom }.
+Trade.ABOUT = {
+    name = "Water button on the trade window",
+    text = "Each click does the next step: conjure a stack of water, put it in, accept.",
+    picture = { "Interface\\AddOns\\MageKit\\Media\\NewsTrade", 428, 179, 428 / 512, 179 / 256 },
+}
 local SLOTS = 6          -- the 7th trade slot is "will not be traded"
 
 local WATER

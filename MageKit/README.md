@@ -95,6 +95,15 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 - Knows all 17 untranslated scrolls by item id (skill 1, 15, 50 and 175 tiers) and also catches any other item whose tooltip says a mage can decipher it.
 - Scrolls page: Enable Scrolls, right-click on / off, tooltip hint, color, how many scrolls you carry, List in chat. `/magekit scrolls` lists them in chat.
 
+## Trade
+
+Two buttons left of the trade window's own Trade button (Trade.lua): **Food** and **Water**.
+
+- Each click puts one stack in the trade. Without a full stack of 20 in your bags, the click conjures instead.
+- Picks the best rank they can use at their level. What is already in your bags is used first, your own included.
+- Accept with the game's Trade button, as always. Out of combat only.
+- Trade page: Enable Trade, with a picture and what it does. `/magekit trade on|off`.
+
 ## Spell Overlay
 
 The retail-style spell activation overlay for mage procs (Overlay.lua): the game's own proc art left and right of your character (Presence of Mind above) while a proc is up. The art stays whole at its opacity; a brighter copy of it on top (the countdown layer) shrinks evenly toward its middle as the proc runs out until it's fully collapsed (like Spell Activation Overlay's visual countdown), then the proc is gone.
@@ -102,7 +111,7 @@ The retail-style spell activation overlay for mage procs (Overlay.lua): the game
 - Procs (WoW Forever): **Clearcasting** (Arcane Concentration), **Wit's End** (blue arcs), **Missile Barrage**, **Presence of Mind**, **Heating Up** (a ring per stack, so you can count 1, 2 or 3; inner rings smaller and greyer, as in Spell Activation Overlay), **Fingers of Frost** (left side at 1 stack, both at 2), **Frozen target** (Frost Nova, Frostbite or Freeze on your target, for Shatter: frost art above you; in combat, when the game hides your target's debuffs, your own Frost Nova landing within 10 yards counts for 8 s). Hot Streak, Brain Freeze and Impact procs aren't in Forever.
 - Looks like Spell Activation Overlay on Forever: each proc has its own spot (Clearcasting further out, Missile Barrage a bit out, Heating Up further in, smaller and greyer at 1-2 stacks), its own layer, no breathing (left out on purpose), fade in 0.2 s and out 0.1 s, the same strength in and out of combat.
 - The art is the game's spell activation art (Forever ships it), by file id. Buttons: the game's bars, Bartender, Dominos and ElvUI.
-- Since 1.6.6 the buff procs (Clearcasting, Wit's End, Missile Barrage, Presence of Mind, Fingers of Frost, and Heating Up since 2.0.3) are drawn by the game's own aura frame (Blizzard_AuraContainer, as Spell Activation Overlay does on Forever): the game sees the buff in combat too and shows the art with its real stacks and time left. Frozen target, the samples and clients without that frame use MageKit's own art below.
+- Since 1.6.6 the buff procs (Clearcasting, Wit's End, Missile Barrage, Presence of Mind, Fingers of Frost, and Heating Up since 2.1.1) are drawn by the game's own aura frame (Blizzard_AuraContainer, as Spell Activation Overlay does on Forever): the game sees the buff in combat too and shows the art with its real stacks and time left. Frozen target, the samples and clients without that frame use MageKit's own art below.
 - Forever hides buffs in combat. The proc is read from its buff whenever the game lets us; otherwise from the game's own spell alert / button glow events, a free Arcane Missiles (Barrage) or free damage spells (Clearcasting), an instant Fireball / Frostbolt (Presence of Mind), and Pyroblast's cast time against Fireball's (Heating Up stacks, so haste doesn't count). Casting the spell that spends a proc clears it at once. No combat log.
 - Countdown: the end time comes from the buff (or your target's freeze) when the game shows it. In combat, when it's hidden, MageKit keeps the time it last read, or counts from when the proc came up at its usual length (Clearcasting, Wit's End, Missile Barrage, Fingers of Frost 15 s, Heating Up 20 s, again with each new stack; your Frost Nova 8 s). Presence of Mind has no timer. No number on the art and no button glow (both left out in 1.6.3).
 - When the game already shows its own art for a proc, MageKit leaves that one to the game (switch).
@@ -129,6 +138,8 @@ You used the free item first, so its cooldown ends first. It starts over when co
 ## Welcome
 
 The first time you log in with MageKit, a welcome window lists every feature: its icon, one line on what it does, an **On** switch and a **Settings** button that opens its tab. The main MageKit options page shows the same list. Each row has a picture of the feature in game. Open the window again with `/magekit welcome` or **Show welcome** on the options page.
+
+After an update, a **What's new** scroll shows a picture and what changed, once (News.lua). Open it again with `/magekit news`. Every release adds its entry at the top of `News.LIST`; the tests fail without one.
 
 Every tab has **Reset to defaults** at the top right: it puts only that tab's settings back. `/magekit reset` resets everything.
 
@@ -157,7 +168,7 @@ In combat nothing moves, the lights go out and clicks go through him and the lig
 ## Options
 
 `/magekit` opens the options. Every feature has its own tab under MageKit, and each tab starts with **Enable <feature>**, which turns that feature fully off:
-Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay. The main MageKit page lists all the switches in one place.
+Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Trade, Spell Overlay. The main MageKit page lists all the switches in one place.
 
 - **Macros** (first tab): MK Portals, MK Health and MK Mana as icons to drag to your bars.
 - **Quick Buff**: pin under party frames, then one table of every step (Remove Lesser Curse, buffs, mana gem, water, food, XP bonuses) with where each runs, and settings for all buffs.
@@ -170,6 +181,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | Command | What it does |
 | --- | --- |
 | `/magekit welcome` | Open the welcome window again |
+| `/magekit news` | What the last update brought |
 | `/magekit minimap on\|off` | The MageKit button on the minimap (left-click options, right-click welcome, drag to move) |
 | `/magekit theme <name>` | `default` or `christmas`: how MageKit looks |
 | `/magekit anchor party\|free` | Pin under the bottom party frame, or move it yourself |
@@ -186,6 +198,7 @@ Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overl
 | `/magekit barrier on\|off` | Barrier bar for Ice Barrier, Mana Shield and wards |
 | `/magekit blast on\|off` | Arcane Blast stacks bar (`/magekit blast move`, `/magekit blast test`) |
 | `/magekit scrolls on\|off` | Right-click an untranslated scroll to comprehend it (`/magekit scrolls` lists them) |
+| `/magekit trade on\|off` | Water and food on the trade window |
 | `/magekit overlay on\|off` | Proc art around you with a countdown (`/magekit overlay test`, `/magekit overlay` report) |
 | `/magekit city on\|off` | Remind you to buy low reagents when you enter a capital |
 | `/magekit macros` | Create the MK Portals, MK Health and MK Mana macros |

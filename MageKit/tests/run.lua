@@ -3,7 +3,7 @@ dofile(HERE .. "/stub.lua")
 
 local ns = {}
 local function load()
-    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
+    for _, f in ipairs({ "Util.lua", "Glass.lua", "Figure.lua", "Effects.lua", "Theme.lua", "Themes.lua", "Buffs.lua", "Decurse.lua", "CurseSquares.lua", "QuickBuff.lua", "TargetBuff.lua", "Consumables.lua", "Supplies.lua", "XP.lua", "FoodList.lua", "Range.lua", "Barrier.lua", "ArcaneBlast.lua", "Scrolls.lua", "Trade.lua", "Overlay.lua", "Portals.lua", "Welcome.lua", "News.lua", "Minimap.lua", "Options.lua", "Core.lua" }) do
         assert(loadfile(REPO .. "/" .. f))("MageKit", ns)
     end
 end
@@ -884,7 +884,7 @@ test("options pages: every page draws without errors", function()
     InterfaceOptions_AddCategory = nil
     local names = {}
     for _, panel in ipairs(panels) do names[#names + 1] = panel.name end
-    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Spell Overlay", "a tab per feature, macros on top")
+    eq(table.concat(names, ", "), "MageKit, Macros, Quick Buff, Reminder, Range, Barrier, Arcane Blast, Scrolls, Trade, Spell Overlay", "a tab per feature, macros on top")
     for _, panel in ipairs(panels) do panel._scripts.OnShow(panel) end
 end)
 
@@ -901,6 +901,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
         ["Barrier"] = function() return ns.db.barrier.enabled end,
         ["Arcane Blast"] = function() return ns.db.blast.enabled end,
         ["Scrolls"] = function() return ns.db.scrolls.enabled end,
+        ["Trade"] = function() return ns.db.trade.enabled end,
         ["Spell Overlay"] = function() return ns.db.overlay.enabled end,
     }
     for i = 2, #panels do
@@ -919,6 +920,9 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
             ns.db.barrier.enabled = save
         end
     end
+    eq(panels[9].name, "Trade") eq(panels[9].text._text, ns.Trade.ABOUT.text, "the scroll's text")
+    assert(panels[9].picture, "and its picture")
+    eq(panels[9].levels._text, ns.Trade.ABOUT.levels)
     eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
     reset()
 end)
@@ -4766,6 +4770,160 @@ curseTest("target button: the game shows who has Intellect when MageKit can't re
     eq(c.on, true) eq(b.check._shown, false)
     slash("target")
     TARGET = nil ns.TargetBuff.button = nil
+end)
+
+-- What's new: once after an update
+test("news: the newest entry is this version, and every tab it opens exists", function()
+    local toc = io.open(REPO .. "/MageKit.toc"):read("*a")
+    eq(ns.News.LIST[1].version, toc:match("## Version: (%S+)"), "add this release to News.LIST")
+    local tabs = {}
+    for _, ft in ipairs(ns.FEATURES) do tabs[ft.name] = true end
+    for _, v in ipairs(ns.News.LIST) do for _, item in ipairs(v.items) do
+        if item.tab then eq(tabs[item.tab], true, item.tab) end
+    end end
+end)
+
+test("news: once after an update, not for someone new, not in combat", function()
+    reset()
+    local N, list = ns.News, ns.News.LIST
+    N.LIST = { { version = "2.10.0", items = { { name = "c", text = "", tab = "Trade" } } },
+        { version = "2.9.0", items = { { name = "b", text = "" } } }, { version = "2.8.0", items = { { name = "a", text = "" } } } }
+    local function login(seen, isNew)
+        N.frame = nil
+        local db = { newsSeen = seen }
+        N:MaybeShow(db, isNew)
+        return N.frame and #N.frame.items, db.newsSeen
+    end
+    local rows, seen = login(nil, true) eq(rows, nil, "new: the welcome instead") eq(seen, "2.10.0")
+    rows, seen = login(nil) eq(rows, 1, "from before this window: the newest") eq(seen, "2.10.0")
+    eq(login("2.8.0"), 2, "both missed versions") eq(login("2.10.0"), nil, "seen") eq(login("3.0.0"), nil, "went back")
+    COMBAT = true
+    rows, seen = login("2.9.0") eq(rows, nil) eq(seen, "2.9.0", "next login")
+    COMBAT = false
+    N.frame = nil slash("news") eq(N.frame._shown, true)
+    local opened, open = nil, ns.Options.Open
+    ns.Options.Open = function(_, tab) opened = tab end
+    N.frame.settings._scripts.OnClick()
+    ns.Options.Open = open
+    eq(opened, "Trade") eq(N.frame._shown, false)
+    ns.db.newsSeen = "2.9.0" ns.ResetSettings() eq(ns.db.newsSeen, "2.9.0", "reset keeps it")
+    N.LIST, N.frame = list, nil
+end)
+
+-- Trade: the water button on the trade window
+local Trade = ns.Trade
+local SLOTS, MINE, CURSOR_AT   -- bag 0: { id, count, locked }; my trade slots; what is on the cursor
+local WATER_SPELLS = { 5504, 5505, 5506, 6127, 10138, 10139, 10140 }
+local FOOD_SPELLS = { 587, 597, 990, 6129, 10144, 10145, 28612 }
+local function tradeEvent(e, ...) Trade.events._scripts.OnEvent(Trade.events, e, ...) end
+local function tradeTest(name, fn)
+    test("trade: " .. name, function()
+        reset()
+        local old = { C_Container, GetTradePlayerItemLink, GetTradePlayerItemInfo, ClickTradeButton, ClearCursor, GetSpellInfo, C_Spell }
+        C_Spell = nil
+        GetSpellInfo = function(id) for _, s in ipairs(WATER_SPELLS) do if s == id then return "Conjure Water" end end return old[6](id) end
+        SLOTS, MINE, CURSOR_AT = {}, {}, nil
+        C_Container = {
+            GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+            GetContainerItemInfo = function(bag, slot)
+                local s = bag == 0 and SLOTS[slot]
+                return s and { itemID = s[1], stackCount = s[2], isLocked = s[3] } or nil
+            end,
+            PickupContainerItem = function(_, slot) CURSOR_AT = slot SLOTS[slot][3] = true end,
+        }
+        GetTradePlayerItemLink = function(i) return MINE[i] and "|Hitem:" .. MINE[i][1] .. ":0|h" end
+        GetTradePlayerItemInfo = function(i) if MINE[i] then return "Water", 1, MINE[i][2] end end
+        ClickTradeButton = function(i) MINE[i], CURSOR_AT = SLOTS[CURSOR_AT], nil end
+        ClearCursor = function() CURSOR_AT = nil end
+        TradeFrame, TradeFrameTradeButton = CreateFrame("Frame"), CreateFrame("Button")
+        for _, id in ipairs(WATER_SPELLS) do KNOWN[id] = true end
+        for _, id in ipairs(FOOD_SPELLS) do KNOWN[id] = true end
+        UNITS.npc = { name = "Bob", class = "PRIEST", level = 60, auras = {} }
+        local ok, err = pcall(fn)
+        COMBAT = false
+        tradeEvent("TRADE_CLOSED")
+        C_Container, GetTradePlayerItemLink, GetTradePlayerItemInfo, ClickTradeButton, ClearCursor, GetSpellInfo, C_Spell = unpack(old, 1, 7)
+        TradeFrame, TradeFrameTradeButton = nil, nil
+        if not ok then error(err, 0) end
+    end)
+end
+-- One click: what the game's secure code would do in between.
+local function tradeClick(key)
+    local b = Trade.buttons[key]
+    b._scripts.PreClick(b)
+    local did = b._attr.type
+    b._scripts.PostClick(b)
+    return did
+end
+local function does(key, kind, what) eq(Trade.buttons[key].action.kind, kind, what or key) end
+
+tradeTest("each click puts one stack in, water or food", function()
+    SLOTS[1], SLOTS[2], SLOTS[3] = { 8079, 20 }, { 8079, 20 }, { 22895, 20 }
+    MINE[1] = { 17020, 1 }
+    tradeEvent("TRADE_SHOW")
+    eq(Trade.buttons.water._shown, true) eq(Trade.buttons.food._shown, true)
+    eq(tradeClick("water"), nil, "putting casts nothing")
+    eq(MINE[2][1], 8079) eq(MINE[3], nil, "one stack") eq(CURSOR_AT, nil)
+    tradeClick("food") eq(MINE[3][1], 22895)
+    tradeClick("water") eq(MINE[4][1], 8079)
+    does("water", "conjure", "none left") does("food", "conjure")
+    tradeEvent("TRADE_CLOSED") eq(Trade.buttons.water._shown, false) eq(Trade.buttons.food._shown, false)
+end)
+
+tradeTest("no full stack: a click conjures until there is one", function()
+    tradeEvent("TRADE_SHOW")
+    eq(tradeClick("water"), "spell") eq(Trade.buttons.water._attr.spell, "Conjure Water")
+    SLOTS[1] = { 8079, 10 } tradeEvent("BAG_UPDATE_DELAYED")
+    eq(tradeClick("water"), "spell") eq(next(MINE), nil)
+    SLOTS[1] = { 8079, 20 } tradeEvent("BAG_UPDATE_DELAYED")
+    eq(tradeClick("water"), nil) eq(MINE[1][2], 20)
+    eq(tradeClick("food"), "spell") eq(Trade.buttons.food._attr.spell, 28612)
+end)
+
+tradeTest("waits while the last one is on its way; slot 7 doesn't count as that", function()
+    SLOTS[1], SLOTS[2], SLOTS[3] = { 8079, 20, true }, { 8079, 20 }, { 22895, 20 }
+    tradeEvent("TRADE_SHOW") does("water", "wait") does("food", "wait", "the slot isn't free")
+    tradeClick("water") eq(next(MINE), nil)
+    MINE[7] = { 8079, 20 } tradeEvent("TRADE_PLAYER_ITEM_CHANGED")
+    tradeClick("water") eq(MINE[1], SLOTS[2])
+end)
+
+tradeTest("a full trade: nothing more", function()
+    SLOTS[1] = { 8079, 20 }
+    for i = 1, 6 do MINE[i] = { 17020, 1 } end
+    tradeEvent("TRADE_SHOW") does("water", "full") does("food", "full")
+    eq(tradeClick("water"), nil) eq(MINE[6][1], 17020)
+end)
+
+tradeTest("a low level gets a rank they can use, by spell id", function()
+    UNITS.npc.level = 30
+    SLOTS[1] = { 8079, 20 }
+    tradeEvent("TRADE_SHOW")
+    does("water", "conjure", "crystal water needs 55")
+    eq(Trade.buttons.water._attr.spell, 6127, "Conjure Water rank 4: needs 25")
+    eq(Trade.buttons.food._attr.spell, 6129, "Conjure Food rank 4")
+    UNITS.npc.level = SECRET
+    tradeEvent("TRADE_SHOW") does("water", "put", "level unknown: the best")
+end)
+
+tradeTest("gone in combat, back after it, and off with its switch", function()
+    local function shown(v, what) for _, b in pairs(Trade.buttons) do eq(b._shown, v, what) end end
+    tradeEvent("TRADE_SHOW")
+    tradeEvent("PLAYER_REGEN_DISABLED") shown(false, "before the lockdown")
+    COMBAT = true tradeEvent("BAG_UPDATE_DELAYED") shown(false)
+    COMBAT = false tradeEvent("PLAYER_REGEN_ENABLED") shown(true)
+    slash("trade off") shown(false)
+    slash("trade on") shown(true)
+end)
+
+tradeTest("no spell: gives what there is; nothing at all: no buttons", function()
+    for _, id in ipairs(FOOD_SPELLS) do KNOWN[id] = nil end
+    for _, id in ipairs(WATER_SPELLS) do KNOWN[id] = nil end
+    SLOTS[1] = { 8079, 7 }
+    tradeEvent("TRADE_SHOW") does("food", "off")
+    tradeClick("water") eq(MINE[1][2], 7)
+    MINE, SLOTS = {}, {}
+    tradeEvent("TRADE_SHOW") eq(Trade.buttons.water._shown, false)
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

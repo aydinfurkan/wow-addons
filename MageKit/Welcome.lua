@@ -21,6 +21,7 @@ Welcome.ICONS = {
     ["Barrier"] = ICON .. "Spell_Ice_Lament",
     ["Arcane Blast"] = ICON .. "Spell_Arcane_Blast",
     ["Scrolls"] = ICON .. "INV_Scroll_11",
+    ["Trade"] = ICON .. "INV_Drink_18",
     ["Spell Overlay"] = ICON .. "Spell_Nature_StarFall",
 }
 
@@ -102,6 +103,18 @@ local function Picture(r, name)
         hint:SetPoint("BOTTOM", 0, 7)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
+    elseif name == "Trade" then
+        -- The water, and what a click does.
+        local t = box:CreateTexture(nil, "ARTWORK")
+        t:SetSize(28, 28)
+        t:SetPoint("CENTER", 0, 8)
+        t:SetTexture(ns.Supplies.ItemIcon(8079) or 134400)
+        t:SetTexCoord(.07, .93, .07, .93)
+        Glass.RoundIcon(box, t)
+        greys[1] = t
+        local steps = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        steps:SetPoint("BOTTOM", 0, 7)
+        steps:SetText("One click, one stack")
     elseif name == "Spell Overlay" then
         -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay
@@ -200,16 +213,16 @@ function Welcome.Rows(parent, x, y, width, onSettings)
     return #ns.FEATURES * (ROW_H + ROW_GAP) - ROW_GAP, refresh, rows
 end
 
--- The big "Welcome to MageKit" title with the MageKit icon, shared by the
--- window and the options page. Returns the subtitle font string.
-function Welcome.Title(parent, x, y, subText)
+-- The big "Welcome to MageKit" title (or `text`) with the MageKit icon, shared by
+-- the window, the options page and What's new. Returns the subtitle font string.
+function Welcome.Title(parent, x, y, subText, text)
     local logo = parent:CreateTexture(nil, "ARTWORK")
     logo:SetSize(52, 52)
     logo:SetPoint("TOPLEFT", x, y + 4)
     logo:SetTexture(Welcome.LOGO)
     local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
-    title:SetText("Welcome to MageKit")
+    title:SetText(text or "Welcome to MageKit")
     local sub = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
     sub:SetTextColor(.71, .69, .77)

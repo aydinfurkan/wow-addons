@@ -26,6 +26,7 @@ local DEFAULTS = {
     barrier = ns.Barrier.DEFAULTS, -- barrier bar beside your character (Barrier.lua)
     blast = ns.Blast.DEFAULTS,     -- Arcane Blast stacks bar (ArcaneBlast.lua)
     scrolls = ns.Scrolls.DEFAULTS, -- right-click untranslated scrolls (Scrolls.lua)
+    trade = ns.Trade.DEFAULTS,     -- water and food on the trade window (Trade.lua)
     curses = ns.Curses.DEFAULTS,   -- Quick Buff's buttons to remove curses in combat (CurseSquares.lua)
     overlay = ns.Overlay.DEFAULTS, -- proc art around you + countdown (Overlay.lua)
 }
@@ -60,8 +61,8 @@ end
 
 -- Which saved settings belong to which options tab. Quick Buff has the rest.
 local REAGENTS = { powder = true, teleport = true, portal = true }
-local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", overlay = "Spell Overlay",
-              bindZones = false, welcomeSeen = false, keep = false, minimap = false }
+local OWN = { macrosOn = "Macros", cityReminder = "Reminder", range = "Range", barrier = "Barrier", blast = "Arcane Blast", scrolls = "Scrolls", trade = "Trade", overlay = "Spell Overlay",
+              bindZones = false, welcomeSeen = false, newsSeen = false, keep = false, minimap = false }
 
 -- Everything back to defaults, or with `tab` ("Range", "Quick Buff", ...) only
 -- that tab's settings.
@@ -69,10 +70,10 @@ function ns.ResetSettings(tab)
     local db = ns.db
     local fresh = Fresh()
     if not tab then
-        local seen = db.welcomeSeen
+        local seen, news = db.welcomeSeen, db.newsSeen
         wipe(db)
         for k, v in pairs(fresh) do db[k] = v end
-        db.welcomeSeen = seen  -- the welcome stays a one-time thing
+        db.welcomeSeen, db.newsSeen = seen, news  -- these windows stay a one-time thing
         return
     end
     for k, v in pairs(fresh) do
@@ -164,6 +165,7 @@ f:SetScript("OnEvent", function(self, event, arg1, arg2, spellID)
         ns.Barrier:Create()
         ns.Blast:Create()
         ns.Scrolls:Create()
+        ns.Trade:Create()
         ns.Overlay:Create()
         ns.Curses:Create()
         ns.Minimap:Create()
@@ -182,8 +184,11 @@ f:SetScript("OnEvent", function(self, event, arg1, arg2, spellID)
             if not InCombatLockdown() then RequestRefresh() end
         end)
         QB:Refresh()
-        -- First login with MageKit: the welcome, once the screen has settled.
-        C_Timer.After(3, function() ns.Welcome:MaybeShow(ns.db) end)
+        -- First login with MageKit: the welcome; after an update: what's new. Once the screen has settled.
+        C_Timer.After(3, function()
+            ns.News:MaybeShow(ns.db, not ns.db.welcomeSeen)
+            ns.Welcome:MaybeShow(ns.db)
+        end)
         Util.Print("Quick Buff is ready under your party frames. /magekit for options, /magekit help for commands.")
     elseif event == "PLAYER_REGEN_DISABLED" then
         ns.TargetBuff:HideForCombat()
@@ -294,6 +299,7 @@ local function Help()
     print("  /magekit minimap on | off  - the MageKit button on the minimap")
     print("  /magekit theme <name>  - default, christmas: how Quick Buff looks (now " .. ns.Theme.Choice() .. ")")
     print("  /magekit welcome  - the welcome window: every feature, its switch and its tab")
+    print("  /magekit news  - what the last update brought")
     print("  /magekit show | hide  - turn Quick Buff on or off")
     print("  /magekit anchor party | free  - pin under your bottom party frame, or move it yourself (now " .. db.anchor .. ")")
     print("  /magekit brilliance <n>  - Arcane Brilliance when n people need it, 0 = never (now " .. db.groupThreshold .. ")")
@@ -319,6 +325,7 @@ local function Help()
     print("  /magekit blast move | test  - drag the Arcane Blast bar on screen, or play a test run")
     print("  /magekit blast  - what the game tells the Arcane Blast bar")
     print("  /magekit scrolls on | off  - right-click an untranslated scroll to comprehend it (now " .. OnOff(db.scrolls.enabled) .. ")")
+    print("  /magekit trade on | off  - Water and Food buttons on the trade window (now " .. OnOff(db.trade.enabled) .. ")")
     print("  /magekit overlay on | off  - proc art around you with a countdown (now " .. OnOff(db.overlay.enabled) .. ")")
     print("  /magekit overlay test  - show each proc's art for a moment")
     print("  /magekit overlay  - what the game tells the spell overlay")
@@ -369,6 +376,10 @@ SlashCmdList.MAGEKIT = function(msg)
         ns.Options:Refresh()
         return
     end
+    if cmd == "news" then
+        ns.News:Show()
+        return
+    end
     if cmd == "welcome" then
         ns.Welcome:Show()
         return
@@ -417,6 +428,7 @@ SlashCmdList.MAGEKIT = function(msg)
     elseif cmd == "blast" then ns.Blast.Report() return
     elseif cmd == "scrolls" and Flag(arg) ~= nil then db.scrolls.enabled = Flag(arg)
     elseif cmd == "scrolls" then ns.Scrolls.Report() return
+    elseif cmd == "trade" and Flag(arg) ~= nil then db.trade.enabled = Flag(arg)
     elseif cmd == "overlay" and arg == "test" then ns.Overlay:Test() return
     elseif cmd == "overlay" and Flag(arg) ~= nil then db.overlay.enabled = Flag(arg)
     elseif cmd == "overlay" then ns.Overlay.Report() return
@@ -446,6 +458,7 @@ SlashCmdList.MAGEKIT = function(msg)
     ns.Barrier:Apply()
     ns.Blast:Apply()
     ns.Scrolls:Apply()
+    ns.Trade:Apply()
     ns.Overlay:Apply()
     ns.Curses:Apply()
     ns.Theme:Apply()

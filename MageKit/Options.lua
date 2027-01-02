@@ -26,6 +26,7 @@ local function Changed()
     if ns.Barrier.frame then ns.Barrier:Apply() end
     if ns.Blast.frame then ns.Blast:Apply() end
     if ns.Scrolls.created then ns.Scrolls:Apply() end
+    if ns.Trade.created then ns.Trade:Apply() end
     if ns.Overlay.frame then ns.Overlay:Apply() end
     if ns.Curses.sample then ns.Curses:Apply() end
     if ns.Welcome then ns.Welcome:Refresh() end
@@ -264,6 +265,8 @@ local FEATURES = {
       get = function() return db().blast.enabled end, set = function(v) db().blast.enabled = v end },
     { name = "Scrolls", desc = "Right-click an untranslated scroll to comprehend it.",
       get = function() return db().scrolls.enabled end, set = function(v) db().scrolls.enabled = v end },
+    { name = "Trade", desc = "Water and Food buttons on the trade window: each click puts a stack in.",
+      get = function() return db().trade.enabled end, set = function(v) db().trade.enabled = v end },
     { name = "Spell Overlay", desc = "Proc art around your character that shrinks as the proc runs out.",
       get = function() return db().overlay.enabled end, set = function(v) db().overlay.enabled = v end },
 }
@@ -2350,6 +2353,42 @@ local function BuildScrolls()
     return p
 end
 
+-- Trade: its switch, then what it does, with the picture from the What's new scroll.
+local function BuildTrade()
+    local p = Page("Trade")
+    local about = ns.Trade.ABOUT
+    local file, w, h, right, bottom = unpack(about.picture)
+    local edge = p:CreateTexture(nil, "ARTWORK")
+    edge:SetColorTexture(.35, .23, .09, 1)
+    edge:SetSize(w + 4, h + 4)
+    edge:SetPoint("TOPLEFT", 16, -64)
+    local pic = p:CreateTexture(nil, "ARTWORK", nil, 1)
+    pic:SetTexture(file)
+    pic:SetTexCoord(0, right, 0, bottom)
+    pic:SetSize(w, h)
+    pic:SetPoint("CENTER", edge)
+    p.picture = pic
+    local name = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    name:SetPoint("TOPLEFT", edge, "BOTTOMLEFT", 0, -14)
+    name:SetText(about.name)
+    local text = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -6)
+    text:SetWidth(w + 4)
+    text:SetJustifyH("LEFT")
+    text:SetText(about.text)
+    p.text = text
+    local levels = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    levels:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -14)
+    levels:SetText("Lower level players")
+    local more = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    more:SetPoint("TOPLEFT", levels, "BOTTOMLEFT", 0, -6)
+    more:SetWidth(w + 4)
+    more:SetJustifyH("LEFT")
+    more:SetText(about.levels)
+    p.levels = more
+    return p
+end
+
 -- ---------------------------------------------------------------------------
 -- Spell Overlay page: proc art around your character, with a countdown.
 -- ---------------------------------------------------------------------------
@@ -2467,7 +2506,7 @@ local pages = {}
 function Options:Init()
     panel = Build()
     local subs = {
-        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildOverlay(),
+        BuildMacros(), BuildQuickBuff(), BuildReagents(), BuildRange(), BuildBarrier(), BuildBlast(), BuildScrolls(), BuildTrade(), BuildOverlay(),
     }
     pages = { panel }
     for _, sp in ipairs(subs) do pages[#pages + 1] = sp end

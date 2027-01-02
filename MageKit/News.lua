@@ -15,6 +15,11 @@ local MEDIA = "Interface\\AddOns\\MageKit\\Media\\"
 --   picture = { texture, width, height, right, bottom } (optional; right and bottom are
 --   where the picture ends in the texture, 0 to 1). Only the newest item shows its picture.
 News.LIST = {
+    { version = "2.1.1", items = {
+        { name = "Heating Up: a ring per stack",
+          text = "Heating Up shows one fire ring per stack, so you can count 1, 2 or 3. The game draws it, so it shows your real stacks in combat too.",
+          tab = "Spell Overlay" },
+    } },
     { version = "2.1.0", items = {
         { name = ns.Trade.ABOUT.name, text = ns.Trade.ABOUT.text, picture = ns.Trade.ABOUT.picture, tab = "Trade" },
     } },

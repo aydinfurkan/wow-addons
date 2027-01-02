@@ -97,7 +97,7 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Trade
 
-Two buttons left of the trade window's own Trade button (Trade.lua): **Water** and **Food**.
+Two buttons left of the trade window's own Trade button (Trade.lua): **Food** and **Water**.
 
 - Each click puts one stack in the trade. Without a full stack of 20 in your bags, the click conjures instead.
 - Picks the best rank they can use at their level. What is already in your bags is used first, your own included.

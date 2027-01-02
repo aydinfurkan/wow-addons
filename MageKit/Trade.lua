@@ -1,4 +1,4 @@
--- MageKit Trade: two buttons left of the trade window's own Trade button, Water and Food.
+-- MageKit Trade: two buttons left of the trade window's own Trade button, Food and Water.
 -- Each click puts one stack in the trade. Without a full stack in your bags, it conjures.
 -- Out of combat only: the buttons cast spells, and the game locks that in combat.
 local _, ns = ...
@@ -22,8 +22,8 @@ local SLOTS = 6          -- the 7th trade slot is "will not be traded"
 local LEVEL = { 1, 5, 15, 25, 35, 45, 55 }
 -- What you can give, left to right.
 local GOODS = {
-    { key = "water", label = "Water" },
     { key = "food", label = "Food" },
+    { key = "water", label = "Water" },
 }
 for _, g in ipairs(GOODS) do
     for _, def in ipairs(ns.Supplies.CONJURE) do if def.key == g.key then g.def = def end end

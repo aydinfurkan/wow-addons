@@ -159,72 +159,9 @@ layer.paste(logo, (86, 86))
 seal = Image.composite(layer, seal, round_)
 tga("NewsSeal", seal.resize((128, 128), Image.LANCZOS))
 
-# 2.1.0: the button on the trade window, with a soft light around it.
-shot = Image.open(os.path.join(SHOTS, "trade-button.png")).convert("RGBA")
-# The screenshot is from before - and + and food: redraw its row from its own pixels, 1.18 px per
-# unit. Drop this once there is a new screenshot (and glow around the whole row).
-old = shot.crop((110, 146, 210, 169))                 # "Conjure 0/20"
-
-
-def blank(w):
-    """The same button, w wide, without text."""
-    b = Image.new("RGBA", (w, 23))
-    fill = old.crop((5, 0, 6, 23)).resize((w, 23))
-    b.paste(fill, (0, 0))
-    b.paste(old.crop((0, 0, 5, 23)), (0, 0))
-    b.paste(old.crop((95, 0, 100, 23)), (w - 5, 0))
-    return b
-
-
-def sign(plus):
-    b = blank(16)
-    d = ImageDraw.Draw(b)
-    for off, color in ((1, (20, 0, 0, 255)), (0, (255, 209, 0, 255))):
-        d.rectangle([4 + off, 11 + off, 10 + off, 12 + off], fill=color)
-        if plus:
-            d.rectangle([6 + off, 8 + off, 8 + off, 15 + off], fill=color)
-    return b
-
-
-water = Image.new("RGBA", (64, 64), (18, 44, 84, 255))
-d = ImageDraw.Draw(water)
-d.polygon([(24, 8), (40, 8), (40, 24), (52, 38), (52, 54), (46, 60), (18, 60), (12, 54), (12, 38), (24, 24)], fill=(214, 236, 250, 255))
-d.polygon([(15, 40), (49, 40), (49, 53), (45, 57), (19, 57), (15, 53)], fill=(52, 140, 224, 255))
-d.rectangle([22, 3, 42, 10], fill=(176, 128, 70, 255))
-bread = Image.new("RGBA", (64, 64), (58, 34, 14, 255))
-d = ImageDraw.Draw(bread)
-d.ellipse([4, 16, 60, 54], fill=(146, 84, 30, 255))
-d.ellipse([7, 16, 57, 46], fill=(222, 160, 82, 255))
-for x in (17, 29, 41):
-    d.line([(x + 6, 21), (x, 38)], fill=(250, 214, 146, 255), width=5)
-
-
-def amount(icon):
-    """- (icon) 0/20 +, 91 px wide."""
-    out = Image.new("RGBA", (91, 23), (18, 16, 15, 255))
-    mid = blank(59)
-    mid.paste(icon.resize((15, 15), Image.LANCZOS), (4, 4))
-    text = old.crop((58, 3, 93, 20))                  # "0/20"
-    mid.paste(text, (20, 3))
-    out.paste(sign(False), (0, 0))
-    out.paste(mid, (16, 0))
-    out.paste(sign(True), (75, 0))
-    return out
-
-
-row = Image.new("RGBA", (91 * 2 + 5, 23))
-row.paste(amount(water), (0, 0))
-row.paste(amount(bread), (96, 0))
-row.paste(shot.crop((60, 146, 65, 169)), (91, 0))
-empty = shot.crop((60, 142, 100, 173)).resize((198, 31))
-shot.paste(empty.crop((0, 0, 100, 31)), (110, 142))
-shot.paste(row, (209 - row.width, 146))
-box = [209 - row.width, 146, 209, 169]
-glow = Image.new("L", shot.size, 0)
-ImageDraw.Draw(glow).rounded_rectangle([box[0] - 5, box[1] - 5, box[2] + 5, box[3] + 5], 6, fill=255)
-glow = glow.filter(ImageFilter.GaussianBlur(5))
-ImageDraw.Draw(glow).rectangle(box, fill=0)
-shot = Image.composite(Image.new("RGBA", shot.size, (140, 215, 255, 255)), shot, glow)
+# 2.1.0: the strip under the trade window. An in-game screenshot with the strip drawn on it
+# (428 x 179): replace the file with a real one when there is one.
+shot = Image.open(os.path.join(SHOTS, "trade-strip.png")).convert("RGBA")
 pic = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
 pic.paste(shot, (0, 0))
 tga("NewsTrade", pic)

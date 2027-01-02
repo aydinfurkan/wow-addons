@@ -97,10 +97,10 @@ Right-click an untranslated scroll ("Scroll: KWYJIBO", "Scroll: UPDOG" and the r
 
 ## Trade
 
-Water and food on the trade window, left of the game's Trade button (Trade.lua): **-** (water) **0/20** **+** and the same for food.
+Water and food from a strip under the trade window (Trade.lua): a water icon with **1** and **2**, a food icon with **1** and **2**, and one button.
 
-- **-** and **+** set how much to give, in stacks of 20, up to 6 stacks together. Remembered for the next trade; food starts at 0.
-- The amount is the button. Each click does the next step: conjure until there is enough ("10/20"), **Put in**, and once everything is in the trade, **Accept**. Green: already in.
+- **1** / **2**: how many stacks of 20 to give. Click the lit one for none. Remembered for the next trade; food starts at none.
+- The button always says the next step: **Conjure water**, **Conjure food**, **Put in** (all of it at once), **Accept**.
 - Picks the best rank they can use at their level, and conjures that one. What is already in your bags is used first, your own included.
 - The game needs a real click for each step, so it never conjures or accepts by itself. Out of combat only.
 - Trade page: Enable Trade, with a picture and what it does. `/magekit trade on|off`.

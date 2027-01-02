@@ -1,32 +1,29 @@
--- MageKit Trade: give water and food, from a strip under the trade window. Pick 1 or 2
--- stacks of each, then click the one button. It always says the next step: conjure, put
--- everything in the trade, accept.
--- Out of combat only: the button casts spells, and the game locks that in combat.
+-- MageKit Trade: two buttons left of the trade window's own Trade button, Water and Food.
+-- Each click puts one stack in the trade. Without a full stack in your bags, it conjures.
+-- Out of combat only: the buttons cast spells, and the game locks that in combat.
 local _, ns = ...
 local Util = ns.Util
 
 local Trade = {}
 ns.Trade = Trade
 
--- What was last picked, in stacks.
-Trade.DEFAULTS = { enabled = true, stacks = 1, foodStacks = 0 }
+Trade.DEFAULTS = { enabled = true }
 -- What it is, for the What's new scroll and the Trade tab. The picture (428x179) sits at
 -- the top left of its texture: { texture, width, height, right, bottom }.
 Trade.ABOUT = {
     name = "Water and food on the trade window",
-    text = "Pick 1 or 2 stacks of each. Then click the button until it is done: conjure, put in, accept.",
+    text = "Each click on Water or Food puts one stack in the trade. If you have no full stack, the click conjures.",
     picture = { "Interface\\AddOns\\MageKit\\Media\\NewsTrade", 428, 179, 428 / 512, 179 / 256 },
 }
 local STACK = 20
-local MOST = 2           -- stacks of each
 local SLOTS = 6          -- the 7th trade slot is "will not be traded"
 
 -- The level it takes to eat or drink each rank, lowest first (the same for both).
 local LEVEL = { 1, 5, 15, 25, 35, 45, 55 }
--- What you can give, left to right. saved: its key in db.trade.
+-- What you can give, left to right.
 local GOODS = {
-    { key = "water", label = "Water", saved = "stacks" },
-    { key = "food", label = "Food", saved = "foodStacks" },
+    { key = "water", label = "Water" },
+    { key = "food", label = "Food" },
 }
 for _, g in ipairs(GOODS) do
     for _, def in ipairs(ns.Supplies.CONJURE) do if def.key == g.key then g.def = def end end
@@ -34,9 +31,8 @@ end
 -- (def.items is biggest first)
 local function RankItem(g, rank) return g.def.items[#g.def.items - rank + 1] end
 
-local accepted
-
-local function Stacks(g) return math.max(0, math.min(MOST, ns.db.trade[g.saved] or 0)) end
+local buttons = {}       -- by key
+Trade.buttons = buttons
 
 local function On() return ns.db and ns.db.trade and ns.db.trade.enabled end
 
@@ -80,10 +76,10 @@ local function Slot(bag, slot)
     end
 end
 
--- Water (or food) in your bags they can use: stacks free to give (best rank first, then the
--- fullest), how much that is, and how much is locked (already in the trade or on its way).
+-- Water (or food) in your bags they can use: the stacks free to give (best rank first, then
+-- the fullest), and how much is locked (already in the trade or on its way).
 local function InBags(usable)
-    local stacks, free, locked = {}, 0, 0
+    local stacks, locked = {}, 0
     local slots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, slots(bag) or 0 do
@@ -94,7 +90,6 @@ local function InBags(usable)
                 if isLocked then
                     locked = locked + count
                 else
-                    free = free + count
                     stacks[#stacks + 1] = { bag = bag, slot = slot, count = count, rank = rank }
                 end
             end
@@ -106,205 +101,98 @@ local function InBags(usable)
         if a.bag ~= b.bag then return a.bag < b.bag end
         return a.slot < b.slot
     end)
-    return stacks, free, locked
+    return stacks, locked
 end
 
--- Your side of the trade: how much of it they can use, and the empty slots.
+-- Your side of the trade: how much of it they can use, and the first empty slot.
 local function InTrade(usable)
-    local n, empty = 0, {}
-    for i = 1, SLOTS do
+    local n, empty = 0
+    for i = 1, SLOTS + 1 do
         local link = GetTradePlayerItemLink(i)
         if link then
             local id = tonumber(link:match("item:(%d+)"))
             local _, _, count = GetTradePlayerItemInfo(i)
             if id and usable[id] then n = n + (count or 1) end
-        else
-            empty[#empty + 1] = i
+        elseif i <= SLOTS then
+            empty = empty or i
         end
     end
     return n, empty
 end
 
--- The next step -> { kind, text, goods = { key -> { want, have, done, cant } } }. have: how
--- much is there for them, in the trade and in your bags. kind:
---   "conjure", "put", "accept"   what a click does
---   "wait"                       on its way into the trade, or accepted
---   "off"                        nothing picked, or nothing you can make
+-- What a click does now, by key: { kind, stack, slot, spell }. kind:
+--   "put"       one stack into the trade
+--   "conjure"   no full stack in your bags
+--   "wait"      the last one is still on its way, so its slot only looks empty
+--   "full"      no empty slot
+--   "off"       none, and you can't make any they can use
 function Trade.Next()
-    local out = { kind = "off", text = "Pick 1 or 2", goods = {}, put = {} }
-    local conjure, moving, done, picked
+    local out, moving = {}, false
     for _, g in ipairs(GOODS) do
-        local usable, want = Usable(g), Stacks(g) * STACK
+        local usable = Usable(g)
         local inside, empty = InTrade(usable)
-        local stacks, free, locked = InBags(usable)
-        local spell = ConjureSpell(g, usable)
-        local a = { want = want, have = math.max(inside, locked) + free }
-        out.goods[g.key], out.empty = a, empty
-        a.useful = a.have > 0 or spell ~= nil
-        picked = picked or want > 0
-        if want == 0 then
-            -- none of this
-        elseif not a.useful then
-            a.cant = true
-        elseif inside >= want or #empty == 0 then
-            a.done, done = true, true
-        elseif locked > inside then
-            moving = true        -- put in a moment ago, the trade window doesn't show it yet
-        elseif free > 0 and (a.have >= want or not spell) then
-            out.put[#out.put + 1] = { stacks = stacks, need = want - inside }
-        elseif spell then
-            conjure = conjure or { g = g, spell = spell }
-        else
-            a.done, done = true, true      -- all there is
+        local stacks, locked = InBags(usable)
+        local a = { slot = empty, spell = ConjureSpell(g, usable) }
+        out[g.key] = a
+        for _, s in ipairs(stacks) do
+            if s.count >= STACK then a.stack = s break end
         end
+        if not a.spell then a.stack = a.stack or stacks[1] end      -- all there is
+        moving = moving or locked > inside
+        a.kind = not empty and "full" or a.stack and "put" or a.spell and "conjure" or "off"
     end
-    if accepted then
-        out.kind, out.text = "wait", "Waiting"
-    elseif moving then
-        out.kind, out.text = "wait", "Putting in"
-    elseif conjure then
-        out.kind, out.text, out.spell = "conjure", "Conjure " .. conjure.g.key, conjure.spell
-    elseif #out.put > 0 then
-        out.kind, out.text = "put", "Put in"
-    elseif done then
-        out.kind, out.text = "accept", "Accept"
-    elseif picked then
-        out.text = "Can't conjure"
+    for _, a in pairs(out) do
+        if moving and a.kind == "put" then a.kind = "wait" end
     end
     return out
 end
 
--- Whole stacks into the empty slots until the trade holds enough of each.
 local function Put(a)
-    local pickup = C_Container and C_Container.PickupContainerItem or PickupContainerItem
-    local slot = 1
     ClearCursor()
-    for _, p in ipairs(a.put) do
-        local need = p.need
-        for _, s in ipairs(p.stacks) do
-            if need <= 0 or not a.empty[slot] then break end
-            pickup(s.bag, s.slot)
-            ClickTradeButton(a.empty[slot])
-            slot, need = slot + 1, need - s.count
-        end
-    end
+    local pickup = C_Container and C_Container.PickupContainerItem or PickupContainerItem
+    pickup(a.stack.bag, a.stack.slot)
+    ClickTradeButton(a.slot)
     ClearCursor()
 end
 
--- The button casts and presses the game's own Trade button through its secure
--- attributes: an addon can't do either by itself.
+-- A button casts through its secure attributes: an addon can't do it by itself.
 local function Arm(b, a)
-    local kind = a and a.kind
-    b:SetAttribute("type", kind == "conjure" and "spell" or kind == "accept" and "click" or nil)
-    b:SetAttribute("spell", kind == "conjure" and a.spell or nil)
-    b:SetAttribute("clickbutton", kind == "accept" and TradeFrameTradeButton or nil)
+    local cast = a and a.kind == "conjure"
+    b:SetAttribute("type", cast and "spell" or nil)
+    b:SetAttribute("spell", cast and a.spell or nil)
 end
 
 local TIPS = {
-    conjure = "Click: conjure it for them.",
-    put = "Click: put it all in the trade.",
-    accept = "Click: accept the trade.",
+    put = "Click: put one stack in the trade.",
+    conjure = "No full stack in your bags. Click: conjure.",
+    full = "The trade is full.",
+    off = "You can't conjure any they can use.",
 }
 
-local function Tip(owner, title, lines)
-    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine(title)
-    for _, l in ipairs(lines) do GameTooltip:AddLine(l, 1, 1, 1) end
+local function ShowTooltip(b)
+    local tip = b.action and TIPS[b.action.kind]
+    if not tip then GameTooltip:Hide() return end
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine(b.goods.label)
+    GameTooltip:AddLine(tip, 1, 1, 1)
     GameTooltip:Show()
 end
-local function HideTip() GameTooltip:Hide() end
 
-local function ButtonTip(b)
-    local a = b.action
-    if not a then HideTip() return end
-    local lines = {}
-    for _, g in ipairs(GOODS) do
-        local x = a.goods[g.key]
-        if x.cant then lines[#lines + 1] = g.label .. ": you can't conjure any they can use."
-        elseif x.want > 0 then lines[#lines + 1] = g.label .. ": " .. math.min(x.have, x.want) .. " of " .. x.want .. " ready." end
-    end
-    lines[#lines + 1] = TIPS[a.kind]
-    Tip(b, a.text, lines)
-end
+local WIDTH, HEIGHT, ICON, GAP = 78, 22, 15, 4
 
-local PAD, ICON, PICK_W, PICK_H, BUTTON_W, HEIGHT = 9, 30, 24, 18, 124, 48
-local STRIP = {
-    bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
-
--- "1" or "2": click for that many stacks, click the lit one for none.
-local function Pick(panel, g, n)
-    local p = CreateFrame("Button", nil, panel)
-    p:SetSize(PICK_W, PICK_H)
-    p.edge = p:CreateTexture(nil, "BACKGROUND")
-    p.edge:SetAllPoints()
-    p.fill = p:CreateTexture(nil, "BORDER")
-    p.fill:SetPoint("TOPLEFT", 1, -1)
-    p.fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    p.label = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    p.label:SetPoint("CENTER")
-    p.label:SetText(n)
-    p:SetScript("OnClick", function()
-        if accepted then return end
-        ns.db.trade[g.saved] = Stacks(g) ~= n and n or 0
-        Trade:Refresh()
-    end)
-    p:SetScript("OnEnter", function(self)
-        Tip(self, g.label .. ": " .. n .. (n == 1 and " stack" or " stacks"), { "Click again for none." })
-    end)
-    p:SetScript("OnLeave", HideTip)
-    return p
-end
-
-local function Build()
-    local panel = CreateFrame("Frame", "MageKitTradeStrip", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    panel:Hide()
-    panel:SetFrameStrata("HIGH")
-    panel:SetClampedToScreen(true)
-    panel:EnableMouse(true)
-    if panel.SetBackdrop then
-        panel:SetBackdrop(STRIP)
-        panel:SetBackdropColor(.14, .13, .12, .97)
-        panel:SetBackdropBorderColor(.72, .56, .26, 1)
-    end
-    Trade.goods = {}
-    local x = PAD
-    for _, g in ipairs(GOODS) do
-        local w = { picks = {} }
-        w.icon = panel:CreateTexture(nil, "ARTWORK")
-        w.icon:SetSize(ICON, ICON)
-        w.icon:SetPoint("LEFT", x, 0)
-        w.icon:SetTexture(ns.Supplies.ItemIcon(g.def.items[1]) or 134400)
-        w.icon:SetTexCoord(.07, .93, .07, .93)
-        x = x + ICON + 5
-        for n = 1, MOST do
-            w.picks[n] = Pick(panel, g, n)
-            w.picks[n]:SetPoint("TOPLEFT", x + (n - 1) * (PICK_W + 3), -8)
-        end
-        local wide = MOST * (PICK_W + 3) - 3
-        w.note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        w.note:SetPoint("TOP", panel, "TOPLEFT", x + wide / 2, -8 - PICK_H - 3)
-        x = x + wide + 12
-        Trade.goods[g.key] = w
-    end
-
-    local b = CreateFrame("Button", "MageKitTradeButton", panel, "SecureActionButtonTemplate, UIPanelButtonTemplate")
-    b:SetSize(BUTTON_W, 28)
-    b:SetPoint("LEFT", x, 0)
-    panel:SetSize(x + BUTTON_W + PAD, HEIGHT)
+local function Create(g)
+    local b = CreateFrame("Button", "MageKitTrade" .. g.label, UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    b:Hide()
+    b.goods = g
+    b:SetSize(WIDTH, HEIGHT)
+    b:SetFrameStrata("HIGH")
     b:RegisterForClicks("LeftButtonUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetMotionScriptsWhileDisabled(true)   -- the tooltip also when a click does nothing
-    -- The step may have changed since the button was drawn: then this click does
-    -- nothing, so it never accepts while it says something else.
     b:SetScript("PreClick", function(self)
         self.run = nil
         if InCombatLockdown() then return end
-        local was, now = self.action, Trade.Next()
-        local same = was and was.kind == now.kind and was.text == now.text
-        self.run = same and now or nil
+        self.run = Trade.Next()[g.key]
         Arm(self, self.run)
     end)
     b:SetScript("PostClick", function(self)
@@ -313,62 +201,57 @@ local function Build()
         if a and a.kind == "put" then Put(a) end
         Trade:Refresh()
     end)
-    b:SetScript("OnEnter", ButtonTip)
-    b:SetScript("OnLeave", HideTip)
-    Trade.panel, Trade.button = panel, b
+    b:SetScript("OnEnter", ShowTooltip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.label:SetPoint("CENTER", (ICON + 4) / 2, 0)
+    b.label:SetText(g.label)
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetSize(ICON, ICON)
+    b.icon:SetPoint("RIGHT", b.label, "LEFT", -4, 0)
+    b.icon:SetTexture(ns.Supplies.ItemIcon(g.def.items[1]) or 134400)
+    b.icon:SetTexCoord(.07, .93, .07, .93)
+    return b
 end
 
-local function Draw(a)
-    local b = Trade.button
+local function Draw(b, a)
     b.action = a
     Arm(b, a)
-    b:SetText(a.text)
-    b:SetEnabled(TIPS[a.kind] ~= nil)
-    for _, g in ipairs(GOODS) do
-        local w, x = Trade.goods[g.key], a.goods[g.key]
-        for n, p in ipairs(w.picks) do
-            local lit = Stacks(g) == n
-            if lit then
-                p.edge:SetColorTexture(1, .82, 0)
-                p.fill:SetColorTexture(.5, .05, .05)
-                p.label:SetTextColor(1, .82, 0)
-            else
-                p.edge:SetColorTexture(.42, .34, .19)
-                p.fill:SetColorTexture(.07, .06, .05)
-                p.label:SetTextColor(.75, .68, .5)
-            end
-            p.lit = lit
-        end
-        w.icon:SetDesaturated(x.want == 0 or x.cant or false)
-        w.note:SetText(x.cant and "can't" or x.done and "in trade" or "stacks")
-        if x.cant then w.note:SetTextColor(1, .33, .33)
-        elseif x.done then w.note:SetTextColor(.4, 1, .4)
-        else w.note:SetTextColor(.6, .6, .6) end
-    end
+    local grey = a.kind == "off" or a.kind == "full"
+    b:SetEnabled(not grey)
+    b.icon:SetDesaturated(grey)
+    if grey then b.label:SetTextColor(.5, .5, .5) else b.label:SetTextColor(1, .82, 0) end
 end
 
 -- Taken off the trade window too: while a secure button hangs on it, the game
 -- locks the whole window in combat.
 function Trade:Hide()
-    if InCombatLockdown() or not self.panel then return end
-    self.panel:Hide()
-    self.panel:ClearAllPoints()
-    self.button.action = nil
+    if InCombatLockdown() then return end
+    for _, b in pairs(buttons) do
+        b:Hide()
+        b:ClearAllPoints()
+        b.action = nil
+    end
 end
 
 function Trade:Refresh()
     if InCombatLockdown() then return end
-    local a = self.open and On() and TradeFrame and TradeFrameTradeButton and Trade.Next()
-    -- Nothing you could give them, now or after a conjure: no strip.
-    if not a or not (a.goods.water.useful or a.goods.food.useful) then self:Hide() return end
-    if not self.panel then Build() end
-    Draw(a)
-    if not self.panel:IsShown() then
-        self.panel:ClearAllPoints()
-        self.panel:SetPoint("TOP", TradeFrame, "BOTTOM", 0, -2)
-        self.panel:Show()
+    local steps = self.open and On() and TradeFrame and TradeFrameTradeButton and Trade.Next()
+    -- Nothing you could give them, now or after a conjure: no buttons.
+    local any
+    for _, a in pairs(steps or {}) do any = any or a.stack or a.spell end
+    if not any then self:Hide() return end
+    for i, g in ipairs(GOODS) do
+        local b = buttons[g.key] or Create(g)
+        buttons[g.key] = b
+        Draw(b, steps[g.key])
+        if not b:IsShown() then
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", TradeFrameTradeButton, "LEFT", -GAP - (#GOODS - i) * (WIDTH + GAP), 0)
+            b:Show()
+        end
+        if GameTooltip:IsOwned(b) then ShowTooltip(b) end
     end
-    if GameTooltip:IsOwned(self.button) then ButtonTip(self.button) end
 end
 
 local events = CreateFrame("Frame")
@@ -377,20 +260,18 @@ Trade.events = events
 function Trade:Create()
     if self.created then return end
     self.created = true
-    for _, e in ipairs({ "TRADE_SHOW", "TRADE_CLOSED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
+    for _, e in ipairs({ "TRADE_SHOW", "TRADE_CLOSED", "TRADE_PLAYER_ITEM_CHANGED",
         "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
         pcall(events.RegisterEvent, events, e)
     end
-    events:SetScript("OnEvent", function(_, event, arg1)
+    events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             Trade:Hide()   -- the last moment secure buttons may be hidden
             return
         elseif event == "TRADE_SHOW" then
-            Trade.open, accepted = true, false
+            Trade.open = true
         elseif event == "TRADE_CLOSED" then
-            Trade.open, accepted = false, false
-        elseif event == "TRADE_ACCEPT_UPDATE" then
-            accepted = arg1 == 1   -- back to 0 when either side changes something
+            Trade.open = false
         end
         Trade:Refresh()
     end)

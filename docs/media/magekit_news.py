@@ -159,9 +159,9 @@ layer.paste(logo, (86, 86))
 seal = Image.composite(layer, seal, round_)
 tga("NewsSeal", seal.resize((128, 128), Image.LANCZOS))
 
-# 2.1.0: the strip under the trade window. An in-game screenshot with the strip drawn on it
+# 2.1.0: the two buttons on the trade window. An in-game screenshot with them drawn on it
 # (428 x 179): replace the file with a real one when there is one.
-shot = Image.open(os.path.join(SHOTS, "trade-strip.png")).convert("RGBA")
+shot = Image.open(os.path.join(SHOTS, "trade-buttons.png")).convert("RGBA")
 pic = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
 pic.paste(shot, (0, 0))
 tga("NewsTrade", pic)

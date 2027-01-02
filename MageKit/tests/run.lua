@@ -4780,7 +4780,7 @@ end)
 
 -- Trade: the water button on the trade window
 local Trade = ns.Trade
-local SLOTS, MINE, CURSOR_AT, ACCEPTS   -- bag 0: { id, count, locked }; my trade slots; what is on the cursor
+local SLOTS, MINE, CURSOR_AT   -- bag 0: { id, count, locked }; my trade slots; what is on the cursor
 local WATER_SPELLS = { 5504, 5505, 5506, 6127, 10138, 10139, 10140 }
 local FOOD_SPELLS = { 587, 597, 990, 6129, 10144, 10145, 28612 }
 local function tradeEvent(e, ...) Trade.events._scripts.OnEvent(Trade.events, e, ...) end
@@ -4790,7 +4790,7 @@ local function tradeTest(name, fn)
         local old = { C_Container, GetTradePlayerItemLink, GetTradePlayerItemInfo, ClickTradeButton, ClearCursor, GetSpellInfo, C_Spell }
         C_Spell = nil
         GetSpellInfo = function(id) for _, s in ipairs(WATER_SPELLS) do if s == id then return "Conjure Water" end end return old[6](id) end
-        SLOTS, MINE, CURSOR_AT, ACCEPTS = {}, {}, nil, 0
+        SLOTS, MINE, CURSOR_AT = {}, {}, nil
         C_Container = {
             GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
             GetContainerItemInfo = function(bag, slot)
@@ -4816,114 +4816,82 @@ local function tradeTest(name, fn)
     end)
 end
 -- One click: what the game's secure code would do in between.
-local function tradeClick()
-    local b = Trade.button
+local function tradeClick(key)
+    local b = Trade.buttons[key]
     b._scripts.PreClick(b)
     local did = b._attr.type
-    if did == "click" and b._attr.clickbutton == TradeFrameTradeButton then ACCEPTS = ACCEPTS + 1 end
     b._scripts.PostClick(b)
     return did
 end
-local function pick(key, n) local p = Trade.goods[key].picks[n] p._scripts.OnClick(p) end
-local function says(text, what) eq(Trade.button._text, text, what) end
+local function does(key, kind, what) eq(Trade.buttons[key].action.kind, kind, what or key) end
 
-tradeTest("one stack of water: conjure twice, put in, accept", function()
+tradeTest("each click puts one stack in, water or food", function()
+    SLOTS[1], SLOTS[2], SLOTS[3] = { 8079, 20 }, { 8079, 20 }, { 22895, 20 }
+    MINE[1] = { 17020, 1 }
     tradeEvent("TRADE_SHOW")
-    eq(Trade.panel._shown, true) says("Conjure water")
-    eq(Trade.goods.water.picks[1].lit, true) eq(Trade.goods.food.picks[1].lit, false, "no food unless you ask")
-    eq(Trade.button._attr.spell, "Conjure Water") eq(tradeClick(), "spell")
+    eq(Trade.buttons.water._shown, true) eq(Trade.buttons.food._shown, true)
+    eq(tradeClick("water"), nil, "putting casts nothing")
+    eq(MINE[2][1], 8079) eq(MINE[3], nil, "one stack") eq(CURSOR_AT, nil)
+    tradeClick("food") eq(MINE[3][1], 22895)
+    tradeClick("water") eq(MINE[4][1], 8079)
+    does("water", "conjure", "none left") does("food", "conjure")
+    tradeEvent("TRADE_CLOSED") eq(Trade.buttons.water._shown, false) eq(Trade.buttons.food._shown, false)
+end)
+
+tradeTest("no full stack: a click conjures until there is one", function()
+    tradeEvent("TRADE_SHOW")
+    eq(tradeClick("water"), "spell") eq(Trade.buttons.water._attr.spell, "Conjure Water")
     SLOTS[1] = { 8079, 10 } tradeEvent("BAG_UPDATE_DELAYED")
-    says("Conjure water") eq(tradeClick(), "spell")
+    eq(tradeClick("water"), "spell") eq(next(MINE), nil)
     SLOTS[1] = { 8079, 20 } tradeEvent("BAG_UPDATE_DELAYED")
-    says("Put in") eq(tradeClick(), nil, "putting casts nothing")
-    eq(MINE[1][2], 20) eq(CURSOR_AT, nil) eq(ACCEPTS, 0)
-    says("Accept") eq(Trade.goods.water.note._text, "in trade") eq(tradeClick(), "click") eq(ACCEPTS, 1)
-    tradeEvent("TRADE_ACCEPT_UPDATE", 1, 0) says("Waiting") tradeClick() eq(ACCEPTS, 1, "once")
-    pick("water", 2) eq(ns.db.trade.stacks, 1, "no change after accepting")
-    tradeEvent("TRADE_ACCEPT_UPDATE", 0, 0) says("Accept", "they changed something")
-    tradeEvent("TRADE_CLOSED") eq(Trade.panel._shown, false)
+    eq(tradeClick("water"), nil) eq(MINE[1][2], 20)
+    eq(tradeClick("food"), "spell") eq(Trade.buttons.food._attr.spell, 28612)
 end)
 
-tradeTest("two stacks of both go in with one click", function()
-    for i = 1, 3 do SLOTS[i] = { 8079, 20 } end
-    SLOTS[4] = { 22895, 20 }
-    MINE[1] = { 17020, 1 }
-    tradeEvent("TRADE_SHOW") pick("water", 2) pick("food", 2)
-    says("Conjure food") eq(Trade.button._attr.spell, 28612)
-    SLOTS[5] = { 22895, 20 } tradeEvent("BAG_UPDATE_DELAYED")
-    says("Put in") tradeClick()
-    eq(MINE[2][1], 8079) eq(MINE[3][1], 8079) eq(MINE[4][1], 22895) eq(MINE[5][1], 22895) eq(MINE[6], nil)
-    says("Accept") eq(tradeClick(), "click") eq(ACCEPTS, 1)
+tradeTest("waits while the last one is on its way; slot 7 doesn't count as that", function()
+    SLOTS[1], SLOTS[2], SLOTS[3] = { 8079, 20, true }, { 8079, 20 }, { 22895, 20 }
+    tradeEvent("TRADE_SHOW") does("water", "wait") does("food", "wait", "the slot isn't free")
+    tradeClick("water") eq(next(MINE), nil)
+    MINE[7] = { 8079, 20 } tradeEvent("TRADE_PLAYER_ITEM_CHANGED")
+    tradeClick("water") eq(MINE[1], SLOTS[2])
 end)
 
-tradeTest("one more stack after Accept; the picks are kept", function()
-    SLOTS[1], SLOTS[2] = { 8079, 20 }, { 8079, 20 }
-    tradeEvent("TRADE_SHOW") tradeClick() says("Accept")
-    pick("water", 2) says("Put in") tradeClick() eq(MINE[2][2], 20) says("Accept")
-    tradeEvent("TRADE_CLOSED") MINE = {} tradeEvent("TRADE_SHOW")
-    eq(Trade.goods.water.picks[2].lit, true)
-end)
-
-tradeTest("the lit one again: none; only food; more stacks from an older version: two", function()
-    ns.db.trade.stacks = 6
-    SLOTS[1] = { 22895, 20 }
-    tradeEvent("TRADE_SHOW")
-    eq(Trade.goods.water.picks[2].lit, true) pick("water", 2)
-    eq(ns.db.trade.stacks, 0) says("Pick 1 or 2") eq(tradeClick(), nil) eq(ACCEPTS, 0)
-    pick("food", 1) says("Put in") tradeClick() says("Accept")
-end)
-
-tradeTest("on its way into the trade isn't conjured again", function()
-    SLOTS[1] = { 8079, 20, true }
-    tradeEvent("TRADE_SHOW") says("Putting in")
-    eq(tradeClick(), nil) eq(next(MINE), nil)
-end)
-
-tradeTest("one stack only, the fullest, into a free slot", function()
-    SLOTS[2], SLOTS[3], SLOTS[5] = { 8079, 7 }, { 8079, 20 }, { 8079, 20 }
-    MINE[1] = { 17020, 1 }
-    tradeEvent("TRADE_SHOW") tradeClick()
-    eq(MINE[2], SLOTS[3]) eq(MINE[3], nil)
+tradeTest("a full trade: nothing more", function()
+    SLOTS[1] = { 8079, 20 }
+    for i = 1, 6 do MINE[i] = { 17020, 1 } end
+    tradeEvent("TRADE_SHOW") does("water", "full") does("food", "full")
+    eq(tradeClick("water"), nil) eq(MINE[6][1], 17020)
 end)
 
 tradeTest("a low level gets a rank they can use, by spell id", function()
     UNITS.npc.level = 30
     SLOTS[1] = { 8079, 20 }
     tradeEvent("TRADE_SHOW")
-    says("Conjure water", "crystal water needs 55")
-    eq(Trade.button._attr.spell, 6127, "Conjure Water rank 4: needs 25")
-    pick("water", 1) pick("food", 1)
-    eq(Trade.button._attr.spell, 6129, "Conjure Food rank 4")
-    pick("water", 1) pick("food", 1)
+    does("water", "conjure", "crystal water needs 55")
+    eq(Trade.buttons.water._attr.spell, 6127, "Conjure Water rank 4: needs 25")
+    eq(Trade.buttons.food._attr.spell, 6129, "Conjure Food rank 4")
     UNITS.npc.level = SECRET
-    tradeEvent("TRADE_SHOW") says("Put in", "level unknown: the best")
-end)
-
-tradeTest("a click never does another step than the one shown", function()
-    tradeEvent("TRADE_SHOW")
-    MINE[1] = { 8079, 20 }       -- changed, no event yet
-    eq(tradeClick(), nil) eq(ACCEPTS, 0) says("Accept")
+    tradeEvent("TRADE_SHOW") does("water", "put", "level unknown: the best")
 end)
 
 tradeTest("gone in combat, back after it, and off with its switch", function()
+    local function shown(v, what) for _, b in pairs(Trade.buttons) do eq(b._shown, v, what) end end
     tradeEvent("TRADE_SHOW")
-    tradeEvent("PLAYER_REGEN_DISABLED") eq(Trade.panel._shown, false, "before the lockdown")
-    COMBAT = true tradeEvent("BAG_UPDATE_DELAYED") eq(Trade.panel._shown, false)
-    COMBAT = false tradeEvent("PLAYER_REGEN_ENABLED") eq(Trade.panel._shown, true)
-    slash("trade off") eq(Trade.panel._shown, false)
-    slash("trade on") eq(Trade.panel._shown, true)
+    tradeEvent("PLAYER_REGEN_DISABLED") shown(false, "before the lockdown")
+    COMBAT = true tradeEvent("BAG_UPDATE_DELAYED") shown(false)
+    COMBAT = false tradeEvent("PLAYER_REGEN_ENABLED") shown(true)
+    slash("trade off") shown(false)
+    slash("trade on") shown(true)
 end)
 
-tradeTest("no food spell doesn't hold the water up; no water and no spell: no strip", function()
+tradeTest("no spell: gives what there is; nothing at all: no buttons", function()
     for _, id in ipairs(FOOD_SPELLS) do KNOWN[id] = nil end
-    SLOTS[1] = { 8079, 20 }
-    tradeEvent("TRADE_SHOW") pick("food", 1)
-    eq(Trade.goods.food.note._text, "can't")
-    tradeClick() says("Accept")
-    pick("water", 1) says("Can't conjure")
-    MINE, SLOTS = {}, {}
     for _, id in ipairs(WATER_SPELLS) do KNOWN[id] = nil end
-    tradeEvent("TRADE_SHOW") eq(Trade.panel._shown, false)
+    SLOTS[1] = { 8079, 7 }
+    tradeEvent("TRADE_SHOW") does("food", "off")
+    tradeClick("water") eq(MINE[1][2], 7)
+    MINE, SLOTS = {}, {}
+    tradeEvent("TRADE_SHOW") eq(Trade.buttons.water._shown, false)
 end)
 
 io.write(("\n%d tests, %d failed\n"):format(count, failures))

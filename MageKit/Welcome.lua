@@ -104,7 +104,7 @@ local function Picture(r, name)
         hint:SetTextColor(.75, .6, 1)
         hint:SetText("Right-click: Comprehend")
     elseif name == "Trade" then
-        -- The water, and the button's three steps.
+        -- The water, and what a click does.
         local t = box:CreateTexture(nil, "ARTWORK")
         t:SetSize(28, 28)
         t:SetPoint("CENTER", 0, 8)
@@ -114,7 +114,7 @@ local function Picture(r, name)
         greys[1] = t
         local steps = box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         steps:SetPoint("BOTTOM", 0, 7)
-        steps:SetText("Conjure, put in, accept")
+        steps:SetText("One click, one stack")
     elseif name == "Spell Overlay" then
         -- The Missile Barrage art left and right of Arcane Missiles, its countdown layer part way down.
         local O = ns.Overlay

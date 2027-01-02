@@ -2377,6 +2377,15 @@ local function BuildTrade()
     text:SetJustifyH("LEFT")
     text:SetText(about.text)
     p.text = text
+    local levels = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    levels:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -14)
+    levels:SetText("Lower level players")
+    local more = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    more:SetPoint("TOPLEFT", levels, "BOTTOMLEFT", 0, -6)
+    more:SetWidth(w + 4)
+    more:SetJustifyH("LEFT")
+    more:SetText(about.levels)
+    p.levels = more
     return p
 end
 

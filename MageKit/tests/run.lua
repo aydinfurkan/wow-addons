@@ -922,6 +922,7 @@ test("options tabs: each starts with Enable <feature>, wired to its switch", fun
     end
     eq(panels[9].name, "Trade") eq(panels[9].text._text, ns.News.LIST[1].items[1].text, "the scroll's text")
     assert(panels[9].picture, "and its picture")
+    eq(panels[9].levels._text, ns.Trade.ABOUT.levels)
     eq(panels[5].showRange.label._text, "Enable Range", "range switch first")
     reset()
 end)

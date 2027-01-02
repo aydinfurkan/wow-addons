@@ -13,6 +13,8 @@ Trade.DEFAULTS = { enabled = true }
 Trade.ABOUT = {
     name = "Water and food on the trade window",
     text = "Each click on Water or Food puts one stack in the trade. If you have no full stack, the click conjures.",
+    -- Only on the Trade tab.
+    levels = "If the other person is a lower level, you conjure and give the best water and food they can use at that level.",
     picture = { "Interface\\AddOns\\MageKit\\Media\\NewsTrade", 428, 179, 428 / 512, 179 / 256 },
 }
 local STACK = 20

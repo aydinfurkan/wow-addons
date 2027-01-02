@@ -178,7 +178,7 @@ local function ShowTooltip(b)
     GameTooltip:Show()
 end
 
-local WIDTH, HEIGHT, ICON, GAP = 78, 22, 15, 4
+local WIDTH, HEIGHT, GAP = 78, 22, 4
 
 local function Create(g)
     local b = CreateFrame("Button", "MageKitTrade" .. g.label, UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
@@ -203,24 +203,17 @@ local function Create(g)
     end)
     b:SetScript("OnEnter", ShowTooltip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    b.label:SetPoint("CENTER", (ICON + 4) / 2, 0)
-    b.label:SetText(g.label)
-    b.icon = b:CreateTexture(nil, "OVERLAY")
-    b.icon:SetSize(ICON, ICON)
-    b.icon:SetPoint("RIGHT", b.label, "LEFT", -4, 0)
-    b.icon:SetTexture(ns.Supplies.ItemIcon(g.def.items[1]) or 134400)
-    b.icon:SetTexCoord(.07, .93, .07, .93)
+    b:SetNormalFontObject("GameFontNormal")      -- like the game's own Trade and Cancel
+    b:SetHighlightFontObject("GameFontHighlight")
+    b:SetDisabledFontObject("GameFontDisable")
+    b:SetText(g.label)
     return b
 end
 
 local function Draw(b, a)
     b.action = a
     Arm(b, a)
-    local grey = a.kind == "off" or a.kind == "full"
-    b:SetEnabled(not grey)
-    b.icon:SetDesaturated(grey)
-    if grey then b.label:SetTextColor(.5, .5, .5) else b.label:SetTextColor(1, .82, 0) end
+    b:SetEnabled(a.kind ~= "off" and a.kind ~= "full")
 end
 
 -- Taken off the trade window too: while a secure button hangs on it, the game
